@@ -381,6 +381,23 @@ internal sealed class CSharpExpressionTranslator
     }
 
     /// <summary>
+    /// Translates an expression that will sit as the LEFT operand of a C# <c>&amp;&amp;</c> — the
+    /// <c>when</c> condition of a guarded invariant/requires, emitted as <c>cond &amp;&amp; !(body)</c>.
+    /// Unlike <see cref="TranslateTopLevel"/> (which assumes an already-parenthesized slot and so drops
+    /// the outer parentheses), this keeps them whenever the expression binds looser than <c>&amp;&amp;</c>:
+    /// <c>a || b</c> renders as <c>(a || b)</c>, so <c>(a || b) &amp;&amp; !(rule)</c> is not misread as
+    /// <c>a || (b &amp;&amp; !(rule))</c>. A comparison or an <c>&amp;&amp;</c> chain stays unparenthesized.
+    /// </summary>
+    public string TranslateAsAndOperand(Expr expr, NameMode mode, string? expectedEnum = null)
+    {
+        _expectedEnum = expectedEnum;
+        var sb = new StringBuilder();
+        WriteBinaryChild(expr, mode, sb, enumHint: null, BinaryOp.And, rightOperand: false);
+        _expectedEnum = null;
+        return sb.ToString();
+    }
+
+    /// <summary>
     /// Renders the logical negation of a boolean condition idiomatically, for guard
     /// emission where the assertion's failure must be tested. A leading <c>!</c> is
     /// peeled (<c>!lines.isEmpty</c> → <c>Lines.Count == 0</c>), a top-level comparison
