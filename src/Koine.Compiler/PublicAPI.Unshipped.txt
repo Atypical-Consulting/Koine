@@ -1683,3 +1683,4 @@ override Koine.Compiler.Extensions.ExtractResult.ToString() -> string!
 static Koine.Compiler.Extensions.ExtractResult.operator !=(Koine.Compiler.Extensions.ExtractResult? left, Koine.Compiler.Extensions.ExtractResult? right) -> bool
 static Koine.Compiler.Extensions.ExtractResult.operator ==(Koine.Compiler.Extensions.ExtractResult? left, Koine.Compiler.Extensions.ExtractResult? right) -> bool
 static Koine.Compiler.Extensions.SafeArchiveExtractor.Extract(System.IO.Stream! archive, Koine.Compiler.Extensions.ArchiveKind kind, string! destinationRoot, int maxMemberCount = 4096, long maxTotalBytes = 67108864, long maxMemberBytes = 16777216, long maxArchiveBytes = 134217728) -> Koine.Compiler.Extensions.ExtractResult!
+Koine.Compiler.Ast.ModelIndex.EntityDeclaringIdentity(string? context, string! idName) -> Koine.Compiler.Ast.EntityDecl?

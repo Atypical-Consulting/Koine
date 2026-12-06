@@ -16,6 +16,8 @@ public class R19PublishClauseTests
     {
         (KoineModel? model, IReadOnlyList<Diagnostic> diagnostics) = new KoineCompiler().Parse(source);
         model.ShouldNotBeNull(string.Join("\n", diagnostics.Select(d => d.ToString())));
+        // A recovered parse still yields a model; a valid-model helper must not pass over it (#1839).
+        diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
         return model!.Contexts.Single();
     }
 

@@ -909,6 +909,42 @@ public sealed class ModelIndex
         }
     }
 
+    // Lazy: reads _declsByContext, so it must not be built from the constructor before that is filled.
+    private Dictionary<string, EntityDecl>? _firstEntityByIdentity;
+
+    /// <summary>
+    /// The entity that declares <c>identified by <paramref name="idName"/></c>, resolved in
+    /// <paramref name="context"/> first so a same-named entity in another context can't win by
+    /// enumeration order (#1740). Falls back to the first global match (<see cref="AllTypes"/> order)
+    /// when <paramref name="context"/> is null or declares no such identity; null when no entity does.
+    /// </summary>
+    public EntityDecl? EntityDeclaringIdentity(string? context, string idName)
+    {
+        if (context is not null && _declsByContext.TryGetValue(context, out Dictionary<string, TypeDecl>? local))
+        {
+            foreach (TypeDecl d in local.Values)
+            {
+                if (d is EntityDecl e && string.Equals(e.IdentityName, idName, StringComparison.Ordinal))
+                {
+                    return e;
+                }
+            }
+        }
+
+        if (_firstEntityByIdentity is null)
+        {
+            var map = new Dictionary<string, EntityDecl>(StringComparer.Ordinal);
+            foreach (EntityDecl e in AllTypes().OfType<EntityDecl>())
+            {
+                map.TryAdd(e.IdentityName, e);
+            }
+
+            _firstEntityByIdentity = map;
+        }
+
+        return _firstEntityByIdentity.GetValueOrDefault(idName);
+    }
+
     public bool TryGetDecl(string typeName, out TypeDecl decl) => _byName.TryGetValue(typeName, out decl!);
 
     /// <summary>

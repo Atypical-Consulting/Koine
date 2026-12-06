@@ -183,6 +183,12 @@ public class ModelIndexAllTypesTests
         // either direction, so assert only that it picks a genuine declaration rather than nothing.
         var table = new SymbolTable(result.Model!, index);
         table.StrongSymbol("OrderId").ShouldNotBeNull();
+
+        // #1740: resolved per referencing context, not by enumeration order.
+        index.EntityDeclaringIdentity("Billing", "OrderId")!.Members.Select(m => m.Name).ShouldBe(new[] { "total" });
+        index.EntityDeclaringIdentity("Shipping", "OrderId")!.Members.Select(m => m.Name).ShouldBe(new[] { "weight" });
+        index.EntityDeclaringIdentity(null, "OrderId").ShouldNotBeNull();
+        index.EntityDeclaringIdentity("Billing", "NopeId").ShouldBeNull();
     }
 
     /// <summary>

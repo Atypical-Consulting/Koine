@@ -134,7 +134,7 @@ public static class GbnfExporter
         ("query-decl", "\"query\" req_ws ident ws \"(\" ws param-list? ws \")\" ws \":\" ws type-ref"),
 
         // ---- Members, params, types, invariants, annotations --------------
-        ("member", "(annotation req_ws)* soft-name ws \":\" ws type-ref (ws \"=\" ws expression)?"),
+        ("member", "(annotation req_ws)* soft-name ws \":\" ws type-ref (ws \"=\" ws expression)? (ws \",\")?"),
         ("param-list", "param (ws \",\" ws param)*"),
         ("param", "soft-name ws \":\" ws type-ref"),
         ("type-ref", "(type-name \".\")? type-name (ws \"<\" ws type-ref (ws \",\" ws type-ref)? ws \">\")? \"?\"?"),

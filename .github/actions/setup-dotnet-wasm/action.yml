@@ -11,7 +11,7 @@ inputs:
   dotnet-version:
     description: >-
       .NET SDK version channel to install. The repo needs SDK 11 (Koine.Compiler.SourceGen
-      references Microsoft.CodeAnalysis.CSharp 5.6.0); projects still target net10.0.
+      references Microsoft.CodeAnalysis.CSharp 5.6.0); projects target net10.0 except Koine.Wasm (net11.0).
     default: '11.0.x'
   dotnet-quality:
     description: >-
@@ -65,4 +65,4 @@ runs:
     - name: Install wasm workloads
       if: inputs.install-wasm-workloads == 'true'
       shell: bash
-      run: dotnet workload install wasm-tools wasm-tools-net10 wasm-experimental
+      run: dotnet workload install wasm-tools wasm-experimental
