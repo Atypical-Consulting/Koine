@@ -17,6 +17,11 @@
     <TargetFramework>net11.0</TargetFramework>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <!-- Pin the Mono runtime pack. On net11.0 plain Microsoft.NET.Sdk (unlike Sdk.WebAssembly) leaves
+         UseMonoRuntime unset, so browser-wasm resolves the new CoreCLR Microsoft.NETCore.App.Runtime.browser-wasm
+         pack while the wasm workload still imports the Mono WebAssembly/AOT targets; the AOT relink then
+         fails looking for Mono's native/src/wasm-props.json in the CoreCLR pack. -->
+    <UseMonoRuntime>true</UseMonoRuntime>
     <OutputType>Exe</OutputType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
