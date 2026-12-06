@@ -198,6 +198,17 @@
   color: var(--koi-muted);
   font-family: var(--koi-font-mono);
 }
+// Per-end DDD role pill (#1736). Deliberately a doc-pane-family duplicate of the rail's
+// `.koi-domain-ctxmap-role` (_model.scss) rather than a cross-family class dependency.
+.ctxmap-details-role {
+  margin-left: var(--koi-space-1);
+  padding: 0 var(--koi-space-1-5, 6px);
+  border: 1px solid var(--koi-line);
+  border-radius: 999px;
+  font-family: var(--koi-font-mono);
+  font-size: var(--koi-text-2xs);
+  color: var(--koi-ink-soft);
+}
 .ctxmap-details-grid {
   display: grid;
   grid-template-columns: auto 1fr;

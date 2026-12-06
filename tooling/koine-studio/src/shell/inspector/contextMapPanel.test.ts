@@ -340,7 +340,7 @@ describe('createContextMapPanel — hover tooltip composition (#1211)', () => {
       downstreamRole: 'Anti-Corruption Layer',
     };
     expect(hooks!.tooltip!(edge)).toBe(
-      'AntiCorruptionLayer: Gateway → Payment\nShared: Money\nACL: Gateway.GatewayResult → Payment.PaymentReceipt',
+      'AntiCorruptionLayer: Gateway as Upstream → Payment as Anti-Corruption Layer\nShared: Money\nACL: Gateway.GatewayResult → Payment.PaymentReceipt',
     );
 
     const contextNode: DiagramNode = {
@@ -395,6 +395,89 @@ describe('createContextMapPanel — hover tooltip composition (#1211)', () => {
     // markup must never reach the DOM unescaped (the tooltip is otherwise an HTML-injection point).
     expect(hooks!.tooltip!(edge)).toBe('Rel&lt;x&gt;: &lt;A&gt; → B&amp;C\nShared: &lt;Shared&gt;');
 
+    panel.dispose();
+  });
+});
+
+describe('createContextMapPanel — per-end DDD roles on the canvas (#1736)', () => {
+  const edgeOf = (o: Partial<ContextMapEdge>): ContextMapEdge => ({
+    from: 'Sales', to: 'Shipping', label: 'CustomerSupplier', arrowKind: 'association', bidirectional: false,
+    sharedTypes: [], acl: [], upstreamRole: null, downstreamRole: null, ...o,
+  });
+
+  async function mount() {
+    let hooks: maxgraphRenderer.ContextMapGraphHooks | undefined;
+    vi.mocked(maxgraphRenderer.renderContextMapGraph).mockRestore();
+    vi.spyOn(maxgraphRenderer, 'renderContextMapGraph').mockImplementation(async (_stage, _graph, _isCurrent, h) => {
+      hooks = h;
+      return { dispose: vi.fn() };
+    });
+    const host = makeHost();
+    const panel = createContextMapPanel({ store: createAppStore(), host, lsp: makeLsp(), onNavigate: makeOnNavigate() });
+    await panel.load();
+    await flush();
+    return { hooks: hooks!, host, panel };
+  }
+
+  test('tooltip weaves the roles into the direction line', async () => {
+    const { hooks, panel } = await mount();
+    expect(hooks.tooltip!(edgeOf({ upstreamRole: 'Supplier', downstreamRole: 'Customer' }))).toBe(
+      'CustomerSupplier: Sales as Supplier → Shipping as Customer',
+    );
+    panel.dispose();
+  });
+
+  test('tooltip: bidirectional + roles compose; markup in a role is escaped', async () => {
+    const { hooks, panel } = await mount();
+    expect(hooks.tooltip!(edgeOf({ bidirectional: true, upstreamRole: '<Role>', downstreamRole: 'B' }))).toBe(
+      'CustomerSupplier: Sales as &lt;Role&gt; ↔ Shipping as B',
+    );
+    panel.dispose();
+  });
+
+  test('tooltip: an edge mapped from a role-less (pre-#483) result tooltips like the symmetric case', async () => {
+    const { buildContextMapGraph } = await import('@/diagrams/contextMapGraph');
+    const g = buildContextMapGraph({
+      contexts: ['Kitchen', 'Delivery'],
+      relations: [{ upstream: 'Kitchen', downstream: 'Delivery', kind: 'Partnership', bidirectional: true, sharedTypes: [], acl: [] }],
+    } as unknown as ContextMapResult);
+    const { hooks, panel } = await mount();
+    expect(hooks.tooltip!(g.edges[0] as ContextMapEdge)).toBe('Partnership: Kitchen ↔ Delivery');
+    panel.dispose();
+  });
+
+  test('details strip badges both ends with a sr-only connector', async () => {
+    const { hooks, host, panel } = await mount();
+    hooks.onRelationSelect!(edgeOf({ upstreamRole: 'Supplier', downstreamRole: 'Customer' }));
+    const details = host.querySelector<HTMLElement>('.ctxmap-details')!;
+    expect(details.hidden).toBe(false);
+    expect(details.querySelector('[data-role-end="upstream"]')!.textContent).toBe('Supplier');
+    expect(details.querySelector('[data-role-end="downstream"]')!.textContent).toBe('Customer');
+    expect(details.querySelectorAll('.koi-sr-only').length).toBe(2);
+    expect(details.querySelector('.ctxmap-details-dir')!.textContent).toBe('Sales as Supplier → Shipping as Customer');
+    panel.dispose();
+  });
+
+  test('details strip: null roles render no pill, no connector, no "null"', async () => {
+    const { hooks, host, panel } = await mount();
+    hooks.onRelationSelect!(edgeOf({ from: 'Kitchen', to: 'Delivery', bidirectional: true }));
+    const details = host.querySelector<HTMLElement>('.ctxmap-details')!;
+    expect(details.querySelectorAll('.ctxmap-details-role').length).toBe(0);
+    expect(details.querySelectorAll('.koi-sr-only').length).toBe(0);
+    expect(details.querySelector('.ctxmap-details-dir')!.textContent).toBe('Kitchen ↔ Delivery');
+    expect(details.innerHTML).not.toContain('null');
+    panel.dispose();
+  });
+
+  test('details strip escapes role markup; selecting null hides and empties it', async () => {
+    const { hooks, host, panel } = await mount();
+    hooks.onRelationSelect!(edgeOf({ upstreamRole: '<Role>' }));
+    const details = host.querySelector<HTMLElement>('.ctxmap-details')!;
+    expect(details.querySelector('[data-role-end="upstream"]')!.textContent).toBe('<Role>');
+    expect(details.innerHTML).toContain('&lt;Role&gt;');
+    hooks.onRelationSelect!(null);
+    expect(details.hidden).toBe(true);
+    expect(details.innerHTML).toBe('');
     panel.dispose();
   });
 });
