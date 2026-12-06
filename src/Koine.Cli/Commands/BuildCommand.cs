@@ -59,11 +59,11 @@ internal class BuildSettings : CommandSettings
     public string? AppMapping { get; init; }
 
     [CommandOption("--app-handler-result <MODE>")]
-    [Description("Application layer: what a command handler returns, void (default), aggregate (the loaded, mutated aggregate root), or readModel (a read-model projection of it).")]
+    [Description("Application layer: what a command handler returns, void (default), aggregate (the loaded, mutated aggregate root), or readModel (a read-model projection of it; falls back to the aggregate when the root has no read model).")]
     public string? AppHandlerResult { get; init; }
 
     [CommandOption("--app-not-found <MODE>")]
-    [Description("Application layer: how a handler treats a missing aggregate, throw (default), nullable (return null, e.g. for a 404), or result (return a Result<T>).")]
+    [Description("Application layer: how a handler treats a missing aggregate, throw (default), nullable (return null, e.g. for a 404), or result (return a Result<T>). Also applies to by-identity query handlers.")]
     public string? AppNotFound { get; init; }
 
     [CommandOption("--app-dispatch-events")]
