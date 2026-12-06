@@ -38,17 +38,17 @@
     "build-storybook": "storybook build"
   },
   "peerDependencies": {
-    "preact": "^10"
+    "preact": "^10 || ^11"
   },
   "devDependencies": {
     "@atypical/eslint-config": "*",
     "@storybook/addon-a11y": "^11.0.2",
     "@storybook/preact-vite": "^11.0.2",
     "@testing-library/preact": "^3.2.6",
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.11",
     "axe-core": "~4.12.1",
     "happy-dom": "^21.0.4",
-    "preact": "^10.29.3",
+    "preact": "^11.3.0",
     "storybook": "^11.0.2",
     "typescript": "~7.0.2",
     "vite": "^8.4.1",
