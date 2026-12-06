@@ -1,4 +1,4 @@
-import type { TargetedDragEvent, TargetedEvent, TargetedKeyboardEvent, TargetedMouseEvent } from 'preact';
+import type { TargetedDragEvent, TargetedKeyboardEvent, TargetedMouseEvent } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, JSX } from 'preact';
 import type { StoreApi } from 'zustand/vanilla';
@@ -112,7 +112,7 @@ import {
 // session mode (#1385/#1396 — see the call below): it ports explorer.ts's `wireInlineEdit` semantics 1:1
 // (Enter commits a valid name, Escape cancels, blur commits-or-cancels, an invalid name stays open) plus
 // the `input.isConnected` blur guard. The create input runs UNCONTROLLED off the hook's `ref`/
-// `defaultValue`; the rename input (rendered by `ExplorerItem`) stays CONTROLLED, keeping its `editValue`.
+// `defaultValue`; the rename input (rendered by `ExplorerItem`) is uncontrolled too, off the same `ref`/`defaultValue` (#1420).
 //
 // DRAG-AND-DROP MOVE (#989 task 6): every row is draggable AND a drop target - a directory accepts a drop
 // INTO itself, a file routes to its own containing directory (so a drop onto a file row is never a dead
@@ -268,15 +268,13 @@ export function ExplorerPanel(props: ExplorerPanelProps): JSX.Element {
   const [focusedToken, setFocusedToken] = useState<string | null>(null);
   const treeRef = useRef<HTMLUListElement>(null);
 
-  // The one open inline create/rename session (#989 task 5) — see {@link EditingState}. `editValue`/
-  // `editInvalid` are SEPARATE state (not nested in `editing`) so a keystroke never touches the `editing`
-  // reference — it changes only twice per edit (start, end), letting a mid-edit re-render leave the same
-  // `<input>` DOM node mounted (see the file-header note above). `editValue` backs ONLY the CONTROLLED
-  // rename input (`ExplorerItem` binds `value=`); the create input runs UNCONTROLLED off the shared hook's
-  // `ref`/`defaultValue` (see the `useEditableField` call below) and reads no value state. `editInvalid`
-  // (the invalid-name mark) is shared by both inputs and clears on the next keystroke.
+  // The one open inline create/rename session (#989 task 5) — see {@link EditingState}. `editInvalid` is
+  // SEPARATE state (not nested in `editing`) so a keystroke never touches the `editing` reference — it
+  // changes only twice per edit (start, end), letting a mid-edit re-render leave the same `<input>` DOM
+  // node mounted. BOTH inputs run UNCONTROLLED off the shared hook's `ref`/`defaultValue` (see the
+  // `useEditableField` call below), so no value state exists. `editInvalid` (the invalid-name mark) is
+  // shared by both inputs and clears on the next keystroke.
   const [editing, setEditing] = useState<EditingState>(null);
-  const [editValue, setEditValue] = useState('');
   const [editInvalid, setEditInvalid] = useState(false);
 
   // Debounce the filter — 110ms, mirroring explorer.ts's `setTimeout(applyFilter, 110)` — so each
@@ -579,8 +577,7 @@ export function ExplorerPanel(props: ExplorerPanelProps): JSX.Element {
       expandExplorerTokens([parentDirToken]);
     }
     setEditing({ kind: 'create', parent: parentDirToken, entryKind: kind });
-    // No `editValue` seed — the create input is uncontrolled (see the hook call below); only the shared
-    // invalid mark needs resetting for the fresh session.
+    // Only the shared invalid mark needs resetting for the fresh session (inputs are uncontrolled).
     setEditInvalid(false);
   };
   const startRename = (token: string): void => {
@@ -588,7 +585,6 @@ export function ExplorerPanel(props: ExplorerPanelProps): JSX.Element {
     const entry = entryIndex.entries.get(token);
     if (!entry) return;
     setEditing({ kind: 'rename', token });
-    setEditValue(entry.name);
     setEditInvalid(false);
   };
 
@@ -642,14 +638,8 @@ export function ExplorerPanel(props: ExplorerPanelProps): JSX.Element {
     ev.stopPropagation();
     editKeyDown(ev);
   };
-  // Typing clears the invalid mark (mirrors explorer.ts's `input` listener). The create input runs
-  // uncontrolled (clearing the mark is all it needs); the rename input is CONTROLLED by `ExplorerItem`, so
-  // it additionally tracks `editValue` here (see `renaming` in `renderEntry`).
-  const onCreateInput = (): void => setEditInvalid(false);
-  const onRenameInput = (ev: TargetedEvent<HTMLInputElement>): void => {
-    setEditValue(ev.currentTarget.value);
-    setEditInvalid(false);
-  };
+  // Typing clears the invalid mark (mirrors explorer.ts's `input` listener); both inputs are uncontrolled.
+  const onEditInput = (): void => setEditInvalid(false);
 
   // Autofocus the create-row input the moment its row appears — the rename input's focus + stem-preselect
   // are owned by `ExplorerItem` (it renders that input), but the create row is built inline below, so it
@@ -859,7 +849,7 @@ export function ExplorerPanel(props: ExplorerPanelProps): JSX.Element {
           title={editInvalid ? INVALID_NAME_TITLE : undefined}
           spellcheck={false}
           defaultValue={editSeedValue}
-          onInput={onCreateInput}
+          onInput={onEditInput}
           onKeyDown={onEditKeyDown}
           onBlur={onEditBlur}
           onClick={(e: TargetedMouseEvent<HTMLInputElement>) => e.stopPropagation()}
@@ -912,7 +902,7 @@ export function ExplorerPanel(props: ExplorerPanelProps): JSX.Element {
     }
 
     const renaming = editing?.kind === 'rename' && editing.token === entry.token
-      ? { value: editValue, invalid: editInvalid, onInput: onRenameInput, onKeyDown: onEditKeyDown, onBlur: onEditBlur }
+      ? { inputRef: editInputRef, defaultValue: editSeedValue, invalid: editInvalid, onInput: onEditInput, onKeyDown: onEditKeyDown, onBlur: onEditBlur }
       : undefined;
 
     // --- drag-and-drop move (#989 task 6): per-row handlers -----------------------------------------------
