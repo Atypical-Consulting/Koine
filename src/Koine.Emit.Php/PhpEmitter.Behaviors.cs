@@ -768,6 +768,20 @@ public sealed partial class PhpEmitter
 
         sb.Append(Indent).Append(") {}\n");
 
+        // Derived members are computed getter methods, as on the C# reference emitter (#1899) --
+        // previously dropped silently. Same reconciled-getter shape as a value object's derived member.
+        foreach (Member m in members.Where(m => MemberAnalysis.IsDerived(m, memberNames)))
+        {
+            sb.Append('\n');
+            WriteMethodDoc(sb, Indent, typeMapper, NoDocParams, m.Type, m.Doc, contextName);
+            sb.Append(Indent).Append("public function ").Append(PhpNaming.MethodName(m.Name)).Append("(): ")
+              .Append(typeMapper.Map(m.Type, contextName)).Append('\n');
+            sb.Append(Indent).Append("{\n");
+            sb.Append(Indent).Append(Indent).Append("return ")
+              .Append(translator.TranslateReconciled(m.Initializer!, PhpExpressionTranslator.NameMode.Property, expectedEnum: null, m.Type)).Append(";\n");
+            sb.Append(Indent).Append("}\n");
+        }
+
         sb.Append("}\n");
 
         return new EmittedFile(

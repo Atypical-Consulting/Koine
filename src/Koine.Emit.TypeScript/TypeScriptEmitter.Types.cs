@@ -867,6 +867,8 @@ public sealed partial class TypeScriptEmitter
         var context = ContextOf(ns);
         var memberNames = new HashSet<string>(ev.Members.Select(m => m.Name), StringComparer.Ordinal);
         var ctorMembers = ev.Members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).ToList();
+        var derived = ev.Members.Where(m => MemberAnalysis.IsDerived(m, memberNames)).ToList();
+        var translator = new TypeScriptExpressionTranslator(emit.Index, ev.Members, emit.EnumMemberToType, typeMapper, context, regexMatchTimeoutMs: _options.RegexMatchTimeoutMs);
 
         var sb = new StringBuilder();
         WriteDoc(sb, ev.Doc, "");
@@ -898,6 +900,28 @@ public sealed partial class TypeScriptEmitter
         }
 
         sb.Append(Indent).Append("}\n");
+
+        // Derived members are computed getters, as on the C# reference emitter (#1899) -- previously
+        // dropped silently. Same reconciled-getter shape as a value object's derived member.
+        foreach (Member m in derived)
+        {
+            sb.Append('\n');
+            WriteDoc(sb, m.Doc, Indent);
+            sb.Append(Indent).Append("get ").Append(TypeScriptNaming.ToCamelCase(m.Name)).Append("(): ")
+              .Append(typeMapper.Map(m.Type, context)).Append(" {\n");
+            if (RefOnly)
+            {
+                sb.Append(Indent).Append(Indent).Append(RefStubStatement).Append('\n');
+            }
+            else
+            {
+                sb.Append(Indent).Append(Indent).Append("return ")
+                  .Append(translator.TranslateReconciled(m.Initializer!, EnumExpected(m, emit.Index, context), m.Type)).Append(";\n");
+            }
+
+            sb.Append(Indent).Append("}\n");
+        }
+
         sb.Append("}\n");
 
         return new EmittedFile(PathFor(ns, KindFolder.Events, name), Assemble(emit, ns, KindFolder.Events, sb.ToString(), name, ev.Span), Kind: KindForFolder(KindFolder.Events));
