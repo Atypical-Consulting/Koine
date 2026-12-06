@@ -434,6 +434,10 @@ public sealed partial class CSharpEmitter : IEmitter
 
         WriteXmlDoc(sb, @enum.Doc ?? "A type-safe smart enum: static instances with value equality.", "");
         WriteObsolete(sb, @enum.Deprecated, "");
+        // System.Text.Json cannot construct a smart enum (private ctor, get-only props), so a JSON
+        // request body with an enum property fails to bind (issue #1966). A self-describing converter
+        // maps it to/from its bare member name, matching the OpenAPI `type: string` contract.
+        sb.Append("[System.Text.Json.Serialization.JsonConverter(typeof(").Append(name).Append("JsonConverter))]\n");
         sb.Append("public sealed class ").Append(name).Append(" : IEquatable<").Append(name).Append(">\n{\n");
 
         // One static readonly instance per member, in declaration order. When the enum
@@ -585,6 +589,15 @@ public sealed partial class CSharpEmitter : IEmitter
           .Append("? right)\n");
         sb.Append(Indent).Append(Indent).Append("=> !(left == right);\n");
 
+        sb.Append("}\n\n");
+
+        sb.Append("public sealed class ").Append(name).Append("JsonConverter : System.Text.Json.Serialization.JsonConverter<").Append(name).Append(">\n{\n");
+        sb.Append(Indent).Append("public override ").Append(name).Append(" Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)\n");
+        sb.Append(Indent).Append(Indent).Append("=> reader.TokenType == System.Text.Json.JsonTokenType.String && ").Append(name).Append(".TryParse(reader.GetString(), out var value)\n");
+        sb.Append(Indent).Append(Indent).Append(Indent).Append("? value\n");
+        sb.Append(Indent).Append(Indent).Append(Indent).Append(": throw new System.Text.Json.JsonException(\"Not a valid ").Append(name).Append(".\");\n\n");
+        sb.Append(Indent).Append("public override void Write(System.Text.Json.Utf8JsonWriter writer, ").Append(name).Append(" value, System.Text.Json.JsonSerializerOptions options)\n");
+        sb.Append(Indent).Append(Indent).Append("=> writer.WriteStringValue(value.Name);\n");
         sb.Append("}\n");
 
         var contents = Assemble(emit, ns, sb.ToString(), usesLinq: true, @enum.Span, out var sourceMap);
