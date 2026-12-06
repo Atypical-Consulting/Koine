@@ -406,6 +406,42 @@ public class R10ServicesTests
         Diagnose(src).ShouldContain(d => d.Code == DiagnosticCodes.PolicyUnknownEvent);
     }
 
+    private const string FactoryPolicyHead = """
+        context Sales {
+          event OrderPlaced { orderId: OrderId }
+          event TicketOpened { ticket: TicketId  order: OrderId }
+          aggregate Support root Ticket {
+            entity Ticket identified by TicketId {
+              order: OrderId
+              create open(order: OrderId) {
+                emit TicketOpened(ticket: id, order: order)
+              }
+            }
+          }
+        """;
+
+    [Fact]
+    public void Policy_may_react_with_a_factory()
+    {
+        Diagnose(FactoryPolicyHead + "\n  policy OpenTicket when OrderPlaced then Ticket.open(order: orderId)\n}")
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Policy_reacting_with_a_factory_still_checks_arguments()
+    {
+        IReadOnlyList<Diagnostic> d = Diagnose(FactoryPolicyHead + "\n  policy OpenTicket when OrderPlaced then Ticket.open(wrong: orderId)\n}");
+        d.ShouldContain(x => x.Code == DiagnosticCodes.PolicyArgMismatch && x.Message.Contains("no parameter 'wrong'"));
+        d.ShouldNotContain(x => x.Code == DiagnosticCodes.PolicyUnknownCommand);
+    }
+
+    [Fact]
+    public void Unknown_policy_reaction_names_both_command_and_factory()
+    {
+        Diagnose(FactoryPolicyHead + "\n  policy P when OrderPlaced then Ticket.bogus(order: orderId)\n}")
+            .ShouldContain(x => x.Code == DiagnosticCodes.PolicyUnknownCommand && x.Message.Contains("command or factory"));
+    }
+
     [Fact]
     public void Policy_on_unknown_command_is_reported()
     {

@@ -184,10 +184,19 @@ A policy expresses a cross-aggregate reaction in the ubiquitous language: *when 
 that command runs on another aggregate.* The argument expression in each `policy_arg` is rooted in
 the event's fields.
 
+The reaction may name a **command** (it runs on an existing instance) or a `create` **factory** (the
+event is what brings the downstream aggregate into existence). Arguments are checked against the
+command's or factory's parameters identically, and a command and a factory can never share a name on
+one root (KOI0802), so the reaction is unambiguous:
+
+```koi
+policy OpenTicket when OrderPlaced then Ticket.open(order: orderId)   // `open` is a `create` factory
+```
+
 :::caution
 Koine deliberately does **not** generate the imperative command call — that would be cross-aggregate
 orchestration, which the model leaves to you. The reaction is captured as a `<remarks>` sketch so
-intent isn't lost. Referencing an unknown event or target command is a diagnostic.
+intent isn't lost. Referencing an unknown event or a target command or factory is a diagnostic.
 :::
 
 ## 13.4 Translation to C#
