@@ -7,6 +7,7 @@ import type { ModelIndex } from '@/model/modelIndex';
 import type { GlossaryEntry } from '@/lsp/lsp';
 import type { GitLogEntry } from '@/host/types';
 import { buildCatalog, normalizeKind, type LauncherSources } from '@/launcher/buildCatalog';
+import type { CatalogEntry } from '@/launcher/catalog';
 
 // Hand-built fixtures standing in for the real model index / git store / command registry — the
 // whole point of `LauncherSources` is that buildCatalog never has to know these are fakes.
@@ -260,6 +261,15 @@ describe('buildCatalog — commands', () => {
     expect(entry.enabled?.()).toBe(false);
     busy = false; // the same live predicate, called again, reflects the workspace op finishing
     expect(entry.enabled?.()).toBe(true);
+  });
+
+  // Extension-contributed palette entries (issue #1937) follow the registry's own commands, keeping the
+  // EXISTING command id they run as `cmdId` so the launcher dispatches them like any other action.
+  test('appends extension-contributed command entries after the registry commands', async () => {
+    const contributed: CatalogEntry = { id: 'ext:acme.check', cat: 'action', title: 'Acme: Check', cmdId: 'check' };
+    const actions = (await buildCatalog({ ...sourcesWithGit, contributedCommands: () => [contributed] }))
+      .filter((e) => e.cat === 'action');
+    expect(actions.map((e) => e.cmdId)).toEqual(['palette.newModel', 'palette.format', 'check']);
   });
 
   test('a command with no enabled() field carries no `enabled` predicate (always activatable)', async () => {

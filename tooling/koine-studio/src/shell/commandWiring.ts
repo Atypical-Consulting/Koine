@@ -19,6 +19,7 @@ import { globalChordFromEvent } from '@/editor/keybindings';
 import { toggleTheme } from '@/settings/theme';
 import { buildOverflowItems, toggleOverflowMenu } from '@/shell/toolbarOverflow';
 import { createLauncher } from '@/launcher/createLauncher';
+import { withContributions } from '@/extensions/contributions';
 import type { LauncherSources } from '@/launcher/buildCatalog';
 import type { LauncherActionDeps } from '@/launcher/actions';
 import type { CatalogEntry } from '@/launcher/catalog';
@@ -251,6 +252,7 @@ export function createCommandWiring(deps: CommandWiringDeps): CommandWiring {
     gitLog: () => (deps.canUseGit ? deps.gitLog() : null),
     canUseGit: deps.canUseGit,
     glossary: () => cachedGlossary,
+    contributedCommands: () => withContributions('commands', []),
   };
 
   // Resolve a symbol / event / rule entry to its declaring file + 0-based range. Prefers the joined diagram
