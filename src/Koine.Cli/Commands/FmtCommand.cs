@@ -22,7 +22,7 @@ internal sealed class FmtSettings : CommandSettings
 /// <summary>Canonically formats .koi source (R17.3).</summary>
 internal sealed class FmtCommand : Command<FmtSettings>
 {
-    protected override int Execute(CommandContext context, FmtSettings settings, CancellationToken cancellationToken)
+    public override int Execute(CommandContext context, FmtSettings settings, CancellationToken cancellationToken)
     {
         if (!SourceLoader.TryReadSources(settings.Path, "file", out var sources, out var exitCode))
         {
