@@ -54,20 +54,52 @@ jobs:
   # 'true' and the .NET job runs. The asymmetry is deliberate: a wrong 'true' wastes ~8 minutes, a
   # wrong 'false' merges a compiler change untested.
   changes:
-    # Same draft gate as build-and-test below: while a PR is a draft the .NET job is skipped anyway, so
-    # there is nothing for this gate to decide — and the fleet pushes a great many draft commits. The
-    # `ready_for_review` trigger type (issue #1481) is what re-runs both on the ready-flip.
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    # Also the DRAFT gate for build-and-test and sandbox-confinement (issue #1968). It runs on every PR
+    # event, drafts included, and reads the PR's LIVE `draft` flag from the API rather than trusting
+    # `github.event.pull_request.draft` — that is the webhook payload frozen at event time. A push
+    # followed within seconds by `gh pr ready` fires a `synchronize` (payload draft: true) and a
+    # `ready_for_review` (draft: false) for the same SHA; GitHub can coalesce them into one run, or
+    # create the stale `synchronize` run LAST so the concurrency group above cancels the real one. Both
+    # were observed (PR #1964, PR #1980), and either way the surviving run executes after the flip yet
+    # skipped everything because its payload said draft. Asking at run time makes any run that executes
+    # after the flip do the real work, whichever payload it carries — and makes a re-run re-ask too.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
     outputs:
+      draft: ${{ steps.draft.outputs.draft }}
       dotnet: ${{ steps.filter.outputs.dotnet }}
     steps:
+      # A payload saying "not a draft" is final: no API call, so read-after-write lag right after
+      # `gh pr ready` can never turn a `ready_for_review` run back into a draft. Only a draft-era payload
+      # is checked against the live flag, and only a live `false` overrides it; a failed call keeps the
+      # payload's verdict — never worse than before #1968. Twin step: the `draft-gate` job in
+      # koine-studio.yml — keep the two in step.
+      - name: Read the PR's live draft state
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PAYLOAD_DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          draft=false
+          if [ "${PAYLOAD_DRAFT}" = true ]; then
+            if live=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.draft'); then
+              [ "${live}" = false ] || draft=true
+            else
+              echo "::warning::Could not read the PR's live draft state; keeping the event payload's draft: true."
+              draft=true
+            fi
+          fi
+          echo "draft=${draft}" >> "${GITHUB_OUTPUT}"
+          echo "Draft: ${draft} (event payload said ${PAYLOAD_DRAFT}, live read said ${live:-not asked})."
+
       - name: Detect whether anything outside the front-end packages changed
         id: filter
+        if: steps.draft.outputs.draft != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -115,20 +147,22 @@ jobs:
 
   build-and-test:
     # Skip draft PRs — they're not ready for review/merge yet, so don't burn CI minutes on every push.
-    # This gate only re-evaluates if the trigger's `types:` above includes `ready_for_review` —
-    # dropping it would let a ready-flip merge with build-and-test permanently SKIPPED (issue #1481).
+    # The draft bit comes from the `changes` gate's LIVE read (issue #1968), not the frozen event
+    # payload; the trigger's `ready_for_review` type (issue #1481) is still what gives a ready-flip
+    # with no push a run of its own — dropping it would let that merge with this job SKIPPED.
     #
     # …and skip front-end-only PRs, per the `changes` gate above (issue #1486). Two subtleties, both
     # load-bearing: (1) a job with `needs:` is skipped whenever that dependency is skipped — which
     # `changes` is on every push to main — so the condition needs a status function (`!cancelled()`)
-    # just to be evaluated at all; (2) the test is `!= 'false'`, NOT `== 'true'`, so a gate that was
-    # skipped, failed, or returned nothing still runs the .NET job. Only a positive "front-end-only"
-    # verdict skips it. Inverting either of these would let a compiler change merge untested.
+    # just to be evaluated at all; (2) the tests are `!= 'true'` / `!= 'false'`, NOT `== 'false'` /
+    # `== 'true'`, so a gate that was skipped, failed, or returned nothing still runs the .NET job.
+    # Only a positive "draft" or "front-end-only" verdict skips it. Inverting either of these would let
+    # a compiler change merge untested.
     needs: changes
     if: >-
       !cancelled()
       && (github.event_name != 'pull_request'
-          || (github.event.pull_request.draft == false
+          || (needs.changes.outputs.draft != 'true'
               && needs.changes.outputs.dotnet != 'false'))
     runs-on: ubuntu-latest
     # Backstop so a hung step (stalled restore, wedged toolchain fetch) fails fast instead
@@ -409,7 +443,7 @@ jobs:
     if: >-
       !cancelled()
       && (github.event_name != 'pull_request'
-          || (github.event.pull_request.draft == false
+          || (needs.changes.outputs.draft != 'true'
               && needs.changes.outputs.dotnet != 'false'))
     strategy:
       fail-fast: false

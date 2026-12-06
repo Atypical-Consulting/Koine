@@ -27,18 +27,66 @@ permissions:
 # so both runs show up for the same head SHA even though only the second one does real work. That's
 # expected/unavoidable from this workflow's YAML (see the issue for the full incident analysis); it is
 # NOT the same thing as two runs racing each other, which this block does prevent.
+# Since #1968 the draft-gate job reads the live draft flag, so a stale `synchronize` run that executes
+# after the flip does real work too, and may show up `cancelled` partway when the other run supersedes it.
+# This block can also cancel the REAL run in favour of a stale one (GitHub does not always create the
+# two runs in event order), which is exactly why the live read exists.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Reads the PR's LIVE `draft` flag for the two jobs below (issue #1968), instead of the frozen
+  # `github.event.pull_request.draft` payload. A push followed within seconds by `gh pr ready` fires a
+  # `synchronize` (payload draft: true) and a `ready_for_review` (draft: false); on PR #1980 GitHub
+  # created the stale `synchronize` run LAST, and the concurrency group above cancelled the real
+  # `ready_for_review` run in its favour — leaving only an all-skipped run. With the live read, the
+  # surviving run executes after the flip and does the real work whichever payload it carries.
+  # A payload saying "not a draft" is final (no API call, so no read-after-write lag after the flip);
+  # only a draft-era payload is checked, only a live `false` overrides it, and a failed call keeps the
+  # payload's verdict. Twin of the `Read the PR's live draft state` step in ci.yml's `changes` job —
+  # keep the two in step.
+  draft-gate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      draft: ${{ steps.draft.outputs.draft }}
+    steps:
+      - name: Read the PR's live draft state
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PAYLOAD_DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          draft=false
+          if [ "${PAYLOAD_DRAFT}" = true ]; then
+            if live=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.draft'); then
+              [ "${live}" = false ] || draft=true
+            else
+              echo "::warning::Could not read the PR's live draft state; keeping the event payload's draft: true."
+              draft=true
+            fi
+          fi
+          echo "draft=${draft}" >> "${GITHUB_OUTPUT}"
+          echo "Draft: ${draft} (event payload said ${PAYLOAD_DRAFT}, live read said ${live:-not asked})."
+
   # Desktop build/test on all 3 OSes via the reusable workflow. bundle/publish stay false in CI:
   # this reproduces the prior inline `studio` job exactly (no installers produced or uploaded).
   studio-desktop:
     # Skip draft PRs — they're not ready for review/merge yet, so don't burn CI minutes on every push.
-    # This gate only re-evaluates if the trigger's `types:` above includes `ready_for_review` —
-    # dropping it would let a ready-flip merge with this job permanently SKIPPED (issue #1481).
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # The draft bit is draft-gate's live read; the trigger's `ready_for_review` type (issue #1481) is
+    # still what gives a ready-flip with no push a run of its own. `!cancelled()` because draft-gate is
+    # skipped on push/workflow_dispatch, and a skipped `needs:` skips this job unless a status function
+    # is present; `!= 'true'` so a failed or skipped gate still runs the job (fail-open).
+    needs: draft-gate
+    if: >-
+      !cancelled()
+      && (github.event_name != 'pull_request' || needs.draft-gate.outputs.draft != 'true')
     uses: ./.github/workflows/studio-build.yml
     with:
       bundle: false
@@ -49,10 +97,11 @@ jobs:
   # static assets. This is the build the docs-site deploy folds into /Koine/studio/.
   studio-web:
     name: studio (web)
-    # Skip draft PRs — they're not ready for review/merge yet, so don't burn CI minutes on every push.
-    # This gate only re-evaluates if the trigger's `types:` above includes `ready_for_review` —
-    # dropping it would let a ready-flip merge with this job permanently SKIPPED (issue #1481).
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # Skip draft PRs — same live draft-gate as studio-desktop above, same reasons.
+    needs: draft-gate
+    if: >-
+      !cancelled()
+      && (github.event_name != 'pull_request' || needs.draft-gate.outputs.draft != 'true')
     runs-on: ubuntu-latest
     # Backstop against a hung step (see the matrix job above); wasm workload install
     # plus the web bundle finish in a couple of minutes warm, well under this cap.

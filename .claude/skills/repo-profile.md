@@ -56,12 +56,18 @@
   all — not even a masked one — so the check-runs API (the #1530 rule above) correctly resolves to
   `skipped` because that's genuinely the only check-run that exists. `mergeStateStatus` still reads
   `CLEAN` throughout (`build-and-test` isn't a required status check), so nothing on the PR's own
-  merge-readiness surface flags the gap. Root cause is believed to be GitHub-side webhook
-  coalescing/deduplication for near-simultaneous events on one head SHA — opaque from this repo's
-  workflow YAML, and #1616's own reproduction attempts (two, including the tightest push→ready timing
-  achievable from a script) both got a fresh real run instead of the gap, confirming it's a
-  low-probability timing race rather than something reliably forceable — so this is a defensive
-  consumer-side rule, not a fix to `ci.yml`/`koine-studio.yml` itself.
+  merge-readiness surface flags the gap. #1616 believed it opaque to the workflow YAML and shipped only
+  the consumer-side rule below; #1968 reproduced it (see next paragraph) and found the YAML half.
+  **Root cause found and fixed in the YAML (#1968).** The draft gate read `github.event.pull_request.draft`
+  — the payload frozen at event time. A push followed within seconds by `gh pr ready` (the sync-with-main
+  → ready-flip sequence every worker runs) fires a `synchronize` (draft: true) and a `ready_for_review`
+  (draft: false) for one SHA; GitHub either coalesces them into one run carrying the draft payload
+  (PR #1964) or creates the stale `synchronize` run *last*, so the workflow's `concurrency`
+  cancel-in-progress kills the real run in its favour (PR #1980, `Koine Studio`). `ci.yml`'s `changes`
+  job and `koine-studio.yml`'s new `draft-gate` job now read the PR's **live** `draft` flag from the API
+  and the draft-gated jobs gate on that output, so any run that executes after the flip does the real
+  work. The rule below stays as a backstop for the residual case (a lone draft-payload run whose gate
+  executes *before* the flip lands), which should now be rare.
   **Corrective rule:** after `gh pr ready`, if the check-runs-API-resolved status (above) for
   `build-and-test` is `skipped` AND the PR's changed files are **not** exclusively under
   `tooling/koine-studio/`/`tooling/koine-ui/` (the same front-end-only test the `changes` job itself
@@ -77,7 +83,9 @@
   *in progress* when a newer one for the same PR starts. But on PR #1657 the earlier (`synchronize`,
   still-draft) trigger had already *completed* (near-instant `skipped`, via the draft-gate) before the
   later (`ready_for_review`) trigger even started — nothing was "in progress" to cancel, so both runs
-  show up for the same head SHA even though only the second one does real work. That second, legitimate
+  show up for the same head SHA even though only the second one does real work (since #1968's live draft
+  read, a stale run that executes after the flip can do real work too, and show `cancelled` when
+  superseded). That second, legitimate
   run then hit its own distinct problem: the `studio (web)` job's `npm ci` step hung for the *entire*
   20-minute job `timeout-minutes`, resolving only as a bare `cancelled` — indistinguishable, from the
   outside, from a masked/superseded run. **This workflow is not a required status check** (`main` has no
