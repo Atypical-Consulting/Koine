@@ -16,7 +16,7 @@ internal sealed class WatchSettings : BuildSettings
 /// <summary>Rebuilds on every .koi change until Ctrl+C.</summary>
 internal sealed class WatchCommand : Command<WatchSettings>
 {
-    protected override int Execute(CommandContext context, WatchSettings settings, CancellationToken cancellationToken)
+    public override int Execute(CommandContext context, WatchSettings settings, CancellationToken cancellationToken)
     {
         if (!settings.TryResolve(out var plan, out var error))
         {
