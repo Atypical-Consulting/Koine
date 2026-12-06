@@ -43,7 +43,7 @@ function ensureWasmWorkload() {
   }
 }
 
-// The wasm SDK writes the browser AppBundle to bin/Release/net10.0/browser-wasm/AppBundle — the
+// The wasm SDK writes the browser AppBundle to bin/Release/net11.0/browser-wasm/AppBundle — the
 // directory that contains `_framework`. Search broadly and prefer the AppBundle/publish output.
 const searchRoot = join(repoRoot, 'src', 'Koine.Wasm', 'bin', 'Release');
 // The source tree the freshness guard compares the published bundle against. It MUST be the whole

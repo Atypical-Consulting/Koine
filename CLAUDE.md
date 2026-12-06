@@ -53,7 +53,7 @@ derive the next semantic version and changelog entry — see
 
 > **Prerequisite:** `Koine.slnx` includes `src/Koine.Wasm` (browser-wasm RID), so a bare
 > `dotnet build` / `dotnet test` over the solution needs the WebAssembly workloads. Install
-> them once: `dotnet workload install wasm-tools wasm-tools-net10 wasm-experimental` (on the .NET 11 SDK). Without them the solution
+> them once: `dotnet workload install wasm-tools wasm-experimental` (on the .NET 11 SDK). Without them the solution
 > restore/build fails on the wasm project. (CI installs the same pair; see `.github/workflows/ci.yml`.)
 
 > **Concurrent worktrees:** agents routinely work this repo from several git worktrees at once, and
