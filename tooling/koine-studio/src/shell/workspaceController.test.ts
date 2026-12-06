@@ -257,7 +257,7 @@ class FakePlatform implements Platform {
   createFolder(folderToken: string, relPath: string): Promise<string> {
     return Promise.resolve(`${folderToken}/${relPath}`);
   }
-  renameEntry(token: string, newName: string): Promise<string> {
+  renameEntry(_folderToken: string, token: string, newName: string): Promise<string> {
     const root = this.rootOf(token);
     const bucket = this.roots.get(root)!;
     const rel = this.relOf(token);
@@ -270,7 +270,7 @@ class FakePlatform implements Platform {
     }
     return Promise.resolve(`${root}/${newRel}`);
   }
-  deleteEntry(token: string): Promise<void> {
+  deleteEntry(_folderToken: string, token: string): Promise<void> {
     this.roots.get(this.rootOf(token))!.delete(this.relOf(token));
     return Promise.resolve();
   }
@@ -2348,7 +2348,7 @@ describe('createWorkspaceController — rekey on rename/move (pin, #982)', () =>
     platform.seed(ROOT_B, 'keep.koi', 'context Keep {}\n');
     // The fake leaves moveEntry unimplemented (it rejects); supply a minimal cross-root move for this pin
     // — it returns the new token under the destination root, mirroring the host's reparent.
-    platform.moveEntry = (async (_token: string, destRoot: string, relPath: string): Promise<string> =>
+    platform.moveEntry = (async (_srcRoot: string, _token: string, destRoot: string, relPath: string): Promise<string> =>
       `${destRoot}/${relPath}`) as unknown as FakePlatform['moveEntry'];
     const trace: string[] = [];
     const lsp = makeLsp(trace);

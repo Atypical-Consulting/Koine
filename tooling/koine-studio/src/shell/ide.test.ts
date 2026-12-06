@@ -382,7 +382,7 @@ class FakePlatform implements Platform {
   renameEntry(): Promise<string> {
     return Promise.reject(new Error('renameEntry not used at boot'));
   }
-  deleteEntry(token: string): Promise<void> {
+  deleteEntry(_folderToken: string, token: string): Promise<void> {
     this.files.delete(this.relOf(token));
     return Promise.resolve();
   }

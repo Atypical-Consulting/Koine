@@ -109,6 +109,7 @@ describe('TauriPlatform.materializeWorkspace persist (seed-once vs wipe-and-rewr
         return `${folder}/${relPath}`;
       }
       if (cmd === 'delete_entry') {
+        expect(payload.root).toBe('/documents/Koine'); // the owning root rides along (#1957)
         stored.delete(payload.token as string);
         return undefined;
       }
@@ -155,7 +156,7 @@ describe('TauriPlatform.materializeWorkspace persist (seed-once vs wipe-and-rewr
     await p.materializeWorkspace('shared', bundled);
 
     expect(stored.get(dir)!.get('a.koi')).toBe('context A {}');
-    expect(invokeMock.mock.calls.filter((c) => c[0] === 'delete_entry')).toContainEqual(['delete_entry', { token: dir }]);
+    expect(invokeMock.mock.calls.filter((c) => c[0] === 'delete_entry')).toContainEqual(['delete_entry', { root: '/documents/Koine', token: dir }]);
   });
 });
 
@@ -185,6 +186,7 @@ describe('TauriPlatform legacy workspace migration (#915)', () => {
 
     await p.defaultWorkspace('model {}');
     expect(moves).toContainEqual({
+      srcRoot: '/appdata/workspaces', // the source's owning root rides along (#1957)
       token: '/appdata/workspaces/billing',
       destFolder: '/documents/Koine',
       newRelPath: 'billing',

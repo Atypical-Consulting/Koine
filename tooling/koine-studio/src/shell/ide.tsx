@@ -1067,7 +1067,7 @@ export function init(hooks: IdeHooks = {}): () => void {
       return;
     }
     try {
-      for (const entry of await platform.listEntries(token)) await platform.deleteEntry(entry.token);
+      for (const entry of await platform.listEntries(token)) await platform.deleteEntry(token, entry.token);
       await platform.createFile(token, 'model.koi', BLANK);
     } catch (e) {
       console.error('resetting the default workspace failed:', e);
