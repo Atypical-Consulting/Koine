@@ -13,6 +13,7 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>Koine.Compiler</PackageId>
+    <KoinePackageReadme>$(MSBuildProjectDirectory)/README.md</KoinePackageReadme>
     <Description>Koine compiler as a platform — embed the DSL→C# compiler, write analyzers (IModelAnalyzer), and ship emitters (IEmitterProvider). The target-agnostic parser + semantic model with a public, contract-gated API.</Description>
     <PackageTags>ddd;domain-driven-design;dsl;compiler;code-generation;source-generator;koine</PackageTags>
   </PropertyGroup>

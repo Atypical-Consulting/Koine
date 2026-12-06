@@ -14,6 +14,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>koine-mcp</ToolCommandName>
     <PackageId>Koine.Mcp</PackageId>
+    <KoinePackageReadme>$(MSBuildProjectDirectory)/README.md</KoinePackageReadme>
     <Description>Koine MCP server — exposes the Koine DSL-for-DDD compiler (validate, compile, format) and the language reference to AI agents over the Model Context Protocol (stdio), so an agent can author a complete domain in .koi.</Description>
   </PropertyGroup>
 
