@@ -51,6 +51,17 @@ public class MemberSeparatorTests
         MembersOf("value V { m: Map<String, Int>, n: Int }", "V").Select(m => m.Name).ShouldBe(["m", "n"]);
 
     [Fact]
+    public void Default_value_expression_followed_by_a_comma_parses_cleanly() =>
+        MembersOf("value V { a: Int = 1 + 2, b: Int }", "V").Select(m => m.Name).ShouldBe(["a", "b"]);
+
+    [Fact]
+    public void Entity_accepts_comma_separated_members_before_an_invariant()
+    {
+        ContextNode ctx = Parse("context C { entity E identified by Id { a: Int, b: Int, invariant a > 0 } }");
+        ctx.AllEntities().Single().Members.Select(m => m.Name).ShouldBe(["a", "b"]);
+    }
+
+    [Fact]
     public void Annotation_after_a_comma_binds_to_the_following_member()
     {
         IReadOnlyList<Member> members = MembersOf("event X { a: T, @since(2) b: Int }", "X");
