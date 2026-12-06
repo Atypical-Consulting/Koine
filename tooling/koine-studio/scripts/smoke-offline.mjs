@@ -192,11 +192,10 @@ async function main() {
     }
     console.log('✓ service worker active and controlling the page');
 
-    // Wait for the (forced-immediate) idle precache to populate the WASM generation cache with the
-    // loader + manifest + framework assets. This matters specifically for the loader: its own cold-start
-    // fetch happens BEFORE the manifest fetch creates the generation cache (see koine-studio-sw.js's
-    // handleLoaderRequest doc), so without the idle precache the loader is never cached and the offline
-    // reload below would fail to import it.
+    // Wait for the (forced-immediate) idle precache to populate the WASM generation cache with
+    // dotnet.js (loader + inlined boot manifest on net11) + the framework assets. The loader's own
+    // cold-start fetch happens BEFORE the manifest parse creates the generation cache, so without the
+    // idle precache it is never cached and the offline reload below would fail to import it.
     const cacheState = await page
       .waitForFunction(
         async () => {
@@ -206,8 +205,7 @@ async function main() {
           const cache = await caches.open(wasmName);
           const keys = (await cache.keys()).map((r) => r.url);
           const hasLoader = keys.some((u) => u.endsWith('/dotnet.js'));
-          const hasManifest = keys.some((u) => u.endsWith('/dotnet.boot.js'));
-          return hasLoader && hasManifest && keys.length >= 5 ? { wasmName, count: keys.length } : false;
+          return hasLoader && keys.length >= 5 ? { wasmName, count: keys.length } : false;
         },
         { timeout: PRECACHE_TIMEOUT_MS, polling: 500 },
       )
