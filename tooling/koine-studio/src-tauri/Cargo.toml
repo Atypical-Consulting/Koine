@@ -46,7 +46,7 @@ portable-pty = "0.9.0"
 # `std` is deliberately absent: snow declares it as `ring/std` rather than `ring?/std`, so enabling it
 # silently pulls `ring` — a C-compiled crate — into the lock for primitives this pattern never uses.
 # Nothing here needs `snow::Error: std::error::Error`; every failure is flattened to an `io::Error`.
-snow = { version = "0.10.0", default-features = false, features = [
+snow = { version = "0.10.3", default-features = false, features = [
     "default-resolver",
     "use-curve25519",
     "use-chacha20poly1305",
