@@ -717,13 +717,13 @@ export function SourceControlPanel(props: {
           <button
             type="button"
             class="koi-sc-file-open"
-            aria-label={`${f.relPath} ${STATUS_LABEL[f.status]}`}
+            aria-label={`${name}${dir ? ` ${dir}` : ''} ${STATUS_LABEL[f.status]}`}
             aria-expanded={expanded}
             onClick={() => void onToggleDiff(f)}
           >
             <span class="koi-sc-name" aria-hidden="true">
               {name}
-            </span>
+            </span>{' '}
             {/* The folder cue — the same trailing-slash convention `relPath` itself already uses — is a
                 separate, non-truncatable sibling (not appended inside `.koi-sc-name`) so a long folder
                 name's ellipsis truncation can never eat the only visual signal that the row is a
@@ -1130,7 +1130,7 @@ export function SourceControlPanel(props: {
                 <button
                   type="button"
                   class="koi-sc-viewall"
-                  aria-label={showAllCommits ? 'Show fewer commits' : 'View all commits'}
+                  aria-label={showAllCommits ? 'Show less commits' : 'View all commits'}
                   title={hasMoreCommits ? undefined : 'All commits are shown'}
                   disabled={!hasMoreCommits}
                   // Expand via revealAllCommits so it ALSO un-collapses the section (the collapse class hides

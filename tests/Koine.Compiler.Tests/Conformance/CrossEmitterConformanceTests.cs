@@ -1322,6 +1322,64 @@ public class CrossEmitterConformanceTests
         TestSupport.RequireOrSkip(phpCheck.ToolchainAvailable, NoPhpToolchainNotice);
     }
 
+    /// <summary>
+    /// Issue #1891 — the SAME guard pointed at a smart-enum associated-data argument (<c>Low(1)</c> on a
+    /// <c>Decimal</c> field). The validator blesses the Int-to-Decimal widening; every code emitter used to
+    /// render the literal unwidened. A decimal-shaped sibling (<c>Mid(0.5)</c>) pins the unchanged path.
+    /// C# is transparent (implicit int-to-decimal), verified by the Roslyn compile.
+    /// </summary>
+    [Fact]
+    public void Smart_enum_decimal_data_int_literal_reconciliation_agrees_across_targets()
+    {
+        const string koi =
+            "context Billing {\n" +
+            "  enum Rate(factor: Decimal) { Low(1) Mid(0.5) }\n" +
+            "}\n";
+
+        (string Name, CompileResult R, string File, string Needle)[] emitted =
+        [
+            ("Java", new KoineCompiler().Compile(koi, new JavaEmitter()), "Rate.java", "Low(java.math.BigDecimal.valueOf(1L))"),
+            ("Kotlin", new KoineCompiler().Compile(koi, new KotlinEmitter()), "Rate.kt", "Low(java.math.BigDecimal.valueOf(1L))"),
+            ("Rust", new KoineCompiler().Compile(koi, new RustEmitter()), "billing.rs", "crate::koine_runtime::dec(\"1\")"),
+            ("TypeScript", new KoineCompiler().Compile(koi, new TypeScriptEmitter()), "Rate.ts", "factor: Decimal.fromInt(1)"),
+            ("Python", new KoineCompiler().Compile(koi, new PythonEmitter()), "rate.py", "Decimal(1)"),
+            ("PHP", new KoineCompiler().Compile(koi, new PhpEmitter()), "Rate.php", @"(new \Koine\Runtime\Decimal('1'))"),
+        ];
+        foreach (var (name, r, file, needle) in emitted)
+        {
+            r.Success.ShouldBeTrue(name + " emit failed:\n" + string.Join("\n", r.Diagnostics.Select(d => d.ToString())));
+            r.Files.Single(f => f.RelativePath.EndsWith(file, StringComparison.Ordinal)).Contents.ShouldContain(needle, customMessage: name);
+        }
+
+        CompileResult cs = new KoineCompiler().Compile(koi, new CSharpEmitter());
+        cs.Success.ShouldBeTrue("C# emit failed");
+        var (asm, csErrors) = TestSupport.Compile(cs.Files.ToList());
+        (asm is not null).ShouldBeTrue("C# smart-enum decimal data failed to compile:\n" + string.Join("\n", csErrors));
+
+        TestSupport.RustCheck rsCheck = TestSupport.CompileRust(emitted[2].R.Files);
+        TestSupport.JavaCheck javaCheck = TestSupport.CompileJava(emitted[0].R.Files);
+        TestSupport.KotlinCheck kotlinCheck = TestSupport.CompileKotlin(emitted[1].R.Files);
+        TestSupport.TypeScriptCheck tsCheck = TestSupport.TypeCheckTypeScript(emitted[3].R.Files);
+        TestSupport.PythonCheck pyCheck = TestSupport.TypeCheckPython(emitted[4].R.Files);
+        TestSupport.PhpCheck phpSyntax = TestSupport.SyntaxCheckPhp(emitted[5].R.Files);
+        TestSupport.PhpCheck phpCheck = TestSupport.TypeCheckPhp(emitted[5].R.Files);
+        if (rsCheck.ToolchainAvailable) { rsCheck.Ok.ShouldBeTrue("Rust:\n" + string.Join("\n", rsCheck.Errors)); }
+        if (javaCheck.ToolchainAvailable) { javaCheck.Ok.ShouldBeTrue("Java:\n" + string.Join("\n", javaCheck.Errors)); }
+        if (kotlinCheck.ToolchainAvailable) { kotlinCheck.Ok.ShouldBeTrue("Kotlin:\n" + string.Join("\n", kotlinCheck.Errors)); }
+        if (tsCheck.ToolchainAvailable) { tsCheck.Ok.ShouldBeTrue("TypeScript:\n" + string.Join("\n", tsCheck.Errors)); }
+        if (pyCheck.ToolchainAvailable) { pyCheck.Ok.ShouldBeTrue("Python:\n" + string.Join("\n", pyCheck.Errors)); }
+        if (phpSyntax.ToolchainAvailable) { phpSyntax.Ok.ShouldBeTrue("PHP syntax:\n" + string.Join("\n", phpSyntax.Errors)); }
+        if (phpCheck.ToolchainAvailable) { phpCheck.Ok.ShouldBeTrue("PHP phpstan:\n" + string.Join("\n", phpCheck.Errors)); }
+
+        TestSupport.RequireOrSkip(rsCheck.ToolchainAvailable, NoRustToolchainNotice);
+        TestSupport.RequireOrSkip(javaCheck.ToolchainAvailable, NoJavaToolchainNotice);
+        TestSupport.RequireOrSkip(kotlinCheck.ToolchainAvailable, NoKotlinToolchainNotice);
+        TestSupport.RequireOrSkip(tsCheck.ToolchainAvailable, NoToolchainNotice);
+        TestSupport.RequireOrSkip(pyCheck.ToolchainAvailable, NoPythonToolchainNotice);
+        TestSupport.RequireOrSkip(phpSyntax.ToolchainAvailable, NoPhpInterpreterNotice);
+        TestSupport.RequireOrSkip(phpCheck.ToolchainAvailable, NoPhpToolchainNotice);
+    }
+
     private static string Verb(bool accepted) => accepted ? "ACCEPTED" : "REJECTED";
 
     // ---- C# side: Roslyn compile + reflective invoke --------------------------------------------
