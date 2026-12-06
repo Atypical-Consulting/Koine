@@ -89,7 +89,9 @@ jobs:
       && (github.event_name != 'pull_request' || needs.draft-gate.outputs.draft != 'true')
     uses: ./.github/workflows/studio-build.yml
     with:
-      bundle: false
+      # A manual dispatch bundles (never publishes) so the macOS bundle gate in studio-build.yml
+      # can be exercised on a real runner without cutting a release (#1919).
+      bundle: ${{ github.event_name == 'workflow_dispatch' }}
       publish: false
 
   # Validate the BROWSER edition of the studio: the Koine.Wasm compiler bundle plus the web
