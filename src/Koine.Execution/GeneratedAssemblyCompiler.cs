@@ -25,9 +25,13 @@ public static class GeneratedAssemblyCompiler
     /// <see cref="AssemblyLoadContext.Default"/> — the historical behaviour, which never unloads — so a
     /// caller that compiles repeatedly (a scenario runner) can pass its own COLLECTIBLE context and
     /// reclaim each generated assembly by unloading it.</para>
+    /// <para>When <paramref name="refuseIoReferences"/> is set, the compilation is first checked against the
+    /// <see cref="EmittedCodePolicy"/> deny-list and a violation is returned as an error without emitting or
+    /// loading anything (issue #1783). Off by default so every other caller is unchanged.</para>
     /// </summary>
     public static (Assembly? Assembly, IReadOnlyList<string> Errors) Compile(
-        IReadOnlyList<EmittedFile> files, bool runRegexGenerator = false, AssemblyLoadContext? loadContext = null)
+        IReadOnlyList<EmittedFile> files, bool runRegexGenerator = false, AssemblyLoadContext? loadContext = null,
+        bool refuseIoReferences = false)
     {
         var trees = files
             .Select(f => CSharpSyntaxTree.ParseText(f.Contents, path: f.RelativePath))
@@ -58,6 +62,13 @@ public static class GeneratedAssemblyCompiler
                 // un-augmented so the missing [GeneratedRegex] body surfaces as a clear CS8795 instead of an
                 // obscure exception.
             }
+        }
+
+        // Defence in depth (#1783): runs on the generator-augmented compilation, before anything is emitted
+        // or loaded. A deny-list over bound symbols — a layer ALONGSIDE the OS sandbox, never a substitute.
+        if (refuseIoReferences && EmittedCodePolicy.Inspect(compilation) is { Count: > 0 } violations)
+        {
+            return (null, violations.Select(EmittedCodePolicy.Describe).ToList());
         }
 
         using var ms = new MemoryStream();

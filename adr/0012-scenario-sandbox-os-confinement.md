@@ -361,3 +361,15 @@ should pay, so the network half is reported as unenforced on every Windows run r
 - **The trust model is unchanged.** Reads stay open on Windows as everywhere else, the network stays
   open there, and a host that cannot derive the token degrades to a note. Executing a model authored by
   someone other than the operator still needs its own review.
+
+## Amendment (issue #1783): static analysis added as a defence-in-depth layer
+
+The static-analysis option above has now been added as `Koine.Execution.EmittedCodePolicy`: before the
+scenario runner emits or loads a generated assembly, a Roslyn semantic-model walk resolves every bound
+symbol and refuses the run, as a not-ok result naming the symbol, namespace, emitted file and line, when it
+binds to a deny-listed namespace or type (file system, network, process, reflection, interop, `Console`,
+`Environment`, `Activator`, `Type.GetType`, ...). A test over every `templates/` entry asserts the emitter's
+default output passes, so an emitter regression reddens `dotnet test`. This is a layer **alongside** the
+OS confinement, never a substitute: it is a deny-list, and `Type.GetType("System.IO.File")` binds only to
+`System.Type` and a string, so reflection by name still defeats it. A green analysis does not make the
+sandbox unnecessary.
