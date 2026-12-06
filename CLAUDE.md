@@ -60,12 +60,15 @@ derive the next semantic version and changelog entry — see
 > `dotnet build`/`dotnet test` share MSBuild's persistent build nodes across ALL of them — the node is
 > keyed by a toolset-derived pipe name, not by working directory. Two worktrees building at the same
 > time can end up on the same node and **deadlock at 0% CPU forever, with no timeout** (issue #1552).
-> `scripts/build/build.sh|.ps1|.cmd` already set `MSBUILDDISABLENODEREUSE=1` and pass `-nodereuse:false`
-> to both commands, and `build.sh` additionally wraps each command in a hard timeout (600s build / 900s
+> `scripts/build/build.sh|.ps1|.cmd` already set `MSBUILDDISABLENODEREUSE=1`, pass `-nodereuse:false`
+> to the build and run the tests with `--no-build`, and `build.sh` additionally wraps each command in a hard timeout (600s build / 900s
 > test by default — override with `KOINE_BUILD_TIMEOUT_SECS`/`KOINE_TEST_TIMEOUT_SECS` if a legitimately
 > slow cold build ever needs more headroom) so a deadlock fails loud instead of hanging silently — use
-> them, or when invoking `dotnet build`/`dotnet test` directly from a worktree, pass `-nodereuse:false`
-> yourself (and set `MSBUILDDISABLENODEREUSE=1`) rather than relying on the bare command.
+> them, or when invoking `dotnet build` directly from a worktree, pass `-nodereuse:false` yourself (and
+> set `MSBUILDDISABLENODEREUSE=1`) rather than relying on the bare command. `dotnet test` runs on
+> Microsoft.Testing.Platform (`global.json`, required by xunit v4): it forwards unknown flags to the test
+> apps, which reject `-nodereuse:false`/`-m:1`, so set `MSBUILDDISABLENODEREUSE=1` and prefer
+> `dotnet test --no-build` after a build.
 >
 > **VBCSCompiler (investigated, no change needed — issue #1565):** the Roslyn C#/VB compiler server
 > shares the same toolset-derived-pipe-name sharing surface as the MSBuild nodes above — but it is a

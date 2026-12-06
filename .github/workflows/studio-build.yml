@@ -132,7 +132,7 @@ jobs:
         run: dotnet publish src/Koine.Cli -p:PublishProfile=${{ matrix.rid }}
 
       - name: Run headless LSP tests
-        run: dotnet test tests/Koine.Compiler.Tests/Koine.Compiler.Tests.csproj -c Release -nodereuse:false --filter "FullyQualifiedName~LspServerTests"
+        run: dotnet test --project tests/Koine.Compiler.Tests/Koine.Compiler.Tests.csproj -c Release --filter "FullyQualifiedName~LspServerTests"
 
       - name: Setup Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
