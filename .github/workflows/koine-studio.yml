@@ -192,8 +192,8 @@ jobs:
       # `npm pack` always runs the package's own `prepack` (`npm run build`) first, so this alone
       # proves both "builds cleanly" and "packs cleanly" — a separate `npm run build` here would just
       # rebuild the same unchanged output the root `postinstall` hook already built during `npm ci`
-      # above. `--dry-run` never touches a registry — no publish, no credentials needed. Actual
-      # publish-on-release is a separate follow-up (needs a release trigger/token decision).
+      # above. `--dry-run` never touches a registry — no publish, no credentials needed. The
+      # actual publish runs from release-please.yml's publish-koine-ui job (npm Trusted Publishing, #943).
       - name: Pack @atypical/koine-ui
         working-directory: tooling/koine-ui
         run: npm pack --dry-run
