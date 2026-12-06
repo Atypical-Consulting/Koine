@@ -1582,6 +1582,7 @@ fn escape_message(rel_path: &str, escape: &PathEscape) -> String {
         PathEscape::Absolute(_) => "must be relative to the workspace folder",
         PathEscape::SymlinkEscape(_) => "resolves outside the workspace folder",
         PathEscape::Malformed(_) => "is not a usable relative path",
+        PathEscape::Unresolvable(_) => "could not be resolved: the folder is missing or unreadable",
     };
     format!("invalid path: {rel_path} ({why})")
 }
