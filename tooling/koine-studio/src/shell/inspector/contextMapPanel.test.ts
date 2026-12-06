@@ -440,9 +440,9 @@ describe('createContextMapPanel — per-end DDD roles on the canvas (#1736)', ()
     const g = buildContextMapGraph({
       contexts: ['Kitchen', 'Delivery'],
       relations: [{ upstream: 'Kitchen', downstream: 'Delivery', kind: 'Partnership', bidirectional: true, sharedTypes: [], acl: [] }],
-    } as unknown as ContextMapResult);
+    });
     const { hooks, panel } = await mount();
-    expect(hooks.tooltip!(g.edges[0] as ContextMapEdge)).toBe('Partnership: Kitchen ↔ Delivery');
+    expect(hooks.tooltip!(g.edges[0])).toBe('Partnership: Kitchen ↔ Delivery');
     panel.dispose();
   });
 

@@ -14,15 +14,16 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>koine-mcp</ToolCommandName>
     <PackageId>Koine.Mcp</PackageId>
+    <KoinePackageReadme>$(MSBuildProjectDirectory)/README.md</KoinePackageReadme>
     <Description>Koine MCP server — exposes the Koine DSL-for-DDD compiler (validate, compile, format) and the language reference to AI agents over the Model Context Protocol (stdio), so an agent can author a complete domain in .koi.</Description>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="ModelContextProtocol" Version="1.4.2" />
+    <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
     <!-- The Streamable HTTP / SSE server transport (WithHttpTransport + MapMcp) lives in the
          ASP.NET Core companion package; it brings the Microsoft.AspNetCore.App framework reference
          transitively. Only the HTTP host (HttpHost) uses it; the stdio host is unaffected. -->
-    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="1.4.2" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
     <!-- Microsoft.Extensions.Hosting (Host.CreateApplicationBuilder, WaitForShutdownAsync) is now
          provided by the Microsoft.AspNetCore.App framework reference below, so it is no longer a
          separate package dependency. -->

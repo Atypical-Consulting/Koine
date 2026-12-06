@@ -1,3 +1,4 @@
+import type { TargetedKeyboardEvent } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import type { SyntaxTreeNode } from '@/lsp/protocol';
@@ -534,7 +535,7 @@ export function SyntaxTreePanel(props: {
   // is the shared router (`shell/rovingTreeNav.ts`, #1105); this supplies a RovingTreeNav over the
   // flattened `Row[]` window, so `focusIndex` reaches — and the deferred `focusRow` scrolls in — rows the
   // virtualization has moved out of the mounted slice.
-  function onKeyDown(ev: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
+  function onKeyDown(ev: TargetedKeyboardEvent<HTMLDivElement>): void {
     if (tree == null) return;
     const navRows = rows;
     if (!navRows.length) return;

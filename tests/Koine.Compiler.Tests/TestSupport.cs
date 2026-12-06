@@ -1720,7 +1720,10 @@ public static class TestSupport
 
         if (OnPath("redocly") is { } redocly && CanRun(redocly, ["--version"]))
         {
-            return new ToolInvocation(redocly, ["lint"]);
+            // Redocly's recommended ruleset fails on Koine's intentionally server-less, scheme-less
+            // documents; the repo-root redocly.yaml turns off just those style rules.
+            string config = RepoPath("redocly.yaml");
+            return new ToolInvocation(redocly, File.Exists(config) ? ["lint", "--config", config] : ["lint"]);
         }
 
         return null;

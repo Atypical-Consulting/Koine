@@ -50,6 +50,13 @@ else
     bad "sidecar signature invalid: $out"
   fi
 
+  # 3b. A sidecar published with a Homebrew .NET SDK links /opt/homebrew dylibs, which
+  # hardened-runtime library validation refuses to load (#1916). The runtime failure names
+  # Brotli, not the SDK, so name the real cause here. Fix: publish with Microsoft's SDK.
+  if otool -L "$sidecar" 2>/dev/null | grep -qE '/opt/homebrew|/usr/local/Cellar'; then
+    bad "sidecar links Homebrew libraries: it was published with a Homebrew .NET SDK. Re-publish with Microsoft's SDK (.pkg or dotnet-install.sh), see tooling/koine-studio/README.md (#1916)"
+  fi
+
   # 4. The sidecar must still RUN after signing. This is the hardened-runtime trap.
   #
   # Bound the wait to real wall-clock time. `timeout`/`gtimeout` are not on stock
@@ -125,6 +132,8 @@ else
   else
     bad "sidecar failed to execute after signing (exit $rc): ${out:-<no output>}"
     case "$out" in
+      *"/opt/homebrew"*)
+        bad "  the sidecar links Homebrew libraries (Homebrew .NET SDK): re-publish with Microsoft's SDK (#1916)" ;;
       *"Failed to create CoreCLR"*)
         bad "  Entitlements.plist is missing or not wired into bundle.macOS.entitlements — see Task 2" ;;
     esac

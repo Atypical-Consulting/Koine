@@ -1,3 +1,4 @@
+import type { TargetedDragEvent, TargetedEvent, TargetedFocusEvent, TargetedKeyboardEvent, TargetedMouseEvent } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { ComponentChildren, JSX } from 'preact';
 import type { FsEntry } from '@/host';
@@ -81,7 +82,7 @@ export interface ExplorerItemProps {
    * `ContextMenu` key opens (#989 task 4). `ExplorerPanel` owns the actual menu; this only forwards the
    * native event so it can call `preventDefault()` and read the click coordinates.
    */
-  onContextMenu: (ev: JSX.TargetedMouseEvent<HTMLDivElement>) => void;
+  onContextMenu: (ev: TargetedMouseEvent<HTMLDivElement>) => void;
   /**
    * Directories only — this directory's already-rendered child rows (recursive `ExplorerItem`s), or
    * `undefined` when collapsed / not a directory. When provided (even an empty array, for an expanded-but-
@@ -134,20 +135,20 @@ export interface ExplorerItemProps {
    * drop-validity/ancestry (`parentMapOf`) and the in-flight `drag`/`dropMark` state (#989 task 6); this
    * component has no drag logic of its own beyond making the row draggable and calling these back.
    */
-  onDragStart: (ev: JSX.TargetedDragEvent<HTMLDivElement>) => void;
-  onDragEnd: (ev: JSX.TargetedDragEvent<HTMLDivElement>) => void;
-  onDragOver: (ev: JSX.TargetedDragEvent<HTMLDivElement>) => void;
-  onDragLeave: (ev: JSX.TargetedDragEvent<HTMLDivElement>) => void;
-  onDrop: (ev: JSX.TargetedDragEvent<HTMLDivElement>) => void;
+  onDragStart: (ev: TargetedDragEvent<HTMLDivElement>) => void;
+  onDragEnd: (ev: TargetedDragEvent<HTMLDivElement>) => void;
+  onDragOver: (ev: TargetedDragEvent<HTMLDivElement>) => void;
+  onDragLeave: (ev: TargetedDragEvent<HTMLDivElement>) => void;
+  onDrop: (ev: TargetedDragEvent<HTMLDivElement>) => void;
 }
 
 /** See {@link ExplorerItemProps.renaming}. */
 export interface ExplorerItemRenamingProps {
   value: string;
   invalid: boolean;
-  onInput: (ev: JSX.TargetedEvent<HTMLInputElement>) => void;
-  onKeyDown: (ev: JSX.TargetedKeyboardEvent<HTMLInputElement>) => void;
-  onBlur: (ev: JSX.TargetedFocusEvent<HTMLInputElement>) => void;
+  onInput: (ev: TargetedEvent<HTMLInputElement>) => void;
+  onKeyDown: (ev: TargetedKeyboardEvent<HTMLInputElement>) => void;
+  onBlur: (ev: TargetedFocusEvent<HTMLInputElement>) => void;
 }
 
 /**

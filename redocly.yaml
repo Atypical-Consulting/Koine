@@ -1,0 +1,13 @@
+# Used by the OpenAPI conformance harness (tests/Koine.Compiler.Tests/TestSupport.cs,
+# ResolveOpenApiValidator) when `redocly` is the validator found on PATH.
+#
+# Koine emits behavior-level OpenAPI: a .koi model describes a bounded context, not a
+# deployment, so there is no `servers` block, and `@auth("role")` names a security scheme the
+# CONSUMER declares (see OpenApiEmitter.Paths.cs -> AddSecurity), so there is no
+# `components/securitySchemes`. These are style/completeness rules, not spec conformance;
+# the emitted documents are valid OpenAPI.
+extends:
+  - recommended
+rules:
+  no-empty-servers: off
+  security-defined: off
