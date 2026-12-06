@@ -9,6 +9,7 @@ links:
   - { type: relates-to, target: 0011 }
   - { type: relates-to, target: 0012 }
   - { type: relates-to, target: 0004 }
+  - { type: relates-to, target: 0025 }
 ---
 
 # Declarative-first extension model for Koine Studio
@@ -83,6 +84,16 @@ This ADR records the decision, not the design. The specs live in #1937 to #1942.
 * The declarative tier's reach depends on the template-pack emitter (#1938) succeeding. If it does not,
   the tier is meaningfully smaller and the spike becomes more urgent.
 * Path containment (#1942) is required regardless of runtime and is not deferred with the executable tier.
+
+### Outcome of the #1940 spike (2026-12-07)
+
+The spike returned a viable substrate (revisit trigger 4). Executable extensions run as **core-module
+WebAssembly behind a Koine-owned, default-deny import ABI**, loaded by a small first-party host with
+no Extism dependency. One artifact loaded unchanged in the Tauri webview, Chrome and Firefox. The
+measurements, the comparison with a JS-VM-in-wasm and with out-of-process .NET, and the rationale are
+recorded in [ADR 0025](0025-executable-extensions-run-as-core-wasm-behind-a-default-deny-abi.md). The
+implementation is #2047. The declarative-first decision above is unchanged: ADR 0025 extends it, and
+supersedes neither this ADR nor ADR 0011/0012.
 
 ### Revisit triggers
 
