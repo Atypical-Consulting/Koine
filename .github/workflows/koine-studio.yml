@@ -89,7 +89,9 @@ jobs:
       && (github.event_name != 'pull_request' || needs.draft-gate.outputs.draft != 'true')
     uses: ./.github/workflows/studio-build.yml
     with:
-      bundle: false
+      # A manual dispatch bundles (never publishes) so the macOS bundle gate in studio-build.yml
+      # can be exercised on a real runner without cutting a release (#1919).
+      bundle: ${{ github.event_name == 'workflow_dispatch' }}
       publish: false
 
   # Validate the BROWSER edition of the studio: the Koine.Wasm compiler bundle plus the web
@@ -192,8 +194,8 @@ jobs:
       # `npm pack` always runs the package's own `prepack` (`npm run build`) first, so this alone
       # proves both "builds cleanly" and "packs cleanly" — a separate `npm run build` here would just
       # rebuild the same unchanged output the root `postinstall` hook already built during `npm ci`
-      # above. `--dry-run` never touches a registry — no publish, no credentials needed. Actual
-      # publish-on-release is a separate follow-up (needs a release trigger/token decision).
+      # above. `--dry-run` never touches a registry — no publish, no credentials needed. The
+      # actual publish runs from release-please.yml's publish-koine-ui job (npm Trusted Publishing, #943).
       - name: Pack @atypical/koine-ui
         working-directory: tooling/koine-ui
         run: npm pack --dry-run

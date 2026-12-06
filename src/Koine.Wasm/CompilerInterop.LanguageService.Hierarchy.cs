@@ -103,12 +103,12 @@ public static partial class CompilerInterop
         var range = SpanRange(item.Span);
         return new WCallHierarchyItem(
             item.Name,
-            item.Kind == CallHierarchyItemKind.Command ? 6 : 24, // LSP SymbolKind: Method=6, Event=24
+            item.Kind switch { CallHierarchyItemKind.Command => 6, CallHierarchyItemKind.IntegrationEvent => 23, _ => 24 }, // LSP SymbolKind: Method=6, Struct=23 (integration event), Event=24
             item.Uri,
             range,
             range,
             new WCallHierarchyData(
-                item.Kind == CallHierarchyItemKind.Command ? "Command" : "Event",
+                item.Kind.ToString(),
                 item.OwningType));
     }
 
@@ -128,8 +128,8 @@ public static partial class CompilerInterop
             return null;
         }
 
-        var kind = string.Equals(dto.Data.ChKind, "Event", StringComparison.Ordinal)
-            ? CallHierarchyItemKind.Event
+        var kind = Enum.TryParse<CallHierarchyItemKind>(dto.Data.ChKind, out var parsed)
+            ? parsed
             : CallHierarchyItemKind.Command;
         return new CallHierarchyItem(dto.Name, kind, dto.Data.OwningType, "", SourceSpan.None);
     }

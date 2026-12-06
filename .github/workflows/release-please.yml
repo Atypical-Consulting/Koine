@@ -66,11 +66,47 @@ jobs:
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
+      koine_ui_released: ${{ steps.release.outputs['tooling/koine-ui--release_created'] }}
     steps:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
         id: release
         with:
           target-branch: main
+
+  # Publish @atypical/koine-ui to npm via Trusted Publishing (OIDC, `id-token: write`) with provenance:
+  # no long-lived NPM_TOKEN. Fires only when release-please cut a release for tooling/koine-ui itself
+  # (its own tag, koine-ui-vX.Y.Z), never for a repo-wide release. Must not fail the release while the
+  # npm side is unconfigured, so the publish step is continue-on-error and says what to do (#943).
+  publish-koine-ui:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.koine_ui_released == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # npm Trusted Publishing OIDC token + provenance attestation
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - run: npm ci
+
+      # Trusted Publishing needs npm >= 11.5.1; the repo pins npm via `packageManager` (#2038).
+      - name: Publish @atypical/koine-ui
+        continue-on-error: true
+        working-directory: tooling/koine-ui
+        run: |
+          if npm publish; then
+            echo "Published @atypical/koine-ui"
+          else
+            echo "::warning::npm publish of @atypical/koine-ui failed. If the package or its trusted publisher is not set up on npmjs.com yet, finish the one-time setup in adr/0024, then re-run this job."
+            exit 1
+          fi
 
   # Self-contained, single-file CLI per OS, attached to the release. Reuses the existing
   # Properties/PublishProfiles/<rid>.pubxml (SelfContained, PublishSingleFile, trimming OFF).
@@ -236,6 +272,7 @@ jobs:
       bundle: ${{ needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch' }}
       publish: ${{ needs.release-please.outputs.release_created == 'true' }}
       tag: ${{ needs.release-please.outputs.tag_name }}
+    secrets: inherit
 
   # Close the release-window race (issue #1913): the release commit bumps Directory.Build.props, which
   # triggers deploy-docs.yml immediately, ~40 minutes before the studio-desktop legs finish uploading
