@@ -241,4 +241,32 @@ public class CallHierarchyTests
         Svc.IncomingCalls(comp, ev)
             .ShouldContain(c => c.From.Kind == CallHierarchyItemKind.Command && c.From.Name == "tick");
     }
+
+    // #1837: `publish` is a distinct call-hierarchy edge (ADR 0019) with its own item kind.
+    [Fact]
+    public void Publish_clause_is_a_distinct_IntegrationEvent_edge_on_the_pizzeria_template()
+    {
+        var files = Directory.GetFiles(TestSupport.RepoPath(Path.Combine("templates", "pizzeria")), "*.koi")
+            .Select(f => new SourceFile("file://" + f, File.ReadAllText(f))).ToArray();
+        var comp = KoineCompilation.Create(files);
+        var ordering = files.Single(f => f.Path.EndsWith("ordering.koi", StringComparison.Ordinal));
+        var (line, character) = PositionOf(ordering.Source, "OrderPlaced", "integration event OrderPlaced");
+
+        var ie = Svc.PrepareCallHierarchy(comp, ordering.Path, line, character).ShouldHaveSingleItem();
+        ie.Kind.ShouldBe(CallHierarchyItemKind.IntegrationEvent);
+
+        Svc.IncomingCalls(comp, ie).ShouldHaveSingleItem().From.ShouldSatisfyAllConditions(
+            f => f.Kind.ShouldBe(CallHierarchyItemKind.Command),
+            f => f.Name.ShouldBe("place"),
+            f => f.OwningType.ShouldBe("Order"));
+
+        var index = comp.SemanticModel.Index;
+        index.CommandsPublishing("OrderPlaced").ShouldContain(("Order", "place"));
+        index.CommandsEmitting("OrderPlaced").ShouldBeEmpty();
+
+        var place = Svc.IncomingCalls(comp, ie).Single().From;
+        var outgoing = Svc.OutgoingCalls(comp, place);
+        outgoing.ShouldContain(c => c.To.Kind == CallHierarchyItemKind.Event && c.To.Name == "OrderPlacedInternally");
+        outgoing.ShouldContain(c => c.To.Kind == CallHierarchyItemKind.IntegrationEvent && c.To.Name == "OrderPlaced");
+    }
 }
