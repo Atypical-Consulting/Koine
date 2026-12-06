@@ -13,7 +13,7 @@ under the project's [Apache-2.0 License](LICENSE).
 ## Prerequisites
 
 - [.NET 11 SDK](https://dotnet.microsoft.com/)
-- For the docs site / playground: Node.js 20+ (only if you touch `website/`)
+- For any front-end work (Studio, `tooling/*`, the docs site / playground): Node.js 26 (see `.nvmrc`) with the npm pinned in the root `package.json` `packageManager` field (`npm@11.21.3`, the npm bundled with Node 26.14). The single root `package-lock.json` must be written with that npm: an older npm silently strips the `libc` fields. Update it from the repo root with `npx npm@11.21.3 install` (or `--package-lock-only`); CI fails on drift.
 
 ## Build & test
 
