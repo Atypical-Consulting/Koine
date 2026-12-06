@@ -92,8 +92,10 @@ WebAssembly behind a Koine-owned, default-deny import ABI**, loaded by a small f
 no Extism dependency. One artifact loaded unchanged in the Tauri webview, Chrome and Firefox. The
 measurements, the comparison with a JS-VM-in-wasm and with out-of-process .NET, and the rationale are
 recorded in [ADR 0025](0025-executable-extensions-run-as-core-wasm-behind-a-default-deny-abi.md). The
-implementation is #2047. The declarative-first decision above is unchanged: ADR 0025 extends it, and
-supersedes neither this ADR nor ADR 0011/0012.
+implementation is #2047. The declarative-first decision above is unchanged. ADR 0025 extends it and
+supersedes neither this ADR nor ADR 0011/0012. It does overturn one argument above. Option 2 said
+core-module wasm had "no browser path for unseen modules", and a JS-hosted loader has one. ADR 0025
+explains which of option 2's costs it accepts.
 
 ### Revisit triggers
 

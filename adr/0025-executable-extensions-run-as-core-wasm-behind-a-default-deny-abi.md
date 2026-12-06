@@ -29,8 +29,11 @@ under its custom-protocol CSP? Is a default-deny ABI workable for a real analyze
 SDK, an npm `2.0.0-rc13` with no commits since 2025-05-14, a safe dependency? What does each candidate
 cost per call?
 
-The spike answered with throwaway prototypes and measurements. The prototypes live in the commits of
-PR #2032 under `spikes/wasm-host/` and are deliberately absent from `main`. All three candidates ran
+The spike answered with throwaway prototypes and measurements. The prototypes and their per-task
+`FINDINGS-*.md` files are deliberately absent from `main`. They live in PR #2032's commits:
+[`3994ccc4` `spikes/wasm-host/`](https://github.com/Atypical-Consulting/Koine/tree/3994ccc4/spikes/wasm-host)
+holds all of them, also reachable as `refs/pull/2032/head~1`. The individual tasks are in
+`cd413bb5` (Tauri probe), `9ccd837d` (A), `5426a99e` (B) and `3994ccc4` (C). All three candidates ran
 the **same** built-in analyzer, `koine.unique-type-names` (KOI0908 and KOI0102), over the **same**
 serialized model view of the six-context `pizzeria` template, plus a 100x replica of it. The C# port
 was proven against the real internal validator, and every port's output was byte-identical to it.
@@ -40,13 +43,17 @@ was proven against the real internal validator, and every port's output was byte
 | | A: core wasm | B: QuickJS-in-wasm | C: out-of-process .NET |
 |---|---|---|---|
 | Hosts reached | Tauri/WKWebView, Chrome 158, Firefox 161, Node 24: **one artifact** | Same four (needs an import map or bundle step) | Desktop and CLI only; **no browser** |
-| Cold start | 0.2 to 1 ms browser, 1.1 ms Node | VM load 12 to 206 ms once, then 1 to 3 ms per extension | **154 ms** (spawn + first call) |
+| Cold start | 0.2 to 1 ms first load in browsers (WKWebView: 3.1 ms mean of 20 re-loads), 1.1 ms Node | VM load 12 to 206 ms once, then 1 to 3 ms per extension | **154 ms** (spawn + first call) |
 | Per call, pizzeria | **9 to 12 µs** browser, 41 µs Node | 72 to 414 µs | 294 µs (in-process baseline 23 µs) |
 | Per call, x100 | 1.2 to 3.3 ms browser, 10 ms Node | 7.7 to 66 ms | 5.6 ms |
 | Artifact | **25.7 KB** guest, zero dependencies | 1.4 KB guest + **503 KB** VM wasm + ~2 MB JS glue | .NET assembly; the runtime ships with the CLI sidecar |
 | Confinement | Import object only (default-deny, link-time); time and memory need a Worker | No host globals; in-thread interrupt (`for(;;)` stopped at 236 ms); per-runtime memory cap | OS level: heap cap, `RLIMIT_CPU` (runaway killed, exit 152), `sandbox-exec` no network and no writes |
 | Author language | Anything targeting wasm (Rust was trivial); TS needs a toolchain | **TypeScript**, Studio's own language | .NET only |
 | Maintenance | ~40-line first-party host; the ABI is ours to version | Own an embedded interpreter and its handle-based FFI | Plugin protocol on top of the harness; no browser story |
+
+Firefox and WebKit clamp `performance.now()` to 1 ms or coarser, so their sub-millisecond figures are
+upper-bound estimates. Each per-call figure includes copying the view into the guest and decoding the
+diagnostics back.
 
 ### Exit criteria, answered
 
@@ -65,14 +72,18 @@ was proven against the real internal validator, and every port's output was byte
    JavaScriptCore, never a later trap. A host that inspects `WebAssembly.Module.imports()` refuses
    ungranted modules before running anything. The boundary cost (copying the view into linear memory
    and decoding diagnostics back) is about 10 µs at realistic size.
-4. **Comparison:** see the table. B buys TypeScript authoring and in-thread runaway control at a 3 to
-   20x per-call cost and the ownership of a VM. C buys the strongest OS confinement but cannot serve
+4. **Comparison:** see the table. B buys TypeScript authoring and in-thread runaway control at a per-call cost
+   of about 7x in Chrome and WKWebView, from 1.5x (Node, x100) up to 41x (Firefox, pizzeria), plus
+   the ownership of a VM. C buys the strongest OS confinement but cannot serve
    the browser host at all.
 
 **Extism JS SDK:** not needed. The property that made it attractive, default-deny imports, belongs to
 the WebAssembly JS API itself, and a ~40-line first-party host enforces it with less surface: no HTTP
 host function and no kernel module. Pinning a stale RC as a security-relevant dependency would make
-Koine its de-facto maintainer.
+Koine its de-facto maintainer. If it were ever adopted, it would need an exact pin (no caret on a
+release candidate) and a vendored copy of its ESM build, so that a republished package could not
+arrive through `npm ci`. Candidate B carries a similar exposure: quickjs-emscripten 0.32.0 is
+actively published but has effectively one maintainer.
 
 ## Considered Options
 
@@ -85,8 +96,9 @@ Koine its de-facto maintainer.
 ## Decision Outcome
 
 Chosen option: "A: core-module wasm behind a Koine-owned default-deny import ABI", because it is the
-only candidate that runs **one artifact on every Studio host**. It was also the fastest and smallest
-measured, and its capability boundary is a static, inspectable import list rather than code Koine has
+only candidate that runs **one artifact on every Studio host**. It was also the fastest candidate in every
+browser host and the smallest artifact. (C was faster than A's Node run on the 100x model: 5.6 ms
+against 10 ms.) Its capability boundary is a static, inspectable import list rather than code Koine has
 to trust.
 
 We will:
@@ -101,9 +113,22 @@ We will:
 * not take the Extism JS SDK as a dependency;
 * implement the frontend half in #2047, starting with the analyzer kind the #1939 manifest reserves.
 
-ADR 0020's declarative-first decision stands unchanged. This ADR fills in its deferred executable tier
-and supersedes neither ADR 0020 nor ADR 0011/0012. In-process .NET analyzers loaded by
-`AnalyzerLoader` (#69) remain **trusted code**, as ADR 0020 records.
+ADR 0020's declarative-first decision stands unchanged, and so do ADR 0011/0012. This ADR fills in
+ADR 0020's deferred executable tier. In-process .NET analyzers loaded by `AnalyzerLoader` (#69)
+remain **trusted code**, as ADR 0020 records.
+
+**It does partially reverse one piece of ADR 0020's reasoning.** ADR 0020 disqualified its option 2,
+core-module wasm, *hosted in .NET*, on three grounds:
+
+* **"No browser path for unseen modules."** The spike disproves this for a JS host. The browser
+  compiles an unseen core module at runtime from bytes.
+* **"Leaves the capability model for us to invent."** This cost is accepted on purpose. The model is
+  one versioned import list, deliberately small, and the host enforces it at link time.
+* **"Forgoes the typed interface contract."** This cost is accepted as well, for lack of any browser
+  Component Model. It is the first item under the revisit triggers below.
+
+The disqualification of a .NET-hosted wasm runtime as the *first* tier stands. Where the two records
+differ on core-module wasm in a JS host, this ADR's measurements govern.
 
 ## Consequences
 
