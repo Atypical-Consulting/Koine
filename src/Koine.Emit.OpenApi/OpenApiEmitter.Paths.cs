@@ -186,8 +186,9 @@ public sealed partial class OpenApiEmitter
             operation.Add("parameters", pathParameters);
         }
 
-        // The parameters become a required JSON request body; a no-argument command carries none.
-        if (command.Parameters.Count > 0)
+        // The parameters become a required JSON request body. A body-taking verb always documents one, even with no
+        // parameters: the emitted [FromBody] 400s on an absent body, so the document must say `{}` is required.
+        if (command.Parameters.Count > 0 || !RouteDerivation.BodylessVerbs.Contains(route.Verb))
         {
             var content = new YamlObject();
             content.Add("application/json", new YamlObject().Add(
@@ -234,8 +235,9 @@ public sealed partial class OpenApiEmitter
             operation.Add("parameters", pathParameters);
         }
 
-        // The parameters become a required JSON request body; a no-argument factory carries none.
-        if (factory.Parameters.Count > 0)
+        // The parameters become a required JSON request body. A body-taking verb always documents one, even with no
+        // parameters: the emitted [FromBody] 400s on an absent body, so the document must say `{}` is required.
+        if (factory.Parameters.Count > 0 || !RouteDerivation.BodylessVerbs.Contains(route.Verb))
         {
             var content = new YamlObject();
             content.Add("application/json", new YamlObject().Add(
@@ -295,7 +297,7 @@ public sealed partial class OpenApiEmitter
             operation.Add("parameters", parameters);
         }
 
-        if (!isBodyless && query.Criteria.Count > 0)
+        if (!isBodyless)
         {
             // Body-taking verb: the whole criteria record documents as a requestBody, mirroring how
             // CommandOperation documents a command's request body.
