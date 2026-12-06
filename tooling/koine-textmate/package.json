@@ -291,7 +291,7 @@
     "vscode-languageclient": "^10.0.0"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.0.0",
     "@types/vscode": "^1.75.0",
     "typescript": "^7.0.0"
   }

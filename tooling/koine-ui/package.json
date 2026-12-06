@@ -45,7 +45,7 @@
     "@storybook/addon-a11y": "^10.4.6",
     "@storybook/preact-vite": "^10.4.6",
     "@testing-library/preact": "^3.2.4",
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.0.0",
     "axe-core": "^4.12.1",
     "happy-dom": "^21.0.0",
     "preact": "^10.24.0",
