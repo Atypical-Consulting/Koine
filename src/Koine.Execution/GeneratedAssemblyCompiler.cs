@@ -51,7 +51,7 @@ public static class GeneratedAssemblyCompiler
             // An OutOfMemoryException is NOT swallowed (#1815): doing so left the regex bodies missing, so the
             // compile "failed" with CS8795 and the caller blamed the emitter for what was a memory-ceiling
             // breach. Let it propagate so ScenarioExecutor names the ceiling.
-            catch (Exception ex) when (ex is not OutOfMemoryException)
+            catch (Exception ex) when (!ScenarioSandbox.IsResourceCeilingBreach(ex))
             {
                 // A generator that loads but throws DURING the run (e.g. Roslyn API drift against this
                 // assembly's pinned Microsoft.CodeAnalysis) must not crash the caller — leave `compilation`
@@ -145,9 +145,10 @@ public static class GeneratedAssemblyCompiler
 
             return incremental.AsSourceGenerator();
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+        catch
         {
-            // A load/instantiation failure (e.g. analyzer built against a newer Roslyn) must not crash the
+            // (Deliberately still swallows OOM: this runs inside a Lazy, which would cache a thrown
+            // exception for the life of the process.) A load/instantiation failure (e.g. analyzer built against a newer Roslyn) must not crash the
             // caller — fall back to a plain compile so the missing method body surfaces as a clear error.
             return null;
         }
