@@ -84,8 +84,10 @@ export function createWorkspaceMutations(ctx: WorkspaceModuleCtx) {
   }
 
   async function handleDelete(entry: FsEntry): Promise<void> {
+    if (st().roots.length === 0) return;
+    const owningRoot = rootOfToken(entry.token) ?? st().roots[0];
     try {
-      await platform.deleteEntry(entry.token);
+      await platform.deleteEntry(owningRoot, entry.token);
     } catch (e) {
       deps.setStatus('could not delete', 'error');
       console.error('deleteEntry failed:', e);
@@ -106,9 +108,11 @@ export function createWorkspaceMutations(ctx: WorkspaceModuleCtx) {
   }
 
   async function handleRename(entry: FsEntry, newName: string): Promise<void> {
+    if (st().roots.length === 0) return;
+    const owningRoot = rootOfToken(entry.token) ?? st().roots[0];
     let newToken: string;
     try {
-      newToken = await platform.renameEntry(entry.token, newName);
+      newToken = await platform.renameEntry(owningRoot, entry.token, newName);
     } catch (e) {
       deps.setStatus('could not rename', 'error');
       console.error('renameEntry failed:', e);
@@ -127,7 +131,7 @@ export function createWorkspaceMutations(ctx: WorkspaceModuleCtx) {
       const dupName = copyName(entry.name, i, entry.kind === 'file');
       const relPath = parentRel ? `${parentRel}/${dupName}` : dupName;
       try {
-        const token = await platform.moveEntry(entry.token, owningRoot, relPath, true);
+        const token = await platform.moveEntry(owningRoot, entry.token, owningRoot, relPath, true);
         await refreshEntries();
         if (entry.kind === 'file' && token.toLowerCase().endsWith('.koi')) await openFileToken(token);
         else await syncOpenKoi(); // a duplicated folder may contain new .koi files
@@ -151,11 +155,12 @@ export function createWorkspaceMutations(ctx: WorkspaceModuleCtx) {
     if (st().roots.length === 0) return;
     // The move targets the destination's owning root (a cross-root drag reparents into that root).
     const owningRoot = rootOfToken(destDirToken) ?? st().roots[0];
+    const srcRoot = rootOfToken(entry.token) ?? st().roots[0];
     const destRel = relOfToken(destDirToken);
     const newRelPath = destRel ? `${destRel}/${entry.name}` : entry.name;
     let newToken: string;
     try {
-      newToken = await platform.moveEntry(entry.token, owningRoot, newRelPath, false);
+      newToken = await platform.moveEntry(srcRoot, entry.token, owningRoot, newRelPath, false);
     } catch (e) {
       // A name clash at the destination is the common, recoverable case — surface it, don't overwrite.
       if (isAlreadyExists(e)) {
