@@ -1,12 +1,12 @@
 ---
 id: 0023
-title: Build on the .NET 11 SDK (projects stay net10.0; Pages ships net11.0 wasm)
+title: Build on the .NET 11 SDK (projects stay net10.0; Koine.Wasm is net11.0)
 status: proposed
 date: 2026-12-06
 tags: [ci, dotnet, wasm]
 ---
 
-# Build on the .NET 11 SDK (projects stay net10.0; Pages ships net11.0 wasm)
+# Build on the .NET 11 SDK (projects stay net10.0; Koine.Wasm is net11.0)
 
 ## Context and Problem Statement
 
@@ -26,14 +26,14 @@ already has only SDK 11.
 ## Decision Outcome
 
 Chosen: "build every job on the .NET 11 SDK; projects keep targeting net10.0". The shared
-`setup-dotnet-wasm` composite defaults to `11.0.x` (GA) and installs `wasm-tools`, `wasm-tools-net10`
-and `wasm-experimental`, so net10.0 and net11.0 browser-wasm builds both work. Only the GitHub Pages
-deploy opts the in-browser `Koine.Wasm` into `net11.0`, through the `KoineWasmTargetFramework`
-property (default `net10.0`). No repo-root `global.json` is added, so local SDKs are not pinned.
+`setup-dotnet-wasm` composite defaults to `11.0.x` (GA) and installs `wasm-tools` and
+`wasm-experimental`. The in-browser `Koine.Wasm` (and its test project) target `net11.0` everywhere,
+because the net10.0 browser-wasm build fails on the .NET 11 SDK (issue #1987); it is declared
+self-contained so the trimmer accepts it. No repo-root `global.json` is added, so local SDKs are not pinned.
 
 ### Consequences
 
 * Good, because CI is independent of which SDK the runner image defaults to and Roslyn 5.6 loads.
 * Good, because the solution's target frameworks (and consumers) do not move.
 * Bad, because contributors need the .NET 11 SDK to build.
-* Bad, because the Pages wasm bundle runs on a different runtime than the net10.0 test builds.
+* Bad, because the wasm bundle runs on a different runtime than the net10.0 libraries it embeds.
