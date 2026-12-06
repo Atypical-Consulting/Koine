@@ -85,7 +85,9 @@ export function createContextMapPanel(deps: ContextMapPanelDeps): ContextMapPane
     if (!('from' in value && 'to' in value)) return null;
     const e = value as ContextMapEdge;
     const arrow = e.bidirectional ? '↔' : '→';
-    const lines = [`${e.label ?? 'relation'}: ${e.from} ${arrow} ${e.to}`];
+    // The rail's "as" phrasing (#1730); a null role leaves the endpoint bare.
+    const end = (name: string, role: string | null): string => (role ? `${name} as ${role}` : name);
+    const lines = [`${e.label ?? 'relation'}: ${end(e.from, e.upstreamRole)} ${arrow} ${end(e.to, e.downstreamRole)}`];
     if (e.sharedTypes.length) lines.push(`Shared: ${e.sharedTypes.join(', ')}`);
     for (const a of e.acl) lines.push(`ACL: ${formatAclMapping(a)}`);
     return lines.map(escapeHtml).join('\n');
@@ -100,7 +102,14 @@ export function createContextMapPanel(deps: ContextMapPanelDeps): ContextMapPane
       return;
     }
     const arrow = edge.bidirectional ? '↔' : '→';
-    const dir = `${escapeHtml(edge.from)} ${arrow} ${escapeHtml(edge.to)}`;
+    // Each end: name + (when the server derived a role) a sr-only " as " connector and a role pill; null -> bare.
+    const end = (name: string, role: string | null, which: 'upstream' | 'downstream'): string =>
+      `<span class="ctxmap-details-end">${escapeHtml(name)}` +
+      (role
+        ? `<span class="koi-sr-only"> as </span><span class="ctxmap-details-role" data-role-end="${which}">${escapeHtml(role)}</span>`
+        : '') +
+      '</span>';
+    const dir = `${end(edge.from, edge.upstreamRole, 'upstream')} ${arrow} ${end(edge.to, edge.downstreamRole, 'downstream')}`;
     const shared = edge.sharedTypes.length ? edge.sharedTypes.map(escapeHtml).join(', ') : '—';
     const acl = edge.acl.length ? edge.acl.map((a) => escapeHtml(formatAclMapping(a))).join('<br>') : '—';
     detailsHost.innerHTML =
