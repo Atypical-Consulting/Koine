@@ -174,7 +174,9 @@ export function createInMemoryCollabBroker(): CollabBroker {
 
       sendRestart(frame: Uint8Array): Promise<void> {
         // Its own channel, fanned out like an update: every other participant, never the sender.
-        if (session) fanOut(session, member, (m) => m.onRestart, frame);
+        // Only the document authority may restart the replica: anyone holding the token could otherwise
+        // replace every other participant's document with a snapshot of their choosing.
+        if (session && session.authorityMember === member) fanOut(session, member, (m) => m.onRestart, frame);
         return Promise.resolve();
       },
 

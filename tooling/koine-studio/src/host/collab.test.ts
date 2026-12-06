@@ -53,6 +53,20 @@ describe('CollabTransport restart frames (in-memory reference broker)', () => {
     expect(toThird).toHaveBeenCalledTimes(1);
   });
 
+  it('drops a restart frame from anyone but the document authority', async () => {
+    const broker = createInMemoryCollabBroker();
+    const host = broker.createTransport();
+    const guest = broker.createTransport();
+    const toHost = vi.fn();
+    host.onRestart?.(toHost);
+    const { token } = await host.start({ mode: 'create', identity: ada });
+    await guest.start({ mode: 'join', token, identity: linus });
+
+    await guest.sendRestart?.(Uint8Array.from([6]));
+
+    expect(toHost).not.toHaveBeenCalled();
+  });
+
   it('never delivers a restart frame as an update, or an update as a restart', async () => {
     const broker = createInMemoryCollabBroker();
     const host = broker.createTransport();

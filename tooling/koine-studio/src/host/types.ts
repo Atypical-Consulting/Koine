@@ -233,7 +233,8 @@ export interface CollabTransport {
    * Broadcast a "replica restarted" frame (#1806): the document authority compacted the CRDT replica and
    * every other participant must adopt the snapshot it carries. Travels on its OWN channel, never the
    * update channel, so a restart can never be mistaken for an ordinary update (or vice versa); the broker
-   * fans it out to every participant except the sender and, exactly like updates, treats it as OPAQUE
+   * fans it out to every participant except the sender (and drops it unless the sender is the document
+   * authority) and, exactly like updates, treats it as OPAQUE
    * bytes. Optional: a transport that omits it (today the desktop sidecar, until its broker learns the
    * frame) simply never compacts. The Rust broker must match `collab.test.ts`'s reference behaviour.
    */

@@ -304,6 +304,8 @@ export function createCollabSession({
   function adoptRestart(bytes: Uint8Array): void {
     const frame = decodeRestart(bytes);
     if (!frame || !doc || state.authority || epoch === frame.epoch) return;
+    // Only ever move FORWARD: a delayed or re-sent older restart must not roll a newer replica back.
+    if (epoch !== null && ((frame.epoch - epoch) & 0xff) >= 128) return;
     const fresh = new Y.Doc();
     Y.applyUpdate(fresh, frame.snapshot, REMOTE_ORIGIN);
     const snapshotText = sharedText(fresh).toJSON();
@@ -314,9 +316,11 @@ export function createCollabSession({
     // while we were offline): it lives only in the retired replica, so it must be re-applied as text.
     // A joiner that has not hydrated yet holds a scratch buffer, not edits, and replays nothing.
     let replay = epoch === null ? null : minimalChange(snapshotText, buffer);
-    // ponytail: if this peer is also missing ops the authority had seen, the span it replays is
-    // insert-only so a peer's own typing is never lost; text it merely hasn't received yet stays.
-    if (replay && isBehind(doc, frame.oldStateVector)) replay = replay.insert ? { ...replay, to: replay.from } : null;
+    // ponytail: a peer that is also missing ops the authority had seen cannot tell its own typing from
+    // what it hasn't received, so it replays only a PURE insertion (nothing of the snapshot in the span) —
+    // exact, never duplicated — and otherwise adopts the snapshot as-is. A real op-level replay would
+    // need the peer's un-acknowledged ops tracked; not worth it at tens-of-KB documents.
+    if (replay && isBehind(doc, frame.oldStateVector)) replay = replay.from === replay.to && replay.insert ? replay : null;
 
     swapReplica(fresh, frame.epoch, 'crdt');
     // Buffer -> snapshot in one dispatch (annotated so the binding does not echo it), then the replay
