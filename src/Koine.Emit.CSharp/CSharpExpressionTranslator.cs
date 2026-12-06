@@ -67,6 +67,11 @@ internal sealed class CSharpExpressionTranslator
         var camelCased = CSharpNaming.ToCamelCase(name);
         var unescaped = camelCased.Length > 0 && camelCased[0] == '@' ? camelCased[1..] : camelCased;
         var baseName = "__" + unescaped;
+        if (IsFoldAccumulatorName(baseName))
+        {
+            baseName += "_"; // `__mm0` + digit suffixes would stay inside the reserved family
+        }
+
         var candidate = baseName;
         for (var n = 2; Collides(candidate); n++)
         {
@@ -79,6 +84,13 @@ internal sealed class CSharpExpressionTranslator
             _memberNames.Any(m => string.Equals(CSharpNaming.ToCamelCase(m), c, StringComparison.Ordinal))
             || _locals.Any(l => string.Equals(EmittedLocalName(l), c, StringComparison.Ordinal));
     }
+
+    // WriteSum/WriteMinMax mint `__sumN`/`__mmN` pattern bindings from a counter that advances AFTER a
+    // let/lambda is mangled, so a candidate cannot be checked against "currently allocated" names;
+    // reserve the whole spelling family instead (#1819).
+    private static bool IsFoldAccumulatorName(string c) =>
+        (c.StartsWith("__sum", StringComparison.Ordinal) && c[5..].All(char.IsAsciiDigit))
+        || (c.StartsWith("__mm", StringComparison.Ordinal) && c[4..].All(char.IsAsciiDigit));
 
     /// <summary>Registers a local (e.g. a command/factory parameter) for the body about to be translated.</summary>
     public void PushLocal(string name, TypeRef? type = null)
