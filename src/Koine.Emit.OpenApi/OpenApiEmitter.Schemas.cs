@@ -265,7 +265,9 @@ public sealed partial class OpenApiEmitter
 
                 if (index.Classify(type.Name) == TypeKind.IdValueObject)
                 {
-                    return Scalar("string", "uuid");
+                    // The identity's own strategy decides the wire type (#1856), not a blanket Guid.
+                    EntityDecl? owner = index.EntityDeclaringIdentity(null, type.Name);
+                    return owner is null ? Scalar("string", "uuid") : IdentitySchema(owner.IdStrategy, owner.IdBackingType);
                 }
 
                 return new YamlObject().Add("type", "object");
