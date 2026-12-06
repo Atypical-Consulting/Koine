@@ -4,7 +4,7 @@ title: Scenario execution runs in a killable child process
 status: proposed
 date: 2026-08-01
 tags: [tooling, scenario-runner, safety]
-links: [{type: relates-to, target: 626}, {type: relates-to, target: 12}]
+links: [{type: relates-to, target: 626}, {type: relates-to, target: 12}, {type: relates-to, target: 20}]
 ---
 
 # Scenario execution runs in a killable child process

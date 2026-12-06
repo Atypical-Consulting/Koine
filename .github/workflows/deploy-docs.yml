@@ -41,6 +41,9 @@ jobs:
     # fast interpreter publish. Relies on the wasm-tools workload already installed below.
     env:
       KOINE_WASM_AOT: 'true'
+      # Build + ship the in-browser Koine.Wasm on .NET 11 (see Koine.Wasm.csproj); the rest of
+      # the solution stays on net10.0 and every other workflow stays on the 10.x SDK.
+      KoineWasmTargetFramework: net11.0
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -119,4 +122,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128 # v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
