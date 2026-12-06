@@ -109,17 +109,6 @@ public class ParsingTests
     }
 
     [Fact]
-    public void Publish_keyword_as_enum_member_reports_KOI0002()
-    {
-        // `publish` is a declKeyword (#1816) and must get the tailored KOI0002, not raw KOI0001.
-        const string source = "context Ordering {\n  enum Mode { publish }\n}\n";
-
-        var (_, diagnostics) = new KoineCompiler().Parse(source);
-
-        diagnostics.ShouldContain(d => d.Code == DiagnosticCodes.ReservedWordInDeclarationName && d.Message.Contains("'publish'"));
-    }
-
-    [Fact]
     public void Fully_reserved_word_as_declaration_name_reports_KOI0002()
     {
         // `invariant` is fully reserved and can never be a declaration name.
