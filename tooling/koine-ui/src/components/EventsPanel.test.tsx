@@ -133,7 +133,7 @@ describe('EventsPanel — Table | Flow toggle (#270)', () => {
     expect(calls[1].scopeKey).toBe('Sales');
 
     // Unmount tears down the live canvas exactly once.
-    unmount();
+    void act(() => unmount());
     expect(calls[1].dispose).toHaveBeenCalledTimes(1);
   });
 

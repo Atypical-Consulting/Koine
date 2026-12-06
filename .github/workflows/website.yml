@@ -52,7 +52,7 @@ jobs:
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           # Astro 7 / Starlight require Node >= 22.12 (matches deploy-docs.yml).
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
           # The repo root is the npm workspace root (tooling/*, website); the workspace's
           # single lockfile lives there, not per-member.
@@ -110,7 +110,7 @@ jobs:
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           # Astro 7 / Starlight require Node >= 22.12 (matches deploy-docs.yml).
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
           # Single workspace lockfile at the repo root (tooling/*, website).
           cache-dependency-path: package-lock.json

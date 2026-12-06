@@ -140,8 +140,8 @@ public enum InlayHintKind { Type, Parameter }
 /// </summary>
 public sealed record InlayHint(int Line, int Character, string Label, InlayHintKind Kind);
 
-/// <summary>The kind of a call-hierarchy item: a command on an entity, or a domain event.</summary>
-public enum CallHierarchyItemKind { Command, Event }
+/// <summary>The kind of a call-hierarchy item: a command on an entity, a domain event, or a published integration event.</summary>
+public enum CallHierarchyItemKind { Command, Event, IntegrationEvent }
 
 /// <summary>
 /// One node of the call hierarchy over the domain call graph (<c>command --emit--> event
@@ -1647,6 +1647,13 @@ public sealed class KoineLanguageService
             return [EventItem(ev.Name, ev)];
         }
 
+        // A published integration event (ADR 0019) -> its own kind, never folded into Event.
+        if (index.Classify(ctx.EnclosingContextName, name) == TypeKind.IntegrationEvent
+            && index.TryGetDecl(ctx.EnclosingContextName, name, out var ie) && ie is IntegrationEventDecl ied)
+        {
+            return [IntegrationEventItem(ied)];
+        }
+
         // Otherwise, a command on an entity. Prefer the policy-reaction qualifier (Target.command),
         // then the unique declaring entity, then the enclosing entity.
         var owner = ResolveCommandOwner(model, name, ctx.TokenBeforePreceding?.Text, ctx.EnclosingTypeName);
@@ -1675,6 +1682,19 @@ public sealed class KoineLanguageService
         var model = compilation.SemanticModel.Model;
         var index = compilation.SemanticModel.Index;
         var calls = new List<CallHierarchyIncomingCall>();
+
+        if (item.Kind == CallHierarchyItemKind.IntegrationEvent)
+        {
+            foreach (var (targetType, commandName) in index.CommandsPublishing(item.Name))
+            {
+                if (CommandItemFor(model, targetType, commandName) is { } from)
+                {
+                    calls.Add(new CallHierarchyIncomingCall(from));
+                }
+            }
+
+            return calls;
+        }
 
         if (item.Kind == CallHierarchyItemKind.Event)
         {
@@ -1733,6 +1753,11 @@ public sealed class KoineLanguageService
         var index = compilation.SemanticModel.Index;
         var calls = new List<CallHierarchyOutgoingCall>();
 
+        if (item.Kind == CallHierarchyItemKind.IntegrationEvent)
+        {
+            return calls; // a policy cannot react to an integration event (out of scope)
+        }
+
         if (item.Kind == CallHierarchyItemKind.Event)
         {
             // What E triggers = the (target, command) reactions of its policies. A CallHierarchyItem
@@ -1761,6 +1786,14 @@ public sealed class KoineLanguageService
             if (FindEvent(index, context: null, eventName) is { } ev)
             {
                 calls.Add(new CallHierarchyOutgoingCall(EventItem(ev.Name, ev)));
+            }
+        }
+
+        foreach (var eventName in index.IntegrationEventsPublishedBy(item.OwningType!, item.Name))
+        {
+            if (index.TryGetDecl(null, eventName, out var ie) && ie is IntegrationEventDecl ied)
+            {
+                calls.Add(new CallHierarchyOutgoingCall(IntegrationEventItem(ied)));
             }
         }
 
@@ -1827,6 +1860,13 @@ public sealed class KoineLanguageService
     {
         var span = ev.NameSpan.IsNone ? ev.Span : ev.NameSpan;
         return new CallHierarchyItem(name, CallHierarchyItemKind.Event, null, span.File ?? "", span);
+    }
+
+    /// <summary>Builds an IntegrationEvent item pointing at the declaration's <c>NameSpan</c>.</summary>
+    private static CallHierarchyItem IntegrationEventItem(IntegrationEventDecl ie)
+    {
+        var span = ie.NameSpan.IsNone ? ie.Span : ie.NameSpan;
+        return new CallHierarchyItem(ie.Name, CallHierarchyItemKind.IntegrationEvent, null, span.File ?? "", span);
     }
 
     /// <summary>The entity command declaration named <paramref name="name"/> on <paramref name="type"/>, or <c>null</c>.</summary>

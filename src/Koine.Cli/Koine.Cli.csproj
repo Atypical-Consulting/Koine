@@ -44,6 +44,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>koine</ToolCommandName>
     <PackageId>Koine.Cli</PackageId>
+    <KoinePackageReadme>$(MSBuildProjectDirectory)/README.md</KoinePackageReadme>
     <Description>Koine — a DSL for Domain-Driven Design. The `koine` CLI builds, formats, watches, scaffolds, and compatibility-checks .koi domain models.</Description>
   </PropertyGroup>
 

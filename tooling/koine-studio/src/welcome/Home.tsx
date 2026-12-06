@@ -12,6 +12,7 @@
 // props + callbacks + `settings/persistence` (`getRecentFolders` & co.). It never subscribes to any
 // IDE-wired store slice (workspace / diagnostics / docViews), which is only populated once the editor
 // boots.
+import type { TargetedKeyboardEvent } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import {
@@ -407,7 +408,7 @@ function Gallery(props: { uid: string; templates: readonly Template[]; onOpenExa
     if (focus) tablistRef.current?.querySelector<HTMLElement>(`[data-level="${l}"]`)?.focus();
   };
 
-  const onTablistKeydown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>): void => {
+  const onTablistKeydown = (e: TargetedKeyboardEvent<HTMLDivElement>): void => {
     const enabled = presentLevels.filter((l) => (levelCounts[l] ?? 0) > 0);
     if (!enabled.length) return;
     const here = Math.max(0, enabled.indexOf(activeLevel));

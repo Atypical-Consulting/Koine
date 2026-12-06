@@ -1,5 +1,5 @@
+import type { TargetedKeyboardEvent } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { JSX } from 'preact';
 import type { StoreApi } from 'zustand/vanilla';
 import type { AppState } from '@/store/index';
 import { useAppStore } from '@/store/hooks';
@@ -442,7 +442,7 @@ function AddPropertyRow(props: { element: InspectorElement; handlers: InspectorH
   const nameRef = useRef<HTMLInputElement>(null);
   const typeRef = useRef<HTMLInputElement>(null);
 
-  function fieldKeyDown(e: JSX.TargetedKeyboardEvent<HTMLInputElement>): void {
+  function fieldKeyDown(e: TargetedKeyboardEvent<HTMLInputElement>): void {
     const input = e.currentTarget;
     if (e.key === 'Enter') {
       e.preventDefault();
