@@ -1279,20 +1279,26 @@ public sealed class SemanticValidator
                     $"policy '{policy.Name}' targets '{reaction.TargetType}', which is not a declared aggregate or entity", reaction.Span));
             }
 
+            // A reaction names a command (on an existing instance) or a `create` factory (the event brings
+            // the aggregate into existence). KOI0802 forbids a factory sharing a command's name, so at most one matches.
             CommandDecl? cmd = targetRoot?.Commands.FirstOrDefault(c => string.Equals(c.Name, reaction.CommandName, StringComparison.OrdinalIgnoreCase));
-            if (targetRoot is not null && cmd is null)
+            FactoryDecl? factory = cmd is null
+                ? targetRoot?.Factories.FirstOrDefault(f => string.Equals(f.Name, reaction.CommandName, StringComparison.OrdinalIgnoreCase))
+                : null;
+            IReadOnlyList<Param>? targetParams = cmd is not null ? cmd.Parameters : factory?.Parameters;
+            if (targetRoot is not null && targetParams is null)
             {
                 diagnostics.Add(Diagnostic.Error(DiagnosticCodes.PolicyUnknownCommand,
-                    $"'{reaction.TargetType}' has no command '{reaction.CommandName}'", reaction.Span));
+                    $"'{reaction.TargetType}' has no command or factory '{reaction.CommandName}'", reaction.Span));
             }
 
             // Reaction argument values resolve against the event's fields.
             TypeScope eventScope = ev is not null ? TypeScope.FromMembers(ev.Members, index) : new TypeScope(Array.Empty<KeyValuePair<string, KoineType>>());
             var checker = new ExpressionChecker(index, resolver, enumMembers, diagnostics);
-            // A command may declare duplicate parameter names (already flagged KOI0504); build the
+            // A command or factory may declare duplicate parameter names (already flagged KOI0504); build the
             // lookup duplicate-tolerantly (first-wins) so the policy validator does not throw on the
             // duplicate key and the real diagnostic — and the rest of the built-in pass — survive (#604).
-            var cmdParams = cmd?.Parameters
+            var cmdParams = targetParams?
                 .GroupBy(p => p.Name, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.First().Type, StringComparer.Ordinal);
             var provided = new HashSet<string>(StringComparer.Ordinal);
@@ -1318,7 +1324,7 @@ public sealed class SemanticValidator
                 if (!cmdParams.TryGetValue(arg.Parameter, out TypeRef? paramType))
                 {
                     diagnostics.Add(Diagnostic.Error(DiagnosticCodes.PolicyArgMismatch,
-                        $"command '{reaction.CommandName}' has no parameter '{arg.Parameter}'", arg.Span));
+                        $"'{reaction.CommandName}' has no parameter '{arg.Parameter}'", arg.Span));
                 }
                 else if (ev is not null)
                 {
@@ -1333,7 +1339,7 @@ public sealed class SemanticValidator
 
             if (cmdParams is not null)
             {
-                foreach (Param p in cmd!.Parameters)
+                foreach (Param p in targetParams!)
                 {
                     if (!provided.Contains(p.Name))
                     {

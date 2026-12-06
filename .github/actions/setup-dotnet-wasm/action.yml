@@ -9,13 +9,15 @@ description: >-
 
 inputs:
   dotnet-version:
-    description: .NET SDK version channel to install.
-    default: '10.0.x'
+    description: >-
+      .NET SDK version channel to install. The repo needs SDK 11 (Koine.Compiler.SourceGen
+      references Microsoft.CodeAnalysis.CSharp 5.6.0); projects still target net10.0.
+    default: '11.0.x'
   dotnet-quality:
     description: >-
-      SDK quality (ga/preview). All projects target net10.0; preview allows a non-GA SDK
-      when the runner image does not yet ship the GA build.
-    default: preview
+      SDK quality (ga/preview). 'preview' can resolve a stale pre-release of an older
+      channel, so default to GA.
+    default: ga
   cache-nuget:
     description: >-
       Restore/save the global NuGet package cache (~/.nuget/packages). Set 'false' for a
@@ -57,10 +59,10 @@ runs:
           ~/.dotnet/packs
           ~/.dotnet/metadata
           ~/.dotnet/sdk-advertising
-        key: ${{ runner.os }}-wasm-workloads-${{ hashFiles('Directory.Build.props') }}
-        restore-keys: ${{ runner.os }}-wasm-workloads-
+        key: ${{ runner.os }}-wasm-workloads-${{ inputs.dotnet-version }}-${{ hashFiles('Directory.Build.props') }}
+        restore-keys: ${{ runner.os }}-wasm-workloads-${{ inputs.dotnet-version }}-
 
     - name: Install wasm workloads
       if: inputs.install-wasm-workloads == 'true'
       shell: bash
-      run: dotnet workload install wasm-tools wasm-experimental
+      run: dotnet workload install wasm-tools wasm-tools-net10 wasm-experimental
