@@ -33,6 +33,34 @@
   line-height: 1.5;
 }
 
+.koi-collab-placeholder-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.85rem;
+}
+
+.koi-collab-dl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--koi-accent) 35%, transparent);
+  color: var(--koi-accent);
+  border-radius: var(--koi-radius-sm);
+  padding: 0.1rem 0.45rem;
+  font-size: var(--koi-text-sm);
+  text-decoration: none;
+}
+
+.koi-collab-dl-alt {
+  color: var(--koi-muted);
+  font-size: var(--koi-text-sm);
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
 /* --- The session panel (#481 Task 4) ---------------------------------------------
    Start / join / leave, the participant list, the invitation, and the save-authority line. Rendered
    inside `.koi-collab` on a host that can broker, so it inherits the shell's padding and gap. */
