@@ -71,7 +71,7 @@
     <!-- Antlr4BuildTasks is build-only (it generates the parser at compile time): PrivateAssets=all
          keeps it out of the package deps. Antlr4.Runtime.Standard is a genuine runtime dependency
          (the generated parser uses it) and MUST flow to package consumers, so it has no PrivateAssets. -->
-    <PackageReference Include="Antlr4BuildTasks" Version="12.14.0" PrivateAssets="all" />
+    <PackageReference Include="Antlr4BuildTasks" Version="13.0.0" PrivateAssets="all" />
     <PackageReference Include="Antlr4.Runtime.Standard" Version="4.13.1" />
   </ItemGroup>
 
