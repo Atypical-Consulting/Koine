@@ -83,7 +83,9 @@
   *in progress* when a newer one for the same PR starts. But on PR #1657 the earlier (`synchronize`,
   still-draft) trigger had already *completed* (near-instant `skipped`, via the draft-gate) before the
   later (`ready_for_review`) trigger even started — nothing was "in progress" to cancel, so both runs
-  show up for the same head SHA even though only the second one does real work. That second, legitimate
+  show up for the same head SHA even though only the second one does real work (since #1968's live draft
+  read, a stale run that executes after the flip can do real work too, and show `cancelled` when
+  superseded). That second, legitimate
   run then hit its own distinct problem: the `studio (web)` job's `npm ci` step hung for the *entire*
   20-minute job `timeout-minutes`, resolving only as a bare `cancelled` — indistinguishable, from the
   outside, from a masked/superseded run. **This workflow is not a required status check** (`main` has no

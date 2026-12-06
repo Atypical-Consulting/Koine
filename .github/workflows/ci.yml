@@ -73,9 +73,11 @@ jobs:
       draft: ${{ steps.draft.outputs.draft }}
       dotnet: ${{ steps.filter.outputs.dotnet }}
     steps:
-      # FAIL-OPEN like the filter below: anything but a literal `true` from the API reads as "not a
-      # draft", so a failed call costs a wasted .NET run, never a skipped one. Twin step: the
-      # `draft-gate` job in koine-studio.yml — keep the two in step.
+      # A payload saying "not a draft" is final: no API call, so read-after-write lag right after
+      # `gh pr ready` can never turn a `ready_for_review` run back into a draft. Only a draft-era payload
+      # is checked against the live flag, and only a live `false` overrides it; a failed call keeps the
+      # payload's verdict — never worse than before #1968. Twin step: the `draft-gate` job in
+      # koine-studio.yml — keep the two in step.
       - name: Read the PR's live draft state
         id: draft
         env:
@@ -83,10 +85,17 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PAYLOAD_DRAFT: ${{ github.event.pull_request.draft }}
         run: |
-          draft=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.draft' 2>/dev/null || true)
-          [ "${draft}" = true ] || draft=false
+          draft=false
+          if [ "${PAYLOAD_DRAFT}" = true ]; then
+            if live=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.draft'); then
+              [ "${live}" = false ] || draft=true
+            else
+              echo "::warning::Could not read the PR's live draft state; keeping the event payload's draft: true."
+              draft=true
+            fi
+          fi
           echo "draft=${draft}" >> "${GITHUB_OUTPUT}"
-          echo "Live draft state: ${draft} (event payload said ${PAYLOAD_DRAFT})."
+          echo "Draft: ${draft} (event payload said ${PAYLOAD_DRAFT}, live read said ${live:-not asked})."
 
       - name: Detect whether anything outside the front-end packages changed
         id: filter

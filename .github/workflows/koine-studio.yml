@@ -27,6 +27,10 @@ permissions:
 # so both runs show up for the same head SHA even though only the second one does real work. That's
 # expected/unavoidable from this workflow's YAML (see the issue for the full incident analysis); it is
 # NOT the same thing as two runs racing each other, which this block does prevent.
+# Since #1968 the draft-gate job reads the live draft flag, so a stale `synchronize` run that executes
+# after the flip does real work too, and may show up `cancelled` partway when the other run supersedes it.
+# This block can also cancel the REAL run in favour of a stale one (GitHub does not always create the
+# two runs in event order), which is exactly why the live read exists.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -38,8 +42,10 @@ jobs:
   # created the stale `synchronize` run LAST, and the concurrency group above cancelled the real
   # `ready_for_review` run in its favour — leaving only an all-skipped run. With the live read, the
   # surviving run executes after the flip and does the real work whichever payload it carries.
-  # FAIL-OPEN: anything but a literal `true` reads as "not a draft". Twin of the `Read the PR's live
-  # draft state` step in ci.yml's `changes` job — keep the two in step.
+  # A payload saying "not a draft" is final (no API call, so no read-after-write lag after the flip);
+  # only a draft-era payload is checked, only a live `false` overrides it, and a failed call keeps the
+  # payload's verdict. Twin of the `Read the PR's live draft state` step in ci.yml's `changes` job —
+  # keep the two in step.
   draft-gate:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -57,10 +63,17 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PAYLOAD_DRAFT: ${{ github.event.pull_request.draft }}
         run: |
-          draft=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.draft' 2>/dev/null || true)
-          [ "${draft}" = true ] || draft=false
+          draft=false
+          if [ "${PAYLOAD_DRAFT}" = true ]; then
+            if live=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.draft'); then
+              [ "${live}" = false ] || draft=true
+            else
+              echo "::warning::Could not read the PR's live draft state; keeping the event payload's draft: true."
+              draft=true
+            fi
+          fi
           echo "draft=${draft}" >> "${GITHUB_OUTPUT}"
-          echo "Live draft state: ${draft} (event payload said ${PAYLOAD_DRAFT})."
+          echo "Draft: ${draft} (event payload said ${PAYLOAD_DRAFT}, live read said ${live:-not asked})."
 
   # Desktop build/test on all 3 OSes via the reusable workflow. bundle/publish stay false in CI:
   # this reproduces the prior inline `studio` job exactly (no installers produced or uploaded).
