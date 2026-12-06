@@ -3695,4 +3695,82 @@ public class PhpConformanceTests
         types.Errors.ShouldContain(e => e.Contains("$sku", StringComparison.Ordinal) && e.Contains("Missing parameter", StringComparison.Ordinal));
         types.Errors.ShouldContain(e => e.Contains("$origin", StringComparison.Ordinal) && e.Contains("Missing parameter", StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// #1928: an explicit-id factory (<c>FactoryIdSource.Alias</c>: the identity parameter
+    /// <c>bookId</c> is aliased to <c>$id</c>) that also leaves a required member (<c>subtitle</c>)
+    /// unsourced. The named-argument fallback must keep the aliased identity bound and omit only the
+    /// unsourced slot.
+    /// </summary>
+    [Fact]
+    public void Explicit_id_factory_with_an_unsourced_required_field_uses_named_args_and_keeps_the_id()
+    {
+        const string src =
+            "context Catalog {\n" +
+            "  entity Book identified by BookId as natural(String) {\n" +
+            "    subtitle: String\n" +
+            "    title: String\n" +
+            "    create register(bookId: BookId, title: String) {\n" +
+            "      title -> title\n" +
+            "    }\n" +
+            "  }\n" +
+            "}\n";
+
+        var result = new KoineCompiler().Compile(src, new PhpEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var book = result.Files.Single(f => f.RelativePath.EndsWith("Book.php", StringComparison.Ordinal)).Contents;
+
+        book.ShouldContain("$id = $bookId;");
+        book.ShouldContain("new self(id: $id, title: $title)");
+        book.ShouldNotContain("new self($id, $title)");
+        book.ShouldNotContain("subtitle: ");
+
+        var syntax = TestSupport.SyntaxCheckPhp(result.Files);
+        TestSupport.RequireOrSkip(syntax.ToolchainAvailable, NoInterpreterNotice);
+        syntax.Ok.ShouldBeTrue("emitted PHP should parse (php -l):\n" + string.Join("\n", syntax.Errors));
+
+        var types = TestSupport.TypeCheckPhp(result.Files);
+        TestSupport.RequireOrSkip(types.ToolchainAvailable, NoToolchainNotice);
+        types.Ok.ShouldBeFalse();
+        types.Errors.ShouldContain(e => e.Contains("$subtitle", StringComparison.Ordinal) && e.Contains("Missing parameter", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// #1928: the unsourced required member is value-object-typed rather than a scalar. The emitter
+    /// has no type-based branching, so the slot is omitted from the named call exactly as for a scalar.
+    /// </summary>
+    [Fact]
+    public void Factory_with_an_unsourced_value_object_typed_required_field_omits_the_slot()
+    {
+        const string src =
+            "context Shop {\n" +
+            "  value Sku {\n" +
+            "    code: String\n" +
+            "  }\n" +
+            "  entity Product identified by ProductId {\n" +
+            "    sku: Sku\n" +
+            "    label: String\n" +
+            "    create make(label: String) {\n" +
+            "    }\n" +
+            "  }\n" +
+            "}\n";
+
+        var result = new KoineCompiler().Compile(src, new PhpEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var product = result.Files.Single(f => f.RelativePath.EndsWith("Product.php", StringComparison.Ordinal)).Contents;
+
+        product.ShouldContain("new self(id: $id, label: $label)");
+        product.ShouldNotContain("new self($id, $label)");
+
+        var syntax = TestSupport.SyntaxCheckPhp(result.Files);
+        TestSupport.RequireOrSkip(syntax.ToolchainAvailable, NoInterpreterNotice);
+        syntax.Ok.ShouldBeTrue("emitted PHP should parse (php -l):\n" + string.Join("\n", syntax.Errors));
+
+        var types = TestSupport.TypeCheckPhp(result.Files);
+        TestSupport.RequireOrSkip(types.ToolchainAvailable, NoToolchainNotice);
+        types.Ok.ShouldBeFalse();
+        types.Errors.ShouldContain(e => e.Contains("$sku", StringComparison.Ordinal) && e.Contains("Missing parameter", StringComparison.Ordinal));
+    }
 }
