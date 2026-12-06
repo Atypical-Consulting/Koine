@@ -169,6 +169,8 @@ Koine Studio surfaces the **enriched** language server, the same one the VS Code
   the option detail) and description (as the info panel). The secret API key is never part of the
   document, so it can never appear in a hover or completion.
 
+  ![The Settings view in JSON mode: hovering the editor.tabSize key shows a tooltip with the option title "Tab size" in bold and its description "Indent width in spaces."](../../../assets/studio-settings-json-hover.png)
+
 :::note
 Studio is an MVP. The feature set above is what the shared language server provides and what the app
 wires up today — it is not a full replacement for a general-purpose editor.
