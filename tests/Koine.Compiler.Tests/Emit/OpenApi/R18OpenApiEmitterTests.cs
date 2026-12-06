@@ -883,4 +883,34 @@ public class R18OpenApiEmitterTests(ITestOutputHelper output)
             new[] { new SourceFile("ordering.koi", Model.Replace("@post\n", "")) }, new OpenApiEmitter());
         get.Files.ShouldHaveSingleItem().Contents.ShouldNotContain("requestBody:");
     }
+
+    /// <summary>#1856: an explicit-id route parameter / body property of a non-Guid identity must not be
+    /// documented as <c>format: uuid</c>.</summary>
+    [Theory]
+    [InlineData("natural(String)", "type: string")]
+    [InlineData("natural(Int)", "type: integer")]
+    [InlineData("sequence", "type: integer")]
+    public void A_non_guid_identity_bound_as_a_route_parameter_is_not_a_uuid(string strategy, string expected)
+    {
+        string src = $$"""
+            context Library {
+              aggregate Books root Book {
+                entity Book identified by BookId as {{strategy}} {
+                  title: String
+
+                  @route("/books/{id}")
+                  create register(id: BookId, title: String) {
+                  }
+                }
+              }
+            }
+            """;
+        var result = new KoineCompiler().Compile(
+            new[] { new SourceFile("library.koi", src) }, new OpenApiEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var yaml = result.Files.ShouldHaveSingleItem().Contents;
+        yaml.ShouldNotContain("format: uuid");
+        yaml.ShouldContain(expected);
+    }
 }

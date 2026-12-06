@@ -1031,7 +1031,6 @@ export function ExplorerPanel(props: ExplorerPanelProps): JSX.Element {
         role="treeitem"
         aria-level={1}
         aria-expanded="true"
-        aria-label={`Files in ${name}`}
         data-root={group.root}
         tabIndex={-1}
       >

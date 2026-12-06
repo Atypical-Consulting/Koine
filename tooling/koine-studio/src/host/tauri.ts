@@ -504,14 +504,15 @@ export class TauriPlatform implements Platform {
     files: { relPath: string; contents: string }[],
     persist = false,
   ): Promise<string | null> {
-    const dir = await join(await this.workspacesRoot(), name);
+    const root = await this.workspacesRoot();
+    const dir = await join(root, name);
     if (persist) {
       const existing = await this.listKoiFiles(dir).catch(() => [] as KoiFile[]);
       if (existing.length === 0) for (const f of files) await this.createFile(dir, f.relPath, f.contents);
       return dir;
     }
     try {
-      await invoke('delete_entry', { token: dir }); // discard a previous copy
+      await this.deleteEntry(root, dir); // discard a previous copy
     } catch {
       // not present — nothing to clear
     }
@@ -557,13 +558,14 @@ export class TauriPlatform implements Platform {
       const legacy = await this.listEntries(legacyWorkspaces).catch(() => [] as FsEntry[]);
       for (const entry of legacy) {
         if (entry.kind !== 'dir') continue;
-        await this.moveEntry(entry.token, root, entry.name, false).catch(() => undefined);
+        await this.moveEntry(legacyWorkspaces, entry.token, root, entry.name, false).catch(() => undefined);
       }
 
       // Move the legacy default scratch workspace to <documentDir>/Koine/Untitled if it holds anything.
       const legacyUntitled = await join(appData, 'Untitled');
       const untitled = await this.listEntries(legacyUntitled).catch(() => [] as FsEntry[]);
-      if (untitled.length > 0) await this.moveEntry(legacyUntitled, root, 'Untitled', false).catch(() => undefined);
+      if (untitled.length > 0)
+        await this.moveEntry(appData, legacyUntitled, root, 'Untitled', false).catch(() => undefined);
     } catch {
       // best effort — never block boot on a migration failure; legacy tokens remain restorable
     }
@@ -789,16 +791,23 @@ export class TauriPlatform implements Platform {
     return invoke<string>('create_folder', { folder: folderToken, relPath });
   }
 
-  renameEntry(token: string, newName: string): Promise<string> {
-    return invoke<string>('rename_entry', { token, newName });
+  renameEntry(folderToken: string, token: string, newName: string): Promise<string> {
+    return invoke<string>('rename_entry', { root: folderToken, token, newName });
   }
 
-  deleteEntry(token: string): Promise<void> {
-    return invoke('delete_entry', { token });
+  deleteEntry(folderToken: string, token: string): Promise<void> {
+    return invoke('delete_entry', { root: folderToken, token });
   }
 
-  moveEntry(token: string, destFolderToken: string, newRelPath: string, copy?: boolean): Promise<string> {
+  moveEntry(
+    srcFolderToken: string,
+    token: string,
+    destFolderToken: string,
+    newRelPath: string,
+    copy?: boolean,
+  ): Promise<string> {
     return invoke<string>('move_entry', {
+      srcRoot: srcFolderToken,
       token,
       destFolder: destFolderToken,
       newRelPath,

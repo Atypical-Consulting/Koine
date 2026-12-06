@@ -96,13 +96,14 @@ public sealed partial class PhpEmitter
         foreach (Member m in derived)
         {
             sb.Append('\n');
-            WriteMethodDoc(sb, Indent, typeMapper, NoDocParams, m.Type, m.Doc, contextName);
+            var getterType = translator.NarrowDerivedType(m.Initializer!, m.Type);
+            WriteMethodDoc(sb, Indent, typeMapper, NoDocParams, getterType, m.Doc, contextName);
             var methodName = PhpNaming.MethodName(m.Name);
-            var returnType = typeMapper.Map(m.Type, contextName);
+            var returnType = typeMapper.Map(getterType, contextName);
             sb.Append(Indent).Append("public function ").Append(methodName).Append("(): ").Append(returnType).Append('\n');
             sb.Append(Indent).Append("{\n");
             sb.Append(Indent).Append(Indent).Append("return ")
-              .Append(translator.TranslateReconciled(m.Initializer!, PhpExpressionTranslator.NameMode.Property, expectedEnum: null, m.Type)).Append(";\n");
+              .Append(translator.TranslateReconciled(m.Initializer!, PhpExpressionTranslator.NameMode.Property, expectedEnum: null, getterType)).Append(";\n");
             sb.Append(Indent).Append("}\n");
         }
 
