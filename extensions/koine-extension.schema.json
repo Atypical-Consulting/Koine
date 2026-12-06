@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://koine.dev/extensions/koine-extension.schema.json",
+  "title": "Koine extension manifest",
+  "description": "Describes a declarative Koine Studio extension (Stage 0 of the extension epic, ADR 0020). One koine-extension.json sits at the root of the extension's folder. The extension contributes data only — themes, snippets, templates, palette commands, settings, MCP servers, export presets and severity profiles — and never executable code. The id must equal the folder name and every path must resolve inside the folder; those and the other cross-field rules are enforced by Koine.Compiler's ExtensionManifestValidator (KOI5001–KOI5009).",
+  "type": "object",
+  "required": ["id", "name", "version", "apiVersion", "description", "license"],
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$"
+    },
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A path relative to the extension folder. It MUST resolve inside the folder (KOI5003)."
+    },
+    "nonEmptyString": { "type": "string", "minLength": 1 },
+    "stringArray": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+  },
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "The schema URL, for editor completion."
+    },
+    "id": {
+      "$ref": "#/$defs/id",
+      "description": "Stable identifier for the extension. MUST equal the extension's folder name (KOI5001), and prefixes every setting it contributes (KOI5005)."
+    },
+    "name": {
+      "$ref": "#/$defs/nonEmptyString",
+      "description": "Human-readable display name (e.g. \"Acme Dark\")."
+    },
+    "version": {
+      "$ref": "#/$defs/semver",
+      "description": "The extension's own semantic version (KOI5002)."
+    },
+    "apiVersion": {
+      "$ref": "#/$defs/semver",
+      "description": "The semantic version of the Koine extension API this manifest targets (KOI5002). Negotiated against a never-raised floor in Stage 1."
+    },
+    "description": {
+      "$ref": "#/$defs/nonEmptyString",
+      "description": "A paragraph describing what the extension contributes."
+    },
+    "license": {
+      "$ref": "#/$defs/nonEmptyString",
+      "description": "An SPDX license identifier (e.g. \"MIT\")."
+    },
+    "author": {
+      "$ref": "#/$defs/nonEmptyString",
+      "description": "The author or publisher."
+    },
+    "repository": {
+      "$ref": "#/$defs/nonEmptyString",
+      "description": "The extension's source repository URL."
+    },
+    "icon": {
+      "$ref": "#/$defs/nonEmptyString",
+      "description": "An icon identifier (e.g. an emoji) for the extension card."
+    },
+    "tags": {
+      "$ref": "#/$defs/stringArray",
+      "description": "Free-form keywords for search and filtering."
+    },
+    "capabilities": {
+      "type": "array",
+      "description": "What the extension asks to reach. Every kind is deny-by-default; Stage 0 parses and kind-checks these (KOI5008) but grants nothing, because nothing declarative needs a grant.",
+      "items": {
+        "type": "object",
+        "required": ["kind"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": ["fs:read", "fs:write", "net:fetch", "process:exec", "settings:write"],
+            "description": "The capability kind."
+          },
+          "description": {
+            "type": "string",
+            "description": "The author's rationale, shown to the user as plain text attributed to the author."
+          },
+          "paths": { "$ref": "#/$defs/stringArray", "description": "Path globs relative to the workspace (fs:read, fs:write)." },
+          "hosts": { "$ref": "#/$defs/stringArray", "description": "Host allowlist (net:fetch)." },
+          "command": { "$ref": "#/$defs/nonEmptyString", "description": "The command to launch (process:exec)." },
+          "args": { "$ref": "#/$defs/stringArray", "description": "The command's arguments (process:exec)." },
+          "keyPrefixes": { "$ref": "#/$defs/stringArray", "description": "Settings key prefixes the extension may write (settings:write)." }
+        }
+      }
+    },
+    "contributes": {
+      "type": "object",
+      "description": "The declarative contributions, one key per Studio registry. Any other key is an error (KOI5006): the executable kinds (analyzers, emitters, panels, diagramRenderers, languageServers) are reserved for a later stage and rejected as not yet supported.",
+      "additionalProperties": false,
+      "properties": {
+        "themes": {
+          "type": "array",
+          "description": "Colour themes. A theme must satisfy the Concept-Colors contract (ADR 0004).",
+          "items": {
+            "type": "object",
+            "required": ["id", "label", "path"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "label": { "$ref": "#/$defs/nonEmptyString" },
+              "path": { "$ref": "#/$defs/relativePath", "description": "The theme's token file." }
+            }
+          }
+        },
+        "snippets": {
+          "type": "array",
+          "description": "Editor snippet files, per language.",
+          "items": {
+            "type": "object",
+            "required": ["language", "path"],
+            "additionalProperties": false,
+            "properties": {
+              "language": { "$ref": "#/$defs/nonEmptyString", "description": "The editor language (e.g. \"koine\")." },
+              "path": { "$ref": "#/$defs/relativePath", "description": "The snippet file." }
+            }
+          }
+        },
+        "templates": {
+          "type": "array",
+          "description": "Project templates. Each path names a folder holding an unmodified template.json (templates/template.schema.json).",
+          "items": {
+            "type": "object",
+            "required": ["path"],
+            "additionalProperties": false,
+            "properties": {
+              "path": { "$ref": "#/$defs/relativePath", "description": "The template folder." }
+            }
+          }
+        },
+        "commands": {
+          "type": "array",
+          "description": "Palette entries. An entry carries no code: runs names an EXISTING command id (KOI5004) and args is handed to it.",
+          "items": {
+            "type": "object",
+            "required": ["id", "title", "runs"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/nonEmptyString" },
+              "title": { "$ref": "#/$defs/nonEmptyString" },
+              "group": { "$ref": "#/$defs/nonEmptyString" },
+              "runs": { "$ref": "#/$defs/nonEmptyString", "description": "The existing command id to run." },
+              "args": { "type": "object", "description": "Arguments passed to the command." }
+            }
+          }
+        },
+        "settings": {
+          "type": "array",
+          "description": "Settings. Each key MUST be prefixed with the extension id and a dot (KOI5005).",
+          "items": {
+            "type": "object",
+            "required": ["key", "type", "label"],
+            "additionalProperties": false,
+            "properties": {
+              "key": { "$ref": "#/$defs/nonEmptyString", "description": "<extension-id>.<name>" },
+              "type": { "enum": ["boolean", "number", "string", "enum"] },
+              "default": { "description": "The default value." },
+              "label": { "$ref": "#/$defs/nonEmptyString" },
+              "group": { "$ref": "#/$defs/nonEmptyString", "description": "The settings group to show it under." },
+              "description": { "type": "string" },
+              "enum": { "$ref": "#/$defs/stringArray", "description": "The allowed values when type is enum." }
+            }
+          }
+        },
+        "mcpServers": {
+          "type": "array",
+          "description": "MCP servers, launched as command + args.",
+          "items": {
+            "type": "object",
+            "required": ["id", "label", "command"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "label": { "$ref": "#/$defs/nonEmptyString" },
+              "command": { "$ref": "#/$defs/nonEmptyString" },
+              "args": { "$ref": "#/$defs/stringArray" }
+            }
+          }
+        },
+        "exportPresets": {
+          "type": "array",
+          "description": "Named option bundles over the existing diagram export formats.",
+          "items": {
+            "type": "object",
+            "required": ["id", "label", "format"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "label": { "$ref": "#/$defs/nonEmptyString" },
+              "format": { "enum": ["svg", "png", "plantuml"] },
+              "options": { "type": "object", "description": "Format options (e.g. { \"scale\": 2 } for png)." }
+            }
+          }
+        },
+        "severityProfiles": {
+          "type": "array",
+          "description": "Diagnostic severity profiles, applied like koine.config's [diagnostics] section.",
+          "items": {
+            "type": "object",
+            "required": ["id", "label", "rules"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "label": { "$ref": "#/$defs/nonEmptyString" },
+              "rules": {
+                "type": "object",
+                "propertyNames": { "pattern": "^KOI[0-9]{4}$" },
+                "additionalProperties": { "enum": ["none", "hidden", "info", "warning", "error"] }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
