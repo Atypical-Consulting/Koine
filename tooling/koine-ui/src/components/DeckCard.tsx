@@ -15,6 +15,7 @@
 // deckLayout.ts), NOT by Preact — this component never sets them on the root, so reconciliation can't
 // fight the animation. The header's selected/pair styling cascades from those root classes via CSS.
 // `inPair` / `isSelected` here drive CONTENT only (whether the close button is reachable, aria state).
+import type { TargetedMouseEvent } from 'preact';
 import type { ComponentChildren, JSX } from 'preact';
 import { IconClose } from './deckIcons';
 
@@ -74,7 +75,7 @@ export function DeckCard({
       hostEl.hidden = false;
     }
   };
-  const stop = (e: JSX.TargetedMouseEvent<HTMLElement>) => e.stopPropagation();
+  const stop = (e: TargetedMouseEvent<HTMLElement>) => e.stopPropagation();
 
   return (
     <div

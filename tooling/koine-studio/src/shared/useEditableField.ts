@@ -1,5 +1,5 @@
+import type { RefObject, TargetedFocusEvent, TargetedKeyboardEvent } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import type { JSX, RefObject } from 'preact';
 
 // The shared "editable field" primitive for the UNCONTROLLED, implicit blur/Enter-commit family
 // (PropertiesPanel's General Name/Description fields and its EditableRow property cells; issue #1385).
@@ -55,12 +55,12 @@ export interface EditableFieldParams {
 export interface EditableFieldProps<T extends HTMLInputElement | HTMLTextAreaElement> {
   /** `=== identity`. Spread onto the rendered element so an identity change remounts it. */
   key: string;
-  ref: RefObject<T>;
+  ref: RefObject<T | null>;
   defaultValue: string;
   /** Enter → blur (commit rides the blur); Escape → reset the DOM value to `value` + blur. */
-  onKeyDown: (e: JSX.TargetedKeyboardEvent<T>) => void;
+  onKeyDown: (e: TargetedKeyboardEvent<T>) => void;
   /** Trim; no-op (reset) on unchanged/blank; otherwise `onCommit(trimmed)`. */
-  onBlur: (e: JSX.TargetedFocusEvent<T>) => void;
+  onBlur: (e: TargetedFocusEvent<T>) => void;
 }
 
 export function useEditableField<T extends HTMLInputElement | HTMLTextAreaElement>(

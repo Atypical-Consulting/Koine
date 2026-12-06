@@ -11,5 +11,5 @@ internal sealed class LspCommand : Command<LspCommand.Settings>
 {
     internal sealed class Settings : CommandSettings;
 
-    protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken) => LspServer.Run();
+    public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken) => LspServer.Run();
 }

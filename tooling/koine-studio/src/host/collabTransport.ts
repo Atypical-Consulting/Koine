@@ -38,6 +38,7 @@ export interface CollabBroker {
 interface Member {
   identity: CollabParticipant;
   onUpdate: ((update: Uint8Array) => void) | null;
+  onRestart: ((frame: Uint8Array) => void) | null;
   onPresence: ((presence: CollabPresence) => void) | null;
   onPeerJoin: ((peer: CollabParticipant) => void) | null;
   onPeerLeave: ((participantId: string) => void) | null;
@@ -94,6 +95,7 @@ export function createInMemoryCollabBroker(): CollabBroker {
     const member: Member = {
       identity: { id: '', displayName: '', color: '' },
       onUpdate: null,
+      onRestart: null,
       onPresence: null,
       onPeerJoin: null,
       onPeerLeave: null,
@@ -170,6 +172,14 @@ export function createInMemoryCollabBroker(): CollabBroker {
         return Promise.resolve();
       },
 
+      sendRestart(frame: Uint8Array): Promise<void> {
+        // Its own channel, fanned out like an update: every other participant, never the sender.
+        // Only the document authority may restart the replica: anyone holding the token could otherwise
+        // replace every other participant's document with a snapshot of their choosing.
+        if (session && session.authorityMember === member) fanOut(session, member, (m) => m.onRestart, frame);
+        return Promise.resolve();
+      },
+
       sendPresence(presence: CollabPresence): Promise<void> {
         if (session) fanOut(session, member, (m) => m.onPresence, presence);
         return Promise.resolve();
@@ -177,6 +187,9 @@ export function createInMemoryCollabBroker(): CollabBroker {
 
       onUpdate(cb) {
         member.onUpdate = cb;
+      },
+      onRestart(cb) {
+        member.onRestart = cb;
       },
       onPresence(cb) {
         member.onPresence = cb;

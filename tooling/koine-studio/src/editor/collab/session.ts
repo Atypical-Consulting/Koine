@@ -28,7 +28,15 @@ import * as Y from 'yjs';
 import type { EditorView } from '@codemirror/view';
 import type { CollabParticipant, CollabPresence, CollabTransport } from '@/host/types';
 import { setRemotePresence, type PresenceSource } from '@/editor/presence';
-import { sharedText, type CrdtBinding } from '@/editor/collab/crdtBinding';
+import { fromCrdt, sharedText, type CrdtBinding } from '@/editor/collab/crdtBinding';
+import {
+  compactReplica,
+  decodeRestart,
+  encodeRestart,
+  shouldCompact,
+  stampUpdate,
+  unstampUpdate,
+} from '@/editor/collab/compaction';
 
 /**
  * The Yjs origin the session stamps on updates that arrived FROM a peer, so its own `doc.on('update')`
@@ -36,6 +44,33 @@ import { sharedText, type CrdtBinding } from '@/editor/collab/crdtBinding';
  * Without it every inbound update is immediately rebroadcast and the session floods itself.
  */
 const REMOTE_ORIGIN = Symbol('koine.collab.remote');
+
+/** How often the document authority checks whether the replica has outgrown its budget (#1806). */
+const DEFAULT_COMPACTION_INTERVAL_MS = 30_000;
+
+/** The single contiguous edit that turns `from` into `to` (common prefix/suffix trimmed), or null if equal. */
+function minimalChange(from: string, to: string): { from: number; to: number; insert: string } | null {
+  if (from === to) return null;
+  let start = 0;
+  const max = Math.min(from.length, to.length);
+  while (start < max && from[start] === to[start]) start++;
+  let endFrom = from.length;
+  let endTo = to.length;
+  while (endFrom > start && endTo > start && from[endFrom - 1] === to[endTo - 1]) {
+    endFrom--;
+    endTo--;
+  }
+  return { from: start, to: endFrom, insert: to.slice(start, endTo) };
+}
+
+/** True iff `remote` has seen operations that `local` has not (per-client clock comparison). */
+function isBehind(local: Y.Doc, remoteStateVector: Uint8Array): boolean {
+  const mine = Y.decodeStateVector(Y.encodeStateVector(local));
+  for (const [client, clock] of Y.decodeStateVector(remoteStateVector)) {
+    if ((mine.get(client) ?? 0) < clock) return true;
+  }
+  return false;
+}
 
 /** Where a session lives out its life. `error` is terminal for the attempt, not for the object. */
 export type CollabSessionStatus = 'idle' | 'connecting' | 'live' | 'left' | 'error';
@@ -109,6 +144,13 @@ export interface CollabSessionOptions {
   readonly identity: CollabParticipant;
   /** The editor whose buffer is shared. */
   readonly editor: CollabEditorPort;
+  /**
+   * How often (ms) the authority checks whether the replica needs compacting; `0` disables it. Only
+   * transports that carry restart frames (`sendRestart`) ever compact. Default 30 s (#1806).
+   */
+  readonly compactionIntervalMs?: number;
+  /** Decides whether the replica has outgrown its budget. Defaults to {@link shouldCompact}; tests inject a tight one. */
+  readonly needsCompaction?: (doc: Y.Doc, textLength: number) => boolean;
 }
 
 const IDLE: CollabSessionState = {
@@ -126,7 +168,13 @@ function isRenderablePresence(frame: CollabPresence | null | undefined): frame i
   return !!frame && typeof frame.participantId === 'string' && frame.participantId.length > 0;
 }
 
-export function createCollabSession({ transport, identity, editor }: CollabSessionOptions): CollabSession {
+export function createCollabSession({
+  transport,
+  identity,
+  editor,
+  compactionIntervalMs = DEFAULT_COMPACTION_INTERVAL_MS,
+  needsCompaction = shouldCompact,
+}: CollabSessionOptions): CollabSession {
   let state: CollabSessionState = IDLE;
   const listeners = new Set<(state: CollabSessionState) => void>();
   /** Peers only — `identity` is added when the participant list is published. */
@@ -135,6 +183,17 @@ export function createCollabSession({ transport, identity, editor }: CollabSessi
   const presence = new Map<string, CollabPresence>();
   let doc: Y.Doc | null = null;
   let handlersAttached = false;
+  /**
+   * The replica generation (#1806). Every update is stamped with it, so an update written against a
+   * replica that has since been compacted is recognised and dropped instead of being applied to a
+   * replica it was never part of. Null on a joiner until the first frame tells it which one is current.
+   */
+  let epoch: number | null = null;
+  /** The latest restart frame, kept by the authority to re-send to a peer that missed it. */
+  let lastRestart: Uint8Array | null = null;
+  /** Updates stamped with a generation we have not adopted yet (they overtook the restart frame). */
+  let futureUpdates: Uint8Array[] = [];
+  let compactTimer: ReturnType<typeof setInterval> | null = null;
 
   function publish(patch: Partial<CollabSessionState>): CollabSessionState {
     state = { ...state, ...patch };
@@ -155,7 +214,7 @@ export function createCollabSession({ transport, identity, editor }: CollabSessi
   /** Broadcast the entire replica. How a late joiner is hydrated, and how a reconnect re-merges. */
   function broadcastFullState(): void {
     if (!doc) return;
-    void transport.send(Y.encodeStateAsUpdate(doc));
+    void transport.send(stampUpdate(epoch ?? 0, Y.encodeStateAsUpdate(doc)));
   }
 
   /** Register the transport handlers once — they outlive an individual connection, exactly as the
@@ -164,10 +223,8 @@ export function createCollabSession({ transport, identity, editor }: CollabSessi
     if (handlersAttached) return;
     handlersAttached = true;
 
-    transport.onUpdate((update) => {
-      if (!doc) return;
-      Y.applyUpdate(doc, update, REMOTE_ORIGIN);
-    });
+    transport.onUpdate((bytes) => receiveUpdate(bytes));
+    transport.onRestart?.((frame) => adoptRestart(frame));
 
     transport.onPresence((frame) => {
       if (!isRenderablePresence(frame)) return;
@@ -199,20 +256,119 @@ export function createCollabSession({ transport, identity, editor }: CollabSessi
   /** Start a fresh replica and relay every locally-originated update onto the wire. */
   function openReplica(): Y.Doc {
     doc?.destroy();
-    const fresh = new Y.Doc();
+    epoch = null;
+    lastRestart = null;
+    futureUpdates = [];
+    return useReplica(new Y.Doc());
+  }
+
+  /** Make `fresh` the session's replica and relay its locally-originated updates onto the wire. */
+  function useReplica(fresh: Y.Doc): Y.Doc {
     fresh.on('update', (update: Uint8Array, origin: unknown) => {
       // What we just received from a peer is already on the wire; re-sending it is the session-level
       // echo loop (the binding guards the editor-level one).
       if (origin === REMOTE_ORIGIN) return;
-      void transport.send(update);
+      void transport.send(stampUpdate(epoch ?? 0, update));
     });
     doc = fresh;
     return fresh;
   }
 
+  /** An inbound update: apply it iff it belongs to the replica generation we are on. */
+  function receiveUpdate(bytes: Uint8Array): void {
+    const stamped = unstampUpdate(bytes);
+    if (!doc || !stamped) return;
+    epoch ??= stamped.epoch; // a joiner learns the current generation from the authority's full state
+    if (stamped.epoch === epoch) {
+      Y.applyUpdate(doc, stamped.update, REMOTE_ORIGIN);
+    } else if (((stamped.epoch - epoch) & 0xff) < 128) {
+      futureUpdates.push(bytes); // overtook the restart frame; replayed once we adopt that generation
+    } else if (state.authority && lastRestart) {
+      // A peer still on a retired replica (it was offline across the swap). Hand it the restart so it
+      // adopts the snapshot and re-applies what it typed, rather than diffing against a replica that
+      // never saw its history.
+      void transport.sendRestart?.(lastRestart);
+    }
+  }
+
+  /** Swap the editor onto `next` (a replica of generation `nextEpoch`), keeping the editor's cursor. */
+  function swapReplica(next: Y.Doc, nextEpoch: number, hydrate: 'editor' | 'crdt'): void {
+    editor.setCrdtEnabled(false);
+    doc?.destroy();
+    epoch = nextEpoch;
+    useReplica(next);
+    editor.setCrdtEnabled(true, { text: sharedText(next), hydrate });
+  }
+
+  /** A peer received the authority's restart: adopt the compacted replica without losing local typing. */
+  function adoptRestart(bytes: Uint8Array): void {
+    const frame = decodeRestart(bytes);
+    if (!frame || !doc || state.authority || epoch === frame.epoch) return;
+    // Only ever move FORWARD: a delayed or re-sent older restart must not roll a newer replica back.
+    if (epoch !== null && ((frame.epoch - epoch) & 0xff) >= 128) return;
+    const fresh = new Y.Doc();
+    Y.applyUpdate(fresh, frame.snapshot, REMOTE_ORIGIN);
+    const snapshotText = sharedText(fresh).toJSON();
+    const view = editor.view;
+    const buffer = view.state.doc.toString();
+
+    // Whatever this buffer holds beyond the snapshot was typed here after the authority took it (or
+    // while we were offline): it lives only in the retired replica, so it must be re-applied as text.
+    // A joiner that has not hydrated yet holds a scratch buffer, not edits, and replays nothing.
+    let replay = epoch === null ? null : minimalChange(snapshotText, buffer);
+    // ponytail: a peer that is also missing ops the authority had seen cannot tell its own typing from
+    // what it hasn't received, so it replays only a PURE insertion (nothing of the snapshot in the span) —
+    // exact, never duplicated — and otherwise adopts the snapshot as-is. A real op-level replay would
+    // need the peer's un-acknowledged ops tracked; not worth it at tens-of-KB documents.
+    if (replay && isBehind(doc, frame.oldStateVector)) replay = replay.from === replay.to && replay.insert ? replay : null;
+
+    swapReplica(fresh, frame.epoch, 'crdt');
+    // Buffer -> snapshot in one dispatch (annotated so the binding does not echo it), then the replay
+    // as an ordinary edit so it flows into the new replica and out to every peer.
+    const toSnapshot = minimalChange(buffer, snapshotText);
+    if (toSnapshot) view.dispatch({ changes: toSnapshot, annotations: fromCrdt.of(true) });
+    if (replay) view.dispatch({ changes: replay });
+
+    const queued = futureUpdates;
+    futureUpdates = [];
+    for (const update of queued) receiveUpdate(update);
+  }
+
+  /** The authority's compaction: rebuild the replica from its text and tell every peer to do the same. */
+  function compactIfNeeded(): void {
+    if (!state.authority || state.status !== 'live' || !doc || !transport.sendRestart) return;
+    if (!needsCompaction(doc, sharedText(doc).length)) return;
+    const old = doc;
+    const next = compactReplica(old);
+    const nextEpoch = ((epoch ?? 0) + 1) & 0xff;
+    const frame = encodeRestart({
+      epoch: nextEpoch,
+      oldStateVector: Y.encodeStateVector(old),
+      snapshot: Y.encodeStateAsUpdate(next),
+    });
+    // Synchronous, so nothing is applied in between: updates written against the old replica carry the
+    // old stamp from here on and are dropped, and their senders re-apply them when they adopt.
+    swapReplica(next, nextEpoch, 'editor');
+    lastRestart = frame;
+    void transport.sendRestart(frame);
+  }
+
+  function startCompaction(): void {
+    stopCompaction();
+    if (compactionIntervalMs > 0 && state.authority && transport.sendRestart) {
+      compactTimer = setInterval(compactIfNeeded, compactionIntervalMs);
+    }
+  }
+
+  function stopCompaction(): void {
+    if (compactTimer !== null) clearInterval(compactTimer);
+    compactTimer = null;
+  }
+
   /** Bind the editor to the replica and start publishing this participant's presence. */
   function attachEditor(authority: boolean): void {
     if (!doc) return;
+    if (authority) epoch = 0;
     editor.setCrdtEnabled(true, { text: sharedText(doc), hydrate: authority ? 'editor' : 'crdt' });
     editor.setPresenceEnabled(true, {
       publish: (local) => {
@@ -282,6 +438,7 @@ export function createCollabSession({ transport, identity, editor }: CollabSessi
       // transport was down merges into every peer; a fresh session binds the editor instead.
       if (reuseReplica) broadcastFullState();
       else attachEditor(info.authority);
+      startCompaction();
       return next;
     } catch (err) {
       // The message may name the token on some transports, so it is never surfaced verbatim.
@@ -292,6 +449,7 @@ export function createCollabSession({ transport, identity, editor }: CollabSessi
       detachEditor();
       doc?.destroy();
       doc = null;
+      stopCompaction();
       return fail(
         request.mode === 'create'
           ? 'Could not open a collaboration session on this host.'
@@ -327,6 +485,7 @@ export function createCollabSession({ transport, identity, editor }: CollabSessi
     },
 
     async leave() {
+      stopCompaction();
       detachEditor();
       await transport.stop();
       doc?.destroy();

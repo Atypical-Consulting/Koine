@@ -13,6 +13,7 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>Koine.Compiler</PackageId>
+    <KoinePackageReadme>$(MSBuildProjectDirectory)/README.md</KoinePackageReadme>
     <Description>Koine compiler as a platform — embed the DSL→C# compiler, write analyzers (IModelAnalyzer), and ship emitters (IEmitterProvider). The target-agnostic parser + semantic model with a public, contract-gated API.</Description>
     <PackageTags>ddd;domain-driven-design;dsl;compiler;code-generation;source-generator;koine</PackageTags>
   </PropertyGroup>
@@ -70,7 +71,7 @@
     <!-- Antlr4BuildTasks is build-only (it generates the parser at compile time): PrivateAssets=all
          keeps it out of the package deps. Antlr4.Runtime.Standard is a genuine runtime dependency
          (the generated parser uses it) and MUST flow to package consumers, so it has no PrivateAssets. -->
-    <PackageReference Include="Antlr4BuildTasks" Version="12.14.0" PrivateAssets="all" />
+    <PackageReference Include="Antlr4BuildTasks" Version="13.0.0" PrivateAssets="all" />
     <PackageReference Include="Antlr4.Runtime.Standard" Version="4.13.1" />
   </ItemGroup>
 

@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
 
   <!--
     Compiles the Koine compiler to a .NET WebAssembly module that runs entirely in the
@@ -17,6 +17,10 @@
     <TargetFramework>net11.0</TargetFramework>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <!-- Sdk.WebAssembly (not plain Microsoft.NET.Sdk): on net11 only its static-web-assets pipeline emits
+         _framework/ (the old AppBundle target is gone). Pin Mono explicitly: net11 also ships a CoreCLR
+         browser-wasm runtime pack, and the AOT relink (KoineWasmAot) needs Mono's native/src/wasm-props.json. -->
+    <UseMonoRuntime>true</UseMonoRuntime>
     <OutputType>Exe</OutputType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

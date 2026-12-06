@@ -39,7 +39,7 @@ describe('CollabGate', () => {
     const openExternal = vi.fn();
     const platform = { canCollaborate: false, openExternal } as unknown as Platform;
     let gate!: ReturnType<typeof createCollabGate>;
-    act(() => {
+    void act(() => {
       gate = createCollabGate({ parent, platform });
     });
     const dl = parent.querySelector<HTMLAnchorElement>('a.koi-collab-dl')!;

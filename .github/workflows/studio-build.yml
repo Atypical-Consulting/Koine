@@ -20,6 +20,25 @@ on:
         description: Release tag to upload installers to (required when publish is true).
         type: string
         default: ''
+    # Optional signing secrets (see CONTRIBUTING.md "Release signing"). Every step that uses them is
+    # gated on presence, so a caller that passes none (CI, forks) gets the unchanged ad-hoc/unsigned build.
+    secrets:
+      APPLE_CERTIFICATE:
+        required: false
+      APPLE_CERTIFICATE_PASSWORD:
+        required: false
+      APPLE_SIGNING_IDENTITY:
+        required: false
+      APPLE_API_KEY:
+        required: false
+      APPLE_API_ISSUER:
+        required: false
+      APPLE_API_KEY_CONTENT:
+        required: false
+      WINDOWS_CERTIFICATE:
+        required: false
+      WINDOWS_CERTIFICATE_PASSWORD:
+        required: false
 
 # No workflow-level `permissions:` on purpose. A reusable workflow that DECLARES more than a caller
 # grants fails the whole run at startup (`startup_failure`) — and the CI caller (koine-studio.yml)
@@ -91,7 +110,7 @@ jobs:
 
       - name: Install Linux system dependencies (Tauri v2)
         if: runner.os == 'Linux'
-        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1
+        uses: awalsh128/cache-apt-pkgs-action@54581a8d1a80cd2e5c3a14980b06d1d12531a9a0 # v2
         with:
           packages: libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev libappindicator3-dev librsvg2-dev patchelf
           version: koine-tauri-1
@@ -137,7 +156,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: package-lock.json
 
@@ -190,6 +209,13 @@ jobs:
           cargo test --locked
 
       - name: Install npm dependencies (workspace root)
+        timeout-minutes: 10
+        env:
+          # Self-heal a transient registry stall (#1893) before the step timeout fires; a real lockfile
+          # error is not a network error, so npm still fails it immediately.
+          NPM_CONFIG_FETCH_RETRIES: '3'
+          NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: '30000'
+          NPM_CONFIG_FETCH_TIMEOUT: '60000'
         run: npm ci
 
       - name: Build frontend (npm)
@@ -294,7 +320,62 @@ jobs:
       # local tauri CLI.
       # macOS bundles are ad-hoc signed (tauri.conf.json bundle.macOS.signingIdentity "-"),
       # which makes the signature VALID but not TRUSTED — users still see a Gatekeeper
-      # prompt until #1137 provisions a Developer ID. Windows/Linux remain unsigned.
+      # prompt until the Developer ID secrets are provisioned (#1137); the signing steps above then
+      # upgrade macOS to Developer ID + notarization and Windows to Authenticode. Linux stays unsigned.
+      # macOS: only when the Developer ID cert + notarization API key exist, export Tauri's documented
+      # APPLE_* env vars for the build step. APPLE_SIGNING_IDENTITY overrides the ad-hoc "-" in
+      # tauri.conf.json; without the secrets nothing is exported and the ad-hoc fallback is untouched.
+      - name: Configure macOS signing and notarization
+        if: ${{ inputs.bundle && runner.os == 'macOS' }}
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+        run: |
+          set -euo pipefail
+          if [ -z "$APPLE_CERTIFICATE" ] || [ -z "$APPLE_SIGNING_IDENTITY" ]; then
+            echo "No Developer ID secrets; keeping the ad-hoc signature."
+            exit 0
+          fi
+          {
+            echo "APPLE_CERTIFICATE=$APPLE_CERTIFICATE"
+            echo "APPLE_CERTIFICATE_PASSWORD=$APPLE_CERTIFICATE_PASSWORD"
+            echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY"
+          } >> "$GITHUB_ENV"
+          if [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_ISSUER" ] && [ -n "$APPLE_API_KEY_CONTENT" ]; then
+            keyfile="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY}.p8"
+            printf '%s' "$APPLE_API_KEY_CONTENT" > "$keyfile"
+            {
+              echo "APPLE_API_KEY=$APPLE_API_KEY"
+              echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+              echo "APPLE_API_KEY_PATH=$keyfile"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::warning::Signed but NOT notarized: APPLE_API_KEY/ISSUER/KEY_CONTENT incomplete."
+          fi
+
+      # Windows: only when the .pfx secret exists, import it and point Tauri at it via TAURI_CONFIG
+      # (merged over tauri.conf.json), so unsigned builds need no config change.
+      - name: Configure Windows Authenticode signing
+        if: ${{ inputs.bundle && runner.os == 'Windows' }}
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if (-not $env:WINDOWS_CERTIFICATE) { Write-Host "No Windows certificate; installers stay unsigned."; exit 0 }
+          $pfx = Join-Path $env:RUNNER_TEMP 'codesign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $pw = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation 'Cert:\CurrentUser\My' -Password $pw
+          Remove-Item $pfx
+          $cfg = @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint; digestAlgorithm = 'sha256'; timestampUrl = 'http://timestamp.digicert.com' } } } | ConvertTo-Json -Compress -Depth 5
+          "TAURI_CONFIG=$cfg" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
       - name: Build Tauri installers
         if: ${{ inputs.bundle }}
         working-directory: tooling/koine-studio
