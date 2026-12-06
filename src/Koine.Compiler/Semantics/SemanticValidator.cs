@@ -609,7 +609,7 @@ public sealed class SemanticValidator
             case EntityDecl e:
                 EntityBehaviorValidator.ValidateIdentityStrategy(e, diagnostics);
                 EntityBehaviorValidator.ValidateIdentityHashCompatibility(e, index, resolver.Context, diagnostics);
-                ReportGeneratedMemberCollisions(e.Members, EntityGeneratedMembers, "entity", diagnostics);
+                ReportGeneratedMemberCollisions(e.Members, new HashSet<string>(EntityBehaviorValidator.GeneratedMemberNamesFor(e), StringComparer.Ordinal), "entity", diagnostics);
                 IReadOnlySet<string> entitySpecs = SpecNames(index, e.Name);
                 ValidateMembersAndInvariants(e.Members, e.Invariants, index, resolver, enumMembers, diagnostics, entitySpecs);
                 EntityBehaviorValidator.ValidateStates(e, index, resolver, enumMembers, diagnostics);
@@ -907,10 +907,6 @@ public sealed class SemanticValidator
             checker.Check(inv.Condition, scope);
         }
     }
-
-    /// <summary>Members every generated entity carries; a member mapping to one fails to compile (CS0102).</summary>
-    private static readonly IReadOnlySet<string> EntityGeneratedMembers =
-        new HashSet<string>(StringComparer.Ordinal) { "Id", "Equals", "GetHashCode" };
 
     /// <summary>
     /// Members every generated value object carries: the identity-equality
