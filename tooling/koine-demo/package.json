@@ -11,13 +11,13 @@
     "still": "remotion still KoineDemo out/koine-poster.png --frame=340"
   },
   "dependencies": {
-    "@remotion/cli": "^4.0.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "remotion": "^4.0.0"
+    "@remotion/cli": "^4.0.548",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.548"
   },
   "devDependencies": {
-    "@types/react": "^19.0.0",
-    "typescript": "^7.0.0"
+    "@types/react": "^19.3.3",
+    "typescript": "^7.0.2"
   }
 }
