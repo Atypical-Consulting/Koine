@@ -1913,3 +1913,22 @@ Koine.Compiler.Extensions.ExtensionManifestValidator
 static Koine.Compiler.Extensions.ExtensionManifestValidator.Validate(Koine.Compiler.Extensions.ExtensionManifest! manifest, string! extensionFolder, System.Collections.Generic.IReadOnlySet<string!>! knownCommandIds) -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>!
 static readonly Koine.Compiler.Extensions.ExtensionManifestValidator.BuiltInCommandIds -> System.Collections.Generic.IReadOnlySet<string!>!
 static readonly Koine.Compiler.Extensions.ExtensionManifestValidator.ReservedContributionKeys -> System.Collections.Generic.IReadOnlySet<string!>!
+Koine.Compiler.Extensions.ExtensionLoader
+Koine.Compiler.Extensions.LoadedExtension
+Koine.Compiler.Extensions.LoadedExtension.<Clone>$() -> Koine.Compiler.Extensions.LoadedExtension!
+Koine.Compiler.Extensions.LoadedExtension.Deconstruct(out Koine.Compiler.Extensions.ExtensionManifest? Manifest, out string! FolderPath, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>! Diagnostics) -> void
+Koine.Compiler.Extensions.LoadedExtension.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>!
+Koine.Compiler.Extensions.LoadedExtension.Diagnostics.init -> void
+Koine.Compiler.Extensions.LoadedExtension.Equals(Koine.Compiler.Extensions.LoadedExtension? other) -> bool
+Koine.Compiler.Extensions.LoadedExtension.FolderPath.get -> string!
+Koine.Compiler.Extensions.LoadedExtension.FolderPath.init -> void
+Koine.Compiler.Extensions.LoadedExtension.LoadedExtension(Koine.Compiler.Extensions.ExtensionManifest? Manifest, string! FolderPath, System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>! Diagnostics) -> void
+Koine.Compiler.Extensions.LoadedExtension.Manifest.get -> Koine.Compiler.Extensions.ExtensionManifest?
+Koine.Compiler.Extensions.LoadedExtension.Manifest.init -> void
+override Koine.Compiler.Extensions.LoadedExtension.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.LoadedExtension.GetHashCode() -> int
+override Koine.Compiler.Extensions.LoadedExtension.ToString() -> string!
+static Koine.Compiler.Extensions.ExtensionLoader.Discover(string! extensionsRoot) -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.LoadedExtension!>!
+static Koine.Compiler.Extensions.ExtensionLoader.Load(string! extensionFolder) -> Koine.Compiler.Extensions.LoadedExtension!
+static Koine.Compiler.Extensions.LoadedExtension.operator !=(Koine.Compiler.Extensions.LoadedExtension? left, Koine.Compiler.Extensions.LoadedExtension? right) -> bool
+static Koine.Compiler.Extensions.LoadedExtension.operator ==(Koine.Compiler.Extensions.LoadedExtension? left, Koine.Compiler.Extensions.LoadedExtension? right) -> bool
