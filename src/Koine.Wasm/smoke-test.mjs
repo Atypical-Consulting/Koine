@@ -21,13 +21,29 @@
 // breakdown + published _framework/ bundle size — the repeatable harness for the interpreter-vs-AOT
 // trade-off measurement (issue #327): run it against an interpreter publish and again against a
 // `-p:KoineWasmAot=true` publish to compare.
-import { dotnet } from './bin/Release/net10.0/browser-wasm/AppBundle/_framework/dotnet.js';
 import { performance } from 'node:perf_hooks';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+// Locate the published `_framework/` dir without hard-coding the TFM (net10.0 / net11.0) or the SDK's
+// output layout (AppBundle/ on older wasm SDKs, publish/ or publish/wwwroot/ on newer ones).
+function locateFramework() {
+  const rel = join(here, 'bin', 'Release');
+  const found = [];
+  for (const tfm of existsSync(rel) ? readdirSync(rel) : []) {
+    for (const sub of ['AppBundle', join('publish', 'wwwroot'), 'publish']) {
+      const fw = join(rel, tfm, 'browser-wasm', sub, '_framework');
+      if (existsSync(join(fw, 'dotnet.js'))) found.push(fw);
+    }
+  }
+  if (found.length === 0) throw new Error(`no published _framework/dotnet.js under ${rel}; run dotnet publish first`);
+  return found[0];
+}
+const frameworkDir = locateFramework();
+const { dotnet } = await import(pathToFileURL(join(frameworkDir, 'dotnet.js')).href);
 const BENCH = process.argv.includes('--bench') || process.env.KOINE_WASM_BENCH === '1';
 
 // A simple single-file source for the `source`-only exports (parse/compile/format/outline).
@@ -568,7 +584,7 @@ function runBenchmark() {
 
   // `--bench` adds the published _framework/ bundle size + the AOT-comparison BENCH RESULT line (#327).
   if (BENCH) {
-    const framework = join(here, 'bin', 'Release', 'net10.0', 'browser-wasm', 'AppBundle', '_framework');
+    const framework = frameworkDir;
     const frameworkBytes = dirBytes(framework);
     const frameworkMB = (frameworkBytes / (1024 * 1024)).toFixed(2);
     console.log(`bundle (_framework total): ${frameworkBytes} bytes (${frameworkMB} MB)`);

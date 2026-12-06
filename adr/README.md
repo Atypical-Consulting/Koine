@@ -31,6 +31,7 @@ the codebase survives long after the conversation or PR that produced it.
 | [0019](0019-publish-is-a-distinct-clause-from-emit.md) | A command publishes an integration event through a distinct `publish` clause, not a widened `emit` | Proposed |
 | [0021](0021-one-path-containment-primitive-per-host.md) | One path-containment primitive per host, enforced by a build gate | Proposed |
 | [0022](0022-studio-hosts-coding-agents-over-acp-on-desktop.md) | Studio hosts coding agents over ACP on desktop, and drops the assistant on web | Proposed |
+| [0023](0023-build-on-the-dotnet-11-sdk.md) | Build on the .NET 11 SDK (projects stay net10.0; Pages ships net11.0 wasm) | Proposed |
 
 ## When to write one
 

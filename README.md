@@ -263,7 +263,7 @@ koine build templates/starters/billing/billing.koi --target csharp --out ./gener
 ```
 
 Or run it **without installing** via [`dnx`](https://learn.microsoft.com/dotnet/core/tools/dotnet-dnx)
-(bundled with the .NET 10 SDK — it fetches the tool from NuGet and runs it in one shot, like `npx`):
+(bundled with the .NET SDK — it fetches the tool from NuGet and runs it in one shot, like `npx`):
 
 ```bash
 dnx Koine.Cli build templates/starters/billing/billing.koi --target csharp --out ./generated
