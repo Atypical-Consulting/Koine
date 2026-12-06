@@ -147,6 +147,12 @@ jobs:
       # still, for no corresponding gain here).
       - name: Install npm dependencies (workspace root)
         timeout-minutes: 5
+        env:
+          # Self-heal a transient registry stall (#1893) before the step timeout fires; a real lockfile
+          # error is not a network error, so npm still fails it immediately.
+          NPM_CONFIG_FETCH_RETRIES: '3'
+          NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: '30000'
+          NPM_CONFIG_FETCH_TIMEOUT: '60000'
         run: npm ci --loglevel http
 
       # Lint gate (#978): the flat-config ESLint gate over both frontend packages mechanically enforces
