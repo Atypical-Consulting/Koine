@@ -252,7 +252,12 @@ The output is deterministic (stable ordering, no timestamps) and self-contained.
 - **Paths.** An entity **command** becomes a `POST` whose JSON request body is built from its parameters; a **`create` factory** becomes a `POST` the same way, with the created aggregate as its `200`; a **query** becomes a `GET` whose criteria become query `parameters` and whose `200` response references the result schema. Operation paths are kebab-cased. Any of the three annotated with [`@route`/a verb/`@auth`](/Koine/reference/application-cqrs/#159-api-annotations) overrides its path and verb key and gains a per-operation `security` requirement — the same derivation the C# `api` layer uses, so the spec and the endpoints never disagree.
 - **Invariants.** Static value-object invariants lower, best-effort, to JSON-Schema validation keywords — `code.length <= 12` → `maxLength`, `amount >= 1` → `minimum`, `matches /…/` → `pattern`. Anything non-static (a guarded or transformed invariant) is silently dropped: the schema is an approximation of the model, never the reverse.
 
-Set `KOINE_OPENAPI_VALIDATE` (with an OpenAPI validator such as `openapi-spec-validator`, `swagger-cli`, or `redocly` on `PATH`) to have the test suite validate the emitted documents against the spec; absent the tool the conformance check is skipped.
+Set `KOINE_OPENAPI_VALIDATE` to have the test suite validate the emitted documents against the OpenAPI spec; absent a validator the conformance check is skipped. The supported validator is `openapi-spec-validator` on `PATH` (`swagger-cli validate` also works). `redocly lint` is run with the repository's `redocly.yaml`, which disables `no-empty-servers` and `security-defined`: Koine intentionally emits no `servers` block and no `components/securitySchemes`, since a model describes a bounded context's behavior rather than a deployment. Override the choice with `KOINE_OPENAPI_VALIDATOR`:
+
+```bash
+KOINE_OPENAPI_VALIDATE=1 KOINE_OPENAPI_VALIDATOR="openapi-spec-validator" \
+  dotnet test --filter "FullyQualifiedName~R18OpenApiEmitterTests"
+```
 
 ### `koine.config`
 
