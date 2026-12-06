@@ -3,6 +3,7 @@ id: 4
 title: Concept Colors — single palette + LSP kind modifiers
 status: proposed
 date: 2026-07-02
+links: [{type: relates-to, target: 20}]
 ---
 
 # Concept Colors — single palette + LSP kind modifiers
