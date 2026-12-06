@@ -434,6 +434,10 @@ public sealed partial class CSharpEmitter : IEmitter
 
         WriteXmlDoc(sb, @enum.Doc ?? "A type-safe smart enum: static instances with value equality.", "");
         WriteObsolete(sb, @enum.Deprecated, "");
+        // System.Text.Json cannot construct a smart enum (private ctor, get-only props), so a JSON
+        // request body with an enum property fails to bind (issue #1966). A self-describing converter
+        // maps it to/from its bare member name, matching the OpenAPI `type: string` contract.
+        sb.Append("[System.Text.Json.Serialization.JsonConverter(typeof(").Append(name).Append("JsonConverter))]\n");
         sb.Append("public sealed class ").Append(name).Append(" : IEquatable<").Append(name).Append(">\n{\n");
 
         // One static readonly instance per member, in declaration order. When the enum
@@ -585,6 +589,15 @@ public sealed partial class CSharpEmitter : IEmitter
           .Append("? right)\n");
         sb.Append(Indent).Append(Indent).Append("=> !(left == right);\n");
 
+        sb.Append("}\n\n");
+
+        sb.Append("public sealed class ").Append(name).Append("JsonConverter : System.Text.Json.Serialization.JsonConverter<").Append(name).Append(">\n{\n");
+        sb.Append(Indent).Append("public override ").Append(name).Append(" Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)\n");
+        sb.Append(Indent).Append(Indent).Append("=> reader.TokenType == System.Text.Json.JsonTokenType.String && ").Append(name).Append(".TryParse(reader.GetString(), out var value)\n");
+        sb.Append(Indent).Append(Indent).Append(Indent).Append("? value\n");
+        sb.Append(Indent).Append(Indent).Append(Indent).Append(": throw new System.Text.Json.JsonException(\"Not a valid ").Append(name).Append(".\");\n\n");
+        sb.Append(Indent).Append("public override void Write(System.Text.Json.Utf8JsonWriter writer, ").Append(name).Append(" value, System.Text.Json.JsonSerializerOptions options)\n");
+        sb.Append(Indent).Append(Indent).Append("=> writer.WriteStringValue(value.Name);\n");
         sb.Append("}\n");
 
         var contents = Assemble(emit, ns, sb.ToString(), usesLinq: true, @enum.Span, out var sourceMap);
@@ -1468,15 +1481,24 @@ public sealed partial class CSharpEmitter : IEmitter
         CSharpExpressionTranslator.NameMode mode = CSharpExpressionTranslator.NameMode.Parameter)
     {
         var first = true;
-        foreach (Invariant inv in invariants)
+        translator.ResetHoistScope();
+        translator.HoistScopeOpen = true;
+        try
         {
-            if (!first)
+            foreach (Invariant inv in invariants)
             {
-                sb.Append('\n');
-            }
+                if (!first)
+                {
+                    sb.Append('\n');
+                }
 
-            first = false;
-            WriteGuard(sb, typeName, inv.Condition, inv.Message ?? SynthesizeMessage(inv.Condition), translator, mode);
+                first = false;
+                WriteGuard(sb, typeName, inv.Condition, inv.Message ?? SynthesizeMessage(inv.Condition), translator, mode);
+            }
+        }
+        finally
+        {
+            translator.HoistScopeOpen = false;
         }
     }
 
@@ -1497,15 +1519,24 @@ public sealed partial class CSharpEmitter : IEmitter
         CSharpExpressionTranslator.NameMode mode = CSharpExpressionTranslator.NameMode.Parameter)
     {
         var first = true;
-        foreach (BoundInvariant inv in invariants)
+        translator.ResetHoistScope();
+        translator.HoistScopeOpen = true;
+        try
         {
-            if (!first)
+            foreach (BoundInvariant inv in invariants)
             {
-                sb.Append('\n');
-            }
+                if (!first)
+                {
+                    sb.Append('\n');
+                }
 
-            first = false;
-            WriteGuard(sb, typeName, inv, translator, mode);
+                first = false;
+                WriteGuard(sb, typeName, inv, translator, mode);
+            }
+        }
+        finally
+        {
+            translator.HoistScopeOpen = false;
         }
     }
 
@@ -1543,6 +1574,35 @@ public sealed partial class CSharpEmitter : IEmitter
     /// preconditions, and post-transition invariant re-checks (Property mode).
     /// </summary>
     private void WriteGuard(
+        StringBuilder sb,
+        string typeName,
+        Expr condition,
+        string rule,
+        CSharpExpressionTranslator translator,
+        CSharpExpressionTranslator.NameMode mode)
+    {
+        if (mode != CSharpExpressionTranslator.NameMode.Parameter)
+        {
+            WriteGuardCore(sb, typeName, condition, rule, translator, mode);
+            return;
+        }
+
+        // Derived members the guard references are bound once, ahead of it (#1774).
+        var guard = new StringBuilder();
+        translator.BeginHoist();
+        try
+        {
+            WriteGuardCore(guard, typeName, condition, rule, translator, mode);
+        }
+        finally
+        {
+            translator.FlushHoist(sb, Indent + Indent);
+        }
+
+        sb.Append(guard);
+    }
+
+    private void WriteGuardCore(
         StringBuilder sb,
         string typeName,
         Expr condition,
@@ -1988,7 +2048,8 @@ public sealed partial class CSharpEmitter : IEmitter
         sb.Append(Indent).Append("}\n");
     }
 
-    /// <summary>True when any command or factory of the entity emits a domain event.</summary>
+    /// <summary>True when any command or factory of the entity emits a domain event. Mirrored by
+    /// <c>EntityBehaviorValidator.GeneratedMemberNamesFor</c> (#1835) - keep in sync.</summary>
     private static bool EmitsEvents(EntityDecl entity) =>
         entity.Commands.SelectMany(c => c.Body).OfType<EmitClause>().Any()
         || entity.Factories.SelectMany(f => f.Body).OfType<EmitClause>().Any();

@@ -85,6 +85,11 @@ keep them in sync).
 The generated `Id` value object provides the underlying equality. Its own equality is structural —
 it compares the wrapped primitive — so `new CustomerId(g) == new CustomerId(g)` is `true`.
 
+**Reserved names.** A member, command or factory may not be named `id`, `equals` or `getHashCode`
+(the generated members). The event API is reserved only when the entity carries it: `domainEvents` /
+`clearDomainEvents` when any command or factory `emit`s, and `integrationEvents` /
+`clearIntegrationEvents` when a command `publish`es. Elsewhere those names are free.
+
 ### 6.3.2 The `*Id` reference convention
 
 Once an entity declares `identified by XId`, that `XId` type becomes a first-class reference you

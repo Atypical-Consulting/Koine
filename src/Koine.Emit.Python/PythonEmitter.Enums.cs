@@ -77,7 +77,8 @@ public sealed partial class PythonEmitter
                 sb.Append('(').Append(i);
                 for (var j = 0; j < sig.Count && j < member.Args.Count; j++)
                 {
-                    sb.Append(", ").Append(translator.Translate(member.Args[j], PythonExpressionTranslator.NameMode.Property));
+                    sb.Append(", ").Append(translator.TranslateReconciled(
+                        member.Args[j], PythonExpressionTranslator.NameMode.Property, null, sig[j].Type));
                 }
                 sb.Append(')');
             }

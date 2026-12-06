@@ -9,6 +9,7 @@ using System.Linq;
 namespace Billing;
 
 /// <summary>A type-safe smart enum: static instances with value equality.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(CurrencyJsonConverter))]
 public sealed class Currency : IEquatable<Currency>
 {
     public static readonly Currency EUR = new("EUR", 0);
@@ -85,6 +86,17 @@ public sealed class Currency : IEquatable<Currency>
         => left is null ? right is null : left.Equals(right);
     public static bool operator !=(Currency? left, Currency? right)
         => !(left == right);
+}
+
+public sealed class CurrencyJsonConverter : System.Text.Json.Serialization.JsonConverter<Currency>
+{
+    public override Currency Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
+        => reader.TokenType == System.Text.Json.JsonTokenType.String && Currency.TryParse(reader.GetString(), out var value)
+            ? value
+            : throw new System.Text.Json.JsonException("Not a valid Currency.");
+
+    public override void Write(System.Text.Json.Utf8JsonWriter writer, Currency value, System.Text.Json.JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Name);
 }
 
 // ==== Billing/Invoicing/Entities/Invoice.cs ====

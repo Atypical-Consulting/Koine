@@ -21,7 +21,7 @@ import {
 import { createAppStore } from '@/store/index';
 import { pathToFileUri } from '@/shell/ideUtils';
 import { newFileKey, newFileKeyInRoot } from '@/ai/editSession';
-import { getLastSession, setLastSession, getRecentFolders, pushRecentFolder, removeRecentFolder } from '@/settings/persistence';
+import { getLastSession, setLastSession, getRecentFolders, pushRecentFolder, updateRecentFolderMeta, removeRecentFolder } from '@/settings/persistence';
 import type { FsEntry, GitLogEntry, GitNumstatEntry, GitStatus, KoiFile, McpEndpoint, Platform, SourceDoc } from '@/host/types';
 import type { TextEdit, WorkspaceEdit } from '@/lsp/lsp';
 
@@ -257,8 +257,10 @@ class FakePlatform implements Platform {
   createFolder(folderToken: string, relPath: string): Promise<string> {
     return Promise.resolve(`${folderToken}/${relPath}`);
   }
-  renameEntry(token: string, newName: string): Promise<string> {
+  // Like the desktop host (#1957), refuse a token that is not under the folder the caller names.
+  renameEntry(folderToken: string, token: string, newName: string): Promise<string> {
     const root = this.rootOf(token);
+    if (folderToken !== root) return Promise.reject(new Error(`invalid path: ${token}`));
     const bucket = this.roots.get(root)!;
     const rel = this.relOf(token);
     const text = bucket.get(rel);
@@ -270,7 +272,8 @@ class FakePlatform implements Platform {
     }
     return Promise.resolve(`${root}/${newRel}`);
   }
-  deleteEntry(token: string): Promise<void> {
+  deleteEntry(folderToken: string, token: string): Promise<void> {
+    if (folderToken !== this.rootOf(token)) return Promise.reject(new Error(`invalid path: ${token}`));
     this.roots.get(this.rootOf(token))!.delete(this.relOf(token));
     return Promise.resolve();
   }
@@ -601,7 +604,7 @@ describe('createWorkspaceController — deferred branch capture guard (#1016)', 
       folder === ROOT_A ? gitA : Promise.resolve({ branch: 'branchB' } as GitStatus),
     );
     // The synchronous recents write goes through the REAL pushRecentFolder so recents live in localStorage.
-    const ws = createWorkspaceController(makeDeps(platform, makeLsp([]), makeEditor([]), { pushRecentFolder }));
+    const ws = createWorkspaceController(makeDeps(platform, makeLsp([]), makeEditor([]), { pushRecentFolder, updateRecentFolderMeta }));
 
     await ws.openFolderPath(ROOT_A, { recent: true }); // A added to recents; A's git pending
     await ws.openFolderPath(ROOT_B, { recent: true }); // B added → B is now the most-recent + active root
@@ -627,7 +630,7 @@ describe('createWorkspaceController — deferred branch capture guard (#1016)', 
       resolveGitA = res;
     });
     platform.gitStatus = vi.fn(() => gitA);
-    const ws = createWorkspaceController(makeDeps(platform, makeLsp([]), makeEditor([]), { pushRecentFolder }));
+    const ws = createWorkspaceController(makeDeps(platform, makeLsp([]), makeEditor([]), { pushRecentFolder, updateRecentFolderMeta }));
 
     await ws.openFolderPath(ROOT_A, { recent: true }); // A added; A's git pending; A is still the active root
     expect(getRecentFolders().map((r) => r.path)).toContain(ROOT_A);
@@ -649,7 +652,7 @@ describe('createWorkspaceController — deferred branch capture guard (#1016)', 
     const platform = new GitCapablePlatform();
     platform.seed(ROOT_A, 'a.koi', 'context A {}\n');
     platform.gitStatus = vi.fn(() => Promise.resolve({ branch: 'main' } as GitStatus));
-    const ws = createWorkspaceController(makeDeps(platform, makeLsp([]), makeEditor([]), { pushRecentFolder }));
+    const ws = createWorkspaceController(makeDeps(platform, makeLsp([]), makeEditor([]), { pushRecentFolder, updateRecentFolderMeta }));
 
     await ws.openFolderPath(ROOT_A, { recent: true });
     await Promise.resolve();
@@ -2348,8 +2351,11 @@ describe('createWorkspaceController — rekey on rename/move (pin, #982)', () =>
     platform.seed(ROOT_B, 'keep.koi', 'context Keep {}\n');
     // The fake leaves moveEntry unimplemented (it rejects); supply a minimal cross-root move for this pin
     // — it returns the new token under the destination root, mirroring the host's reparent.
-    platform.moveEntry = (async (_token: string, destRoot: string, relPath: string): Promise<string> =>
-      `${destRoot}/${relPath}`) as unknown as FakePlatform['moveEntry'];
+    const moveCalls: string[][] = [];
+    platform.moveEntry = (async (srcRoot: string, token: string, destRoot: string, relPath: string): Promise<string> => {
+      moveCalls.push([srcRoot, token, destRoot, relPath]);
+      return `${destRoot}/${relPath}`;
+    }) as unknown as FakePlatform['moveEntry'];
     const trace: string[] = [];
     const lsp = makeLsp(trace);
     const editor = makeEditor(trace);
@@ -2373,6 +2379,8 @@ describe('createWorkspaceController — rekey on rename/move (pin, #982)', () =>
       ROOT_B,
     );
 
+    // The SOURCE's owning root rides along (#1957) — not the destination's, which the host would refuse.
+    expect(moveCalls).toEqual([[ROOT_A, `${ROOT_A}/a.koi`, ROOT_B, 'a.koi']]);
     const newUri = uriUnder(ROOT_B, 'a.koi');
     expect(ws.buffers.has(oldUri)).toBe(false);
     const buf = ws.buffers.get(newUri)!;
@@ -2387,6 +2395,26 @@ describe('createWorkspaceController — rekey on rename/move (pin, #982)', () =>
     expect(lsp.closeDoc).toHaveBeenCalledWith(oldUri);
     expect(lsp.openDoc).toHaveBeenCalledWith(newUri, edited);
     expect(renameDiagnostics).toHaveBeenCalledWith(oldUri, newUri);
+  });
+
+  test('delete and rename in the SECOND root pass that root, not roots[0] (#1957)', async () => {
+    const platform = new FakePlatform();
+    platform.seed(ROOT_A, 'a.koi', 'context A {}\n');
+    platform.seed(ROOT_B, 'b.koi', 'context B {}\n');
+    platform.seed(ROOT_B, 'c.koi', 'context C {}\n');
+    const setStatus = vi.fn();
+    const ws = createWorkspaceController(
+      makeDeps(platform, makeLsp([]), makeEditor([]), { setStatus }),
+    );
+    await ws.openFolderPath(ROOT_A, { recent: false });
+    await ws.addRoot(ROOT_B);
+
+    // The fake refuses a token outside the named folder, so passing ROOT_A here would fail.
+    await ws.handleRename({ token: `${ROOT_B}/b.koi`, name: 'b.koi', relPath: 'b.koi', kind: 'file' }, 'b2.koi');
+    await ws.handleDelete({ token: `${ROOT_B}/c.koi`, name: 'c.koi', relPath: 'c.koi', kind: 'file' });
+
+    expect(setStatus).not.toHaveBeenCalledWith(expect.stringMatching(/could not/), 'error');
+    expect([...platform.roots.get(ROOT_B)!.keys()]).toEqual(['b2.koi']);
   });
 });
 

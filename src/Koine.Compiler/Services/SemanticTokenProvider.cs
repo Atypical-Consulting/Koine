@@ -122,10 +122,13 @@ public sealed class SemanticTokenProvider
         // operand highlights as a property even though it is not a declared TYPE name).
         IReadOnlySet<string> propertyNames = CollectPropertyNames(index);
 
-        // Concept-kind bit per declared type NAME (Concept Colors, ADR 0004), so both a
-        // declaration and a reference to that name carry the kind. Primitives / collections /
-        // ID types are not declared TypeDecls, so they carry no kind bit (the neutral type color).
-        IReadOnlyDictionary<string, int> kindBits = CollectConceptKindBits(index);
+        // Each context block's 1-based line range, so a token resolves its enclosing context by
+        // position and classifies through the context-aware ModelIndex overloads (R13.2): a name
+        // declared in two contexts is then coloured by its own context, not by source order.
+        var contextRanges = model.Contexts
+            .Where(c => !c.Span.IsNone)
+            .Select(c => (c.Name, Start: c.Span.Line, End: c.Span.EndLine))
+            .ToList();
 
         var tokens = new List<SemanticToken>();
         foreach (IToken tok in IdentifierTokens(source))
@@ -138,7 +141,17 @@ public sealed class SemanticTokenProvider
 
             var line = tok.Line;       // 1-based
             var col = tok.Column;      // 0-based
-            Classification? classified = Classify(text, line, col, index, declarations, propertyNames, kindBits);
+            string? context = null;
+            foreach (var r in contextRanges)
+            {
+                if (line >= r.Start && line <= r.End)
+                {
+                    context = r.Name;
+                    break;
+                }
+            }
+
+            Classification? classified = Classify(context, text, line, col, index, declarations, propertyNames);
             if (classified is not { } c)
             {
                 continue;
@@ -183,20 +196,21 @@ public sealed class SemanticTokenProvider
     private readonly record struct Classification(SemanticTokenType Type, int Modifiers);
 
     private static Classification? Classify(
+        string? context,
         string text,
         int line,
         int col,
         ModelIndex index,
         IReadOnlyDictionary<(int, int), DeclKind> declarations,
-        IReadOnlySet<string> propertyNames,
-        IReadOnlyDictionary<string, int> kindBits)
+        IReadOnlySet<string> propertyNames)
     {
         var isDeclaration = declarations.TryGetValue((line, col), out DeclKind declKind);
         var declModifier = isDeclaration ? 1 << (int)SemanticTokenModifier.Declaration : 0;
 
         // The concept-kind bit rides on a type/enum name (declaration OR reference). Subordinate
         // tokens (property/parameter/enum-member) are not concepts, so they never carry a kind bit.
-        var kindBit = kindBits.TryGetValue(text, out var bit) ? bit : 0;
+        var typeKind = index.Classify(context, text);
+        var kindBit = ConceptKindBit(typeKind);
 
         // A declaration site is authoritative about what it declares (a member name that
         // collides with a type name elsewhere still highlights as a property at its own
@@ -214,12 +228,12 @@ public sealed class SemanticTokenProvider
         }
 
         // Reference sites: classify by the model.
-        if (index.IsEnumType(text))
+        if (typeKind == TypeKind.Enum)
         {
             return new Classification(SemanticTokenType.Enum, kindBit);
         }
 
-        if (index.IsKnownType(text) || ModelIndex.Primitives.Contains(text)
+        if (typeKind != TypeKind.Unknown || ModelIndex.Primitives.Contains(text)
                                     || text is ModelIndex.ListTypeName or ModelIndex.SetTypeName
                                         or ModelIndex.MapTypeName or ModelIndex.RangeTypeName)
         {
@@ -240,37 +254,25 @@ public sealed class SemanticTokenProvider
     }
 
     /// <summary>
-    /// The concept-kind modifier bit for a declared type NAME → <c>(1 &lt;&lt; bit)</c>, for every
-    /// declared type whose DDD kind maps to a concept color. Classification routes through
-    /// <see cref="ModelIndex.Classify"/> — the compiler's single authority for "what kind is this type"
-    /// — so the editor coloring can never disagree with how the validator/emitter classify the same
-    /// name. Types with no concept kind (primitives, collections, generated ID value objects) never
-    /// appear here and keep the neutral <see cref="SemanticTokenType.Type"/> color.
+    /// The concept-kind modifier bit for a resolved <see cref="TypeKind"/> (Concept Colors, ADR 0004),
+    /// or 0 for kinds with no concept color (primitives, collections, generated ID value objects,
+    /// unknown), which keep the neutral <see cref="SemanticTokenType.Type"/> color.
     /// </summary>
-    private static IReadOnlyDictionary<string, int> CollectConceptKindBits(ModelIndex index)
+    private static int ConceptKindBit(TypeKind kind)
     {
-        var map = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (TypeDecl t in index.AllTypes())
+        SemanticTokenModifier? m = kind switch
         {
-            SemanticTokenModifier? kind = index.Classify(t.Name) switch
-            {
-                TypeKind.Aggregate => SemanticTokenModifier.Aggregate,
-                TypeKind.Entity => SemanticTokenModifier.Entity,
-                TypeKind.Value => SemanticTokenModifier.ValueObject,
-                TypeKind.Enum => SemanticTokenModifier.Enumeration,
-                TypeKind.Event => SemanticTokenModifier.DomainEvent,
-                TypeKind.IntegrationEvent => SemanticTokenModifier.IntegrationEvent,
-                TypeKind.ReadModel => SemanticTokenModifier.ReadModel,
-                TypeKind.Query => SemanticTokenModifier.Query,
-                _ => null,
-            };
-            if (kind is { } k)
-            {
-                map[t.Name] = 1 << (int)k;
-            }
-        }
-
-        return map;
+            TypeKind.Aggregate => SemanticTokenModifier.Aggregate,
+            TypeKind.Entity => SemanticTokenModifier.Entity,
+            TypeKind.Value => SemanticTokenModifier.ValueObject,
+            TypeKind.Enum => SemanticTokenModifier.Enumeration,
+            TypeKind.Event => SemanticTokenModifier.DomainEvent,
+            TypeKind.IntegrationEvent => SemanticTokenModifier.IntegrationEvent,
+            TypeKind.ReadModel => SemanticTokenModifier.ReadModel,
+            TypeKind.Query => SemanticTokenModifier.Query,
+            _ => null,
+        };
+        return m is { } k ? 1 << (int)k : 0;
     }
 
     private enum DeclKind { Type, Enum, EnumMember, Property, Parameter }

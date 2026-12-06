@@ -14,9 +14,9 @@ REM it forever (issue #1552). Disable reuse for both invocations.
 set MSBUILDDISABLENODEREUSE=1
 pushd "%~dp0..\.."
 dotnet build -nodereuse:false %* || (popd & exit /b 1)
-REM -m:1 caps the test run to a single MSBuild worker node — this is the exact combination (issue
-REM #1552) proven to turn a 46-minute cross-worktree hang into a ~1-2 minute pass. Not applied to the
-REM build above: that would serialize the whole solution's compilation for no proven benefit, since
-REM -nodereuse:false alone already stops build-phase nodes from persisting into the test phase.
-dotnet test -nodereuse:false -m:1 || (popd & exit /b 1)
+REM --no-build: the build above already produced every test app, so the test phase starts no MSBuild node
+REM at all (issue #1552's cross-worktree hang lived there; the old `-m:1` cap is moot without a build).
+REM `dotnet test` runs on Microsoft.Testing.Platform (global.json, xunit v4), which passes unknown flags to
+REM the test apps instead of MSBuild, so `-nodereuse:false`/`-m:1` can no longer be given to it anyway.
+dotnet test --no-build || (popd & exit /b 1)
 popd

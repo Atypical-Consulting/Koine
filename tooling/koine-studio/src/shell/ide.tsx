@@ -38,6 +38,7 @@ import {
   loadWorkspaceCenter,
   loadWorkspaceDeck,
   pushRecentFolder,
+  updateRecentFolderMeta,
   resolveKeybindings,
   saveActiveContext,
   saveWorkspaceCenter,
@@ -896,6 +897,7 @@ export function init(hooks: IdeHooks = {}): () => void {
     // clears the default workspace through the platform API, never re-entering onWorkspaceEmptied.
     onWorkspaceEmptied: () => void openWorkspace.newModel(),
     pushRecentFolder,
+    updateRecentFolderMeta,
     // Remember the opened workspace so a reload restores it instead of the empty default (#535). Gated
     // (in the controller) on the same `recent` flag as pushRecentFolder, so transient opens don't set it.
     rememberLastWorkspace: setLastWorkspace,
@@ -1067,7 +1069,7 @@ export function init(hooks: IdeHooks = {}): () => void {
       return;
     }
     try {
-      for (const entry of await platform.listEntries(token)) await platform.deleteEntry(entry.token);
+      for (const entry of await platform.listEntries(token)) await platform.deleteEntry(token, entry.token);
       await platform.createFile(token, 'model.koi', BLANK);
     } catch (e) {
       console.error('resetting the default workspace failed:', e);
