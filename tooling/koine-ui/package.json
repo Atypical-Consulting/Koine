@@ -7,8 +7,14 @@
   "license": "MIT",
   "types": "./dist/index.d.ts",
   "module": "./dist/index.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Atypical-Consulting/Koine.git",
+    "directory": "tooling/koine-ui"
+  },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com"
+    "access": "public",
+    "provenance": true
   },
   "sideEffects": [
     "*.css"
