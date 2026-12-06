@@ -136,7 +136,7 @@ public sealed partial class PhpEmitter
                 var expectedEnum = emit.Index.Classify(op.ReturnType.Qualifier ?? translator.Context, op.ReturnType.Name) == TypeKind.Enum
                     ? op.ReturnType.Name
                     : null;
-                var body = translator.Translate(op.Body, expectedEnum);
+                var body = translator.TranslateReconciled(op.Body, PhpExpressionTranslator.NameMode.Property, expectedEnum, op.ReturnType);
 
                 foreach (Param p in op.Parameters)
                 {
