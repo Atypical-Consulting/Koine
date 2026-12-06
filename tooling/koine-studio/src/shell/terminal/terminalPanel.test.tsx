@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Platform, TerminalTransport } from '@/host/types';
+import { DOWNLOADS_URL, INSTALL_GUIDE_URL } from '@/shared/colophon';
 
 // xterm.js needs a real canvas/measurement environment the happy-dom test host lacks, so we mock it:
 // a fake Terminal/FitAddon that records calls lets us assert the panel's WIRING (mount, output → view,
@@ -207,6 +208,26 @@ describe('createTerminalPanel', () => {
     expect(createTerminal).not.toHaveBeenCalled();
     expect(termInstances).toHaveLength(0);
     panel.dispose();
+  });
+
+  it('placeholder links to the desktop download and unwires on dispose (#1929)', () => {
+    const parent = document.createElement('div');
+    const openExternal = vi.fn();
+    const platform = { canRunShell: false, openExternal } as unknown as Platform;
+    const panel = createTerminalPanel({ parent, platform, cwd: () => null });
+    const dl = parent.querySelector<HTMLAnchorElement>('a.terminal-dl')!;
+    const guide = parent.querySelector<HTMLAnchorElement>('a.terminal-dl-alt')!;
+    expect(dl.href).toBe(DOWNLOADS_URL);
+    expect(guide.href).toBe(INSTALL_GUIDE_URL);
+    expect(parent.querySelector('.terminal-placeholder-text')?.textContent).toContain(
+      'available in the Koine Studio desktop app',
+    );
+    dl.click();
+    expect(openExternal).toHaveBeenCalledTimes(1);
+    expect(openExternal).toHaveBeenCalledWith(DOWNLOADS_URL);
+    panel.dispose();
+    dl.click();
+    expect(openExternal).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to a Nerd Font for prompt icon glyphs the primary code font lacks (#1412)', () => {
