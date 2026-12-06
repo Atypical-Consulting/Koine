@@ -12,6 +12,8 @@ import { render, type ComponentChildren } from 'preact';
 import type { Platform } from '@/host/types';
 import { CollabSessionPanel } from '@/collab/SessionPanel';
 import type { CollabSession } from '@/editor/collab/session';
+import { ExternalLink } from '@/shared/ExternalLink';
+import { DOWNLOADS_URL, INSTALL_GUIDE_URL } from '@/shared/colophon';
 
 /**
  * Why a host can't collaborate, in the user's terms — and what to do about it. A browser tab can neither
@@ -54,6 +56,14 @@ function CollabGateView({ platform, session, renderSession }: Omit<CollabGateOpt
     return (
       <div class="koi-collab koi-collab-placeholder">
         <p class="koi-collab-placeholder-text">{PLACEHOLDER_TEXT}</p>
+        <div class="koi-collab-placeholder-actions">
+          <ExternalLink class="koi-collab-dl" href={DOWNLOADS_URL} platform={platform}>
+            Download Koine Studio
+          </ExternalLink>
+          <ExternalLink class="koi-collab-dl-alt" href={INSTALL_GUIDE_URL} platform={platform}>
+            Installation guide
+          </ExternalLink>
+        </div>
       </div>
     );
   }

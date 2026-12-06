@@ -82,7 +82,7 @@ public sealed partial class TypeScriptEmitter
         sb.Append(" */\n");
         sb.Append("export abstract class ").Append(policyType).Append(" implements ").Append(iface).Append(" {\n");
 
-        // Pure argument mapping: build the target command's named-argument shape from the event's
+        // Pure argument mapping: build the target command's or factory's named-argument shape from the event's
         // fields. Data mapping only — it does not perform the dispatch.
         sb.Append(Indent).Append("/** The ").Append(TypeScriptNaming.ToCamelCase(r.CommandName))
           .Append(" arguments mapped from the triggering ").Append(policy.EventName).Append(". */\n");

@@ -26,7 +26,7 @@ published bundle past `Compile`/`Diagnose`.
 Run it locally (needs the `wasm-tools wasm-experimental` workloads):
 
 ```bash
-dotnet publish src/Koine.Wasm -c Release      # produce bin/Release/net10.0/browser-wasm/AppBundle
+dotnet publish src/Koine.Wasm -c Release      # produce bin/Release/<tfm>/browser-wasm/{AppBundle|publish}
 node src/Koine.Wasm/smoke-test.mjs            # full-surface checks + pizzeria compile benchmark
 ```
 

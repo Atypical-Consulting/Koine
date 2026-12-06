@@ -556,7 +556,14 @@ public sealed partial class CSharpEmitter
     {
         try
         {
-            rendered = translator.TranslateTopLevel(condition, CSharpExpressionTranslator.NameMode.Property);
+            const CSharpExpressionTranslator.NameMode mode = CSharpExpressionTranslator.NameMode.Property;
+
+            // `rule when cond` holds when `!cond || rule`. The translator renders a bare GuardExpr as its
+            // body alone, which would make the validator demand the rule even where the guard is false.
+            rendered = condition is GuardExpr guard
+                ? "!(" + translator.TranslateTopLevel(guard.Condition, mode) + ") || ("
+                    + translator.TranslateTopLevel(guard.Body, mode) + ")"
+                : translator.TranslateTopLevel(condition, mode);
             return true;
         }
         catch

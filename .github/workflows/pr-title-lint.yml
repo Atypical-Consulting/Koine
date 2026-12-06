@@ -5,7 +5,9 @@ name: PR title lint
 # so a non-conforming title is rejected here before merge rather than silently producing no release.
 
 on:
-  pull_request_target:
+  # `pull_request`, not `pull_request_target`: the latter ended in startup_failure on every PR
+  # from 2026-12-03 (issue #1991). The lint only reads the title, so a read-only token is enough.
+  pull_request:
     # A code push (`synchronize`) can't change the PR title, so re-linting on it is wasted
     # work; lint only when the title can actually change (open/edit) or a closed PR reopens.
     # ready_for_review is included so the draft gate below re-evaluates when a draft PR flips
@@ -13,7 +15,7 @@ on:
     types: [opened, edited, reopened, ready_for_review]
 
 permissions:
-  pull-requests: write
+  pull-requests: read
 
 jobs:
   lint-pr-title:
@@ -23,9 +25,9 @@ jobs:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
-      # SHA-pinned: this runs under pull_request_target with `pull-requests: write`, so a
+      # SHA-pinned: this job holds a PR-scoped token, so a
       # mutable tag is the highest-value pin. Renovate keeps the digest current (see
       # renovate.json's helpers:pinGitHubActionDigests).
-      - uses: amannn/action-semantic-pull-request@48f256284bd46cdaab1048c3721360e808335d50 # v6
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

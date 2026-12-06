@@ -4,7 +4,7 @@ title: Scenario sandbox confinement uses each platform's native mechanism, best-
 status: proposed
 date: 2026-08-01
 tags: [tooling, scenario-runner, safety]
-links: [{type: relates-to, target: 11}]
+links: [{type: relates-to, target: 11}, {type: relates-to, target: 20}]
 ---
 
 # Scenario sandbox confinement uses each platform's native mechanism, best-effort

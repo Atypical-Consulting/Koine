@@ -29,8 +29,10 @@ the codebase survives long after the conversation or PR that produced it.
 | [0017](0017-noise-encrypted-collaboration-transport-with-a-token-pinned-broker-key.md) | Collaboration traffic is Noise-encrypted with the broker's key pinned in the join token | Proposed |
 | [0018](0018-collaboration-fan-out-is-per-peer-queues-with-a-bounded-backlog.md) | Collaboration fan-out is per-peer queues with a bounded backlog | Proposed |
 | [0019](0019-publish-is-a-distinct-clause-from-emit.md) | A command publishes an integration event through a distinct `publish` clause, not a widened `emit` | Proposed |
+| [0020](0020-declarative-first-extension-model.md) | Declarative-first extension model for Koine Studio; executable tier deferred to a spike | Proposed |
 | [0021](0021-one-path-containment-primitive-per-host.md) | One path-containment primitive per host, enforced by a build gate | Proposed |
 | [0022](0022-studio-hosts-coding-agents-over-acp-on-desktop.md) | Studio hosts coding agents over ACP on desktop, and drops the assistant on web | Proposed |
+| [0023](0023-build-on-the-dotnet-11-sdk.md) | Build on the .NET 11 SDK (projects stay net10.0; Koine.Wasm is net11.0) | Proposed |
 
 ## When to write one
 

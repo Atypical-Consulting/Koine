@@ -820,20 +820,15 @@ public class ScenarioExecutionTests
     }
 
     /// <summary>
-    /// Why every <c>IsFactory</c> path in the runner is DEAD CODE today, pinned rather than asserted in
-    /// prose: a policy reaction may only name a <c>command</c>, so the model above is one the compiler
-    /// refuses. The runner never sees it, and the resolver's factory branch cannot fire for a model that
-    /// validates. The day this diagnostic goes away, this test fails and the "unreachable" comments on
-    /// <c>FanOutTarget.IsFactory</c>, <c>DownstreamState.StaticTarget</c> and the dispatcher's
-    /// <c>StaticTarget</c> branch are due for review — which is the point of pinning it here.
+    /// A policy reaction may name a <c>create</c> factory (#1794), so the model above validates and the
+    /// runner's <c>IsFactory</c> paths are reachable from a valid model.
     /// </summary>
     [Fact]
-    public void A_policy_reaction_naming_a_factory_is_a_model_the_validator_refuses_today()
+    public void A_policy_reaction_naming_a_factory_is_accepted_by_the_validator()
     {
         IReadOnlyList<Diagnostics.Diagnostic> diagnostics = new KoineCompiler().Diagnose(FactoryPolicyModel);
 
-        diagnostics.ShouldContain(d =>
-            d.Code == Diagnostics.DiagnosticCodes.PolicyUnknownCommand && d.Message.Contains("raise"));
+        diagnostics.ShouldNotContain(d => d.Code == Diagnostics.DiagnosticCodes.PolicyUnknownCommand);
     }
 
     [Fact]

@@ -231,7 +231,9 @@ eventDecl      : annotation* EVENT Identifier LBRACE member* RBRACE ;
 
 // ---- Members & invariants --------------------------------------------------
 
-member         : annotation* softName COLON typeRef ( ASSIGN expression )? ;
+// A trailing optional comma lets members be separated by whitespace or commas (`a: T, b: U`),
+// matching enumDecl; a doubled comma stays a syntax error. (#1839)
+member         : annotation* softName COLON typeRef ( ASSIGN expression )? COMMA? ;
 
 // A type reference: `T`, `T?` (optional), `List<T>`, `Set<T>`, `Map<K,V>`, and a
 // dotted cross-context qualifier `Context.T` (R13.2).

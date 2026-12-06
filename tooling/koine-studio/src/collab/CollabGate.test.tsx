@@ -2,9 +2,11 @@
 // collaboration affordance asks `Platform.canCollaborate` — mirroring how `terminalPanel` asks
 // `canRunShell` and renders its "desktop only" placeholder instead of mounting xterm. A host that
 // cannot broker a session must get a calm explanation, never a thrown error or a dead button.
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+import { DOWNLOADS_URL, INSTALL_GUIDE_URL } from '@/shared/colophon';
 import { axe } from 'vitest-axe';
 import type { ComponentChildren } from 'preact';
+import { act } from 'preact/test-utils';
 import { createCollabGate } from '@/collab/CollabGate';
 import type { Platform } from '@/host/types';
 import type { CollabSessionState } from '@/editor/collab/session';
@@ -31,6 +33,30 @@ function mount(canCollaborate: boolean, sessionUi?: () => ComponentChildren) {
 }
 
 describe('CollabGate', () => {
+  test('browser placeholder offers the download and install-guide links (#1929)', () => {
+    const parent = document.createElement('div');
+    document.body.appendChild(parent);
+    const openExternal = vi.fn();
+    const platform = { canCollaborate: false, openExternal } as unknown as Platform;
+    let gate!: ReturnType<typeof createCollabGate>;
+    act(() => {
+      gate = createCollabGate({ parent, platform });
+    });
+    const dl = parent.querySelector<HTMLAnchorElement>('a.koi-collab-dl')!;
+    const guide = parent.querySelector<HTMLAnchorElement>('a.koi-collab-dl-alt')!;
+    expect(dl.textContent).toMatch(/download koine studio/i);
+    expect(dl.href).toBe(DOWNLOADS_URL);
+    expect(guide.textContent).toMatch(/installation guide/i);
+    expect(guide.href).toBe(INSTALL_GUIDE_URL);
+    expect(parent.querySelector('.koi-collab-placeholder-text')?.textContent).toMatch(/desktop app/);
+    const ev = new MouseEvent('click', { bubbles: true, cancelable: true });
+    dl.dispatchEvent(ev);
+    expect(openExternal).toHaveBeenCalledWith(DOWNLOADS_URL);
+    expect(ev.defaultPrevented).toBe(true);
+    gate.dispose();
+    parent.remove();
+  });
+
   test('renders the graceful desktop-only placeholder when the host cannot broker a session', () => {
     const { parent, cleanup } = mount(false);
     const text = parent.textContent ?? '';
