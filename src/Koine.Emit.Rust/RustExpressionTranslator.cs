@@ -1110,7 +1110,7 @@ internal sealed class RustExpressionTranslator
 
         try
         {
-            if (_hoisted is { } hoisted)
+            if (_hoisted is { } hoisted && CanHoist(member))
             {
                 // Dependencies hoist while rendering the body, so they land in the list first (topo order).
                 if (!hoisted.Exists(h => h.Name == name))
@@ -1136,6 +1136,12 @@ internal sealed class RustExpressionTranslator
 
         return true;
     }
+
+    // Hoist only a derived member that is cheap to evaluate eagerly: it cannot fault (so evaluation order
+    // vs the guard's short-circuit is unobservable) and is a Copy scalar (no move/`var` inference issues).
+    private bool CanHoist(DerivedMember member) =>
+        InferType(member.Body) is { IsOptional: false, Name: "Int" or "Decimal" or "Bool" }
+        && MemberAnalysis.IsFaultFree(member.Body, n => _derivedBodies.TryGetValue(n, out DerivedMember d) ? d.Body : null);
 
     /// <summary>Starts collecting hoisted derived-member bindings for one guard clause (#1774).</summary>
     internal void BeginHoist() => _hoisted = new();

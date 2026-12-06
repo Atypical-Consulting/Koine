@@ -260,6 +260,12 @@ internal sealed class CSharpExpressionTranslator
 
     private static string HoistedName(string name) => CSharpNaming.ToCamelCase(name) + "Derived";
 
+    // Hoist only a derived member that is cheap to evaluate eagerly: it cannot fault (so evaluation order
+    // vs the guard's short-circuit is unobservable) and is a Copy scalar (no move/`var` inference issues).
+    private bool CanHoist(DerivedMember member) =>
+        InferType(member.Body) is { IsOptional: false, Name: "Int" or "Decimal" or "Bool" }
+        && MemberAnalysis.IsFaultFree(member.Body, n => _derivedBodies.TryGetValue(n, out DerivedMember d) ? d.Body : null);
+
     /// <summary>Starts collecting hoisted derived-member bindings for one guard (#1774).</summary>
     internal void BeginHoist()
     {
@@ -1080,7 +1086,7 @@ internal sealed class CSharpExpressionTranslator
 
         try
         {
-            if (_hoisted is { } hoisted)
+            if (_hoisted is { } hoisted && CanHoist(member))
             {
                 // Dependencies hoist while rendering the body, so they land in the list first (topo order).
                 if (!_emittedDerived.Contains(name) && !hoisted.Exists(h => h.Name == name))

@@ -49,4 +49,46 @@ public class DerivedMemberChainSizeTests
         var (_, errors) = TestSupport.Compile(result.Files);
         errors.ShouldBeEmpty();
     }
+
+    // A derived member that can fault (division) is referenced twice, behind a short-circuit: it must
+    // stay inline so `count == 0 ||` still protects it.
+    private const string ShortCircuitModel = """
+        context Stats {
+          value Mean {
+            count: Int
+            total: Int
+            avg:   Int = total / count
+            invariant count == 0 || (avg > 0 && avg < 1000) "avg in range"
+          }
+        }
+        """;
+
+    [Fact]
+    public void CSharp_faulting_derived_member_stays_behind_the_short_circuit()
+    {
+        var result = new KoineCompiler().Compile(ShortCircuitModel, new CSharpEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+        var (asm, errors) = TestSupport.Compile(result.Files);
+        errors.ShouldBeEmpty();
+
+        Type mean = asm!.GetType("Stats.Mean")!;
+        Should.NotThrow(() => Activator.CreateInstance(mean, new object[] { 0, 5 }));
+        Should.Throw<System.Reflection.TargetInvocationException>(
+            () => Activator.CreateInstance(mean, new object[] { 1, 5000 }));
+    }
+
+    [Fact]
+    public void Rust_faulting_derived_member_stays_behind_the_short_circuit()
+    {
+        var result = new KoineCompiler().Compile(ShortCircuitModel, new RustEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        // The division must remain inline under the `||`, never hoisted into a `let` ahead of it.
+        var rs = string.Concat(result.Files.Select(f => f.Contents));
+        rs.ShouldNotContain("let avg =");
+
+        var r = TestSupport.CompileRust(result.Files);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, "No usable Rust toolchain; compile not run.");
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }
