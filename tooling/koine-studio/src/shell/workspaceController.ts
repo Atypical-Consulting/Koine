@@ -28,7 +28,7 @@ import { pathToFileUri } from '@/shell/ideUtils';
 import { createWorkspaceSave } from './workspaceSave';
 import { createWorkspaceBuffers } from './workspaceBuffers';
 import { createWorkspaceMutations, nameOf } from './workspaceMutations';
-import { setLastSession, updateRecentFolderMeta } from '@/settings/persistence';
+import { setLastSession } from '@/settings/persistence';
 import type { FsEntry, KoiFile, Platform } from '@/host';
 import type { TextEdit, WorkspaceEdit } from '@/lsp/lsp';
 import type { StoreApi } from 'zustand/vanilla';
@@ -125,6 +125,11 @@ export interface WorkspaceControllerDeps {
    * previously-captured tags on the entry.
    */
   pushRecentFolder?(folder: string, meta?: { branch?: string; language?: string }): void;
+  /**
+   * Merge tags into an EXISTING recent without re-stamping `openedAt`/reordering (and no-op if the entry
+   * was removed meanwhile). Used by the deferred branch enrichment (#1016); gated like {@link pushRecentFolder}.
+   */
+  updateRecentFolderMeta?(folder: string, meta: { branch?: string; language?: string }): void;
   /**
    * Persist the last-opened workspace so a cold boot can restore it (ide.ts's setLastWorkspace, #535).
    * Skipped for transient opens (shared-link imports / the default-workspace flow), exactly like
@@ -686,10 +691,10 @@ export function createWorkspaceController(deps: WorkspaceControllerDeps): Worksp
             const status = await platform.gitStatus(folder);
             // Guard the deferred enrichment (#1016): tag the branch only while THIS folder is still the
             // active (primary) root, so a newer open isn't reordered by A's late git resolve. Route it
-            // through updateRecentFolderMeta — which preserves openedAt/pinned (no reorder) and no-ops if
+            // through deps.updateRecentFolderMeta — which preserves openedAt/pinned (no reorder) and no-ops if
             // the entry was removed meanwhile (no resurrect) — NOT a re-stamping deps.pushRecentFolder.
             if (status.branch && st().roots[0] === folder) {
-              updateRecentFolderMeta(folder, { branch: status.branch, language });
+              deps.updateRecentFolderMeta?.(folder, { branch: status.branch, language });
             }
           } catch {
             // git unavailable / not a repository — leave the recent without a branch tag
