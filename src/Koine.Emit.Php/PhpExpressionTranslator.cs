@@ -127,6 +127,19 @@ internal sealed class PhpExpressionTranslator
     }
 
     /// <summary>
+    /// Issue #1895: a DERIVED member declared optional (<c>total: Decimal? = amount + surcharge</c>)
+    /// whose body is provably non-null must not keep a <c>?T</c> getter return type — phpstan
+    /// (<c>--level max</c>) reports it as <c>return.unusedType</c>. Returns <paramref name="declared"/>
+    /// with optionality dropped when the initializer's rendered type is KNOWN and non-optional; an
+    /// unknown or optional body keeps the declared type untouched. PHP-emit only: the model keeps its
+    /// declared optionality for every other emitter.
+    /// </summary>
+    internal TypeRef NarrowDerivedType(Expr initializer, TypeRef declared) =>
+        declared.IsOptional && InferRenderedType(initializer) is { IsOptional: false }
+            ? declared with { IsOptional = false }
+            : declared;
+
+    /// <summary>
     /// Issue #1732: like <see cref="Translate(Expr,NameMode,string?)"/>, but reconciles
     /// <paramref name="value"/>'s inferred type against the <paramref name="declared"/> type of the
     /// member it initializes — the factory ctor-arg counterpart of the ternary/coalesce reconciliation

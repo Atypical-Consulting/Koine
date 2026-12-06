@@ -13,6 +13,32 @@ namespace Koine.Compiler.Semantics;
 internal static class EntityBehaviorValidator
 {
     /// <summary>
+    /// The member names the C# emitter always generates onto <paramref name="entity"/> (#1835):
+    /// <c>Id</c>/<c>Equals</c>/<c>GetHashCode</c>, plus the domain-event API when the entity emits and the
+    /// integration-event API when it publishes. Shape-gated exactly like the emitter's
+    /// <c>EmitsEvents</c>/<c>PublishesEvents</c> (CSharpEmitter.cs) - keep the two in sync - so a name is
+    /// reserved only when it would really collide. Case-insensitive: every guard compares PascalCased names.
+    /// </summary>
+    internal static HashSet<string> GeneratedMemberNamesFor(EntityDecl entity)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Id", "Equals", "GetHashCode" };
+        if (entity.Commands.SelectMany(c => c.Body).OfType<EmitClause>().Any()
+            || entity.Factories.SelectMany(f => f.Body).OfType<EmitClause>().Any())
+        {
+            names.Add("DomainEvents");
+            names.Add("ClearDomainEvents");
+        }
+
+        if (entity.Commands.SelectMany(c => c.Body).OfType<PublishClause>().Any())
+        {
+            names.Add("IntegrationEvents");
+            names.Add("ClearIntegrationEvents");
+        }
+
+        return names;
+    }
+
+    /// <summary>
     /// Validates an entity's commands: parameter type refs, <c>requires</c>
     /// preconditions, and <c>field -&gt; value</c> transitions (target must be a
     /// mutable, non-derived member; value must be type-compatible). Scope for
@@ -58,10 +84,7 @@ internal static class EntityBehaviorValidator
         // members (properties) emit Pascal/camel-cased C# identifiers; a clash there
         // produces uncompilable output (CS0102/CS0111).
         var seenCommands = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var propertyNames = new HashSet<string>(entity.Members.Count + 3, StringComparer.OrdinalIgnoreCase)
-        {
-            "Id", "Equals", "GetHashCode"
-        };
+        var propertyNames = GeneratedMemberNamesFor(entity);
         foreach (var m in entity.Members)
         {
             propertyNames.Add(m.Name);
@@ -77,7 +100,7 @@ internal static class EntityBehaviorValidator
             else if (propertyNames.Contains(cmd.Name))
             {
                 diagnostics.Add(Diagnostic.Error(DiagnosticCodes.CommandNameCollision,
-                    $"command '{cmd.Name}' collides with a property of '{entity.Name}'", cmd.Span));
+                    $"command '{cmd.Name}' collides with a property or generated member of '{entity.Name}'", cmd.Span));
             }
 
             // R19 — the `@route`/verb/`@auth` annotations preceding the command. Shared with queries,
@@ -235,12 +258,7 @@ internal static class EntityBehaviorValidator
         // or an always-generated member (Id, the domain-event API, the integration-event
         // API a publishing root carries (R19), the value-equality members) — any of which
         // would yield uncompilable C# (CS0102/CS0111).
-        var reserved = new HashSet<string>(entity.Members.Count + 7, StringComparer.OrdinalIgnoreCase)
-        {
-            "Id", "DomainEvents", "ClearDomainEvents",
-            "IntegrationEvents", "ClearIntegrationEvents",
-            "Equals", "GetHashCode"
-        };
+        var reserved = GeneratedMemberNamesFor(entity);
         foreach (var m in entity.Members)
         {
             reserved.Add(m.Name);
@@ -263,7 +281,7 @@ internal static class EntityBehaviorValidator
             else if (reserved.Contains(factory.Name))
             {
                 diagnostics.Add(Diagnostic.Error(DiagnosticCodes.FactoryNameCollision,
-                    $"factory '{factory.Name}' collides with a property or command of '{entity.Name}'", factory.Span));
+                    $"factory '{factory.Name}' collides with a property, command or generated member of '{entity.Name}'", factory.Span));
             }
 
             // R19/#1846 — the `@route`/verb/`@auth` annotations preceding the factory, checked by the very

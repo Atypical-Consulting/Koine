@@ -1,6 +1,11 @@
 {
   "name": "koine",
   "private": true,
+  "packageManager": "npm@11.21.3",
+  "engines": {
+    "node": ">=26.14.0",
+    "npm": ">=11.21.3"
+  },
   "workspaces": [
     "tooling/*",
     "!tooling/koine-demo",

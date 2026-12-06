@@ -1248,13 +1248,13 @@ internal sealed class LspServer
         return new Dictionary<string, object?>
         {
             ["name"] = item.Name,
-            ["kind"] = item.Kind == CallHierarchyItemKind.Command ? 6 : 24, // LSP SymbolKind: Method=6, Event=24
+            ["kind"] = item.Kind switch { CallHierarchyItemKind.Command => 6, CallHierarchyItemKind.IntegrationEvent => 23, _ => 24 }, // LSP SymbolKind: Method=6, Struct=23 (integration event), Event=24
             ["uri"] = item.Uri,
             ["range"] = range,
             ["selectionRange"] = range,
             ["data"] = new Dictionary<string, object?>
             {
-                ["chKind"] = item.Kind == CallHierarchyItemKind.Command ? "Command" : "Event",
+                ["chKind"] = item.Kind.ToString(),
                 ["owningType"] = item.OwningType,
             },
         };
@@ -1280,8 +1280,8 @@ internal sealed class LspServer
             return null;
         }
 
-        var kind = string.Equals(chKindEl.GetString(), "Event", StringComparison.Ordinal)
-            ? CallHierarchyItemKind.Event
+        var kind = Enum.TryParse<CallHierarchyItemKind>(chKindEl.GetString(), out var parsed)
+            ? parsed
             : CallHierarchyItemKind.Command;
         var owningType = data.TryGetProperty("owningType", out var ot) && ot.ValueKind == JsonValueKind.String
             ? ot.GetString()

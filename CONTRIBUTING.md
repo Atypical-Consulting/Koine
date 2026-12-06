@@ -13,7 +13,7 @@ under the project's [Apache-2.0 License](LICENSE).
 ## Prerequisites
 
 - [.NET 11 SDK](https://dotnet.microsoft.com/)
-- For the docs site / playground: Node.js 20+ (only if you touch `website/`)
+- For any front-end work (Studio, `tooling/*`, the docs site / playground): Node.js 26 (see `.nvmrc`) with the npm pinned in the root `package.json` `packageManager` field (`npm@11.21.3`, the npm bundled with Node 26.14). The single root `package-lock.json` must be written with that npm: an older npm silently strips the `libc` fields. Update it from the repo root with `npx npm@11.21.3 install` (or `--package-lock-only`); CI fails on drift.
 
 ## Build & test
 
@@ -69,6 +69,28 @@ layers in order: grammar (`.g4`) → builder visitor (`Parsing/`) → semantic m
   emitted shape changes.
 - Make sure `dotnet test` is green before opening the PR.
 - Fill in the PR template and link the issue it closes.
+
+## Release signing (Koine Studio installers)
+
+The release workflow signs the desktop installers only when these secrets exist (repository or
+organization level; check with `gh api repos/Atypical-Consulting/Koine/actions/organization-secrets`
+as well as `gh secret list`). Without them the build is unchanged: ad-hoc signed on macOS, unsigned
+on Windows/Linux. Names follow Tauri's signing env vars.
+
+| Secret | What / how to obtain |
+|---|---|
+| `APPLE_CERTIFICATE` | Base64 of the **Developer ID Application** `.p12` (Account Holder of team `U27M99ZACQ` creates it at developer.apple.com, exports from Keychain; `base64 -i cert.p12`). |
+| `APPLE_CERTIFICATE_PASSWORD` | Password chosen when exporting the `.p12`. |
+| `APPLE_SIGNING_IDENTITY` | e.g. `Developer ID Application: Atypical Consulting (U27M99ZACQ)` (see `security find-identity -v -p codesigning`). |
+| `APPLE_API_KEY` | App Store Connect API key ID (Users and Access > Integrations > Keys). |
+| `APPLE_API_ISSUER` | Issuer ID shown on the same page. |
+| `APPLE_API_KEY_CONTENT` | Full text of the downloaded `AuthKey_<id>.p8`; the workflow writes it to a file and sets `APPLE_API_KEY_PATH`. |
+| `WINDOWS_CERTIFICATE` | Base64 of an Authenticode code-signing `.pfx` (from a CA, `base64 -i cert.pfx`). |
+| `WINDOWS_CERTIFICATE_PASSWORD` | The `.pfx` password. |
+
+Notarization needs all three `APPLE_API_*` secrets; without them macOS is signed but not notarized
+(a warning is logged). Linux has no signing. Once notarization is verified, remove the Gatekeeper
+workaround notes from the website (#1137 Task 3).
 
 ## Reporting bugs & requesting features
 

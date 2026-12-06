@@ -1410,6 +1410,62 @@ public sealed class ModelIndex
         CommandsByEvent.TryGetValue(eventName, out List<(string, string)>? commands) ? commands : Array.Empty<(string, string)>();
 
     /// <summary>
+    /// The integration events the command <paramref name="commandName"/> on <paramref name="targetType"/>
+    /// publishes (its <c>publish E(…)</c> statements, ADR 0019), in source order. A graph parallel to, and
+    /// deliberately never merged with, <see cref="EventsEmittedBy"/>. Empty for an unknown entity/command.
+    /// </summary>
+    public IReadOnlyList<string> IntegrationEventsPublishedBy(string targetType, string commandName) =>
+        PublishGraph.forward.TryGetValue((targetType, commandName), out List<string>? events) ? events : Array.Empty<string>();
+
+    /// <summary>The reverse of <see cref="IntegrationEventsPublishedBy"/>: every command whose body publishes <paramref name="eventName"/>.</summary>
+    public IReadOnlyList<(string targetType, string commandName)> CommandsPublishing(string eventName) =>
+        PublishGraph.reverse.TryGetValue(eventName, out List<(string, string)>? commands) ? commands : Array.Empty<(string, string)>();
+
+    private (Dictionary<(string, string), List<string>> forward, Dictionary<string, List<(string, string)>> reverse)? _publishGraph;
+
+    private (Dictionary<(string, string), List<string>> forward, Dictionary<string, List<(string, string)>> reverse) PublishGraph => _publishGraph ??= BuildPublishGraph();
+
+    private (Dictionary<(string, string), List<string>> forward, Dictionary<string, List<(string, string)>> reverse) BuildPublishGraph()
+    {
+        var forward = new Dictionary<(string, string), List<string>>();
+        var reverse = new Dictionary<string, List<(string, string)>>(StringComparer.Ordinal);
+        foreach (ContextNode ctx in Model.Contexts)
+        {
+            foreach (EntityDecl entity in ctx.AllTypeDecls().OfType<EntityDecl>())
+            {
+                foreach (CommandDecl command in entity.Commands)
+                {
+                    var key = (entity.Name, command.Name);
+                    foreach (PublishClause publish in command.Body.OfType<PublishClause>())
+                    {
+                        if (!forward.TryGetValue(key, out List<string>? events))
+                        {
+                            forward[key] = events = new List<string>();
+                        }
+
+                        if (!events.Contains(publish.EventName))
+                        {
+                            events.Add(publish.EventName);
+                        }
+
+                        if (!reverse.TryGetValue(publish.EventName, out List<(string, string)>? commands))
+                        {
+                            reverse[publish.EventName] = commands = new List<(string, string)>();
+                        }
+
+                        if (!commands.Contains(key))
+                        {
+                            commands.Add(key);
+                        }
+                    }
+                }
+            }
+        }
+
+        return (forward, reverse);
+    }
+
+    /// <summary>
     /// The reaction targets of every policy that reacts to <paramref name="context"/>'s
     /// <paramref name="eventName"/>: the <c>(TargetType, CommandName)</c> each such <c>PolicyDecl</c>
     /// invokes. R13.2 lets two bounded contexts each legally declare an event with the same simple
