@@ -1481,15 +1481,24 @@ public sealed partial class CSharpEmitter : IEmitter
         CSharpExpressionTranslator.NameMode mode = CSharpExpressionTranslator.NameMode.Parameter)
     {
         var first = true;
-        foreach (Invariant inv in invariants)
+        translator.ResetHoistScope();
+        translator.HoistScopeOpen = true;
+        try
         {
-            if (!first)
+            foreach (Invariant inv in invariants)
             {
-                sb.Append('\n');
-            }
+                if (!first)
+                {
+                    sb.Append('\n');
+                }
 
-            first = false;
-            WriteGuard(sb, typeName, inv.Condition, inv.Message ?? SynthesizeMessage(inv.Condition), translator, mode);
+                first = false;
+                WriteGuard(sb, typeName, inv.Condition, inv.Message ?? SynthesizeMessage(inv.Condition), translator, mode);
+            }
+        }
+        finally
+        {
+            translator.HoistScopeOpen = false;
         }
     }
 
@@ -1510,15 +1519,24 @@ public sealed partial class CSharpEmitter : IEmitter
         CSharpExpressionTranslator.NameMode mode = CSharpExpressionTranslator.NameMode.Parameter)
     {
         var first = true;
-        foreach (BoundInvariant inv in invariants)
+        translator.ResetHoistScope();
+        translator.HoistScopeOpen = true;
+        try
         {
-            if (!first)
+            foreach (BoundInvariant inv in invariants)
             {
-                sb.Append('\n');
-            }
+                if (!first)
+                {
+                    sb.Append('\n');
+                }
 
-            first = false;
-            WriteGuard(sb, typeName, inv, translator, mode);
+                first = false;
+                WriteGuard(sb, typeName, inv, translator, mode);
+            }
+        }
+        finally
+        {
+            translator.HoistScopeOpen = false;
         }
     }
 
@@ -1556,6 +1574,35 @@ public sealed partial class CSharpEmitter : IEmitter
     /// preconditions, and post-transition invariant re-checks (Property mode).
     /// </summary>
     private void WriteGuard(
+        StringBuilder sb,
+        string typeName,
+        Expr condition,
+        string rule,
+        CSharpExpressionTranslator translator,
+        CSharpExpressionTranslator.NameMode mode)
+    {
+        if (mode != CSharpExpressionTranslator.NameMode.Parameter)
+        {
+            WriteGuardCore(sb, typeName, condition, rule, translator, mode);
+            return;
+        }
+
+        // Derived members the guard references are bound once, ahead of it (#1774).
+        var guard = new StringBuilder();
+        translator.BeginHoist();
+        try
+        {
+            WriteGuardCore(guard, typeName, condition, rule, translator, mode);
+        }
+        finally
+        {
+            translator.FlushHoist(sb, Indent + Indent);
+        }
+
+        sb.Append(guard);
+    }
+
+    private void WriteGuardCore(
         StringBuilder sb,
         string typeName,
         Expr condition,
