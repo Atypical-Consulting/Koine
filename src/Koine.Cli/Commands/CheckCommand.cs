@@ -30,7 +30,7 @@ internal sealed class CheckSettings : CommandSettings
 /// </summary>
 internal sealed class CheckCommand : Command<CheckSettings>
 {
-    protected override int Execute(CommandContext context, CheckSettings settings, CancellationToken cancellationToken)
+    public override int Execute(CommandContext context, CheckSettings settings, CancellationToken cancellationToken)
     {
         var current = settings.Path;
 

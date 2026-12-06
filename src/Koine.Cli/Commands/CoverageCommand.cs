@@ -34,7 +34,7 @@ internal sealed class CoverageSettings : CommandSettings
 /// </summary>
 internal sealed class CoverageCommand : Command<CoverageSettings>
 {
-    protected override int Execute(CommandContext context, CoverageSettings settings, CancellationToken cancellationToken)
+    public override int Execute(CommandContext context, CoverageSettings settings, CancellationToken cancellationToken)
     {
         // Resolve the target against a koine.config (explicit --config, or one discovered beside the
         // input) — an explicit --target wins, defaulting to csharp. The same resolution build/check use,

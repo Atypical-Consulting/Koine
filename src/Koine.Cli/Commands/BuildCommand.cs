@@ -314,7 +314,7 @@ internal class BuildSettings : CommandSettings
 /// <summary>Compiles a .koi model and (optionally) emits code.</summary>
 internal sealed class BuildCommand : Command<BuildSettings>
 {
-    protected override int Execute(CommandContext context, BuildSettings settings, CancellationToken cancellationToken)
+    public override int Execute(CommandContext context, BuildSettings settings, CancellationToken cancellationToken)
     {
         if (!settings.TryResolve(out var plan, out var error))
         {
