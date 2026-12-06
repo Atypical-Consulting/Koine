@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Browser leg: serve a page with no bundler and read what it reports from headless Chrome/Firefox.
-# Usage: browser-leg.sh <dist-dir> <scratch-dir>
+# Usage: browser-leg.sh <dist-dir> <scratch-dir> [name-filter, e.g. nocsp]
 set -u
-DIST=$1; S=$2; HERE=$(cd "$(dirname "$0")" && pwd)
+DIST=$1; S=$2; FILTER=${3:-}; HERE=$(cd "$(dirname "$0")" && pwd)
 CH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 FF=/Applications/Firefox.app/Contents/MacOS/firefox
 mkdir -p "$S/chprof" "$S/ffprof"
 run() {
   local name=$1 port=$2 csp=$3; shift 3
+  [[ -n "$FILTER" && "$name" != *"$FILTER"* ]] && return
   node "$HERE/serve.mjs" "$DIST" "$port" "$csp" > "$S/br-$name.log" 2>&1 & local sp=$!
   sleep 0.5
   "$@" "http://127.0.0.1:$port/index.html" > "$S/br-$name-browser.log" 2>&1 & local bp=$!

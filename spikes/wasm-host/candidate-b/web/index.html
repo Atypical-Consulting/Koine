@@ -1,0 +1,13 @@
+<!doctype html>
+<!-- Browser leg for candidate B, no bundler: an import map points at a copy of quickjs-emscripten under m/
+     (populate it from an out-of-repo `npm install quickjs-emscripten`; see FINDINGS-candidate-b.md). -->
+<html><head><meta charset="utf-8"><title>candidate B</title>
+<script type="importmap">
+{ "imports": {
+  "quickjs-emscripten-core": "./m/quickjs-emscripten-core/dist/index.mjs",
+  "@jitl/quickjs-ffi-types": "./m/@jitl/quickjs-ffi-types/dist/index.mjs",
+  "@jitl/quickjs-wasmfile-release-sync": "./m/@jitl/quickjs-wasmfile-release-sync/dist/index.mjs",
+  "@jitl/quickjs-wasmfile-release-sync/emscripten-module": "./m/@jitl/quickjs-wasmfile-release-sync/dist/emscripten-module.browser.mjs"
+} }
+</script>
+<script type="module" src="./main.mjs"></script></head><body>running</body></html>
