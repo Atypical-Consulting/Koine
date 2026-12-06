@@ -4,7 +4,8 @@
        (the CLI, the MCP tool, the compiler, and all the Koine.Emit.* emitters) ships a rich listing
        instead of a bare one-liner — and `dotnet pack` no longer warns "missing a readme". Each
        package's own <Description> still shows above this on the NuGet.org listing, so the packages
-       remain distinguishable; per-package bespoke READMEs can follow later for the headline packages.
+       remain distinguishable. A headline package (Koine.Cli, Koine.Compiler, Koine.Mcp) overrides the file
+       by setting $(KoinePackageReadme) in its csproj to its own README.md (issue #1201).
 
        Wired here rather than in Directory.Build.props because the guard reads $(IsPackable) /
        $(PackAsTool): projects set those in their own csproj body, which is evaluated AFTER the early
@@ -27,9 +28,10 @@
        expects. -->
   <PropertyGroup Condition="'$(IsPackable)' == 'true' or '$(PackAsTool)' == 'true'">
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <KoinePackageReadme Condition="'$(KoinePackageReadme)' == ''">$(MSBuildThisFileDirectory)nuget-readme.md</KoinePackageReadme>
   </PropertyGroup>
   <ItemGroup Condition="'$(IsPackable)' == 'true' or '$(PackAsTool)' == 'true'">
-    <None Include="$(MSBuildThisFileDirectory)nuget-readme.md" Pack="true" PackagePath="README.md" />
+    <None Include="$(KoinePackageReadme)" Pack="true" PackagePath="README.md" />
   </ItemGroup>
 
   <!-- Shared NuGet package icon (issue #1432). Same pattern as the README above, wired once so every
