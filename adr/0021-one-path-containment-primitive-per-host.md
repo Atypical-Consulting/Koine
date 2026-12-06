@@ -84,7 +84,8 @@ We will:
    property, not a safety property:** some rows describe parameters that genuinely are not contained
    (the absolute explorer tokens `move_entry`/`delete_entry`/`rename_entry` take, tracked by #1957),
    and they say so. *(Update: #1957 has since contained those tokens — each command now takes the
-   owning root and routes its token through `resolve_in` — so the remaining uncontained rows are the
+   owning root, supplied by Studio's own code like every `folder`, and resolves its token through the
+   primitive against it — so the remaining uncontained rows are the
    dialog-chosen paths of `read_text_file`/`write_text_file`/`write_bytes`.)* What the gate buys is that the next one cannot appear unnoticed.
 6. Run the platform-dependent half of this on **macOS and Windows**, not only Linux, by widening the
    existing `sandbox-confinement` CI job's filter — Windows path semantics (`\\?\`, drive-relative

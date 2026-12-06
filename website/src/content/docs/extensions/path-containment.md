@@ -180,8 +180,11 @@ words. A row claiming a safety that does not hold would be worse than no row at 
 
 The explorer tokens `move_entry`, `delete_entry` and `rename_entry` take used to be in that list too.
 Since issue #1957 each of those commands also takes the opened folder the token belongs to, and the
-token is resolved through the same primitive against it — so a token outside the workspace, a `..`
-escape, a symlink leaving it, or the workspace root itself is refused before anything touches the disk.
+token is resolved through the same primitive against it — so a token outside that folder, a `..`
+escape, a symlink leaving it, or the folder itself is refused before anything touches the disk. That
+folder is supplied by Studio's own code, exactly like the `folder` every relative-path command
+takes: the host keeps no record of which folders are open, so it stops a forged or stale *token*,
+not a caller that can also forge the folder.
 :::
 
 ## Adding a host API that takes a plugin-supplied path

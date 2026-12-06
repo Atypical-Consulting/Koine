@@ -1751,21 +1751,54 @@ fn create_folder(folder: String, rel_path: String) -> Result<String, String> {
 }
 
 /// The path of an explorer `token` relative to the workspace `root` it belongs to, or a refusal when
-/// the token is not under that root at all (#1957).
+/// the token is not under that root at all, or IS that root (#1957).
 ///
 /// Explorer tokens are ABSOLUTE paths the host minted (`list_entries`, `caller_token`) by appending to
 /// the caller's own root string, so stripping that root back off is a lexical, component-wise
-/// operation (`/ws2/x` is not under `/ws`). This only re-expresses the token in the shape
-/// [`resolve_in`] takes; it decides nothing on its own. Every token command hands the result straight
-/// to `resolve_in(&root, …)`, which then refuses the empty remainder (the root itself), any `..`, and
-/// a symlink that leaves the workspace.
+/// operation (`/ws2/x` is not under `/ws`). This only re-expresses the token in the relative shape
+/// the containment primitive takes; it decides nothing on its own — every caller hands the result to
+/// [`resolve_in`] or [`resolve_token`], which refuse any `..` and resolve symlinks before deciding.
 fn token_rel(root: &str, token: &str) -> Result<String, String> {
-    std::path::Path::new(token)
+    let rel = std::path::Path::new(token)
         .strip_prefix(root)
         .ok()
         .and_then(|rel| rel.to_str())
-        .map(str::to_owned)
-        .ok_or_else(|| format!("invalid path: {token} (outside the workspace folder)"))
+        .ok_or_else(|| format!("invalid path: {token} (outside the workspace folder)"))?;
+    if rel.is_empty() {
+        // Renaming, deleting or moving the workspace root is never an explorer action.
+        return Err(format!(
+            "invalid path: {token} (is the workspace folder itself)"
+        ));
+    }
+    Ok(rel.to_owned())
+}
+
+/// Resolve an explorer `token` under the opened `root` to the path of the ENTRY ITSELF (#1957).
+///
+/// Its parent directory goes through [`contained_path`], so a token outside `root`, a `..`, or a
+/// symlinked ancestor that leaves the workspace is refused. Its last segment is then re-attached
+/// WITHOUT being resolved: if the entry is itself a symlink, the caller acts on the link, exactly as
+/// the raw token was acted on before this existed — never on whatever the link points at (which
+/// would make deleting a link delete its target's tree). The leaf stays inside the resolved parent
+/// either way, because [`is_safe_relpath`] has already refused a `..` or empty one.
+///
+/// Use [`resolve_in`] instead wherever the operation READS THROUGH the entry (`move_entry`'s copy).
+fn resolve_token(root: &str, token: &str) -> Result<PathBuf, String> {
+    let rel = token_rel(root, token)?;
+    if !is_safe_relpath(&rel) {
+        return Err(format!(
+            "invalid path: {token} (not a plain path under the workspace folder)"
+        ));
+    }
+    let rel_path = std::path::Path::new(&rel);
+    let (Some(parent), Some(leaf)) = (rel_path.parent(), rel_path.file_name()) else {
+        return Err(format!("invalid path: {token}"));
+    };
+    let mut entry =
+        contained_path(std::path::Path::new(root), parent).map_err(|e| escape_message(&rel, &e))?;
+    // A push, not a join: one `Normal` segment onto a directory the primitive just proved contained.
+    entry.push(leaf);
+    Ok(entry)
 }
 
 /// Rename the entry at `token` (a file or directory) under the opened `root` in place to `new_name`
@@ -1776,7 +1809,7 @@ fn rename_entry(root: String, token: String, new_name: String) -> Result<String,
     if !is_safe_name(&new_name) {
         return Err(format!("invalid name: {new_name}"));
     }
-    let src = resolve_in(&root, &token_rel(&root, &token)?)?;
+    let src = resolve_token(&root, &token)?;
     let parent = src
         .parent()
         .ok_or_else(|| format!("no parent for {token}"))?;
@@ -1785,7 +1818,7 @@ fn rename_entry(root: String, token: String, new_name: String) -> Result<String,
         return Err(format!("already exists: {}", target.display()));
     }
     std::fs::rename(&src, &target).map_err(|e| format!("failed to rename {token}: {e}"))?;
-    // Rename on the RESOLVED path, answer in the caller's own spelling (see `caller_token`): the
+    // Rename under the RESOLVED parent, answer in the caller's own spelling (see `caller_token`): the
     // token is `root` plus a contained relative path, so swapping its last segment is the new token.
     Ok(std::path::Path::new(&token)
         .with_file_name(&new_name)
@@ -1794,10 +1827,11 @@ fn rename_entry(root: String, token: String, new_name: String) -> Result<String,
 }
 
 /// Delete the entry at `token` under the opened `root`: a directory and everything under it, or a
-/// file. Refuses a `token` that is not contained in `root` (#1957).
+/// file. Refuses a `token` that is not contained in `root` (#1957). A symlink is removed as a link:
+/// [`resolve_token`] leaves the leaf unresolved and `remove_dir_all` does not follow a top-level link.
 #[tauri::command]
 fn delete_entry(root: String, token: String) -> Result<(), String> {
-    let path = resolve_in(&root, &token_rel(&root, &token)?)?;
+    let path = resolve_token(&root, &token)?;
     let result = if path.is_dir() {
         std::fs::remove_dir_all(&path)
     } else {
@@ -1839,14 +1873,18 @@ fn move_entry(
     new_rel_path: String,
     copy: bool,
 ) -> Result<String, String> {
-    let src = resolve_in(&src_root, &token_rel(&src_root, &token)?)?;
+    // The entry itself (a symlink moves as a link)...
+    let src = resolve_token(&src_root, &token)?;
     let src = src.as_path();
+    // ...and what it resolves to: a copy, and the cross-volume fallback below, READ THROUGH a link,
+    // so its target must be inside the workspace too.
+    let src_target = resolve_in(&src_root, &token_rel(&src_root, &token)?)?;
     let dest = resolve_in(&dest_folder, &new_rel_path)?;
     // A folder moved or copied into itself (#1958): `copy_recursive` creates `dest` before it reads
     // `src`, so it would walk into the copy it is making until the path got too long, leaving a
-    // ~215-level junk tree. Both paths are resolved, so this is a component-wise comparison of like
-    // with like (`a copy` is not inside `a`). Decided before anything touches the disk.
-    if dest.starts_with(src) {
+    // ~215-level junk tree. Both paths are fully resolved, so this is a component-wise comparison of
+    // like with like (`a copy` is not inside `a`). Decided before anything touches the disk.
+    if dest.starts_with(&src_target) {
         return Err(format!("cannot move {token} into itself"));
     }
     // Never clobber an existing destination — mirrors create_file/rename_entry and the browser
@@ -3866,7 +3904,69 @@ mod tests {
             &f.root().join("link").join("secret.koi"),
             &victim,
         );
-        assert_token_refused(&f.root(), &f.root().join("link"), &victim);
+        // The link ITSELF (`root/link`) is an entry of the workspace, but a copy reads through it, so
+        // copying or moving it out is refused — that is the tree-exfiltration case.
+        let r = f.folder();
+        let link = f.root().join("link").to_string_lossy().into_owned();
+        for copy in [true, false] {
+            let err =
+                move_entry(r.clone(), link.clone(), r.clone(), "stolen".into(), copy).unwrap_err();
+            assert!(err.contains("invalid path"), "copy={copy}: {err}");
+        }
+        assert!(!f.root().join("stolen").exists());
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "secret");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn token_commands_act_on_a_symlink_as_a_link_not_its_target() {
+        // `root/inner` -> `root/docs`, `root/link` -> `outside`: deleting or renaming a link must touch
+        // the link alone. Following it would make "delete this link" wipe the tree it points at.
+        let f = EscapeFixture::new("leaf");
+        let r = f.folder();
+        std::fs::write(f.root().join("docs").join("keep.koi"), "keep").unwrap();
+        std::fs::write(f.outside().join("secret.koi"), "secret").unwrap();
+        let token = |name: &str| f.root().join(name).to_string_lossy().into_owned();
+
+        // Copying the link into what it points at is still "into itself" (#1958).
+        let err = move_entry(
+            r.clone(),
+            token("inner"),
+            r.clone(),
+            "docs/sub".into(),
+            true,
+        )
+        .unwrap_err();
+        assert!(err.contains("into itself"), "{err}");
+        assert!(!f.root().join("docs").join("sub").exists());
+
+        let renamed = rename_entry(r.clone(), token("inner"), "inner2".into()).unwrap();
+        assert!(std::fs::symlink_metadata(&renamed)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert!(
+            f.root().join("docs").join("keep.koi").is_file(),
+            "the target was renamed"
+        );
+
+        delete_entry(r.clone(), renamed.clone()).unwrap();
+        assert!(
+            std::fs::symlink_metadata(&renamed).is_err(),
+            "the link survived"
+        );
+        assert_eq!(
+            std::fs::read_to_string(f.root().join("docs").join("keep.koi")).unwrap(),
+            "keep"
+        );
+
+        // A link that points OUTSIDE can still be cleared away — removing it never touches the target.
+        delete_entry(r.clone(), token("link")).unwrap();
+        assert!(std::fs::symlink_metadata(f.root().join("link")).is_err());
+        assert_eq!(
+            std::fs::read_to_string(f.outside().join("secret.koi")).unwrap(),
+            "secret"
+        );
     }
 
     #[test]

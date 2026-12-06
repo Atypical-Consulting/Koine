@@ -136,8 +136,12 @@ public class PathSinkGuardTests
     /// </summary>
     private static readonly string[] PathCapableTypes = ["String", "str", "Path"];
 
-    /// <summary>The two calls that discharge a parameter's containment obligation.</summary>
-    private static readonly string[] ContainmentCalls = ["resolve_in(", "contained_path("];
+    /// <summary>
+    /// The calls that discharge a parameter's containment obligation. <c>resolve_token</c> is the
+    /// explorer-token gate (#1957): it resolves the token's parent through <c>contained_path</c> and
+    /// re-attaches the leaf unresolved, so a symlinked entry is acted on as a link.
+    /// </summary>
+    private static readonly string[] ContainmentCalls = ["resolve_in(", "contained_path(", "resolve_token("];
 
     private static readonly Regex RustFunctionDeclaration = new(
         @"^\s*(?:pub(?:\s*\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?(?:extern\s+""[^""]*""\s+)?fn\s+([A-Za-z_]\w*)",
@@ -245,7 +249,7 @@ public class PathSinkGuardTests
 
         // --- Rule 2: user-chosen absolute paths from the OS dialog --------------------------------
         ("read_text_file", UnroutedCommand, "`path: String`",
-            "an absolute path the user picked in the OS file dialog (or an explorer token minted from it). NOT contained — the user's own choice IS the root, so there is no root to contain it against. (The explorer-token commands — rename_entry, delete_entry, move_entry — ARE contained since #1957: each takes the owning root and routes its token through resolve_in)"),
+            "an absolute path the user picked in the OS file dialog (or an explorer token minted from it). NOT contained — the user's own choice IS the root, so there is no root to contain it against. (The explorer-token commands — rename_entry, delete_entry, move_entry — ARE contained since #1957: each takes the owning root — supplied by Studio's own code, like every `folder` — and resolves its token through resolve_token/resolve_in against it)"),
         ("write_text_file", UnroutedCommand, "`path: String`",
             "the save side of the same user-chosen dialog path, and likewise NOT contained"),
         ("write_bytes", UnroutedCommand, "`path: String`",

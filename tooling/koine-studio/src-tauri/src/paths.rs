@@ -1357,7 +1357,7 @@ mod tests {
             "read_text_file",
             UNROUTED_COMMAND,
             "`path: String`",
-            "an absolute path the user picked in the OS file dialog (or an explorer token minted from it). NOT contained — the user's own choice IS the root. (The explorer-token commands — rename_entry, delete_entry, move_entry — ARE contained since #1957: each takes the owning root and routes its token through resolve_in)",
+            "an absolute path the user picked in the OS file dialog (or an explorer token minted from it). NOT contained — the user's own choice IS the root. (The explorer-token commands — rename_entry, delete_entry, move_entry — ARE contained since #1957: each takes the owning root — supplied by Studio's own code, like every `folder` — and resolves its token through resolve_token/resolve_in against it)",
         ),
         (
             "write_text_file",
@@ -1588,7 +1588,7 @@ mod tests {
     fn routed_params(body: &str) -> Vec<String> {
         let mut routed = Vec::new();
 
-        for marker in ["resolve_in(", "contained_path("] {
+        for marker in ["resolve_in(", "contained_path(", "resolve_token("] {
             let mut from = 0usize;
             while let Some(pos) = body[from..].find(marker) {
                 let open = from + pos + marker.len();
