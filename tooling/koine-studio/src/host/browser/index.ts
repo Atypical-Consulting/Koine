@@ -274,15 +274,23 @@ export class BrowserPlatform implements Platform {
     return fs.createFolder(folderToken, relPath);
   }
 
-  renameEntry(token: string, newName: string): Promise<string> {
+  // The owning folder is not needed here: a File System Access token can only ever name an entry
+  // under a handle the user granted, so it is confined by construction (#1957 is a desktop concern).
+  renameEntry(_folderToken: string, token: string, newName: string): Promise<string> {
     return fs.renameEntry(token, newName);
   }
 
-  deleteEntry(token: string): Promise<void> {
+  deleteEntry(_folderToken: string, token: string): Promise<void> {
     return fs.deleteEntry(token);
   }
 
-  moveEntry(token: string, destFolderToken: string, newRelPath: string, copy?: boolean): Promise<string> {
+  moveEntry(
+    _srcFolderToken: string,
+    token: string,
+    destFolderToken: string,
+    newRelPath: string,
+    copy?: boolean,
+  ): Promise<string> {
     return fs.moveEntry(token, destFolderToken, newRelPath, copy);
   }
 }

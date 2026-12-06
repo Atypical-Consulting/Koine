@@ -151,6 +151,7 @@ using System.Linq;
 namespace Sales;
 
 /// <summary>A type-safe smart enum: static instances with value equality.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(OrderStatusJsonConverter))]
 public sealed class OrderStatus : IEquatable<OrderStatus>
 {
     public static readonly OrderStatus Draft = new("Draft", 0);
@@ -227,6 +228,17 @@ public sealed class OrderStatus : IEquatable<OrderStatus>
         => left is null ? right is null : left.Equals(right);
     public static bool operator !=(OrderStatus? left, OrderStatus? right)
         => !(left == right);
+}
+
+public sealed class OrderStatusJsonConverter : System.Text.Json.Serialization.JsonConverter<OrderStatus>
+{
+    public override OrderStatus Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
+        => reader.TokenType == System.Text.Json.JsonTokenType.String && OrderStatus.TryParse(reader.GetString(), out var value)
+            ? value
+            : throw new System.Text.Json.JsonException("Not a valid OrderStatus.");
+
+    public override void Write(System.Text.Json.Utf8JsonWriter writer, OrderStatus value, System.Text.Json.JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Name);
 }
 
 // ==== Sales/Events/OrderOpened.cs ====

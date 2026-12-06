@@ -10,14 +10,12 @@ import {
   frameworkPrefixForScope,
   isFrameworkPath,
   isBootManifestPath,
-  isLoaderPath,
   frameworkBaseOf,
   cacheNameFor,
   parseBootManifest,
   existingCacheName,
   cacheFirst,
   handleAssetRequest,
-  handleLoaderRequest,
   handleManifestRequest,
   staleCacheNames,
   evictStaleCaches,
@@ -56,7 +54,7 @@ const FW = 'https://x.test/Koine/koine-wasm/_framework/';
 const GEN = 'sha256-BOTT8LZFhIOazBby/APiIInxmq1/mROWjUdpbNkgK34=';
 
 function manifestText(hash = GEN): string {
-  return `export const config = /*json-start*/${JSON.stringify({
+  return `mo.withConfig(/*json-start*/${JSON.stringify({
     mainAssemblyName: 'Koine.Wasm.dll',
     resources: {
       hash,
@@ -69,7 +67,7 @@ function manifestText(hash = GEN): string {
       ],
       assembly: [],
     },
-  })}/*json-end*/;`;
+  })}/*json-end*/);export{po as default,mo as dotnet,go as exit};`;
 }
 
 const PREFIX = '/Koine/koine-wasm/_framework/';
@@ -89,11 +87,8 @@ describe('koine-sw — pure helpers', () => {
     expect(isFrameworkPath('/Koine/studio/koine-wasm/_framework/dotnet.js', PREFIX)).toBe(false);
   });
 
-  it('isBootManifestPath / isLoaderPath classify the network-first entries', () => {
-    expect(isBootManifestPath('/Koine/koine-wasm/_framework/dotnet.boot.js')).toBe(true);
-    expect(isBootManifestPath('/Koine/koine-wasm/_framework/dotnet.js')).toBe(false);
-    expect(isLoaderPath('/Koine/koine-wasm/_framework/dotnet.js')).toBe(true);
-    expect(isLoaderPath('/Koine/koine-wasm/_framework/dotnet.boot.js')).toBe(false);
+  it('isBootManifestPath classifies the network-first entry (dotnet.js carries the inlined boot config)', () => {
+    expect(isBootManifestPath('/Koine/koine-wasm/_framework/dotnet.js')).toBe(true);
   });
 
   it('frameworkBaseOf returns the path up to and including _framework/', () => {
@@ -111,8 +106,7 @@ describe('koine-sw — pure helpers', () => {
   it('parseBootManifest extracts resources.hash and the full asset list', () => {
     const { generation, assetUrls } = parseBootManifest(manifestText(), FW);
     expect(generation).toBe(GEN);
-    expect(assetUrls).toContain(`${FW}dotnet.js`); // loader (not in the manifest lists)
-    expect(assetUrls).toContain(`${FW}dotnet.boot.js`); // manifest itself
+    expect(assetUrls).toContain(`${FW}dotnet.js`); // loader + inlined manifest itself
     expect(assetUrls).toContain(`${FW}dotnet.native.wasm`);
     expect(assetUrls).toContain(`${FW}Koine.Compiler.wasm`);
     expect(assetUrls).toContain(`${FW}System.Linq.wasm`);
@@ -187,51 +181,26 @@ describe('koine-sw — handleAssetRequest', () => {
   });
 });
 
-describe('koine-sw — handleLoaderRequest (network-first)', () => {
-  it('fetches the loader fresh (even on a cache hit) so it matches the live generation', async () => {
-    const caches = new FakeCaches();
-    const cache = await caches.open(cacheNameFor(GEN));
-    await cache.put(new Request(`${FW}dotnet.js`), new Response('OLD-loader'));
-    const deps = { caches, fetch: async () => new Response('NEW-loader', { status: 200 }) };
-
-    const res = await handleLoaderRequest(new Request(`${FW}dotnet.js`), deps);
-
-    expect(await res.text()).toBe('NEW-loader'); // network wins over the stale cached loader
-    const stored = await cache.match(new Request(`${FW}dotnet.js`));
-    expect(await stored!.text()).toBe('NEW-loader'); // and the cache is refreshed for offline
-  });
-
-  it('falls back to the cached loader when offline', async () => {
-    const caches = new FakeCaches();
-    const cache = await caches.open(cacheNameFor(GEN));
-    await cache.put(new Request(`${FW}dotnet.js`), new Response('cached-loader'));
-    const deps = { caches, fetch: async () => { throw new Error('offline'); } };
-
-    const res = await handleLoaderRequest(new Request(`${FW}dotnet.js`), deps);
-    expect(await res.text()).toBe('cached-loader');
-  });
-});
-
 describe('koine-sw — handleManifestRequest (network-first)', () => {
   it('fetches fresh, opens the generation cache, stores the manifest, and returns it', async () => {
     const caches = new FakeCaches();
     const deps = { caches, fetch: async () => new Response(manifestText(), { status: 200 }) };
 
-    const res = await handleManifestRequest(new Request(`${FW}dotnet.boot.js`), FW, deps);
+    const res = await handleManifestRequest(new Request(`${FW}dotnet.js`), FW, deps);
     expect((await res.text()).includes('json-start')).toBe(true);
 
     expect(await existingCacheName(deps)).toBe(cacheNameFor(GEN)); // gen cache created
     const cache = await caches.open(cacheNameFor(GEN));
-    expect(await cache.match(new Request(`${FW}dotnet.boot.js`))).toBeDefined(); // manifest cached
+    expect(await cache.match(new Request(`${FW}dotnet.js`))).toBeDefined(); // manifest cached
   });
 
   it('falls back to the cached manifest when offline', async () => {
     const caches = new FakeCaches();
     const cache = await caches.open(cacheNameFor(GEN));
-    await cache.put(new Request(`${FW}dotnet.boot.js`), new Response(manifestText()));
+    await cache.put(new Request(`${FW}dotnet.js`), new Response(manifestText()));
     const deps = { caches, fetch: async () => { throw new Error('offline'); } };
 
-    const res = await handleManifestRequest(new Request(`${FW}dotnet.boot.js`), FW, deps);
+    const res = await handleManifestRequest(new Request(`${FW}dotnet.js`), FW, deps);
     expect((await res.text()).includes('json-start')).toBe(true);
   });
 
@@ -241,7 +210,7 @@ describe('koine-sw — handleManifestRequest (network-first)', () => {
     await caches.open(oldName); // a leftover from a previous build
     const deps = { caches, fetch: async () => new Response(manifestText(GEN), { status: 200 }) };
 
-    await handleManifestRequest(new Request(`${FW}dotnet.boot.js`), FW, deps);
+    await handleManifestRequest(new Request(`${FW}dotnet.js`), FW, deps);
 
     const names = await caches.keys();
     expect(names).toContain(cacheNameFor(GEN)); // current generation kept
@@ -280,7 +249,7 @@ describe('koine-sw — idle precache', () => {
     const deps = {
       caches,
       fetch: async (url: string) => {
-        if (String(url).endsWith('dotnet.boot.js')) return new Response(manifestText(), { status: 200 });
+        if (String(url).endsWith('dotnet.js')) return new Response(manifestText(), { status: 200 });
         fetched.push(String(url));
         return new Response('asset', { status: 200 });
       },
@@ -317,7 +286,7 @@ describe('koine-sw — offline smoke (warm → go offline → still serves)', ()
     const online = {
       caches,
       fetch: async (url: string) =>
-        String(url).endsWith('dotnet.boot.js')
+        String(url).endsWith('dotnet.js')
           ? new Response(manifestText(), { status: 200 })
           : new Response(`net:${url}`, { status: 200 }),
     };
@@ -327,11 +296,8 @@ describe('koine-sw — offline smoke (warm → go offline → still serves)', ()
     const offline = { caches, fetch: async () => { throw new Error('offline'); } };
 
     // The manifest still resolves (cached), the loader serves from cache, and every asset too.
-    const manifest = await handleManifestRequest(new Request(`${FW}dotnet.boot.js`), FW, offline);
+    const manifest = await handleManifestRequest(new Request(`${FW}dotnet.js`), FW, offline);
     expect((await manifest.text()).includes('json-start')).toBe(true);
-
-    const loader = await handleLoaderRequest(new Request(`${FW}dotnet.js`), offline);
-    expect(loader.ok).toBe(true); // loader served from cache despite the downed network
 
     for (const name of ['dotnet.native.wasm', 'Koine.Compiler.wasm', 'System.Linq.wasm']) {
       const res = await handleAssetRequest(new Request(`${FW}${name}`), offline);

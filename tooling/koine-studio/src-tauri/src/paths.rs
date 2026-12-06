@@ -1233,7 +1233,8 @@ mod tests {
     // WHAT IT PROVES, EXACTLY. Every `#[tauri::command]` parameter whose type could name a path is
     // either handed to the containment primitive or carries an allowlist row. That is an
     // ACCOUNTING property, not a safety property: several rows below describe parameters that are
-    // genuinely not contained (the explorer tokens, tracked by #1957). The guard's job is that
+    // genuinely not contained (the dialog-chosen paths of `read_text_file`/`write_text_file`/
+    // `write_bytes`). The guard's job is that
     // nobody adds a new one WITHOUT NOTICING — the first version of it keyed the obligation on the
     // parameter's NAME, which is how `move_entry` came to count as satisfied while its `token`
     // reached `fs::rename` unexamined, and how `delete_entry` was never reported at all.
@@ -1308,7 +1309,7 @@ mod tests {
             "rename_entry",
             RAW_JOIN,
             "parent.join(&new_name)",
-            "is_safe_name screens new_name to a single separator-free segment, joined onto the token's own parent",
+            "is_safe_name screens new_name to a single separator-free segment, joined onto the contained token's own parent",
         ),
         (
             "copy_recursive",
@@ -1356,44 +1357,19 @@ mod tests {
             "read_text_file",
             UNROUTED_COMMAND,
             "`path: String`",
-            "an absolute path the user picked in the OS file dialog (or an explorer token minted from it). NOT contained — the user's own choice IS the root; the explorer-token half of this trust class is tracked by #1957",
+            "an absolute path the user picked in the OS file dialog (or an explorer token minted from it). NOT contained — the user's own choice IS the root. (The explorer-token commands — rename_entry, delete_entry, move_entry — ARE contained since #1957: each takes the owning root — supplied by Studio's own code, like every `folder` — and resolves its token through resolve_token/resolve_in against it)",
         ),
         (
             "write_text_file",
             UNROUTED_COMMAND,
             "`path: String`",
-            "the save side of the same user-chosen dialog path — likewise NOT contained (#1957)",
+            "the save side of the same user-chosen dialog path — likewise NOT contained",
         ),
         (
             "write_bytes",
             UNROUTED_COMMAND,
             "`path: String`",
-            "the absolute save-zip target the user chose in the OS dialog; write_text_file cannot carry binary. NOT contained (#1957)",
-        ),
-        // --- unrouted-command: explorer tokens that are GENUINELY UNVALIDATED (#1957) ---------------
-        //
-        // Say it plainly rather than dressing it up. `token` is an absolute path the host minted for
-        // an explorer row and handed to the webview; nothing re-checks it on the way back in, so a
-        // caller that can fabricate one reaches any file the user can. Containing it is a behaviour
-        // change to user-facing commands in the file-dialog trust class, which #1942 put out of scope
-        // on purpose — #1957 tracks it. A row that claimed these were safe would be worse than no row.
-        (
-            "rename_entry",
-            UNROUTED_COMMAND,
-            "`token: String`",
-            "an absolute explorer-minted token, NOT contained today (#1957). The rename itself cannot travel — is_safe_name plus a join onto the token's OWN parent keeps it in place — but the token names the file, so an arbitrary one renames an arbitrary file",
-        ),
-        (
-            "delete_entry",
-            UNROUTED_COMMAND,
-            "`token: String`",
-            "an absolute explorer-minted token going straight to remove_dir_all/remove_file, NOT contained today (#1957)",
-        ),
-        (
-            "move_entry",
-            UNROUTED_COMMAND,
-            "`token: String`",
-            "the move SOURCE: an absolute explorer-minted token reaching fs::rename and copy_recursive, NOT contained today (#1957). Only the DESTINATION half (dest_folder + new_rel_path) goes through resolve_in — which is exactly the asymmetry a per-command guard reported as satisfied and a per-parameter one does not",
+            "the absolute save-zip target the user chose in the OS dialog; write_text_file cannot carry binary. NOT contained",
         ),
         // --- unrouted-command: pathspecs the git BINARY resolves ------------------------------------
         //
@@ -1439,7 +1415,7 @@ mod tests {
             "rename_entry",
             UNROUTED_COMMAND,
             "`new_name: String`",
-            "a single entry name, screened by is_safe_name (non-empty, separator-free, never `.`/`..`) and joined onto the token's own parent, so it cannot move the entry",
+            "a single entry name, screened by is_safe_name (non-empty, separator-free, never `.`/`..`) and joined onto the contained token's own parent, so it cannot move the entry",
         ),
         ("git_commit", UNROUTED_COMMAND, "`message: String`", "the commit message, passed as a `-m` argument"),
         ("git_revert", UNROUTED_COMMAND, "`sha: String`", "a commit-ish resolved by git, never a path"),
@@ -1612,7 +1588,7 @@ mod tests {
     fn routed_params(body: &str) -> Vec<String> {
         let mut routed = Vec::new();
 
-        for marker in ["resolve_in(", "contained_path("] {
+        for marker in ["resolve_in(", "contained_path(", "resolve_token("] {
             let mut from = 0usize;
             while let Some(pos) = body[from..].find(marker) {
                 let open = from + pos + marker.len();
@@ -1812,7 +1788,7 @@ mod tests {
              happened.\n\n\
              This guard proves that every such parameter is ACCOUNTED FOR — routed, or written down \
              with a reason. It does not prove they are all contained, and some allowlisted ones are \
-             explicitly not (see the #1957 rows). So: route it through `resolve_in(folder, rel_path)` \
+             explicitly not (see the dialog-path rows). So: route it through `resolve_in(folder, rel_path)` \
              and USE THE PATH IT RETURNS — re-deriving `folder.join(rel_path)` afterwards throws away \
              the symlink resolution that makes it safe — or add a row to SINK_ALLOWLIST here AND to \
              PathSinkGuardTests.RustAllowlist in the .NET suite. The row must state what the value \

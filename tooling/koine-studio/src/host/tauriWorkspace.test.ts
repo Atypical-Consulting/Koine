@@ -109,6 +109,7 @@ describe('TauriPlatform.materializeWorkspace persist (seed-once vs wipe-and-rewr
         return `${folder}/${relPath}`;
       }
       if (cmd === 'delete_entry') {
+        expect(payload.root).toBe('/documents/Koine'); // the owning root rides along (#1957)
         stored.delete(payload.token as string);
         return undefined;
       }
@@ -155,7 +156,7 @@ describe('TauriPlatform.materializeWorkspace persist (seed-once vs wipe-and-rewr
     await p.materializeWorkspace('shared', bundled);
 
     expect(stored.get(dir)!.get('a.koi')).toBe('context A {}');
-    expect(invokeMock.mock.calls.filter((c) => c[0] === 'delete_entry')).toContainEqual(['delete_entry', { token: dir }]);
+    expect(invokeMock.mock.calls.filter((c) => c[0] === 'delete_entry')).toContainEqual(['delete_entry', { root: '/documents/Koine', token: dir }]);
   });
 });
 
@@ -173,7 +174,9 @@ describe('TauriPlatform legacy workspace migration (#915)', () => {
         if (dir === '/documents/Koine') return []; // new root still empty → migrate
         if (dir === '/appdata/workspaces')
           return [{ token: '/appdata/workspaces/billing', name: 'billing', relPath: 'billing', kind: 'dir' }];
-        return []; // /appdata/Untitled empty
+        if (dir === '/appdata/Untitled')
+          return [{ token: '/appdata/Untitled/model.koi', name: 'model.koi', relPath: 'model.koi', kind: 'file' }];
+        return [];
       }
       if (cmd === 'move_entry') {
         moves.push(payload);
@@ -185,9 +188,18 @@ describe('TauriPlatform legacy workspace migration (#915)', () => {
 
     await p.defaultWorkspace('model {}');
     expect(moves).toContainEqual({
+      srcRoot: '/appdata/workspaces', // the source's owning root rides along (#1957)
       token: '/appdata/workspaces/billing',
       destFolder: '/documents/Koine',
       newRelPath: 'billing',
+      copy: false,
+    });
+    // The legacy Untitled dir is itself the token, so its owning root is its parent, <appData>.
+    expect(moves).toContainEqual({
+      srcRoot: '/appdata',
+      token: '/appdata/Untitled',
+      destFolder: '/documents/Koine',
+      newRelPath: 'Untitled',
       copy: false,
     });
 
@@ -229,5 +241,21 @@ describe('TauriPlatform legacy workspace migration (#915)', () => {
     });
     // defaultWorkspace must still resolve to the new-root Untitled despite the migration probe throwing.
     await expect(p.defaultWorkspace('model {}')).resolves.toBe('/documents/Koine/Untitled');
+  });
+});
+
+// #1957: the desktop host refuses an explorer token that is not inside the folder the call names, so
+// the owning folder must reach each command under the parameter name the Rust side declares.
+describe('TauriPlatform explorer commands carry the owning root (#1957)', () => {
+  it('renameEntry / deleteEntry / moveEntry send root / srcRoot alongside the token', async () => {
+    const p = new TauriPlatform();
+    await p.renameEntry('/ws', '/ws/a.koi', 'b.koi');
+    await p.deleteEntry('/ws', '/ws/b.koi');
+    await p.moveEntry('/ws', '/ws/c.koi', '/ws2', 'docs/c.koi', true);
+    expect(invokeMock.mock.calls).toEqual([
+      ['rename_entry', { root: '/ws', token: '/ws/a.koi', newName: 'b.koi' }],
+      ['delete_entry', { root: '/ws', token: '/ws/b.koi' }],
+      ['move_entry', { srcRoot: '/ws', token: '/ws/c.koi', destFolder: '/ws2', newRelPath: 'docs/c.koi', copy: true }],
+    ]);
   });
 });
