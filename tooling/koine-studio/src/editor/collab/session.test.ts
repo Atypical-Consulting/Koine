@@ -463,7 +463,7 @@ describe('createCollabSession — compaction (#1806)', () => {
       needsCompaction: TIGHT,
     });
     sessions.push(hostSession, guestSession);
-    return { host, guest, hostSession, guestSession, hostSpy, guestSpy };
+    return { broker, host, guest, hostSession, guestSession, hostSpy, guestSpy };
   }
 
   async function live(p: ReturnType<typeof compactingPair>) {
@@ -521,6 +521,74 @@ describe('createCollabSession — compaction (#1806)', () => {
     expect(text(p.guest.editor)).toContain('TYPED-IN-WINDOW ');
     expect(text(p.host.editor)).toBe(text(p.guest.editor));
     expect(text(p.host.editor)).toContain('TYPED-IN-WINDOW ');
+  });
+
+  /** Hold a transport's ordinary updates back (they are "on the wire"), to release them later in order. */
+  function holdUpdates(transport: CollabTransport) {
+    const orig = transport.send.bind(transport);
+    const held: Uint8Array[] = [];
+    transport.send = (update) => {
+      held.push(update);
+      return Promise.resolve();
+    };
+    return async () => {
+      transport.send = orig;
+      for (const update of held.splice(0)) await orig(update);
+    };
+  }
+
+  it('does not duplicate a third party\'s in-window edit that reached a peer before the restart (#2030)', async () => {
+    const p = compactingPair();
+    await live(p);
+    const linus = editor('scratch\n');
+    const linusSession = createCollabSession({
+      transport: p.broker.createTransport(),
+      identity: LINUS,
+      editor: linus,
+      compactionIntervalMs: 0,
+    });
+    sessions.push(linusSession);
+    await linusSession.join(p.hostSession.getState().token ?? '');
+    expect(text(linus)).toBe(BASE);
+    p.hostSpy.hold = true; // the restart is on the wire to both peers
+
+    churn(p.host.editor, 70);
+    await sleep(40);
+    expect(p.hostSpy.held.length).toBeGreaterThan(0);
+    // Linus types in the window: it reaches Grace (same old replica) but is stale at the authority.
+    linus.view.dispatch({ changes: { from: 0, insert: 'LINUS-EDIT ' } });
+    expect(text(p.guest.editor)).toContain('LINUS-EDIT ');
+
+    p.hostSpy.hold = false;
+    await p.hostSpy.deliver(p.hostSpy.held[0]);
+
+    const count = (s: string) => s.split('LINUS-EDIT ').length - 1;
+    expect(count(text(p.host.editor))).toBe(1);
+    expect(text(p.guest.editor)).toBe(text(p.host.editor));
+    expect(text(linus)).toBe(text(p.host.editor));
+  });
+
+  it('a peer that is behind the authority replays its own deletions too, and keeps what it had not received (#2030)', async () => {
+    const p = compactingPair();
+    await live(p);
+    p.hostSpy.hold = true;
+    const releaseHostUpdates = holdUpdates(p.host.transport); // Grace falls behind the authority
+
+    p.host.editor.view.dispatch({ changes: { from: 0, insert: 'HOST-EDIT ' } });
+    churn(p.host.editor, 70);
+    await sleep(40);
+    expect(p.hostSpy.held.length).toBeGreaterThan(0);
+    expect(text(p.guest.editor)).not.toContain('HOST-EDIT ');
+    // Grace deletes "Sales " from the first line — an edit the old insert-only replay would have lost.
+    expect(text(p.guest.editor).slice(8, 14)).toBe('Sales ');
+    p.guest.editor.view.dispatch({ changes: { from: 8, to: 14 } });
+
+    p.hostSpy.hold = false;
+    await p.hostSpy.deliver(p.hostSpy.held[0]);
+    await releaseHostUpdates();
+
+    expect(text(p.host.editor).startsWith('HOST-EDIT context { aggregate Order')).toBe(true);
+    expect(text(p.guest.editor)).toBe(text(p.host.editor));
   });
 
   it('a peer that missed the restart re-hydrates on reconnect instead of diffing against a replica that never saw it', async () => {

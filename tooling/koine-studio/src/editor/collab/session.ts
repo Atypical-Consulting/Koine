@@ -26,9 +26,10 @@
 // host that cannot broker at all.
 import * as Y from 'yjs';
 import type { EditorView } from '@codemirror/view';
+import { ChangeSet, Text } from '@codemirror/state';
 import type { CollabParticipant, CollabPresence, CollabTransport } from '@/host/types';
 import { setRemotePresence, type PresenceSource } from '@/editor/presence';
-import { fromCrdt, sharedText, type CrdtBinding } from '@/editor/collab/crdtBinding';
+import { deltaToChanges, fromCrdt, sharedText, type CrdtBinding } from '@/editor/collab/crdtBinding';
 import {
   compactReplica,
   decodeRestart,
@@ -61,6 +62,26 @@ function minimalChange(from: string, to: string): { from: number; to: number; in
     endTo--;
   }
   return { from: start, to: endFrom, insert: to.slice(start, endTo) };
+}
+
+/**
+ * Past this many logged ops a peer stops recording and falls back to the text-diff replay. The log is
+ * reset on every replica swap, so it only grows this large when the authority never compacts.
+ */
+const MAX_LOGGED_OPS = 20_000;
+
+/** One change to the shared text, as this peer saw it land (#2030). */
+interface LoggedOp {
+  /** The change, against the text just before it. */
+  readonly change: ChangeSet;
+  /** Its inverse, so the log can rewind the mirror to any earlier point. */
+  readonly inverse: ChangeSet;
+  /** Typed here (true) or received from a peer (false). */
+  readonly local: boolean;
+  /** Whether it created items under our client id: only those are visible in a state vector. */
+  readonly inserts: boolean;
+  /** Our Yjs clock before the transaction — its first inserted item's clock when `inserts`. */
+  readonly clockBefore: number;
 }
 
 /** True iff `remote` has seen operations that `local` has not (per-client clock comparison). */
@@ -193,6 +214,13 @@ export function createCollabSession({
   let lastRestart: Uint8Array | null = null;
   /** Updates stamped with a generation we have not adopted yet (they overtook the restart frame). */
   let futureUpdates: Uint8Array[] = [];
+  /**
+   * A peer's per-replica op log (#2030) and the text it leads to. At a restart the authority's old state
+   * vector says which of our ops it had acknowledged; the log is what lets us replay exactly the rest.
+   * Null while not recording (the authority never replays) or after it overflowed.
+   */
+  let opLog: LoggedOp[] | null = null;
+  let mirror: Text = Text.empty;
   let compactTimer: ReturnType<typeof setInterval> | null = null;
 
   function publish(patch: Partial<CollabSessionState>): CollabSessionState {
@@ -270,8 +298,64 @@ export function createCollabSession({
       if (origin === REMOTE_ORIGIN) return;
       void transport.send(stampUpdate(epoch ?? 0, update));
     });
+    const text = sharedText(fresh);
+    mirror = Text.of(text.toJSON().split('\n'));
+    opLog = transport.onRestart ? [] : null;
+    text.observe((event) => logOp(fresh, event));
     doc = fresh;
     return fresh;
+  }
+
+  /** Record one change to the shared text in the op log (peers only: the authority never replays). */
+  function logOp(owner: Y.Doc, event: Y.YTextEvent): void {
+    if (!opLog || owner !== doc || state.authority) return;
+    const specs = deltaToChanges(event.delta, mirror.length);
+    if (!specs || opLog.length >= MAX_LOGGED_OPS) {
+      opLog = null; // the log can no longer be trusted; adoptRestart falls back to the text diff
+      return;
+    }
+    const change = ChangeSet.of(specs, mirror.length);
+    const { transaction } = event;
+    const clockBefore = transaction.beforeState.get(owner.clientID) ?? 0;
+    opLog.push({
+      change,
+      inverse: change.invert(mirror),
+      local: transaction.origin !== REMOTE_ORIGIN,
+      inserts: (transaction.afterState.get(owner.clientID) ?? 0) > clockBefore,
+      clockBefore,
+    });
+    mirror = change.apply(mirror);
+  }
+
+  /**
+   * Our own ops the authority had NOT acknowledged when it snapshotted (#2030), rebased past every peer's
+   * op so they apply last: `mine` applies to `base`, which is the buffer with exactly those ops taken out.
+   * The ack point is the authority's old state-vector entry for our client id. Ops travel in order, so
+   * the authority holding any insert of ours means it held every op we sent before it; a trailing
+   * delete-only op is treated as un-acked, which is harmless — re-deleting gone text maps to nothing.
+   * Null when there is no usable log.
+   */
+  function unackedOwnOps(oldStateVector: Uint8Array): { base: Text; mine: ChangeSet } | null {
+    if (!opLog || !doc) return null;
+    const acked = Y.decodeStateVector(oldStateVector).get(doc.clientID) ?? 0;
+    let first = 0;
+    opLog.forEach((op, i) => {
+      if (op.local && op.inserts && op.clockBefore < acked) first = i + 1;
+    });
+    let base = mirror;
+    for (let i = opLog.length - 1; i >= first; i--) base = opLog[i].inverse.apply(base);
+    let mine = ChangeSet.empty(base.length);
+    for (const op of opLog.slice(first)) {
+      if (op.local) {
+        mine = mine.compose(op.change);
+      } else {
+        // A peer's op landed on top of ours: move it underneath, and ours over it.
+        const theirs = op.change.map(mine.invert(base));
+        mine = mine.map(theirs);
+        base = theirs.apply(base);
+      }
+    }
+    return { base, mine };
   }
 
   /** An inbound update: apply it iff it belongs to the replica generation we are on. */
@@ -312,15 +396,23 @@ export function createCollabSession({
     const view = editor.view;
     const buffer = view.state.doc.toString();
 
-    // Whatever this buffer holds beyond the snapshot was typed here after the authority took it (or
-    // while we were offline): it lives only in the retired replica, so it must be re-applied as text.
-    // A joiner that has not hydrated yet holds a scratch buffer, not edits, and replays nothing.
-    let replay = epoch === null ? null : minimalChange(snapshotText, buffer);
-    // ponytail: a peer that is also missing ops the authority had seen cannot tell its own typing from
-    // what it hasn't received, so it replays only a PURE insertion (nothing of the snapshot in the span) —
-    // exact, never duplicated — and otherwise adopts the snapshot as-is. A real op-level replay would
-    // need the peer's un-acknowledged ops tracked; not worth it at tens-of-KB documents.
-    if (replay && isBehind(doc, frame.oldStateVector)) replay = replay.from === replay.to && replay.insert ? replay : null;
+    // Whatever we typed that the authority had not acknowledged lives only in the retired replica, so it
+    // is re-applied as text — OUR ops only (#2030): a third party's in-window edit is theirs to replay,
+    // and replaying it here too would duplicate it. Rebased onto the snapshot through the diff between
+    // "the buffer without our un-acked ops" and the snapshot, which also covers ops the authority had and
+    // we had not received. A joiner that has not hydrated yet holds a scratch buffer and replays nothing.
+    const own = epoch === null ? null : unackedOwnOps(frame.oldStateVector);
+    let replay: ChangeSet | { from: number; to: number; insert: string } | null = null;
+    if (own) {
+      const toSnap = minimalChange(own.base.toString(), snapshotText);
+      replay = own.mine.empty ? null : own.mine.map(ChangeSet.of(toSnap ? [toSnap] : [], own.base.length));
+    } else if (epoch !== null) {
+      // No op log (it overflowed): fall back to the text diff. A peer that is also missing ops the
+      // authority had seen cannot tell its own typing from what it has not received, so it replays only
+      // a PURE insertion and otherwise adopts the snapshot as-is.
+      replay = minimalChange(snapshotText, buffer);
+      if (replay && isBehind(doc, frame.oldStateVector)) replay = replay.from === replay.to && replay.insert ? replay : null;
+    }
 
     swapReplica(fresh, frame.epoch, 'crdt');
     // Buffer -> snapshot in one dispatch (annotated so the binding does not echo it), then the replay
