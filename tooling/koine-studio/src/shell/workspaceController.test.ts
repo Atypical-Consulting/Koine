@@ -21,7 +21,7 @@ import {
 import { createAppStore } from '@/store/index';
 import { pathToFileUri } from '@/shell/ideUtils';
 import { newFileKey, newFileKeyInRoot } from '@/ai/editSession';
-import { getLastSession, setLastSession, getRecentFolders, pushRecentFolder, removeRecentFolder } from '@/settings/persistence';
+import { getLastSession, setLastSession, getRecentFolders, pushRecentFolder, updateRecentFolderMeta, removeRecentFolder } from '@/settings/persistence';
 import type { FsEntry, GitLogEntry, GitNumstatEntry, GitStatus, KoiFile, McpEndpoint, Platform, SourceDoc } from '@/host/types';
 import type { TextEdit, WorkspaceEdit } from '@/lsp/lsp';
 
@@ -601,7 +601,7 @@ describe('createWorkspaceController — deferred branch capture guard (#1016)', 
       folder === ROOT_A ? gitA : Promise.resolve({ branch: 'branchB' } as GitStatus),
     );
     // The synchronous recents write goes through the REAL pushRecentFolder so recents live in localStorage.
-    const ws = createWorkspaceController(makeDeps(platform, makeLsp([]), makeEditor([]), { pushRecentFolder }));
+    const ws = createWorkspaceController(makeDeps(platform, makeLsp([]), makeEditor([]), { pushRecentFolder, updateRecentFolderMeta }));
 
     await ws.openFolderPath(ROOT_A, { recent: true }); // A added to recents; A's git pending
     await ws.openFolderPath(ROOT_B, { recent: true }); // B added → B is now the most-recent + active root
@@ -627,7 +627,7 @@ describe('createWorkspaceController — deferred branch capture guard (#1016)', 
       resolveGitA = res;
     });
     platform.gitStatus = vi.fn(() => gitA);
-    const ws = createWorkspaceController(makeDeps(platform, makeLsp([]), makeEditor([]), { pushRecentFolder }));
+    const ws = createWorkspaceController(makeDeps(platform, makeLsp([]), makeEditor([]), { pushRecentFolder, updateRecentFolderMeta }));
 
     await ws.openFolderPath(ROOT_A, { recent: true }); // A added; A's git pending; A is still the active root
     expect(getRecentFolders().map((r) => r.path)).toContain(ROOT_A);
@@ -649,7 +649,7 @@ describe('createWorkspaceController — deferred branch capture guard (#1016)', 
     const platform = new GitCapablePlatform();
     platform.seed(ROOT_A, 'a.koi', 'context A {}\n');
     platform.gitStatus = vi.fn(() => Promise.resolve({ branch: 'main' } as GitStatus));
-    const ws = createWorkspaceController(makeDeps(platform, makeLsp([]), makeEditor([]), { pushRecentFolder }));
+    const ws = createWorkspaceController(makeDeps(platform, makeLsp([]), makeEditor([]), { pushRecentFolder, updateRecentFolderMeta }));
 
     await ws.openFolderPath(ROOT_A, { recent: true });
     await Promise.resolve();
