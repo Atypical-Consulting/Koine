@@ -164,7 +164,7 @@ export function ResultRow(props: ResultRowProps) {
             <button
               type="button"
               class="lx-actbtn avail"
-              aria-label={`Quick actions for ${entry.title}`}
+              aria-label={`Actions ⌘K, quick actions for ${entry.title}`}
               onClick={(e) => {
                 e.stopPropagation();
                 onOpenMenu();
