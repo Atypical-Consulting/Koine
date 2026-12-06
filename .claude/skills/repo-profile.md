@@ -93,7 +93,11 @@
   required. If a `studio (web)`/`studio-desktop` run shows `cancelled` and you need to know why (e.g.
   it recurs and starts to matter), check the job's own step timings via
   `gh api repos/{owner}/{repo}/actions/jobs/<jobId> --jq '.steps[]'` before assuming it's just the
-  duplicate-run artifact — a genuine step-level hang reads identically until you look.
+  duplicate-run artifact — a genuine step-level hang reads identically until you look. The same wedged
+  `npm ci` was also seen in `website-tests` (#1893); every workspace-root `npm ci` step (`website.yml`,
+  `deploy-docs.yml`, `studio-build.yml`, `koine-studio.yml`) now has a step-level `timeout-minutes` plus
+  npm fetch-retry env, so a wedge shows as a failed *step* ("The action 'Install ...' has timed out")
+  rather than a job `cancelled`. All four already cache npm via `setup-node` `cache: npm`.
 - **`sandbox-confinement` (issue #1782) is ADVISORY, not required — same reasoning as `Koine Studio`
   above.** A new top-level job in `ci.yml`, matrix `[macos-latest, windows-latest]`, filtered to
   `ScenarioSandboxTests`, carrying the identical `needs: changes` + draft/front-end-only `if:` shape as
