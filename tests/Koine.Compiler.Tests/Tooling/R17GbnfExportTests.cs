@@ -278,6 +278,14 @@ public class R17GbnfExportTests
     }
 
     [Fact]
+    public void Exported_grammar_accepts_comma_separated_members()
+    {
+        // Mirrors the ANTLR `member` rule's optional trailing comma (#1839).
+        GbnfMatcher.Accepts(GbnfExporter.Export(), "context C {\n  event X { a: Int, b: Int = 1, c: Int }\n}\n")
+            .ShouldBeTrue("the exported GBNF must accept comma-separated members");
+    }
+
+    [Fact]
     public void Exported_grammar_rejects_a_foreign_token()
     {
         string gbnf = GbnfExporter.Export();
