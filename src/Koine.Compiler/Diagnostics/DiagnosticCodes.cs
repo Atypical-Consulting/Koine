@@ -381,7 +381,7 @@ public static class DiagnosticCodes
             // ---- Policies ----------------------------------------------------
             [PolicyUnknownEvent] = D(PolicyUnknownEvent, "A policy's 'when' clause names a type that is not a declared event.", DiagnosticCategory.Policies, DiagnosticSeverity.Error),
             [PolicyUnknownTarget] = D(PolicyUnknownTarget, "A policy's 'then' clause targets an aggregate/entity that is not declared.", DiagnosticCategory.Policies, DiagnosticSeverity.Error),
-            [PolicyUnknownCommand] = D(PolicyUnknownCommand, "A policy's 'then' clause names a command the target's root does not declare.", DiagnosticCategory.Policies, DiagnosticSeverity.Error),
+            [PolicyUnknownCommand] = D(PolicyUnknownCommand, "A policy's 'then' clause names a command or factory the target's root does not declare.", DiagnosticCategory.Policies, DiagnosticSeverity.Error),
             [PolicyArgMismatch] = D(PolicyArgMismatch, "Policy reaction arguments do not match the target command's parameters.", DiagnosticCategory.Policies, DiagnosticSeverity.Error),
             [PolicyArgType] = D(PolicyArgType, "A policy reaction argument's value type is incompatible with the command parameter.", DiagnosticCategory.Policies, DiagnosticSeverity.Error),
             [DuplicatePolicy] = D(DuplicatePolicy, "Two policies in the same context share a name.", DiagnosticCategory.Policies, DiagnosticSeverity.Error),

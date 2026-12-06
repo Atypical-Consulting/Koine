@@ -362,3 +362,4 @@ for how `DomainEvents` is collected and cleared.
 - [Commands, events & state (§11)](/Koine/reference/commands-events-state/) — the shared `requires`, `emit`, and `->` syntax used in commands.
 - [Expressions (§9)](/Koine/reference/expressions/) — the expression grammar used in guards and initializations.
 - [Application layer & CQRS (§15.9)](/Koine/reference/application-cqrs/#159-api-annotations) — the `@route`/verb/`@auth` annotations a factory shares with a `command` and a `query`.
+- [Policies (§13.3.3)](/Koine/reference/specs-services-policies/#1333-policy-semantics) — a policy reaction may name a `create` factory when the event brings the aggregate into existence.
