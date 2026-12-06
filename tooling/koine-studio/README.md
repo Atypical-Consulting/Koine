@@ -227,6 +227,13 @@ hosts (browser/WASM and the Tauri desktop build).
   the CodeMirror ghost-text extension is `src/editor/inlineCompletion.ts`. See
   [Local LLM in the Assistant → Inline completions](https://atypical-consulting.github.io/Koine/guides/assistant-local-llm/#inline-completions-ghost-text).
 
+> **Local bundle builds: use Microsoft's .NET SDK, not Homebrew's.** Publishing the sidecar
+> (`dotnet publish src/Koine.Cli -p:PublishProfile=osx-arm64`) with a Homebrew SDK links
+> `/opt/homebrew` dylibs; the signed hardened-runtime bundle then refuses to load them and the
+> sidecar dies with a misleading `dyld ... libbrotlidec` error. Install the official `.pkg` or use
+> `dotnet-install.sh`. `scripts/build/verify-macos-bundle.sh` detects this. Do not add
+> `disable-library-validation` to `Entitlements.plist` to work around it (#1916).
+
 ## Run
 
 Pick one of the two ways to provide the language server.
