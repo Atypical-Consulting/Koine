@@ -173,11 +173,15 @@ mechanically rather than culturally:
 
 :::caution[The gate is an accounting property, not a safety property]
 It proves every path-capable parameter is *accounted for* — routed, or written down with a reason. It
-does not prove they are all contained, and some are deliberately not. The absolute explorer tokens
-`move_entry`, `delete_entry` and `rename_entry` take are user-chosen paths in the file-dialog trust
-class, which this work put out of scope on purpose; their allowlist rows say so in as many words, and
-issue #1957 tracks containing them. A row claiming a safety that does not hold would be worse than no
-row at all.
+does not prove they are all contained, and some are deliberately not: the absolute paths
+`read_text_file`, `write_text_file` and `write_bytes` take are ones the user picked in the OS file
+dialog, a trust class this work put out of scope on purpose, and their allowlist rows say so in as many
+words. A row claiming a safety that does not hold would be worse than no row at all.
+
+The explorer tokens `move_entry`, `delete_entry` and `rename_entry` take used to be in that list too.
+Since issue #1957 each of those commands also takes the opened folder the token belongs to, and the
+token is resolved through the same primitive against it — so a token outside the workspace, a `..`
+escape, a symlink leaving it, or the workspace root itself is refused before anything touches the disk.
 :::
 
 ## Adding a host API that takes a plugin-supplied path
