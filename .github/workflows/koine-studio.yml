@@ -119,7 +119,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 26
+          node-version-file: .nvmrc
           cache: npm
           # The repo root is the npm workspace root (tooling/*, website); the workspace's
           # single lockfile lives there, not per-member.
@@ -154,6 +154,19 @@ jobs:
           NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: '30000'
           NPM_CONFIG_FETCH_TIMEOUT: '60000'
         run: npm ci --loglevel http
+
+      # Lockfile drift guard (#1933): the committed lockfile must be exactly what the pinned npm
+      # (root package.json `packageManager`) writes. An older npm silently strips the `libc` fields,
+      # which changes what Linux installs. `npm ci` never rewrites the lockfile, so regenerate it
+      # explicitly (--ignore-scripts keeps the root postinstall from re-running) and diff.
+      - name: Check lockfile is what the pinned npm writes (#1933)
+        run: |
+          PINNED=$(node -p "require('./package.json').packageManager.split('@')[1]")
+          npx --yes "npm@${PINNED}" install --package-lock-only --ignore-scripts
+          if ! git diff --exit-code package-lock.json; then
+            echo "::error::package-lock.json is not what npm@${PINNED} writes. Regenerate it from the repo root with: npx npm@${PINNED} install --package-lock-only"
+            exit 1
+          fi
 
       # Lint gate (#978): the flat-config ESLint gate over both frontend packages mechanically enforces
       # the frontend safety conventions (void-prefixed promises, domById, escape-before-innerHTML, and
