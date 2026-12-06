@@ -259,11 +259,11 @@ export function createCollabSession({
     epoch = null;
     lastRestart = null;
     futureUpdates = [];
-    return useReplica(new Y.Doc());
+    return bindReplica(new Y.Doc());
   }
 
   /** Make `fresh` the session's replica and relay its locally-originated updates onto the wire. */
-  function useReplica(fresh: Y.Doc): Y.Doc {
+  function bindReplica(fresh: Y.Doc): Y.Doc {
     fresh.on('update', (update: Uint8Array, origin: unknown) => {
       // What we just received from a peer is already on the wire; re-sending it is the session-level
       // echo loop (the binding guards the editor-level one).
@@ -296,7 +296,7 @@ export function createCollabSession({
     editor.setCrdtEnabled(false);
     doc?.destroy();
     epoch = nextEpoch;
-    useReplica(next);
+    bindReplica(next);
     editor.setCrdtEnabled(true, { text: sharedText(next), hydrate });
   }
 
