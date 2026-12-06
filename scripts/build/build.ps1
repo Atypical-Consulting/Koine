@@ -17,11 +17,11 @@ try {
     # it forever (issue #1552). Disable reuse for both invocations.
     $env:MSBUILDDISABLENODEREUSE = "1"
     dotnet build -nodereuse:false @args
-    # -m:1 caps the test run to a single MSBuild worker node — this is the exact combination (issue
-    # #1552) proven to turn a 46-minute cross-worktree hang into a ~1-2 minute pass. Not applied to the
-    # build above: that would serialize the whole solution's compilation for no proven benefit, since
-    # -nodereuse:false alone already stops build-phase nodes from persisting into the test phase.
-    dotnet test -nodereuse:false -m:1
+    # --no-build: the build above already produced every test app, so the test phase starts no MSBuild node
+    # at all (issue #1552's cross-worktree hang lived there; the old `-m:1` cap is moot without a build).
+    # `dotnet test` runs on Microsoft.Testing.Platform (global.json, xunit v4), which passes unknown flags to
+    # the test apps instead of MSBuild, so `-nodereuse:false`/`-m:1` can no longer be given to it anyway.
+    dotnet test --no-build
 } finally {
     if ($null -eq $originalNodeReuse) {
         Remove-Item Env:\MSBUILDDISABLENODEREUSE -ErrorAction SilentlyContinue
