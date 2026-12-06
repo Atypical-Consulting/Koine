@@ -9,13 +9,15 @@ description: >-
 
 inputs:
   dotnet-version:
-    description: .NET SDK version channel to install.
-    default: '10.0.x'
+    description: >-
+      .NET SDK version channel to install. The repo needs SDK 11 (Koine.Compiler.SourceGen
+      references Microsoft.CodeAnalysis.CSharp 5.6.0); projects still target net10.0.
+    default: '11.0.x'
   dotnet-quality:
     description: >-
-      SDK quality (ga/preview). All projects target net10.0; preview allows a non-GA SDK
-      when the runner image does not yet ship the GA build.
-    default: preview
+      SDK quality (ga/preview). 'preview' can resolve a stale pre-release of an older
+      channel, so default to GA.
+    default: ga
   cache-nuget:
     description: >-
       Restore/save the global NuGet package cache (~/.nuget/packages). Set 'false' for a
@@ -31,24 +33,10 @@ runs:
   using: composite
   steps:
     - name: Setup .NET
-      id: dotnet
       uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
       with:
         dotnet-version: ${{ inputs.dotnet-version }}
         dotnet-quality: ${{ inputs.dotnet-quality }}
-
-    # The runner image may ship a newer SDK (e.g. 11.x) than the one installed above, and the
-    # dotnet host picks the highest installed SDK. Workloads are per-SDK-band, so pin the job to
-    # the SDK setup-dotnet resolved (repo has no global.json on purpose: don't pin local dev).
-    - name: Pin SDK
-      shell: bash
-      env:
-        SDK_VERSION: ${{ steps.dotnet.outputs.dotnet-version }}
-      run: |
-        if [ ! -f global.json ]; then
-          printf '{"sdk":{"version":"%s","rollForward":"latestPatch"}}\n' "$SDK_VERSION" > global.json
-        fi
-        dotnet --version
 
     # No central package management / lock files, so cache the global NuGet
     # package folder keyed on the project files that pin versions.
@@ -77,4 +65,4 @@ runs:
     - name: Install wasm workloads
       if: inputs.install-wasm-workloads == 'true'
       shell: bash
-      run: dotnet workload install wasm-tools wasm-experimental
+      run: dotnet workload install wasm-tools wasm-tools-net10 wasm-experimental

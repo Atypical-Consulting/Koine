@@ -12,7 +12,7 @@ under the project's [Apache-2.0 License](LICENSE).
 
 ## Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/)
+- [.NET 11 SDK](https://dotnet.microsoft.com/)
 - For the docs site / playground: Node.js 20+ (only if you touch `website/`)
 
 ## Build & test

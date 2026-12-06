@@ -55,8 +55,6 @@ jobs:
       # publish; the composite only installs the workloads, it does not publish.
       - name: Setup .NET + wasm
         uses: ./.github/actions/setup-dotnet-wasm
-        with:
-          dotnet-version: '11.0.x'
 
       - name: Setup Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
