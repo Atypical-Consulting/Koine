@@ -1899,3 +1899,17 @@ static Koine.Compiler.Extensions.TemplateContribution.operator ==(Koine.Compiler
 static Koine.Compiler.Extensions.ThemeContribution.operator !=(Koine.Compiler.Extensions.ThemeContribution? left, Koine.Compiler.Extensions.ThemeContribution? right) -> bool
 static Koine.Compiler.Extensions.ThemeContribution.operator ==(Koine.Compiler.Extensions.ThemeContribution? left, Koine.Compiler.Extensions.ThemeContribution? right) -> bool
 static readonly Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.KnownKinds -> System.Collections.Generic.IReadOnlySet<string!>!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionDuplicateContribution = "KOI5007" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionIdMismatch = "KOI5001" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionManifestMalformed = "KOI5009" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionPathEscapes = "KOI5003" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionSettingNotNamespaced = "KOI5005" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionUnknownCapability = "KOI5008" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionUnknownCommand = "KOI5004" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionUnsupportedContribution = "KOI5006" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionVersionNotSemver = "KOI5002" -> string!
+Koine.Compiler.Diagnostics.DiagnosticCategory.Extensions = 20 -> Koine.Compiler.Diagnostics.DiagnosticCategory
+Koine.Compiler.Extensions.ExtensionManifestValidator
+static Koine.Compiler.Extensions.ExtensionManifestValidator.Validate(Koine.Compiler.Extensions.ExtensionManifest! manifest, string! extensionFolder, System.Collections.Generic.IReadOnlySet<string!>! knownCommandIds) -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>!
+static readonly Koine.Compiler.Extensions.ExtensionManifestValidator.BuiltInCommandIds -> System.Collections.Generic.IReadOnlySet<string!>!
+static readonly Koine.Compiler.Extensions.ExtensionManifestValidator.ReservedContributionKeys -> System.Collections.Generic.IReadOnlySet<string!>!
