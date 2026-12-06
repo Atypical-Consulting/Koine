@@ -66,6 +66,11 @@ public class EventApiNameCollisionTests
         ShouldAccept(Model("create integrationEvents(order: OrderId) { }"));
 
     [Fact]
+    public void Member_DomainEvents_on_an_entity_whose_only_emit_is_in_a_factory_is_rejected() =>
+        ShouldReject(Model("DomainEvents: Int = 0\ncreate open(order: OrderId) { emit Shipped(orderId: id) }"),
+            DiagnosticCodes.ReservedGeneratedMember);
+
+    [Fact]
     public void Generated_member_names_are_shape_gated()
     {
         var neither = Model("n: Int = 0");

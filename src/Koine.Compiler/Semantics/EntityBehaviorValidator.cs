@@ -100,7 +100,7 @@ internal static class EntityBehaviorValidator
             else if (propertyNames.Contains(cmd.Name))
             {
                 diagnostics.Add(Diagnostic.Error(DiagnosticCodes.CommandNameCollision,
-                    $"command '{cmd.Name}' collides with a property of '{entity.Name}'", cmd.Span));
+                    $"command '{cmd.Name}' collides with a property or generated member of '{entity.Name}'", cmd.Span));
             }
 
             // R19 — the `@route`/verb/`@auth` annotations preceding the command. Shared with queries,
@@ -281,7 +281,7 @@ internal static class EntityBehaviorValidator
             else if (reserved.Contains(factory.Name))
             {
                 diagnostics.Add(Diagnostic.Error(DiagnosticCodes.FactoryNameCollision,
-                    $"factory '{factory.Name}' collides with a property or command of '{entity.Name}'", factory.Span));
+                    $"factory '{factory.Name}' collides with a property, command or generated member of '{entity.Name}'", factory.Span));
             }
 
             // R19/#1846 — the `@route`/verb/`@auth` annotations preceding the factory, checked by the very
