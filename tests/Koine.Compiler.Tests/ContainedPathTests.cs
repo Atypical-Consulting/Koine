@@ -130,6 +130,16 @@ public class ContainedPathTests
 
             bool ok = ContainedPath.TryResolve(root, CandidateOf(c), out string resolved, out PathEscapeReason reason);
 
+            // The canonical-root overload is held to the same corpus (#1962): same verdict, same
+            // reason, same resolved path.
+            Koine.Compiler.Extensions.CanonicalRoot.TryCreate(root, out var canonicalRoot, out _)
+                .ShouldBeTrue($"[{c.Name}] the sandbox root must canonicalize");
+            bool viaCanonical = ContainedPath.TryResolve(
+                canonicalRoot, CandidateOf(c), out string resolvedViaCanonical, out PathEscapeReason reasonViaCanonical);
+            viaCanonical.ShouldBe(ok, $"[{c.Name}] the overload disagrees");
+            reasonViaCanonical.ShouldBe(reason, $"[{c.Name}] the overload refused differently");
+            resolvedViaCanonical.ShouldBe(resolved, $"[{c.Name}] the overload resolved elsewhere");
+
             switch (c.Expect)
             {
                 case "accept":
@@ -138,7 +148,7 @@ public class ContainedPathTests
                     // Each harness derives the canonical root from its OWN primitive (an empty
                     // candidate denotes the root), which is what lets `resolvesTo` stay
                     // machine-independent across two languages and three OSes.
-                    string expected = JoinRelative(CanonicalRoot(root), c.ResolvesTo ?? string.Empty);
+                    string expected = JoinRelative(CanonicalRootOf(root), c.ResolvesTo ?? string.Empty);
                     string.Equals(resolved, expected, PathComparison)
                         .ShouldBeTrue($"[{c.Name}] resolved to {resolved}, expected {expected}");
                     break;
@@ -171,12 +181,22 @@ public class ContainedPathTests
         string sandbox = CreateSandbox();
         try
         {
-            bool ok = ContainedPath.TryResolve(
-                Path.Combine(sandbox, "not-created"), "a.txt", out string resolved, out PathEscapeReason reason);
+            string missing = Path.Combine(sandbox, "not-created");
+            bool ok = ContainedPath.TryResolve(missing, "a.txt", out string resolved, out PathEscapeReason reason);
 
             ok.ShouldBeFalse();
-            reason.ShouldBe(PathEscapeReason.SymlinkEscape);
+            reason.ShouldBe(PathEscapeReason.Unresolvable);
             resolved.ShouldBeEmpty();
+
+            // ...and no CanonicalRoot can be built for it, so the overload is unreachable (#1962).
+            Koine.Compiler.Extensions.CanonicalRoot.TryCreate(missing, out var canonical, out PathEscapeReason rootReason)
+                .ShouldBeFalse();
+            canonical.ShouldBeNull();
+            rootReason.ShouldBe(PathEscapeReason.Unresolvable);
+
+            // A hostile candidate still reports its own reason, not the missing root's.
+            ContainedPath.TryResolve(missing, "../x", out _, out PathEscapeReason hostile).ShouldBeFalse();
+            hostile.ShouldBe(PathEscapeReason.Traversal);
         }
         finally
         {
@@ -190,7 +210,7 @@ public class ContainedPathTests
         ContainedPath.TryResolve(string.Empty, "a.txt", out string resolved, out PathEscapeReason reason)
             .ShouldBeFalse();
 
-        reason.ShouldBe(PathEscapeReason.SymlinkEscape);
+        reason.ShouldBe(PathEscapeReason.Unresolvable);
         resolved.ShouldBeEmpty();
     }
 
@@ -273,7 +293,7 @@ public class ContainedPathTests
             Chain(root, "short", 8);
             ContainedPath.TryResolve(root, "short0", out string resolved, out PathEscapeReason reason)
                 .ShouldBeTrue($"an 8-link chain is well inside the budget, got {reason}");
-            resolved.ShouldBe(Path.Combine(CanonicalRoot(root), "target.txt"));
+            resolved.ShouldBe(Path.Combine(CanonicalRootOf(root), "target.txt"));
 
             // 33 links is past every platform's own ceiling as well as this budget, so both halves
             // refuse it and no divergence is being pinned here — only the fail-closed behaviour.
@@ -318,9 +338,13 @@ public class ContainedPathTests
                 .ShouldBeTrue();
 
             reason.ShouldBe(PathEscapeReason.None);
-            string canonicalRoot = CanonicalRoot(root);
+            string canonicalRoot = CanonicalRootOf(root);
             resolved.ShouldBe(Path.Combine(canonicalRoot, "themes", "dark.json"));
             Path.IsPathFullyQualified(resolved).ShouldBeTrue();
+
+            // A CanonicalRoot exposes the same resolved location (macOS: /private/var, not /var).
+            Koine.Compiler.Extensions.CanonicalRoot.TryCreate(root, out var built, out _).ShouldBeTrue();
+            built!.Path.ShouldBe(canonicalRoot);
         }
         finally
         {
@@ -339,7 +363,7 @@ public class ContainedPathTests
         ? string.Concat(Enumerable.Repeat(c.Candidate, times))
         : c.Candidate;
 
-    private static string CanonicalRoot(string root)
+    private static string CanonicalRootOf(string root)
     {
         ContainedPath.TryResolve(root, string.Empty, out string canonical, out PathEscapeReason reason)
             .ShouldBeTrue($"the root itself must resolve, got {reason}");
@@ -352,6 +376,7 @@ public class ContainedPathTests
         "absolute" => PathEscapeReason.Absolute,
         "symlink-escape" => PathEscapeReason.SymlinkEscape,
         "malformed" => PathEscapeReason.Malformed,
+        "unresolvable" => PathEscapeReason.Unresolvable,
         null => throw new InvalidDataException($"[{c.Name}] a reject case needs a reason"),
         _ => throw new InvalidDataException($"[{c.Name}] unknown reason {c.Reason}"),
     };
