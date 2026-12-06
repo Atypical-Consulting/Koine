@@ -380,12 +380,15 @@ emit the **Application layer** that fills those in:
 
 Plain handlers (no third-party runtime dependency beyond FluentValidation) are the **default**.
 Opt-in sub-options, also settable via `koine.config` (`targets.csharp.application.mediatr`,
-`targets.csharp.application.mapping`, `targets.csharp.application.dispatchEvents`):
+`targets.csharp.application.mapping`, `targets.csharp.application.dispatchEvents`,
+`targets.csharp.application.handlerResult`, `targets.csharp.application.notFound`):
 
 - `--app-mediatr` — emit the **MediatR** shape instead: `IRequest`/`IRequest<T>` requests,
   `IRequestHandler<,>` handlers, and validation + transaction `IPipelineBehavior<,>`s.
 - `--app-mapping plain|mapperly` — DTO/read-model mapping strategy (`plain` hand-rolled mappers by
   default; `mapperly` is reserved for source-generated mapping).
+- `--app-handler-result void|aggregate|readModel` — what a command handler returns (`void` default; `aggregate` returns the mutated aggregate root; `readModel` a projection of it). Only commands with no declared return type are affected.
+- `--app-not-found throw|nullable|result` — how a handler treats a missing aggregate (`throw` default; `nullable` returns `null` for a 404; `result` returns a generated `Result<T>`, emitted only under this mode). Also applies to by-identity query handlers.
 - `--app-dispatch-events` — dispatch each domain event an aggregate recorded **after** the
   transaction commits, then clear it (an event delivered before the commit could announce a
   transaction that then rolled back). Koine emits the `Koine.Runtime.IDomainEventDispatcher`

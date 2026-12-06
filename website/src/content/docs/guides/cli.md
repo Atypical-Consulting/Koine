@@ -59,6 +59,8 @@ Parses and validates the model, then — if you ask for output — emits files.
 | `--app-mediatr` | *(off)* | Application layer: emit the MediatR request/handler shape + validation/transaction pipeline behaviors instead of plain handlers. |
 | `--app-mapping <mode>` | `plain` | Application layer: DTO/read-model mapping strategy — `plain` (hand-rolled) or `mapperly` (reserved). |
 | `--app-dispatch-events` | *(off)* | Application layer: dispatch each domain event an aggregate recorded **after** the transaction commits, then clear it. Koine emits the `IDomainEventDispatcher` contract; you supply the implementation. See [post-commit domain-event dispatch](#post-commit-domain-event-dispatch---app-dispatch-events). |
+| `--app-handler-result <mode>` | `void` | Application layer: what a command handler returns — `void` (nothing), `aggregate` (the loaded, mutated aggregate root), or `readModel` (a read-model projection of it, via the emitted `To<RM>()` mapper; falls back to the aggregate when the root has no read model). Applies only to a command with no declared return type. |
+| `--app-not-found <mode>` | `throw` | Application layer: how a handler treats a missing aggregate on load — `throw` (`InvalidOperationException`), `nullable` (returns `null`, so a caller maps a miss to a 404 without catching), or `result` (returns a generated `Koine.Runtime.Result<T>`: `NotFound()` on a miss, `Ok(value)` on a hit). `result` is the only mode that emits `Result<T>`. Also applies to by-identity query handlers. |
 | `--regex-match-timeout-ms <ms>` | *(config / `1000`)* | Override the C# `matches`-invariant ReDoS-guard timeout for this invocation (ms). Wins over `targets.csharp.regexMatchTimeoutMs` in `koine.config`. Must be a positive integer. |
 | `--glossary <file.md>` | *(none)* | Also write a Markdown ubiquitous-language glossary to this file. |
 | `--config <file>` | *(discovered)* | Read build defaults from this `koine.config` instead of the discovered one. See [`koine.config`](#koineconfig). |
@@ -115,13 +117,15 @@ sub-options:
   validation + transaction `IPipelineBehavior<,>`s) instead of plain handlers.
 - `--app-mapping plain|mapperly` — mapping strategy (`mapperly` reserved for source-generated mapping).
 - `--app-dispatch-events` — dispatch recorded domain events after the commit (see below).
+- `--app-handler-result void|aggregate|readModel` — what a command handler returns (`void` by default). `readModel` falls back to the aggregate when the root has no read model. Only commands with no declared return type are affected.
+- `--app-not-found throw|nullable|result` — how a handler treats a missing aggregate (`throw` by default). `result` is what causes `Koine.Runtime.Result<T>` to be emitted. The mode also applies to by-identity query handlers.
 
 With the layer **off** (the default), the emitted C# is byte-identical to before. Koine `usecase`
 declarations carry no binding to a specific aggregate behavior, so the generated `I<Service>`
 implementation throws `NotImplementedException` until wired — the generated command/factory handlers
 are the real entry points. The sub-options can also be set in `koine.config`
 (`targets.csharp.layers`, `targets.csharp.application.mediatr`, `targets.csharp.application.mapping`,
-`targets.csharp.application.dispatchEvents`). Any of them also **implies** the Application layer, so
+`targets.csharp.application.dispatchEvents`, `targets.csharp.application.handlerResult`, `targets.csharp.application.notFound`). Any of them also **implies** the Application layer, so
 passing one alone is never a silent no-op.
 
 #### Post-commit domain-event dispatch (`--app-dispatch-events`)
