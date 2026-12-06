@@ -706,7 +706,7 @@ public sealed class WorkspaceIndex
             return $"**{name}** *(spec on {spec.TargetType})*";
         }
 
-        EntityDecl? owner = index.AllTypes().OfType<EntityDecl>().FirstOrDefault(en => en.IdentityName == name);
+        EntityDecl? owner = index.EntityDeclaringIdentity(null, name);
         if (owner is not null)
         {
             var sb = new StringBuilder();
