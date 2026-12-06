@@ -261,7 +261,6 @@ public class FlatModelIndexLookupGuardTests
         //     refactor, not a one-line fix (same category as #1863's own SymbolTable non-goal). ---
         ("src/Koine.Emit.OpenApi/OpenApiEmitter.Schemas.cs", "BaseSchema", "Classify", 1, "static SchemaForType/Array recursion carries no context parameter"),
         ("src/Koine.Compiler/Ast/KoineType.cs", "From", "Classify", 1, "static From(TypeRef?, ModelIndex) has no context param; none of its ~8 call sites thread one in"),
-        ("src/Koine.Compiler/Services/SemanticTokenProvider.cs", "CollectConceptKindBits", "Classify", 1, "whole-document semantic-token coloring; no per-reference context concept"),
         ("src/Koine.Compiler/Services/WorkspaceIndex.cs", "StrongHover", "TryGetDecl", 1, "StrongHover: workspace-wide hover, no context in the hover path"),
         ("src/Koine.Compiler/Services/WorkspaceIndex.cs", "StrongHover", "Classify", 1, "StrongHover: workspace-wide hover, no context in the hover path"),
         ("src/Koine.Execution/ScenarioValueBinder.cs", "DisplayCore", "TryGetDecl", 1, "DisplayCore: reflects over an arbitrary emitted runtime object by CLR type, genuinely dynamic"),
@@ -323,20 +322,6 @@ public class FlatModelIndexLookupGuardTests
         //     without extending ClassifyDecl and the equivalence breaks — which is what that test exists
         //     to catch. Sites that could cheaply pass a context were threaded anyway (KoineLanguageService
         //     :383/:591 now call the 2-arg overload) rather than parked here. ---
-        ("src/Koine.Compiler/Services/SemanticTokenProvider.cs", "Classify", "IsKnownType", 1, "Classify(text,…): whole-document token coloring, no per-reference context concept (same Classify helper as the co-located IsEnumType entry below, and the same pattern as the CollectConceptKindBits entry above) — and inert regardless, per the equivalence proof above"),
-
-        // --- IsEnumType(string) in whole-document semantic-token coloring: the one seam here that is
-        //     NOT provably inert, kept flat only because the method genuinely has no context to thread.
-        //     `SemanticTokenProvider.Classify(text, line, col, index, …)` is a static per-TOKEN classifier
-        //     over a whole document; it is handed a bare identifier string and no enclosing-context
-        //     value, and the surrounding pipeline builds none (that is the same judgement #1870 recorded
-        //     for the Classify site at :255 in this very method). A document declaring `enum Phase` in
-        //     one context and `value Phase` in another can therefore colour a `Phase` reference by .koi
-        //     source order. That is a real, if cosmetic, limitation of token colouring — filed as its own
-        //     issue rather than hidden here, because giving this method a context means teaching the
-        //     token pipeline an enclosing-context notion it does not have (see the follow-up on #1897). ---
-        ("src/Koine.Compiler/Services/SemanticTokenProvider.cs", "Classify", "IsEnumType", 1, "same static per-token Classify helper as the co-located IsKnownType entry above, and the same CollectConceptKindBits entry: no enclosing-context value exists in the token-colouring pipeline to thread — a real cosmetic limitation, tracked as a follow-up on #1897, not a one-line fix"),
-
         // --- Provably inert despite an available context: the kind is consumed ONLY for questions whose
         //     answer cannot differ per context. Verified against the fixtures in
         //     AstSymbolCrossContextClassificationTests, which pin the outcome under BOTH context orders. ---
@@ -490,7 +475,7 @@ public class FlatModelIndexLookupGuardTests
         // merge today is SymbolTable.StrongSymbol's two separate TryGetDecl call sites) — so the *tuple*
         // count shrinks, but the sum of ExpectedCount must not: a silently-dropped count would
         // permanently (and invisibly) excuse a real flat call site.
-        const int PreMigrationSiteCount = 46;
+        const int PreMigrationSiteCount = 43; // 46 before #1906 retired the three SemanticTokenProvider entries
         Allowlist.Sum(a => a.ExpectedCount).ShouldBe(PreMigrationSiteCount);
     }
 }
