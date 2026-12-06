@@ -301,6 +301,7 @@ jobs:
           php --version
           phpstan --version
           mypy --version
+          kotlinc -version
 
       - name: Build
         run: dotnet build -c Release -nodereuse:false
