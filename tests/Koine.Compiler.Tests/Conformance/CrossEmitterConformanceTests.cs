@@ -912,6 +912,81 @@ public class CrossEmitterConformanceTests
     }
 
     /// <summary>
+    /// Issue #1890 — the same cross-target guard pointed at a domain-service <c>operation</c> body, never
+    /// reconciled against its declared return type in TypeScript, Python, PHP or Java. C# is transparent
+    /// (verified by the Roslyn compile); a matching-type and a non-numeric body must render unchanged.
+    /// </summary>
+    [Fact]
+    public void Service_operation_body_int_decimal_reconciliation_agrees_across_reconciled_targets()
+    {
+        const string koi =
+            "context Billing {\n" +
+            "  service Calc {\n" +
+            "    operation doubled(n: Int): Decimal = n * 2\n" +
+            "    operation same(d: Decimal): Decimal = d\n" +
+            "    operation maybe(n: Int): Decimal? = n * 2\n" +
+            "    operation label(n: Int): String = \"x\"\n" +
+            "  }\n" +
+            "}\n";
+
+        CompileResult cs = new KoineCompiler().Compile(koi, new CSharpEmitter());
+        cs.Success.ShouldBeTrue("C# emit failed:\n" + string.Join("\n", cs.Diagnostics.Select(d => d.ToString())));
+        var (asm, csErrors) = TestSupport.Compile(cs.Files.ToList());
+        (asm is not null).ShouldBeTrue("C# service model failed to compile:\n" + string.Join("\n", csErrors));
+
+        CompileResult java = new KoineCompiler().Compile(koi, new JavaEmitter());
+        java.Success.ShouldBeTrue("Java emit failed:\n" + string.Join("\n", java.Diagnostics.Select(d => d.ToString())));
+        var javaSrc = java.Files.Single(f => f.RelativePath.EndsWith("Calc.java", StringComparison.Ordinal)).Contents;
+        javaSrc.ShouldContain("return java.math.BigDecimal.valueOf(n * 2L);");
+        javaSrc.ShouldContain("return java.util.Optional.of(java.math.BigDecimal.valueOf(n * 2L));");
+        javaSrc.ShouldContain("return d;");
+        javaSrc.ShouldContain("return \"x\";");
+        TestSupport.JavaCheck javaCheck = TestSupport.CompileJava(java.Files);
+        if (javaCheck.ToolchainAvailable)
+        {
+            javaCheck.Ok.ShouldBeTrue("Java service reconciliation should compile under javac:\n" + string.Join("\n", javaCheck.Errors));
+        }
+
+        CompileResult ts = new KoineCompiler().Compile(koi, new TypeScriptEmitter());
+        ts.Success.ShouldBeTrue("TS emit failed:\n" + string.Join("\n", ts.Diagnostics.Select(d => d.ToString())));
+        var tsSrc = ts.Files.Single(f => f.RelativePath.EndsWith("Calc.ts", StringComparison.Ordinal)).Contents;
+        tsSrc.ShouldContain("return Decimal.fromInt((n * 2));");
+        tsSrc.ShouldContain("return d;");
+        TestSupport.TypeScriptCheck tsCheck = TestSupport.TypeCheckTypeScript(ts.Files);
+        if (tsCheck.ToolchainAvailable)
+        {
+            tsCheck.Ok.ShouldBeTrue("TypeScript service reconciliation should type-check under tsc --strict:\n" + string.Join("\n", tsCheck.Errors));
+        }
+
+        CompileResult py = new KoineCompiler().Compile(koi, new PythonEmitter());
+        py.Success.ShouldBeTrue("Python emit failed:\n" + string.Join("\n", py.Diagnostics.Select(d => d.ToString())));
+        var pySrc = py.Files.Single(f => f.RelativePath.EndsWith("calc.py", StringComparison.Ordinal)).Contents;
+        pySrc.ShouldContain("return Decimal((n * 2))");
+        pySrc.ShouldContain("return d\n");
+        TestSupport.PythonCheck pyCheck = TestSupport.TypeCheckPython(py.Files);
+        if (pyCheck.ToolchainAvailable)
+        {
+            pyCheck.Ok.ShouldBeTrue("Python service reconciliation should type-check under mypy --strict:\n" + string.Join("\n", pyCheck.Errors));
+        }
+
+        CompileResult php = new KoineCompiler().Compile(koi, new PhpEmitter());
+        php.Success.ShouldBeTrue("PHP emit failed:\n" + string.Join("\n", php.Diagnostics.Select(d => d.ToString())));
+        var phpSrc = php.Files.Single(f => f.RelativePath.EndsWith("Calc.php", StringComparison.Ordinal)).Contents;
+        phpSrc.ShouldContain(@"return (new \Koine\Runtime\Decimal(($n * 2)));");
+        phpSrc.ShouldContain("return $d;");
+        TestSupport.PhpCheck phpCheck = TestSupport.TypeCheckPhp(php.Files);
+        if (phpCheck.ToolchainAvailable)
+        {
+            phpCheck.Ok.ShouldBeTrue("PHP service reconciliation should type-check under phpstan --level max:\n" + string.Join("\n", phpCheck.Errors));
+        }
+
+        TestSupport.RequireOrSkip(javaCheck.ToolchainAvailable, NoJavaToolchainNotice);
+        TestSupport.RequireOrSkip(tsCheck.ToolchainAvailable, NoToolchainNotice);
+        TestSupport.RequireOrSkip(pyCheck.ToolchainAvailable, NoPythonToolchainNotice);
+        TestSupport.RequireOrSkip(phpCheck.ToolchainAvailable, NoPhpToolchainNotice);
+    }
+
+    /// <summary>
     /// Issue #1887 — the SAME seven-target guard again, pointed at a command <c>transition</c>
     /// (<c>total -&gt; amount + surcharge</c>): the call site where a value is assigned STRAIGHT INTO the
     /// target member's declared slot, and arguably the most-used construct of the family. Every sibling

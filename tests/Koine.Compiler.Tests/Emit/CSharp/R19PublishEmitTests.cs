@@ -261,10 +261,10 @@ public class R19PublishEmitTests
               aggregate Ordering root Order {
                 entity Order identified by OrderId {
                   total: Decimal
-                  create integrationEvents(total: Decimal) { total -> total }
                   command confirm {
                     publish OrderPlaced(orderId: id)
                   }
+                  create integrationEvents(total: Decimal) { total -> total }
                 }
               }
             }
@@ -285,10 +285,10 @@ public class R19PublishEmitTests
               aggregate Ordering root Order {
                 entity Order identified by OrderId {
                   total: Decimal
-                  create clearIntegrationEvents(total: Decimal) { total -> total }
                   command confirm {
                     publish OrderPlaced(orderId: id)
                   }
+                  create clearIntegrationEvents(total: Decimal) { total -> total }
                 }
               }
             }

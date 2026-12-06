@@ -34,6 +34,7 @@ the codebase survives long after the conversation or PR that produced it.
 | [0022](0022-studio-hosts-coding-agents-over-acp-on-desktop.md) | Studio hosts coding agents over ACP on desktop, and drops the assistant on web | Proposed |
 | [0023](0023-build-on-the-dotnet-11-sdk.md) | Build on the .NET 11 SDK (projects stay net10.0; Koine.Wasm is net11.0) | Proposed |
 | [0024](0024-publish-koine-ui-to-npm-via-release-please-and-trusted-publishing.md) | Publish @atypical/koine-ui to npm via release-please and Trusted Publishing | Proposed |
+| [0025](0025-executable-extensions-run-as-core-wasm-behind-a-default-deny-abi.md) | Executable Studio extensions run as core-module wasm behind a Koine-owned default-deny import ABI | Proposed |
 
 ## When to write one
 
