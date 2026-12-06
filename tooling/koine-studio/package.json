@@ -56,7 +56,7 @@
     "codemirror-json-schema": "^0.8.1",
     "jszip": "^3.10.1",
     "mermaid": "^11.4.0",
-    "openai": "^6.44.0",
+    "openai": "^7.0.0",
     "preact": "^10.24.0",
     "yjs": "^13.6.31",
     "zustand": "^5.0.0"
