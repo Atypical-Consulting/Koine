@@ -48,7 +48,7 @@ fingerprinting is **unnecessary and the riskier option here**, so we don't:
   filenames are fine because invalidation rides on the manifest hash, not the URL.
 - **Enabling `WasmFingerprintAssets` is locally unverifiable and could break the loader contract.** The
   wasm build needs CI-only workloads (it does not build on a dev machine here), and the worker +
-  `build-wasm.mjs` depend on the **fixed** `dotnet.js` / `dotnet.boot.js` / `main.js` names. Renaming
+  `build-wasm.mjs` depend on the **fixed** `dotnet.js` / `main.js` names. Renaming
   assets on an untestable build path risks shipping a broken Playground for no caching benefit the
   manifest hash doesn't already give us.
 
