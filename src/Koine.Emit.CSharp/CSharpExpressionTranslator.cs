@@ -89,8 +89,8 @@ internal sealed class CSharpExpressionTranslator
     // let/lambda is mangled, so a candidate cannot be checked against "currently allocated" names;
     // reserve the whole spelling family instead (#1819).
     private static bool IsFoldAccumulatorName(string c) =>
-        (c.StartsWith("__sum", StringComparison.Ordinal) && c.Length > 5 && c[5..].All(char.IsAsciiDigit))
-        || (c.StartsWith("__mm", StringComparison.Ordinal) && c.Length > 4 && c[4..].All(char.IsAsciiDigit));
+        (c.StartsWith("__sum", StringComparison.Ordinal) && c[5..].All(char.IsAsciiDigit))
+        || (c.StartsWith("__mm", StringComparison.Ordinal) && c[4..].All(char.IsAsciiDigit));
 
     /// <summary>Registers a local (e.g. a command/factory parameter) for the body about to be translated.</summary>
     public void PushLocal(string name, TypeRef? type = null)
