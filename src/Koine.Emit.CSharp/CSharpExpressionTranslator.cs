@@ -241,6 +241,43 @@ internal sealed class CSharpExpressionTranslator
     private readonly IReadOnlyDictionary<string, DerivedMember> _derivedBodies;
     private readonly HashSet<string> _inliningDerived = new(StringComparer.Ordinal);
 
+    // Issue #1774: while a guard is being written (BeginHoist..FlushHoist), a derived member is bound
+    // ONCE as a local ahead of the guard and referenced by name, instead of re-inlining its whole body at
+    // every reference (O(2^N) for a chain of clamps). Null outside a guard: inline as before.
+    private List<(string Name, string Value)>? _hoisted;
+
+    private static string HoistedName(string name) => CSharpNaming.ToCamelCase(name) + "Derived";
+
+    /// <summary>Starts collecting hoisted derived-member bindings for one guard (#1774).</summary>
+    internal void BeginHoist()
+    {
+        _hoisted = new();
+        if (!HoistScopeOpen)
+        {
+            _emittedDerived.Clear();
+        }
+    }
+
+    // C# forbids redeclaring a local, so within one constructor (HoistScopeOpen) a derived member is
+    // declared by the first guard that needs it and merely referenced by the later ones.
+    private readonly HashSet<string> _emittedDerived = new(StringComparer.Ordinal);
+
+    internal bool HoistScopeOpen { get; set; }
+
+    internal void ResetHoistScope() => _emittedDerived.Clear();
+
+    /// <summary>Ends the guard: writes one local per distinct derived member it referenced.</summary>
+    internal void FlushHoist(StringBuilder sb, string indent)
+    {
+        foreach (var (name, value) in _hoisted ?? [])
+        {
+            _emittedDerived.Add(name);
+            sb.Append(indent).Append("var ").Append(HoistedName(name)).Append(" = ").Append(value).Append(";\n");
+        }
+
+        _hoisted = null;
+    }
+
     // When set, member identifiers render as `<receiver>.Member` (used inside the
     // generated static specification methods, where members hang off a parameter `x`).
     private readonly string? _memberReceiver;
@@ -1031,6 +1068,20 @@ internal sealed class CSharpExpressionTranslator
 
         try
         {
+            if (_hoisted is { } hoisted)
+            {
+                // Dependencies hoist while rendering the body, so they land in the list first (topo order).
+                if (!_emittedDerived.Contains(name) && !hoisted.Exists(h => h.Name == name))
+                {
+                    var inner = new StringBuilder();
+                    Write(member.Body, NameMode.Parameter, inner);
+                    hoisted.Add((name, inner.ToString()));
+                }
+
+                sb.Append(HoistedName(name));
+                return true;
+            }
+
             sb.Append('(');
             Write(member.Body, NameMode.Parameter, sb);
             sb.Append(')');
