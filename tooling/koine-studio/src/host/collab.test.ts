@@ -29,6 +29,51 @@ const presenceOf = (p: CollabParticipant, cursor: number): CollabPresence => ({
   selection: [],
 });
 
+// Issue #1806 Task 4: the restart frame rides its own channel on the transport.
+describe('CollabTransport restart frames (in-memory reference broker)', () => {
+  it('fans a restart frame out to every other participant but not the sender', async () => {
+    const broker = createInMemoryCollabBroker();
+    const host = broker.createTransport();
+    const guest = broker.createTransport();
+    const third = broker.createTransport();
+    const toHost = vi.fn();
+    const toGuest = vi.fn();
+    const toThird = vi.fn();
+    host.onRestart?.(toHost);
+    guest.onRestart?.(toGuest);
+    third.onRestart?.(toThird);
+    const { token } = await host.start({ mode: 'create', identity: ada });
+    await guest.start({ mode: 'join', token, identity: linus });
+    await third.start({ mode: 'join', token, identity: linus });
+
+    await host.sendRestart?.(Uint8Array.from([4, 5]));
+
+    expect(toHost).not.toHaveBeenCalled();
+    expect(toGuest).toHaveBeenCalledWith(Uint8Array.from([4, 5]));
+    expect(toThird).toHaveBeenCalledTimes(1);
+  });
+
+  it('never delivers a restart frame as an update, or an update as a restart', async () => {
+    const broker = createInMemoryCollabBroker();
+    const host = broker.createTransport();
+    const guest = broker.createTransport();
+    const onUpdate = vi.fn();
+    const onRestart = vi.fn();
+    guest.onUpdate(onUpdate);
+    guest.onRestart?.(onRestart);
+    const { token } = await host.start({ mode: 'create', identity: ada });
+    await guest.start({ mode: 'join', token, identity: linus });
+
+    await host.sendRestart?.(Uint8Array.from([1]));
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(onRestart).toHaveBeenCalledTimes(1);
+
+    await host.send(Uint8Array.from([2]));
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    expect(onRestart).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('Platform.canCollaborate (the capability gate)', () => {
   it('is false in a browser tab, which cannot broker a session', () => {
     expect(browserHost().canCollaborate).toBe(false);
