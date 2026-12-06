@@ -236,6 +236,7 @@ jobs:
       bundle: ${{ needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch' }}
       publish: ${{ needs.release-please.outputs.release_created == 'true' }}
       tag: ${{ needs.release-please.outputs.tag_name }}
+    secrets: inherit
 
   # Close the release-window race (issue #1913): the release commit bumps Directory.Build.props, which
   # triggers deploy-docs.yml immediately, ~40 minutes before the studio-desktop legs finish uploading
