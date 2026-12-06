@@ -7,6 +7,7 @@ import { Terminal } from '@xterm/xterm';
 import type { ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import type { Platform, TerminalTransport } from '@/host/types';
+import { DOWNLOADS_URL, INSTALL_GUIDE_URL, wireExternalLink } from '@/shared/colophon';
 
 /** Shown in the browser, where the host cannot spawn a shell. The substring "available in the Koine
  *  Studio desktop app" is asserted by the panel test, so keep it stable. */
@@ -147,7 +148,28 @@ export function createTerminalPanel(opts: TerminalPanelOptions): TerminalPanel {
   if (!platform.canRunShell || !platform.createTerminal) {
     const placeholder = document.createElement('div');
     placeholder.className = 'terminal-placeholder';
-    placeholder.textContent = PLACEHOLDER_TEXT;
+    const text = document.createElement('p');
+    text.className = 'terminal-placeholder-text';
+    text.textContent = PLACEHOLDER_TEXT;
+    const actions = document.createElement('div');
+    actions.className = 'terminal-placeholder-actions';
+    // Imperative DOM (no Preact tree), so wire the shared links by hand and unwire on dispose.
+    const unwires = (
+      [
+        ['terminal-dl', DOWNLOADS_URL, 'Download Koine Studio'],
+        ['terminal-dl-alt', INSTALL_GUIDE_URL, 'Installation guide'],
+      ] as const
+    ).map(([cls, href, label]) => {
+      const a = document.createElement('a');
+      a.className = cls;
+      a.href = href;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = label;
+      actions.appendChild(a);
+      return wireExternalLink(a, href, platform);
+    });
+    placeholder.append(text, actions);
     parent.appendChild(placeholder);
     return {
       fit() {
@@ -157,6 +179,7 @@ export function createTerminalPanel(opts: TerminalPanelOptions): TerminalPanel {
         /* no terminal to re-theme on the placeholder branch */
       },
       dispose() {
+        unwires.forEach((u) => u());
         placeholder.remove();
       },
     };
