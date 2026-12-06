@@ -14,8 +14,8 @@ the boot manifest's content hash** rather than on fingerprinted asset filenames.
   `Koine.Compiler.wasm`, `System.Linq.wasm`, `dotnet.native.wasm`, `dotnet.runtime.js`,
   `Koine.Wasm.wasm`, … — not `Koine.Compiler.<hash>.wasm`. (`WasmFingerprintAssets` is off; the
   `wasmbrowser` console template does not fingerprint by default.)
-- **The boot manifest is `_framework/dotnet.boot.js`** (an ES module, not `blazor.boot.json`). It wraps
-  JSON between `/*json-start*/` … `/*json-end*/` markers:
+- **The boot manifest is inlined into `_framework/dotnet.js`** (net11 `Sdk.WebAssembly`; there is no
+  separate `dotnet.boot.js` any more, #2026). It wraps JSON between `/*json-start*/` … `/*json-end*/` markers:
 
   ```js
   export const config = /*json-start*/{
@@ -35,7 +35,7 @@ the boot manifest's content hash** rather than on fingerprinted asset filenames.
   resource set** — it changes iff any asset's content changes.
 
 - The loader the playground worker imports is the **stable, un-hashed `_framework/dotnet.js`**
-  (see `koine.worker.ts → dotnetEntryUrl()`); it loads `dotnet.boot.js`, which lists every other asset.
+  (see `koine.worker.ts → dotnetEntryUrl()`); it carries the inlined boot config listing every other asset.
 
 ## Decision: key the cache on `resources.hash`, do **not** enable filename fingerprinting
 
@@ -58,17 +58,14 @@ changes" follow-up, same bucket as Brotli (see the docs note for #328).
 
 ## What the service worker keys on (consumed by Tasks 2–3)
 
-- **Generation token:** `config.resources.hash` parsed from `_framework/dotnet.boot.js`. Cache name =
+- **Generation token:** `config.resources.hash` parsed from `_framework/dotnet.js`. Cache name =
   `koine-wasm-<hash>`, base64url-mapped (`+`→`-`, `/`→`_`, drop `=`) so distinct hashes never collide.
-- **Precache list:** `dotnet.js` + `dotnet.boot.js` + every `name` under `resources.jsModuleNative`,
+- **Precache list:** `dotnet.js` + every `name` under `resources.jsModuleNative`,
   `jsModuleRuntime`, `wasmNative`, `coreAssembly`, `assembly` (all relative to `_framework/`).
 - **Request strategies:**
-  - `dotnet.boot.js` (manifest) — **network-first**: re-read every boot to detect a new generation
+  - `dotnet.js` (loader + inlined manifest) — **network-first**: re-read every boot to detect a new generation
     even when `koine-sw.js` is byte-identical (so no SW update fires); evicts stale generations;
     falls back to cache offline.
-  - `dotnet.js` (loader) — **network-first**: the worker imports it *before* the manifest, so a
-    cache-first loader could be served from a stale generation after a new build and then read the
-    *new* manifest (a half-old/half-new runtime). It's small; the heavy hashed assets stay cache-first.
   - all other `_framework/*` — **cache-first** under the current-generation cache.
 - **Scope:** the SW is anchored at `<base>/koine-wasm/_framework/` (the Playground's own bundle path),
   which deliberately **excludes** Koine Studio's `<base>/studio/koine-wasm/_framework/*`. Both apps ship
@@ -92,7 +89,7 @@ idle-precache message.
 
 1. Open the Playground (the landing page IDE) and let "loading compiler…" finish — the runtime boots.
 2. DevTools → Application → Cache Storage: a `koine-wasm-sha256-…` cache appears, populated with
-   `dotnet.boot.js`, `dotnet.js`, `dotnet.native.wasm`, and the assemblies (idle precache warms the
+   `dotnet.js`, `dotnet.native.*.wasm`, and the assemblies (idle precache warms the
    rest shortly after).
 3. DevTools → Network → check **Offline**, then reload. The compiler still boots and compiles `.koi`
    live — served entirely from the cache, zero network.
