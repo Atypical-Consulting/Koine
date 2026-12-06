@@ -1750,14 +1750,33 @@ fn create_folder(folder: String, rel_path: String) -> Result<String, String> {
     Ok(caller_token(&folder, std::path::Path::new(&rel_path)))
 }
 
-/// Rename the entry at `token` (a file or directory) in place to `new_name` and
-/// return the new absolute path. Errors if the target name already exists.
+/// The path of an explorer `token` relative to the workspace `root` it belongs to, or a refusal when
+/// the token is not under that root at all (#1957).
+///
+/// Explorer tokens are ABSOLUTE paths the host minted (`list_entries`, `caller_token`) by appending to
+/// the caller's own root string, so stripping that root back off is a lexical, component-wise
+/// operation (`/ws2/x` is not under `/ws`). This only re-expresses the token in the shape
+/// [`resolve_in`] takes; it decides nothing on its own. Every token command hands the result straight
+/// to `resolve_in(&root, …)`, which then refuses the empty remainder (the root itself), any `..`, and
+/// a symlink that leaves the workspace.
+fn token_rel(root: &str, token: &str) -> Result<String, String> {
+    std::path::Path::new(token)
+        .strip_prefix(root)
+        .ok()
+        .and_then(|rel| rel.to_str())
+        .map(str::to_owned)
+        .ok_or_else(|| format!("invalid path: {token} (outside the workspace folder)"))
+}
+
+/// Rename the entry at `token` (a file or directory) under the opened `root` in place to `new_name`
+/// and return its new token. Errors if the target name already exists, or if `token` is not
+/// contained in `root` (#1957).
 #[tauri::command]
-fn rename_entry(token: String, new_name: String) -> Result<String, String> {
+fn rename_entry(root: String, token: String, new_name: String) -> Result<String, String> {
     if !is_safe_name(&new_name) {
         return Err(format!("invalid name: {new_name}"));
     }
-    let src = std::path::Path::new(&token);
+    let src = resolve_in(&root, &token_rel(&root, &token)?)?;
     let parent = src
         .parent()
         .ok_or_else(|| format!("no parent for {token}"))?;
@@ -1765,18 +1784,24 @@ fn rename_entry(token: String, new_name: String) -> Result<String, String> {
     if target.exists() {
         return Err(format!("already exists: {}", target.display()));
     }
-    std::fs::rename(src, &target).map_err(|e| format!("failed to rename {token}: {e}"))?;
-    Ok(target.to_string_lossy().into_owned())
+    std::fs::rename(&src, &target).map_err(|e| format!("failed to rename {token}: {e}"))?;
+    // Rename on the RESOLVED path, answer in the caller's own spelling (see `caller_token`): the
+    // token is `root` plus a contained relative path, so swapping its last segment is the new token.
+    Ok(std::path::Path::new(&token)
+        .with_file_name(&new_name)
+        .to_string_lossy()
+        .into_owned())
 }
 
-/// Delete the entry at `token`: a directory and everything under it, or a file.
+/// Delete the entry at `token` under the opened `root`: a directory and everything under it, or a
+/// file. Refuses a `token` that is not contained in `root` (#1957).
 #[tauri::command]
-fn delete_entry(token: String) -> Result<(), String> {
-    let path = std::path::Path::new(&token);
+fn delete_entry(root: String, token: String) -> Result<(), String> {
+    let path = resolve_in(&root, &token_rel(&root, &token)?)?;
     let result = if path.is_dir() {
-        std::fs::remove_dir_all(path)
+        std::fs::remove_dir_all(&path)
     } else {
-        std::fs::remove_file(path)
+        std::fs::remove_file(&path)
     };
     result.map_err(|e| format!("failed to delete {token}: {e}"))
 }
@@ -1801,19 +1826,22 @@ fn copy_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<(), St
     }
 }
 
-/// Move (or, when `copy` is true, duplicate) the entry at `token` to
+/// Move (or, when `copy` is true, duplicate) the entry at `token` — under the opened `src_root` — to
 /// `new_rel_path` under `dest_folder`, creating intermediate dirs, and return
 /// the destination absolute path. A move uses `fs::rename`; a copy walks the
-/// file or directory tree (leaving the source intact).
+/// file or directory tree (leaving the source intact). Both halves are contained: the source in
+/// `src_root` (#1957), the destination in `dest_folder` (#1942).
 #[tauri::command]
 fn move_entry(
+    src_root: String,
     token: String,
     dest_folder: String,
     new_rel_path: String,
     copy: bool,
 ) -> Result<String, String> {
+    let src = resolve_in(&src_root, &token_rel(&src_root, &token)?)?;
+    let src = src.as_path();
     let dest = resolve_in(&dest_folder, &new_rel_path)?;
-    let src = std::path::Path::new(&token);
     // Never clobber an existing destination — mirrors create_file/rename_entry and the browser
     // backend (fs::rename would silently overwrite a file / merge a dir, diverging from them).
     if dest.exists() {
@@ -3332,8 +3360,12 @@ mod tests {
         let src = root.join("old.koi");
         std::fs::write(&src, "context Old {}").unwrap();
 
-        let new_token =
-            rename_entry(src.to_string_lossy().into_owned(), "new.koi".to_string()).unwrap();
+        let new_token = rename_entry(
+            root.to_string_lossy().into_owned(),
+            src.to_string_lossy().into_owned(),
+            "new.koi".to_string(),
+        )
+        .unwrap();
 
         assert!(new_token.ends_with("new.koi"));
         assert!(std::path::Path::new(&new_token).exists());
@@ -3354,7 +3386,11 @@ mod tests {
         std::fs::create_dir_all(&nested).unwrap();
         std::fs::write(nested.join("orders.koi"), "context Orders {}").unwrap();
 
-        delete_entry(nested.to_string_lossy().into_owned()).unwrap();
+        delete_entry(
+            root.to_string_lossy().into_owned(),
+            nested.to_string_lossy().into_owned(),
+        )
+        .unwrap();
         assert!(!nested.exists());
         // The parent (root) is untouched.
         assert!(root.exists());
@@ -3373,6 +3409,7 @@ mod tests {
 
         // copy = true duplicates: both source and destination exist afterwards.
         let dest_token = move_entry(
+            root.to_string_lossy().into_owned(),
             src.to_string_lossy().into_owned(),
             dest_folder,
             "contexts/billing.koi".to_string(),
@@ -3402,6 +3439,7 @@ mod tests {
 
         // copy = false MOVES: the source is gone, the destination has the bytes.
         let dest_token = move_entry(
+            root.to_string_lossy().into_owned(),
             src.to_string_lossy().into_owned(),
             root.to_string_lossy().into_owned(),
             "contexts/orders.koi".to_string(),
@@ -3431,6 +3469,7 @@ mod tests {
         std::fs::write(&occupied, "BBB").unwrap();
 
         let err = move_entry(
+            root.to_string_lossy().into_owned(),
             src.to_string_lossy().into_owned(),
             root.to_string_lossy().into_owned(),
             "b.koi".to_string(),
@@ -3508,8 +3547,14 @@ mod tests {
 
         assert!(create_file(folder.clone(), "../escape.koi".into(), "x".into()).is_err());
         assert!(create_folder(folder.clone(), "../escape".into()).is_err());
-        assert!(rename_entry(f.to_string_lossy().into_owned(), "..".into()).is_err());
+        assert!(rename_entry(
+            folder.clone(),
+            f.to_string_lossy().into_owned(),
+            "..".into()
+        )
+        .is_err());
         assert!(move_entry(
+            folder.clone(),
             f.to_string_lossy().into_owned(),
             folder,
             "../escape.koi".into(),
@@ -3686,6 +3731,7 @@ mod tests {
         std::fs::write(&src, "context A {}").unwrap();
 
         let err = move_entry(
+            f.folder(),
             src.to_string_lossy().into_owned(),
             f.folder(),
             "link/pwned.koi".to_string(),
@@ -3698,6 +3744,7 @@ mod tests {
 
         // The in-workspace link still works.
         let dest = move_entry(
+            f.folder(),
             src.to_string_lossy().into_owned(),
             f.folder(),
             "inner/moved.koi".to_string(),
@@ -3707,6 +3754,135 @@ mod tests {
         assert!(f.root().join("docs").join("moved.koi").is_file());
         assert_eq!(std::fs::read_to_string(&dest).unwrap(), "context A {}");
         assert!(!src.exists());
+    }
+
+    // --- containment for the explorer token commands (#1957) ------------------
+    //
+    // `rename_entry`, `delete_entry` and `move_entry` take an ABSOLUTE token. Each one must refuse a
+    // token that is not inside the root it is handed, and leave the disk exactly as it was.
+
+    /// Run every token command against `token` under `root` and require each to refuse, with `victim`
+    /// (the file the hostile token reaches) still intact and nothing planted in the workspace.
+    fn assert_token_refused(
+        root: &std::path::Path,
+        token: &std::path::Path,
+        victim: &std::path::Path,
+    ) {
+        let r = root.to_string_lossy().into_owned();
+        let t = token.to_string_lossy().into_owned();
+
+        let err = rename_entry(r.clone(), t.clone(), "renamed.koi".into()).unwrap_err();
+        assert!(err.contains("invalid path"), "rename_entry({t}): {err}");
+        let err = delete_entry(r.clone(), t.clone()).unwrap_err();
+        assert!(err.contains("invalid path"), "delete_entry({t}): {err}");
+        for copy in [true, false] {
+            let err =
+                move_entry(r.clone(), t.clone(), r.clone(), "stolen.koi".into(), copy).unwrap_err();
+            assert!(
+                err.contains("invalid path"),
+                "move_entry({t}, copy={copy}): {err}"
+            );
+        }
+
+        assert_eq!(
+            std::fs::read_to_string(victim).unwrap(),
+            "secret",
+            "{t} reached the victim"
+        );
+        assert!(
+            !root.join("stolen.koi").exists(),
+            "{t} planted a copy in the workspace"
+        );
+        assert!(
+            !victim.with_file_name("renamed.koi").exists(),
+            "{t} renamed the victim"
+        );
+    }
+
+    /// `<base>/root` (the workspace) beside `<base>/outside/secret.koi` and the prefix-sibling
+    /// `<base>/root-evil/secret.koi`, which a string-prefix check would wrongly call "inside".
+    fn token_fixture(tag: &str) -> PathBuf {
+        let base = std::env::temp_dir().join(format!("koine_token_{tag}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("root")).unwrap();
+        for dir in ["outside", "root-evil"] {
+            std::fs::create_dir_all(base.join(dir)).unwrap();
+            std::fs::write(base.join(dir).join("secret.koi"), "secret").unwrap();
+        }
+        base
+    }
+
+    #[test]
+    fn token_commands_refuse_an_absolute_token_outside_the_root() {
+        let base = token_fixture("outside");
+        let root = base.join("root");
+        for dir in ["outside", "root-evil"] {
+            let victim = base.join(dir).join("secret.koi");
+            assert_token_refused(&root, &victim, &victim);
+            // A whole directory tree is refused too, not only a file.
+            assert_token_refused(&root, &base.join(dir), &victim);
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn token_commands_refuse_a_dotdot_escape() {
+        let base = token_fixture("dotdot");
+        let root = base.join("root");
+        let victim = base.join("outside").join("secret.koi");
+        // Lexically under `root`, really its sibling.
+        let token = root.join("..").join("outside").join("secret.koi");
+        assert_token_refused(&root, &token, &victim);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn token_commands_refuse_the_root_itself() {
+        let base = token_fixture("self");
+        let root = base.join("root");
+        let keep = root.join("model.koi");
+        std::fs::write(&keep, "secret").unwrap();
+        assert_token_refused(&root, &root, &keep);
+        assert!(root.is_dir(), "the workspace root survived");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn token_commands_refuse_a_symlink_that_leaves_the_workspace() {
+        let f = EscapeFixture::new("token");
+        let victim = f.outside().join("secret.koi");
+        std::fs::write(&victim, "secret").unwrap();
+        // `root/link` -> `outside`, so this token names the victim through the workspace.
+        assert_token_refused(
+            &f.root(),
+            &f.root().join("link").join("secret.koi"),
+            &victim,
+        );
+        assert_token_refused(&f.root(), &f.root().join("link"), &victim);
+    }
+
+    #[test]
+    fn token_commands_still_work_inside_the_root() {
+        let base = token_fixture("inside");
+        let root = base.join("root");
+        let r = root.to_string_lossy().into_owned();
+        std::fs::create_dir_all(root.join("docs")).unwrap();
+        let a = root.join("docs").join("a.koi");
+        std::fs::write(&a, "A").unwrap();
+
+        let renamed =
+            rename_entry(r.clone(), a.to_string_lossy().into_owned(), "b.koi".into()).unwrap();
+        // The answer is in the caller's own spelling, not the canonical one.
+        assert_eq!(renamed, root.join("docs").join("b.koi").to_string_lossy());
+        let copied =
+            move_entry(r.clone(), renamed.clone(), r.clone(), "c.koi".into(), true).unwrap();
+        assert_eq!(std::fs::read_to_string(&copied).unwrap(), "A");
+        delete_entry(r.clone(), renamed.clone()).unwrap();
+        assert!(!std::path::Path::new(&renamed).exists());
+        assert!(std::path::Path::new(&copied).exists());
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// Every token in an `FsEntry` tree, depth-first.
@@ -3817,6 +3993,7 @@ mod tests {
         );
 
         let moved = move_entry(
+            folder.clone(),
             created.clone(),
             folder.clone(),
             "docs/b.koi".to_string(),
@@ -3882,6 +4059,7 @@ mod tests {
             );
             assert!(
                 move_entry(
+                    folder.clone(),
                     src.to_string_lossy().into_owned(),
                     folder.clone(),
                     rel.to_string(),
