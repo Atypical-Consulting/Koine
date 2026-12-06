@@ -2001,7 +2001,8 @@ public sealed partial class CSharpEmitter : IEmitter
         sb.Append(Indent).Append("}\n");
     }
 
-    /// <summary>True when any command or factory of the entity emits a domain event.</summary>
+    /// <summary>True when any command or factory of the entity emits a domain event. Mirrored by
+    /// <c>EntityBehaviorValidator.GeneratedMemberNamesFor</c> (#1835) - keep in sync.</summary>
     private static bool EmitsEvents(EntityDecl entity) =>
         entity.Commands.SelectMany(c => c.Body).OfType<EmitClause>().Any()
         || entity.Factories.SelectMany(f => f.Body).OfType<EmitClause>().Any();

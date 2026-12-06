@@ -174,7 +174,7 @@ public sealed partial class TypeScriptEmitter
                 }
 
                 var expectedEnum = index.Classify(op.ReturnType.Qualifier ?? context, op.ReturnType.Name) == TypeKind.Enum ? op.ReturnType.Name : null;
-                var body = translator.Translate(op.Body, TypeScriptExpressionTranslator.NameMode.Property, expectedEnum);
+                var body = translator.TranslateReconciled(op.Body, expectedEnum, op.ReturnType);
                 foreach (Param p in op.Parameters)
                 {
                     translator.PopLocal(p.Name);

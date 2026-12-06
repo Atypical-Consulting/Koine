@@ -23,6 +23,18 @@
           "jsonpath": "$.version"
         }
       ]
+    },
+    "tooling/koine-ui": {
+      "release-type": "node",
+      "package-name": "@atypical/koine-ui",
+      "include-component-in-tag": true,
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "/package-lock.json",
+          "jsonpath": "$.packages['tooling/koine-ui'].version"
+        }
+      ]
     }
   }
 }
