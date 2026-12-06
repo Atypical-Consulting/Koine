@@ -380,7 +380,8 @@ emit the **Application layer** that fills those in:
 
 Plain handlers (no third-party runtime dependency beyond FluentValidation) are the **default**.
 Opt-in sub-options, also settable via `koine.config` (`targets.csharp.application.mediatr`,
-`targets.csharp.application.mapping`, `targets.csharp.application.dispatchEvents`, `targets.csharp.application.handlerResult`, `targets.csharp.application.notFound`):
+`targets.csharp.application.mapping`, `targets.csharp.application.dispatchEvents`,
+`targets.csharp.application.handlerResult`, `targets.csharp.application.notFound`):
 
 - `--app-mediatr` — emit the **MediatR** shape instead: `IRequest`/`IRequest<T>` requests,
   `IRequestHandler<,>` handlers, and validation + transaction `IPipelineBehavior<,>`s.
