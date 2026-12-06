@@ -442,7 +442,7 @@ describe('createCollabSession — compaction (#1806)', () => {
     }
   }
 
-  function compactingPair(hostMs = 5, guestMs = 0) {
+  function compactingPair(hostMs = 5, guestMs = 0, resyncIntervalMs?: number) {
     const broker = createInMemoryCollabBroker();
     const host = { editor: editor(BASE), transport: broker.createTransport() };
     const guest = { editor: editor('scratch\n'), transport: broker.createTransport() };
@@ -454,6 +454,7 @@ describe('createCollabSession — compaction (#1806)', () => {
       editor: host.editor,
       compactionIntervalMs: hostMs,
       needsCompaction: TIGHT,
+      resyncIntervalMs,
     });
     const guestSession = createCollabSession({
       transport: guest.transport,
@@ -591,8 +592,46 @@ describe('createCollabSession — compaction (#1806)', () => {
     expect(text(p.guest.editor)).toBe(text(p.host.editor));
   });
 
-  it('a peer that missed the restart re-hydrates on reconnect instead of diffing against a replica that never saw it', async () => {
+  it('throttles the authority\'s restart re-sends to a peer typing on the retired replica (#2030)', async () => {
     const p = compactingPair();
+    await live(p);
+    p.hostSpy.hold = true;
+
+    churn(p.host.editor, 70);
+    await sleep(40);
+    expect(p.hostSpy.sent).toBe(1); // the compaction itself
+    for (let i = 0; i < 20; i++) p.guest.editor.view.dispatch({ changes: { from: 0, insert: 'x' } });
+
+    // Twenty stale updates, one re-send — not a storm fanned out to every peer.
+    expect(p.hostSpy.sent).toBe(2);
+    p.hostSpy.hold = false;
+    await p.hostSpy.deliver(p.hostSpy.held[1]);
+    expect(text(p.guest.editor)).toBe(text(p.host.editor));
+    expect(text(p.host.editor).startsWith('x'.repeat(20))).toBe(true);
+  });
+
+  it('bounds the queue of updates that overtook a missed restart, and asks for the restart again (#2030)', async () => {
+    const p = compactingPair();
+    await live(p);
+    p.hostSpy.hold = true; // the guest never receives the compaction's restart
+
+    churn(p.host.editor, 70);
+    await sleep(40);
+    expect(p.hostSpy.sent).toBe(1);
+    // 300 updates on the new replica reach the guest ahead of a restart it never got.
+    for (let i = 0; i < 300; i++) p.host.editor.view.dispatch({ changes: { from: 0, insert: 'h' } });
+
+    // The guest never typed, so this re-send can only be its resync request — sent once, not per update.
+    expect(p.hostSpy.sent).toBe(2);
+    p.hostSpy.hold = false;
+    await p.hostSpy.deliver(p.hostSpy.held[1]);
+    // The re-sent frame carries the authority's current replica, so the dropped updates are not lost.
+    expect(text(p.guest.editor)).toBe(text(p.host.editor));
+    expect(text(p.host.editor).startsWith('h'.repeat(300))).toBe(true);
+  });
+
+  it('a peer that missed the restart re-hydrates on reconnect instead of diffing against a replica that never saw it', async () => {
+    const p = compactingPair(5, 0, 20);
     await live(p);
     p.hostSpy.hold = true; // the guest never receives the restart frame
 
@@ -602,7 +641,7 @@ describe('createCollabSession — compaction (#1806)', () => {
     p.hostSpy.hold = false;
 
     await p.guestSession.reconnect();
-    await Promise.resolve();
+    await sleep(40); // the re-send it triggers is throttled behind the one the guest never got
 
     expect(text(p.guest.editor)).toContain('OFFLINE-EDIT ');
     expect(text(p.host.editor)).toBe(text(p.guest.editor));

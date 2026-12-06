@@ -46,6 +46,19 @@ import {
  */
 const REMOTE_ORIGIN = Symbol('koine.collab.remote');
 
+/**
+ * How many updates from a generation we have not adopted yet a peer queues (#2030). Past it the oldest
+ * is dropped and the peer asks for the restart again — the re-sent frame carries the authority's
+ * CURRENT replica, so whatever was dropped is in it.
+ */
+const MAX_FUTURE_UPDATES = 256;
+
+/** Default for {@link CollabSessionOptions.resyncIntervalMs} (#2030). */
+const DEFAULT_RESYNC_INTERVAL_MS = 1_000;
+
+/** A Yjs update that changes nothing: the body of a peer's resync request. */
+const EMPTY_UPDATE = Y.encodeStateAsUpdate(new Y.Doc());
+
 /** How often the document authority checks whether the replica has outgrown its budget (#1806). */
 const DEFAULT_COMPACTION_INTERVAL_MS = 30_000;
 
@@ -170,6 +183,11 @@ export interface CollabSessionOptions {
    * transports that carry restart frames (`sendRestart`) ever compact. Default 30 s (#1806).
    */
   readonly compactionIntervalMs?: number;
+  /**
+   * At most one restart re-send (authority) or resync request (peer) per this many ms; one suppressed in
+   * the window goes out when it ends, so a trigger is delayed, never lost. Default 1 s (#2030).
+   */
+  readonly resyncIntervalMs?: number;
   /** Decides whether the replica has outgrown its budget. Defaults to {@link shouldCompact}; tests inject a tight one. */
   readonly needsCompaction?: (doc: Y.Doc, textLength: number) => boolean;
 }
@@ -195,6 +213,7 @@ export function createCollabSession({
   editor,
   compactionIntervalMs = DEFAULT_COMPACTION_INTERVAL_MS,
   needsCompaction = shouldCompact,
+  resyncIntervalMs = DEFAULT_RESYNC_INTERVAL_MS,
 }: CollabSessionOptions): CollabSession {
   let state: CollabSessionState = IDLE;
   const listeners = new Set<(state: CollabSessionState) => void>();
@@ -210,8 +229,14 @@ export function createCollabSession({
    * replica it was never part of. Null on a joiner until the first frame tells it which one is current.
    */
   let epoch: number | null = null;
-  /** The latest restart frame, kept by the authority to re-send to a peer that missed it. */
-  let lastRestart: Uint8Array | null = null;
+  /**
+   * The authority's last restart, minus its snapshot: re-sent to a peer that missed it, with the CURRENT
+   * replica as the snapshot so nothing that landed since is lost to the late peer.
+   */
+  let lastRestart: { epoch: number; oldStateVector: Uint8Array } | null = null;
+  /** When the last re-send / resync request went out, and the one waiting for the window to end. */
+  let lastResyncAt = -Infinity;
+  let resyncTimer: ReturnType<typeof setTimeout> | null = null;
   /** Updates stamped with a generation we have not adopted yet (they overtook the restart frame). */
   let futureUpdates: Uint8Array[] = [];
   /**
@@ -287,6 +312,7 @@ export function createCollabSession({
     epoch = null;
     lastRestart = null;
     futureUpdates = [];
+    cancelResync();
     return bindReplica(new Y.Doc());
   }
 
@@ -367,12 +393,45 @@ export function createCollabSession({
       Y.applyUpdate(doc, stamped.update, REMOTE_ORIGIN);
     } else if (((stamped.epoch - epoch) & 0xff) < 128) {
       futureUpdates.push(bytes); // overtook the restart frame; replayed once we adopt that generation
+      if (futureUpdates.length > MAX_FUTURE_UPDATES) {
+        // The restart frame is not coming on its own. Drop the oldest and ask for it again: any stale
+        // update makes the authority re-send it, and an empty one changes nothing for anyone else.
+        futureUpdates.shift();
+        resyncSoon();
+      }
     } else if (state.authority && lastRestart) {
       // A peer still on a retired replica (it was offline across the swap). Hand it the restart so it
       // adopts the snapshot and re-applies what it typed, rather than diffing against a replica that
-      // never saw its history.
-      void transport.sendRestart?.(lastRestart);
+      // never saw its history. Throttled: the frame fans out to every peer, and a peer typing on the old
+      // replica sends one stale update per keystroke.
+      resyncSoon();
     }
+  }
+
+  /**
+   * The throttled resync: the authority re-sends its restart (with the CURRENT replica as the snapshot),
+   * a peer still waiting on one asks for it with an empty update stamped with its retired generation —
+   * any stale update makes the authority re-send, and an empty one changes nothing for anyone else.
+   */
+  function resyncSoon(): void {
+    const resync = () => {
+      resyncTimer = null;
+      lastResyncAt = Date.now();
+      if (!doc || state.status !== 'live') return;
+      if (state.authority && lastRestart) {
+        void transport.sendRestart?.(encodeRestart({ ...lastRestart, snapshot: Y.encodeStateAsUpdate(doc) }));
+      } else if (!state.authority && epoch !== null && futureUpdates.length > 0) {
+        void transport.send(stampUpdate(epoch, EMPTY_UPDATE));
+      }
+    };
+    const wait = lastResyncAt + resyncIntervalMs - Date.now();
+    if (wait <= 0) resync();
+    else resyncTimer ??= setTimeout(resync, wait);
+  }
+
+  function cancelResync(): void {
+    if (resyncTimer !== null) clearTimeout(resyncTimer);
+    resyncTimer = null;
   }
 
   /** Swap the editor onto `next` (a replica of generation `nextEpoch`), keeping the editor's cursor. */
@@ -433,15 +492,12 @@ export function createCollabSession({
     const old = doc;
     const next = compactReplica(old);
     const nextEpoch = ((epoch ?? 0) + 1) & 0xff;
-    const frame = encodeRestart({
-      epoch: nextEpoch,
-      oldStateVector: Y.encodeStateVector(old),
-      snapshot: Y.encodeStateAsUpdate(next),
-    });
+    const restart = { epoch: nextEpoch, oldStateVector: Y.encodeStateVector(old) };
+    const frame = encodeRestart({ ...restart, snapshot: Y.encodeStateAsUpdate(next) });
     // Synchronous, so nothing is applied in between: updates written against the old replica carry the
     // old stamp from here on and are dropped, and their senders re-apply them when they adopt.
     swapReplica(next, nextEpoch, 'editor');
-    lastRestart = frame;
+    lastRestart = restart;
     void transport.sendRestart(frame);
   }
 
@@ -578,6 +634,7 @@ export function createCollabSession({
 
     async leave() {
       stopCompaction();
+      cancelResync();
       detachEditor();
       await transport.stop();
       doc?.destroy();
