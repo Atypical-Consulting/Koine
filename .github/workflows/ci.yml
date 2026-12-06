@@ -201,7 +201,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
 
       - name: Install TypeScript
         # Pin the major so a future tsc release tightening `--strict` inference
@@ -221,7 +221,7 @@ jobs:
       # `mypy --strict` (type-check) over emitted Python. ResolvePython() prefers python3.13
       # (KOINE_PYTHON overrides); ResolveMypy() finds `mypy` on PATH (KOINE_MYPY overrides).
       - name: Setup Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.15'
 
@@ -301,6 +301,7 @@ jobs:
           php --version
           phpstan --version
           mypy --version
+          kotlinc -version
 
       - name: Build
         run: dotnet build -c Release -nodereuse:false

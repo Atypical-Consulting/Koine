@@ -52,7 +52,7 @@ jobs:
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           # Astro 7 / Starlight require Node >= 22.12 (matches deploy-docs.yml).
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
           # The repo root is the npm workspace root (tooling/*, website); the workspace's
           # single lockfile lives there, not per-member.
@@ -64,6 +64,13 @@ jobs:
       # below still runs from website/; npm's ancestor node_modules walk finds the
       # root-installed deps normally.
       - name: Install dependencies (workspace root)
+        timeout-minutes: 5
+        env:
+          # Self-heal a transient registry stall (#1893) before the step timeout fires; a real lockfile
+          # error is not a network error, so npm still fails it immediately.
+          NPM_CONFIG_FETCH_RETRIES: '3'
+          NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: '30000'
+          NPM_CONFIG_FETCH_TIMEOUT: '60000'
         run: npm ci
 
       - name: Run website unit tests (vitest, Node env)
@@ -103,12 +110,19 @@ jobs:
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           # Astro 7 / Starlight require Node >= 22.12 (matches deploy-docs.yml).
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
           # Single workspace lockfile at the repo root (tooling/*, website).
           cache-dependency-path: package-lock.json
 
       - name: Install dependencies (workspace root)
+        timeout-minutes: 5
+        env:
+          # Self-heal a transient registry stall (#1893) before the step timeout fires; a real lockfile
+          # error is not a network error, so npm still fails it immediately.
+          NPM_CONFIG_FETCH_RETRIES: '3'
+          NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: '30000'
+          NPM_CONFIG_FETCH_TIMEOUT: '60000'
         run: npm ci
 
       - name: Build the static site (astro build smoke)

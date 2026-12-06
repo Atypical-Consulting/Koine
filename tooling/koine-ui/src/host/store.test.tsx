@@ -89,7 +89,7 @@ describe('useReadableStore', () => {
     const { unmount } = render(<Probe />);
     expect(disposeSpy).not.toHaveBeenCalled();
 
-    unmount();
+    void act(() => unmount());
 
     expect(disposeSpy).toHaveBeenCalledTimes(1);
   });

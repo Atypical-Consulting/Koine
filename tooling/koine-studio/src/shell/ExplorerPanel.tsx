@@ -1,3 +1,4 @@
+import type { TargetedDragEvent, TargetedEvent, TargetedKeyboardEvent, TargetedMouseEvent } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, JSX } from 'preact';
 import type { StoreApi } from 'zustand/vanilla';
@@ -547,17 +548,17 @@ export function ExplorerPanel(props: ExplorerPanelProps): JSX.Element {
   // Tree-background drop target ("move to the PRIMARY root"): only handled when the event target isn't
   // inside a row — a row handles its own dragover/drop first (and `ev.stopPropagation()`s so it never also
   // reaches here) — mirrors explorer.ts's tree-level dragover/dragleave/drop listeners.
-  const onTreeDragOver = (ev: JSX.TargetedDragEvent<HTMLUListElement>): void => {
+  const onTreeDragOver = (ev: TargetedDragEvent<HTMLUListElement>): void => {
     if ((ev.target as HTMLElement | null)?.closest('.explorer-row')) return;
     if (!canDropTo(null)) return;
     ev.preventDefault();
     if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
     setDropMark({ kind: 'root' });
   };
-  const onTreeDragLeave = (ev: JSX.TargetedDragEvent<HTMLUListElement>): void => {
+  const onTreeDragLeave = (ev: TargetedDragEvent<HTMLUListElement>): void => {
     if (ev.target === ev.currentTarget) setDropMark(null);
   };
-  const onTreeDrop = (ev: JSX.TargetedDragEvent<HTMLUListElement>): void => {
+  const onTreeDrop = (ev: TargetedDragEvent<HTMLUListElement>): void => {
     if ((ev.target as HTMLElement | null)?.closest('.explorer-row')) return;
     if (!canDropTo(null)) return;
     ev.preventDefault();
@@ -637,7 +638,7 @@ export function ExplorerPanel(props: ExplorerPanelProps): JSX.Element {
   // a keypress inside the edit input (arrow keys moving the text cursor, or a literal "Delete") must never
   // reach it. Stop propagation unconditionally, THEN delegate Enter/Escape to the hook — ported from
   // explorer.ts's `wireInlineEdit`'s own unconditional `ev.stopPropagation()`.
-  const onEditKeyDown = (ev: JSX.TargetedKeyboardEvent<HTMLInputElement>): void => {
+  const onEditKeyDown = (ev: TargetedKeyboardEvent<HTMLInputElement>): void => {
     ev.stopPropagation();
     editKeyDown(ev);
   };
@@ -645,7 +646,7 @@ export function ExplorerPanel(props: ExplorerPanelProps): JSX.Element {
   // uncontrolled (clearing the mark is all it needs); the rename input is CONTROLLED by `ExplorerItem`, so
   // it additionally tracks `editValue` here (see `renaming` in `renderEntry`).
   const onCreateInput = (): void => setEditInvalid(false);
-  const onRenameInput = (ev: JSX.TargetedEvent<HTMLInputElement>): void => {
+  const onRenameInput = (ev: TargetedEvent<HTMLInputElement>): void => {
     setEditValue(ev.currentTarget.value);
     setEditInvalid(false);
   };
@@ -711,7 +712,7 @@ export function ExplorerPanel(props: ExplorerPanelProps): JSX.Element {
   // every row's own `.explorer-row` (i.e. the tree's empty background, or a multi-root group header) —
   // mirrors explorer.ts's tree-level `contextmenu` listener, which guards itself the same way so it never
   // double-opens a menu for a click a row's own `onContextMenu` (wired in ExplorerItem) already handled.
-  const onTreeContextMenu = (ev: JSX.TargetedMouseEvent<HTMLUListElement>): void => {
+  const onTreeContextMenu = (ev: TargetedMouseEvent<HTMLUListElement>): void => {
     if ((ev.target as HTMLElement | null)?.closest('.explorer-row')) return;
     ev.preventDefault();
     openRootMenu(ev.clientX, ev.clientY);
@@ -723,7 +724,7 @@ export function ExplorerPanel(props: ExplorerPanelProps): JSX.Element {
   // router needed: with only ONE handler total, a nested row's keydown simply bubbles here once, so there
   // is nothing left to double-fire. `supportsHomeEnd`/`supportsSpaceActivate` stay `false` — this pane
   // deliberately never wired Home/End or Space-activation, matching explorer.ts's rowNav exactly.
-  const onTreeKeyDown = (ev: JSX.TargetedKeyboardEvent<HTMLUListElement>): void => {
+  const onTreeKeyDown = (ev: TargetedKeyboardEvent<HTMLUListElement>): void => {
     if (navTokens.length === 0) return;
     const rowEl = (ev.target as HTMLElement | null)?.closest<HTMLElement>('li[role="treeitem"][data-token]') ?? null;
     // `rowToken`: the row the keydown ACTUALLY originated on, or `null` when it didn't (e.g. Tab landed on
@@ -861,7 +862,7 @@ export function ExplorerPanel(props: ExplorerPanelProps): JSX.Element {
           onInput={onCreateInput}
           onKeyDown={onEditKeyDown}
           onBlur={onEditBlur}
-          onClick={(e: JSX.TargetedMouseEvent<HTMLInputElement>) => e.stopPropagation()}
+          onClick={(e: TargetedMouseEvent<HTMLInputElement>) => e.stopPropagation()}
         />
       </div>
     </li>
@@ -922,7 +923,7 @@ export function ExplorerPanel(props: ExplorerPanelProps): JSX.Element {
     // A rename/create input owns its own native text-drag; don't start a row move from inside it — ported
     // from explorer.ts's `row.querySelector('.explorer-rename')` guard, checked here via `editing` state
     // (this row IS being renamed iff `renaming` above is defined) instead of a DOM query.
-    const onRowDragStart = (ev: JSX.TargetedDragEvent<HTMLDivElement>): void => {
+    const onRowDragStart = (ev: TargetedDragEvent<HTMLDivElement>): void => {
       if (renaming) {
         ev.preventDefault();
         return;
@@ -931,7 +932,7 @@ export function ExplorerPanel(props: ExplorerPanelProps): JSX.Element {
       ev.dataTransfer?.setData('text/plain', entry.name);
       if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
     };
-    const onRowDragOver = (ev: JSX.TargetedDragEvent<HTMLDivElement>): void => {
+    const onRowDragOver = (ev: TargetedDragEvent<HTMLDivElement>): void => {
       const dest = dropDirOf(entry);
       if (!canDropTo(dest)) return;
       ev.preventDefault();
@@ -940,7 +941,7 @@ export function ExplorerPanel(props: ExplorerPanelProps): JSX.Element {
       setDropMark(dest === null ? { kind: 'root' } : { kind: 'dir', token: dest });
     };
     const onRowDragLeave = (): void => setDropMark(null);
-    const onRowDrop = (ev: JSX.TargetedDragEvent<HTMLDivElement>): void => {
+    const onRowDrop = (ev: TargetedDragEvent<HTMLDivElement>): void => {
       const dest = dropDirOf(entry);
       if (!canDropTo(dest)) return;
       ev.preventDefault();

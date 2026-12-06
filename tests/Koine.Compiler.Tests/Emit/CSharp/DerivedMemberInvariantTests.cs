@@ -324,6 +324,61 @@ public class DerivedMemberInvariantTests
         }
         """;
 
+    /// <summary>
+    /// Issue #1819: a member literally named <c>mm0</c>, shadowed by the lambda parameter of the model's
+    /// own <c>.min()</c> fold. <c>MangleBinding</c> picks <c>__mm0</c> - the very spelling
+    /// <c>WriteMinMax</c> mints for its first pattern-binding accumulator - so the lambda parameter and
+    /// the accumulator would share one scope (<c>CS0136</c>) unless the mangler avoids it.
+    /// </summary>
+    private const string FoldAccumulatorCollisionFixture = """
+        context Shop {
+          value Bag {
+            mm0:   Int
+            lines: List<Int>
+            total: Int = mm0 * 2
+            invariant lines.min(mm0 => mm0) < total   "the smallest line stays below the total"
+          }
+        }
+        """;
+
+    [Fact]
+    public void A_mangled_name_does_not_collide_with_a_fold_accumulator()
+    {
+        Assembly asm = CompileFixture(FoldAccumulatorCollisionFixture);
+        Type bag = asm.GetType("Shop.Bag")!;
+
+        Should.Throw<TargetInvocationException>(
+            () => Activator.CreateInstance(bag, new object[] { 2, new List<int> { 5 } }));
+        object ok = Activator.CreateInstance(bag, new object[] { 10, new List<int> { 5 } })!;
+        bag.GetProperty("Total")!.GetValue(ok).ShouldBe(20);
+    }
+
+    /// <summary>
+    /// Issue #1819: a <c>let</c> binding that shadows member <c>mm0</c> is mangled to <c>__mm0</c>, the
+    /// spelling <c>WriteMinMax</c> mints for its fold accumulator in the SAME lambda body (CS0128).
+    /// </summary>
+    private const string LetFoldCollisionFixture = """
+        context Shop {
+          value Pail {
+            mm0:   Int
+            lines: List<Int>
+            total: Int = mm0 * 2
+            invariant let mm0 = 1 in lines.min(x => x) < total + mm0   "the smallest line stays below total plus the let"
+          }
+        }
+        """;
+
+    [Fact]
+    public void A_let_mangled_name_does_not_collide_with_a_fold_accumulator()
+    {
+        Assembly asm = CompileFixture(LetFoldCollisionFixture);
+        Type pail = asm.GetType("Shop.Pail")!;
+
+        Should.Throw<TargetInvocationException>(
+            () => Activator.CreateInstance(pail, new object[] { 2, new List<int> { 5 } }));
+        Activator.CreateInstance(pail, new object[] { 10, new List<int> { 5 } }).ShouldNotBeNull();
+    }
+
     private static Assembly CompileFixture(string source)
     {
         var result = new KoineCompiler().Compile(source, new CSharpEmitter());

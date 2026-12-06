@@ -3,7 +3,7 @@ title: "Roadmap"
 description: "An honest status report on Koine — the capabilities you can rely on today (the full DDD toolkit; C#, TypeScript, Python, PHP, Rust, Java, and Kotlin emitters; and editor tooling), with per-target maturity and what comes next."
 ---
 
-Koine ships the **full tactical and strategic Domain-Driven Design toolkit**, emitters for six
+Koine ships the **full tactical and strategic Domain-Driven Design toolkit**, emitters for seven
 languages, and first-class editor tooling. This page is the honest status report — organized by
 **what you can do**, with a per-target maturity matrix so you know exactly what to rely on now and
 what is still ahead. Every construct below is implemented, tested, and demonstrated in the
@@ -69,7 +69,7 @@ reference page that documents it in depth.
 ## Generate to your stack
 
 The parser and semantic model are strictly **target-agnostic**, so the same `.koi` model compiles to
-six languages. C# is the primary, most complete target; the others cover progressively more of the
+seven languages. C# is the primary, most complete target; the others cover progressively more of the
 construct set. Point `koine build` at `--target csharp | typescript | python | php | rust | java | kotlin` (see the
 [CLI reference](/Koine/guides/cli/#koine-build)).
 
@@ -83,10 +83,10 @@ the proof, not a promise.
 | **C#** | Complete — every construct in the [feature catalogue](/Koine/guides/feature-catalogue/): tactical through strategic, application/CQRS, and versioning | Roslyn compile **and execute** |
 | **Python** | Full tactical **and** strategic/CQRS layer — value objects, smart enums, entities, events, read models, queries, policies, and context-map/ACL translators | `mypy --strict` + `ast.parse` |
 | **PHP** | Full tactical **and** strategic/CQRS layer | `phpstan` + `php -l` |
-| **Rust** | Tactical core plus multi-context references and the CQRS read side — value objects, smart enums, entities/aggregates, factories, events, query DTOs, read-model projections, and repository traits | `cargo check` |
 | **Java** | Full tactical **and** strategic/CQRS layer — value objects & events as validating `record`s, smart enums, entities/aggregates with invariant-guarded behaviors and state-machine transition guards, generated IDs, a sealed `DomainEvent`, repository interfaces, read models with static projections, queries + `QueryHandler` seams, service boundaries, policies, context-map/ACL translators, integration-subscriber seams, and an opt-in infrastructure layer at parity with TypeScript/Python (in-memory repositories, a unit of work closing the outbox producer loop, transactional outbox, validation/transaction pipeline behaviors, and a per-context composition helper); multi-context references package-qualify; dependency-free Java 17 | `javac --release 17` |
+| **TypeScript** | Full tactical **and** strategic/CQRS layer — value objects, identity-equal entities, smart enums as typed `const` objects, `*Id` branded primitives, read models, queries + handler seams, services, policies, context-map/ACL translators, integration-subscriber seams, and an opt-in infrastructure layer (in-memory repositories, unit of work, transactional outbox, pipeline behaviors, composition-root factory) | `tsc --noEmit --strict` |
+| **Rust** | Tactical core plus multi-context references and the CQRS read side — value objects, smart enums, entities/aggregates, factories, events, query DTOs, read-model projections, and repository traits | `cargo check` |
 | **Kotlin** | Tactical core plus events/commands/repositories — value objects & events as `data class`es (invariants in `init`), `@JvmInline value class` IDs, smart enums (`fromKey`/`tryFromKey`), entities/aggregates with `var … private set` state + invariant-guarded behaviors, a sealed `DomainEvent`, and repository interfaces; optionality is `T?` (never `Optional`); multi-context references package-qualify; dependency-free Kotlin 2.x/JVM | `kotlinc` |
-| **TypeScript** | Tactical core — value objects, identity-equal entities, smart enums as typed `const` objects, `*Id` branded primitives | `tsc --noEmit --strict` |
 
 ## A taste of the shipped surface
 
@@ -143,7 +143,6 @@ the demo produces from them.
 
 ## What's next
 
-- **Broaden TypeScript** to the strategic/CQRS layer, for parity with Python and PHP.
 - **A structured multi-target config block** — `targets.<name> = { … }` for per-target namespace maps,
   `Instant` mapping, and output layout — is sketched in the scaffolded `koine.config` but not yet wired
   up (see the [CLI reference](/Koine/guides/cli/)).

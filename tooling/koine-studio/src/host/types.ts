@@ -229,6 +229,18 @@ export interface CollabTransport {
   onPeerJoin(cb: (peer: CollabParticipant) => void): void;
   /** Register the peer-left handler (their presence must be dropped). */
   onPeerLeave(cb: (participantId: string) => void): void;
+  /**
+   * Broadcast a "replica restarted" frame (#1806): the document authority compacted the CRDT replica and
+   * every other participant must adopt the snapshot it carries. Travels on its OWN channel, never the
+   * update channel, so a restart can never be mistaken for an ordinary update (or vice versa); the broker
+   * fans it out to every participant except the sender (and drops it unless the sender is the document
+   * authority) and, exactly like updates, treats it as OPAQUE
+   * bytes. Optional: a transport that omits it (today the desktop sidecar, until its broker learns the
+   * frame) simply never compacts. The Rust broker must match `collab.test.ts`'s reference behaviour.
+   */
+  sendRestart?(frame: Uint8Array): Promise<void>;
+  /** Register the handler for an inbound restart frame. Call before `start`. Optional with `sendRestart`. */
+  onRestart?(cb: (frame: Uint8Array) => void): void;
   /** Leave the session: peers are notified and nothing further is delivered. The `on*` handlers stay
    *  registered so a reconnect can `start` again without re-attaching them. Idempotent; a send after
    *  leaving is inert, never a throw. */

@@ -137,8 +137,7 @@ internal sealed class SymbolTable
             : ErrorSymbol.Instance;
         foreach (var idName in _index.IdTypeNames)
         {
-            EntityDecl? owner = _index.AllTypes().OfType<EntityDecl>()
-                .FirstOrDefault(e => string.Equals(e.IdentityName, idName, StringComparison.Ordinal));
+            EntityDecl? owner = _index.EntityDeclaringIdentity(null, idName);
             if (owner is not null && _types.TryGetValue(owner, out TypeSymbol? ownerSym))
             {
                 SourceSpan span = !owner.NameSpan.IsNone ? owner.NameSpan : SourceSpan.None;
@@ -323,8 +322,7 @@ internal sealed class SymbolTable
 
         // ID type (e.g. ProductId) -> the entity that declares `identified by <name>`. Convention-only
         // *Id names (no owning entity) resolve to null here, EXACTLY like the legacy GetSymbol(name).
-        EntityDecl? owner = _index.AllTypes().OfType<EntityDecl>()
-            .FirstOrDefault(en => string.Equals(en.IdentityName, name, StringComparison.Ordinal));
+        EntityDecl? owner = _index.EntityDeclaringIdentity(null, name);
         if (owner is not null && !owner.NameSpan.IsNone)
         {
             return _idValueObjects.TryGetValue(name, out IdValueObjectSymbol? id) ? id : null;

@@ -12,7 +12,7 @@ import { createKoineEditor, type KoineEditor } from '@/editor/editor';
 import { createInMemoryCollabBroker } from '@/host/collabTransport';
 import { presenceField } from '@/editor/presence';
 import { createCollabSession, type CollabSession } from '@/editor/collab/session';
-import type { CollabParticipant, CollabPresence } from '@/host/types';
+import type { CollabParticipant, CollabPresence, CollabTransport } from '@/host/types';
 import { EditorSelection } from '@codemirror/state';
 
 const ADA: CollabParticipant = { id: 'ada', displayName: 'Ada', color: '#e8637c' };
@@ -410,6 +410,135 @@ describe('createCollabSession — leave', () => {
     await hostSession.leave();
     await hostSession.leave();
     expect(hostSession.getState().status).toBe('left');
+  });
+});
+
+// Issue #1806: snapshot-and-restart compaction. The authority rebuilds the replica from its text and
+// every participant adopts it; the gate on all of this is that no keystroke is ever lost to the swap.
+describe('createCollabSession — compaction (#1806)', () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const BASE = 'context Sales { aggregate Order { } }\n'.repeat(60);
+
+  /** Wrap a transport's restart channel so a test can count restarts and hold them back. */
+  function spyRestarts(transport: CollabTransport) {
+    const orig = transport.sendRestart!.bind(transport);
+    const spy = { sent: 0, held: [] as Uint8Array[], hold: false, deliver: orig };
+    transport.sendRestart = (frame) => {
+      spy.sent++;
+      if (spy.hold) {
+        spy.held.push(frame);
+        return Promise.resolve();
+      }
+      return orig(frame);
+    };
+    return spy;
+  }
+
+  function churn(ed: KoineEditor, cycles: number): void {
+    for (let i = 0; i < cycles; i++) {
+      const at = (i * 37) % ed.view.state.doc.length;
+      ed.view.dispatch({ changes: { from: at, insert: 'abc' } });
+      ed.view.dispatch({ changes: { from: at, to: at + 3 } });
+    }
+  }
+
+  function compactingPair(hostMs = 5, guestMs = 0) {
+    const broker = createInMemoryCollabBroker();
+    const host = { editor: editor(BASE), transport: broker.createTransport() };
+    const guest = { editor: editor('scratch\n'), transport: broker.createTransport() };
+    const hostSpy = spyRestarts(host.transport);
+    const guestSpy = spyRestarts(guest.transport);
+    const hostSession = createCollabSession({
+      transport: host.transport,
+      identity: ADA,
+      editor: host.editor,
+      compactionIntervalMs: hostMs,
+      needsCompaction: TIGHT,
+    });
+    const guestSession = createCollabSession({
+      transport: guest.transport,
+      identity: GRACE,
+      editor: guest.editor,
+      compactionIntervalMs: guestMs,
+      needsCompaction: TIGHT,
+    });
+    sessions.push(hostSession, guestSession);
+    return { host, guest, hostSession, guestSession, hostSpy, guestSpy };
+  }
+
+  async function live(p: ReturnType<typeof compactingPair>) {
+    const created = await p.hostSession.create();
+    await p.guestSession.join(created.token ?? '');
+    await Promise.resolve();
+    expect(p.guest.editor.view.state.doc.toString()).toBe(BASE);
+  }
+
+  /** A tight budget so a short burst crosses it (the production floor needs thousands of keystrokes). */
+  const TIGHT = (doc: Y.Doc, len: number) => Y.encodeStateAsUpdate(doc).byteLength > len * 1.3;
+  const text = (ed: KoineEditor) => ed.view.state.doc.toString();
+
+  it('compacts on the authority and both buffers still converge afterwards', async () => {
+    const p = compactingPair();
+    await live(p);
+
+    churn(p.host.editor, 70);
+    await sleep(40);
+
+    expect(p.hostSpy.sent).toBeGreaterThan(0);
+    expect(text(p.guest.editor)).toBe(text(p.host.editor));
+    // Still live in both directions on the new replica.
+    p.host.editor.view.dispatch({ changes: { from: 0, insert: '// host\n' } });
+    p.guest.editor.view.dispatch({ changes: { from: text(p.guest.editor).length, insert: '// guest\n' } });
+    expect(text(p.guest.editor)).toBe(text(p.host.editor));
+    expect(text(p.host.editor)).toContain('// host\n');
+    expect(text(p.host.editor)).toContain('// guest\n');
+  });
+
+  it('only the authority compacts: a joiner whose replica crosses the budget does nothing', async () => {
+    const p = compactingPair(0, 5); // authority timer off, joiner timer on
+    await live(p);
+
+    churn(p.guest.editor, 70);
+    await sleep(40);
+
+    expect(p.guestSpy.sent).toBe(0);
+    expect(p.hostSpy.sent).toBe(0);
+  });
+
+  it('keeps what a peer typed while the restart was still in flight', async () => {
+    const p = compactingPair();
+    await live(p);
+    p.hostSpy.hold = true; // the restart frame is "on the wire" and has not reached the guest
+
+    churn(p.host.editor, 70);
+    await sleep(40);
+    expect(p.hostSpy.held.length).toBeGreaterThan(0);
+    p.guest.editor.view.dispatch({ changes: { from: 0, insert: 'TYPED-IN-WINDOW ' } });
+
+    p.hostSpy.hold = false;
+    await p.hostSpy.deliver(p.hostSpy.held[0]);
+
+    expect(text(p.guest.editor)).toContain('TYPED-IN-WINDOW ');
+    expect(text(p.host.editor)).toBe(text(p.guest.editor));
+    expect(text(p.host.editor)).toContain('TYPED-IN-WINDOW ');
+  });
+
+  it('a peer that missed the restart re-hydrates on reconnect instead of diffing against a replica that never saw it', async () => {
+    const p = compactingPair();
+    await live(p);
+    p.hostSpy.hold = true; // the guest never receives the restart frame
+
+    churn(p.host.editor, 70);
+    await sleep(40);
+    p.guest.editor.view.dispatch({ changes: { from: 0, insert: 'OFFLINE-EDIT ' } });
+    p.hostSpy.hold = false;
+
+    await p.guestSession.reconnect();
+    await Promise.resolve();
+
+    expect(text(p.guest.editor)).toContain('OFFLINE-EDIT ');
+    expect(text(p.host.editor)).toBe(text(p.guest.editor));
+    expect(text(p.host.editor)).toContain('OFFLINE-EDIT ');
   });
 });
 
