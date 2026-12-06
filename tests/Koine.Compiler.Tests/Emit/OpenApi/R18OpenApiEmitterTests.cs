@@ -844,4 +844,43 @@ public class R18OpenApiEmitterTests(ITestOutputHelper output)
         yaml.ShouldNotContain("requestBody:");
         yaml.ShouldContain("name: status\n          in: query\n          required: true\n          schema:\n            $ref: \"#/components/schemas/OrderStatus\"");
     }
+
+    /// <summary>A zero-criteria body-taking query still documents a (empty-object) requestBody: the emitted
+    /// [FromBody] 400s on an absent body, so the document must say a JSON body is required (#1967).</summary>
+    [Fact]
+    public void A_zero_criteria_post_query_documents_an_empty_request_body()
+    {
+        const string Model = """
+            context Ordering {
+              enum OrderStatus { Draft, Submitted, Cancelled }
+
+              aggregate Sales root Order {
+                entity Order identified by OrderId {
+                  status: OrderStatus = Draft
+                }
+              }
+
+              readmodel OrderRow from Order {
+                status
+              }
+
+              @post
+              query AllOrders(): List<OrderRow>
+            }
+            """;
+        var result = new KoineCompiler().Compile(
+            new[] { new SourceFile("ordering.koi", Model) }, new OpenApiEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var yaml = result.Files.ShouldHaveSingleItem().Contents;
+
+        yaml.ShouldContain(
+            "requestBody:\n        required: true\n        content:\n          application/json:\n" +
+            "            schema:\n              type: object");
+
+        // A body-less verb stays untouched.
+        var get = new KoineCompiler().Compile(
+            new[] { new SourceFile("ordering.koi", Model.Replace("@post\n", "")) }, new OpenApiEmitter());
+        get.Files.ShouldHaveSingleItem().Contents.ShouldNotContain("requestBody:");
+    }
 }
