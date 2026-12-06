@@ -1842,6 +1842,13 @@ fn move_entry(
     let src = resolve_in(&src_root, &token_rel(&src_root, &token)?)?;
     let src = src.as_path();
     let dest = resolve_in(&dest_folder, &new_rel_path)?;
+    // A folder moved or copied into itself (#1958): `copy_recursive` creates `dest` before it reads
+    // `src`, so it would walk into the copy it is making until the path got too long, leaving a
+    // ~215-level junk tree. Both paths are resolved, so this is a component-wise comparison of like
+    // with like (`a copy` is not inside `a`). Decided before anything touches the disk.
+    if dest.starts_with(src) {
+        return Err(format!("cannot move {token} into itself"));
+    }
     // Never clobber an existing destination — mirrors create_file/rename_entry and the browser
     // backend (fs::rename would silently overwrite a file / merge a dir, diverging from them).
     if dest.exists() {
@@ -3881,6 +3888,40 @@ mod tests {
         delete_entry(r.clone(), renamed.clone()).unwrap();
         assert!(!std::path::Path::new(&renamed).exists());
         assert!(std::path::Path::new(&copied).exists());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    // --- a folder can never be moved or copied into itself (#1958) -----------
+
+    #[test]
+    fn move_entry_refuses_a_destination_inside_the_source() {
+        let base = token_fixture("selfmove");
+        let root = base.join("root");
+        let r = root.to_string_lossy().into_owned();
+        let a = root.join("a");
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::write(a.join("x.koi"), "X").unwrap();
+        let t = a.to_string_lossy().into_owned();
+
+        for copy in [true, false] {
+            // Into its own subtree: once recursed ~215 levels deep before dying on ENAMETOOLONG.
+            let err =
+                move_entry(r.clone(), t.clone(), r.clone(), "a/sub".into(), copy).unwrap_err();
+            assert!(err.contains("into itself"), "copy={copy}: {err}");
+            assert!(!a.join("sub").exists(), "copy={copy} left a junk tree");
+            // Onto itself.
+            let err = move_entry(r.clone(), t.clone(), r.clone(), "a".into(), copy).unwrap_err();
+            assert!(err.contains("into itself"), "copy={copy}: {err}");
+        }
+        assert_eq!(std::fs::read_to_string(a.join("x.koi")).unwrap(), "X");
+
+        // A sibling whose NAME merely starts with the source's is not inside it.
+        let copied = move_entry(r.clone(), t.clone(), r.clone(), "a copy".into(), true).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(std::path::Path::new(&copied).join("x.koi")).unwrap(),
+            "X"
+        );
 
         let _ = std::fs::remove_dir_all(&base);
     }
