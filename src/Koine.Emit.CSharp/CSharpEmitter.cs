@@ -1554,7 +1554,9 @@ public sealed partial class CSharpEmitter : IEmitter
 
         if (condition is GuardExpr guard)
         {
-            var cond = translator.TranslateTopLevel(guard.Condition, mode);
+            // The guard condition is the LEFT operand of `&&`: a `when a || b` must keep its parentheses,
+            // or C#'s `&&`-over-`||` precedence turns `(a || b) && !rule` into `a || (b && !rule)`.
+            var cond = translator.TranslateAsAndOperand(guard.Condition, mode);
             var body = translator.TranslateTopLevel(guard.Body, mode);
             sb.Append(Indent).Append(Indent)
               .Append("if (").Append(cond).Append(" && !(").Append(body).Append("))\n");
