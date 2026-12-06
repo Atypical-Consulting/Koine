@@ -101,10 +101,7 @@ internal sealed class ScenarioExecutor
         }
         catch (Exception ex)
         {
-            Exception failure = Unwrap(ex);
-            executor._notes.Add(
-                ScenarioSandbox.ResourceCeilingNote(failure)
-                ?? $"The scenario could not be executed: {Describe(failure)}");
+            executor._notes.Add(FailureNote(ex, f => $"The scenario could not be executed: {Describe(f)}"));
             return executor.Failed(scenario);
         }
     }
@@ -137,11 +134,12 @@ internal sealed class ScenarioExecutor
         IReadOnlyList<EmittedFile> files;
         try
         {
-            files = new CSharpEmitter().Emit(_sema.Model, _sema);
+            files = (EmitOverrideForTests ?? DefaultEmit)(_sema);
         }
         catch (Exception ex)
         {
-            _notes.Add($"The model could not be emitted to C#, so '{s.Operation}' could not be executed: {Describe(ex)}");
+            _notes.Add(FailureNote(ex, f =>
+                $"The model could not be emitted to C#, so '{s.Operation}' could not be executed: {Describe(f)}"));
             return Failed(s);
         }
 
@@ -263,10 +261,9 @@ internal sealed class ScenarioExecutor
         }
         catch (Exception ex)
         {
-            Exception failure = Unwrap(ex);
-            _notes.Add(ScenarioSandbox.ResourceCeilingNote(failure)
-                       ?? $"The downstream reactions could not be explored: {Describe(failure)}. The primary "
-                          + "operation's own result is unaffected.");
+            _notes.Add(FailureNote(ex, f =>
+                $"The downstream reactions could not be explored: {Describe(f)}. The primary "
+                + "operation's own result is unaffected."));
         }
 
         // The emitted operation ran its own CheckInvariants() and did not throw, so every declared
@@ -1638,6 +1635,24 @@ internal sealed class ScenarioExecutor
         rule = ScenarioValueBinder.ReadProperty(ex, "Rule") as string ?? string.Empty;
         return true;
     }
+
+    /// <summary>The note for a failure, naming the sandbox's resource ceiling when that is what it was.
+    /// Sites that turn an exception into a note go through here so the ceiling contract is a mechanism,
+    /// not a convention a new catch site can forget (issue #1815: the emit site did).</summary>
+    private static string FailureNote(Exception ex, Func<Exception, string> generic)
+    {
+        Exception failure = Unwrap(ex);
+        return ScenarioSandbox.ResourceCeilingNote(failure) ?? generic(failure);
+    }
+
+    private static IReadOnlyList<EmittedFile> DefaultEmit(SemanticModel sema) =>
+        new CSharpEmitter().Emit(sema.Model, sema);
+
+    /// <summary>Test seam: replaces the emit step so a test can make it throw (e.g. an
+    /// <see cref="OutOfMemoryException"/>) without racing a real allocator. Thread-static because
+    /// <see cref="Run"/> is synchronous, so a concurrently running test class never sees it.</summary>
+    [ThreadStatic]
+    internal static Func<SemanticModel, IReadOnlyList<EmittedFile>>? EmitOverrideForTests;
 
     /// <summary>Unwraps the reflection plumbing so the DOMAIN exception is what gets classified.</summary>
     private static Exception Unwrap(Exception ex) =>
