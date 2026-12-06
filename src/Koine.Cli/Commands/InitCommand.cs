@@ -18,6 +18,6 @@ internal sealed class InitSettings : CommandSettings
 /// <summary>Scaffolds a starter Koine project (R17.3).</summary>
 internal sealed class InitCommand : Command<InitSettings>
 {
-    protected override int Execute(CommandContext context, InitSettings settings, CancellationToken cancellationToken)
+    public override int Execute(CommandContext context, InitSettings settings, CancellationToken cancellationToken)
         => Program.InitProject(settings.Dir, settings.Force, Console.Out, Console.Error) ? 0 : 1;
 }

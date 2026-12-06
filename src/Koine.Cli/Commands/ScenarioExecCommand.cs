@@ -24,7 +24,7 @@ internal sealed class ScenarioExecCommand : Command<ScenarioExecCommand.Settings
 {
     internal sealed class Settings : CommandSettings;
 
-    protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         // Read/write the pipes with an explicit UTF-8 encoding rather than through Console's ambient
         // one: the result tree carries non-ASCII markers (∅, ⚠, …) that a console code page would mangle.

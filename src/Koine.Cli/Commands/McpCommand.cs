@@ -32,7 +32,7 @@ internal sealed class McpCommand : AsyncCommand<McpCommand.Settings>
         public string? Host { get; init; }
     }
 
-    protected override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         if (!settings.Http)
         {

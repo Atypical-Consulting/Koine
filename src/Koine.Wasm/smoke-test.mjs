@@ -29,14 +29,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 
 // Locate the published `_framework/` dir without hard-coding the TFM (net10.0 / net11.0) or the SDK's
-// output layout (AppBundle/ on older wasm SDKs, publish/ or publish/wwwroot/ on newer ones).
+// output layout (AppBundle/ on older wasm SDKs, publish/ or publish/wwwroot/ on newer ones; under a
+// browser-wasm/ RID folder with plain Microsoft.NET.Sdk, directly under the TFM with Sdk.WebAssembly).
 function locateFramework() {
   const rel = join(here, 'bin', 'Release');
   const found = [];
   for (const tfm of existsSync(rel) ? readdirSync(rel) : []) {
-    for (const sub of ['AppBundle', join('publish', 'wwwroot'), 'publish']) {
-      const fw = join(rel, tfm, 'browser-wasm', sub, '_framework');
-      if (existsSync(join(fw, 'dotnet.js'))) found.push(fw);
+    for (const rid of ['', 'browser-wasm']) {
+      for (const sub of ['AppBundle', join('publish', 'wwwroot'), 'publish']) {
+        const fw = join(rel, tfm, rid, sub, '_framework');
+        if (existsSync(join(fw, 'dotnet.js'))) found.push(fw);
+      }
     }
   }
   if (found.length === 0) throw new Error(`no published _framework/dotnet.js under ${rel}; run dotnet publish first`);
