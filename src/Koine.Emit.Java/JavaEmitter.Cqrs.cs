@@ -291,6 +291,7 @@ public sealed partial class JavaEmitter
                 ? op.ReturnType.Name
                 : null;
         var body = translator.Translate(op.Body, JavaExpressionTranslator.NameMode.Parameter, expectedEnum);
+        body = ReconcileAgainstDeclared(InferReconcilableValueType(translator, op.Body), op.ReturnType, body);
         foreach (Param p in op.Parameters)
         {
             translator.PopLocal(p.Name);
