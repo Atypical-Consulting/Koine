@@ -55,13 +55,27 @@ public sealed partial class KotlinEmitter
     {
         if (_options.PackageMap.TryGetValue(context.ToLowerInvariant(), out var mapped))
         {
-            return mapped;
+            return _options.LayerFirst ? mapped + "." + DomainLayer : mapped;
         }
 
         // Escape per segment: only a keyword segment gets backticks, and the base package's own segments
         // (a user could configure `com.when.app`) are escaped by the same rule.
+        return $"{EscapedBasePackage()}.{KotlinNaming.ToPackageSegmentEscaped(context)}";
+    }
+
+    /// <summary>The layer package segment domain types live under with the layer-first layout (issue #2216).</summary>
+    private const string DomainLayer = "domain";
+
+    /// <summary>
+    /// The base package, with the <c>domain</c> layer segment appended under the layer-first layout
+    /// (<c>koine.generated</c> → <c>koine.generated.domain</c>), so every default package reads
+    /// <c>&lt;base&gt;.domain.&lt;context&gt;</c>. A remapped context package gets the layer as a trailing segment
+    /// instead (<c>com.acme.billing</c> → <c>com.acme.billing.domain</c>).
+    /// </summary>
+    private string EscapedBasePackage()
+    {
         var basePackage = string.Join('.', _options.BasePackage.Split('.').Select(KotlinNaming.EscapeIdentifier));
-        return $"{basePackage}.{KotlinNaming.ToPackageSegmentEscaped(context)}";
+        return _options.LayerFirst ? basePackage + "." + DomainLayer : basePackage;
     }
 
     /// <summary>
@@ -80,8 +94,7 @@ public sealed partial class KotlinEmitter
 
         if (index.KernelNamespaceOfType(typeName) is { } kernelNamespace)
         {
-            var basePackage = string.Join('.', _options.BasePackage.Split('.').Select(KotlinNaming.EscapeIdentifier));
-            return basePackage + "." + string.Join('.', kernelNamespace.Split('.').Select(seg => KotlinNaming.EscapeIdentifier(seg.ToLowerInvariant())));
+            return EscapedBasePackage() + "." + string.Join('.', kernelNamespace.Split('.').Select(seg => KotlinNaming.EscapeIdentifier(seg.ToLowerInvariant())));
         }
 
         return found ? PackageOfDecl(index, owner, decl) : PackageFor(owner);
