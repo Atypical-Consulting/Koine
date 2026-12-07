@@ -96,6 +96,40 @@ public class PythonParityBatch3Tests
     private static string Render(IReadOnlyList<EmittedFile> files, params string[] paths) =>
         TestSupport.Render(files.Where(f => paths.Contains(f.RelativePath)));
 
+    // ---- #2256 empty command body --------------------------------------------------------------
+
+    private const string EmptyCommandFixture = """
+        context Sales {
+          aggregate Order root Order {
+            entity Order identified by OrderId {
+              total: Int
+              command submit {}
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public Task An_empty_command_body_emits_pass()
+    {
+        var files = Emit(EmptyCommandFixture, "domain");
+        return Snapshot.Match(Render(files, "sales/order.py"), "Snapshots");
+    }
+
+    [Fact]
+    public void An_empty_command_compiles_typechecks_and_runs()
+    {
+        var files = Emit(EmptyCommandFixture, "domain");
+        TypeChecks(files);
+        Runs(files, """
+            from sales.order import Order
+            from sales.value_objects.order_id import OrderId
+
+            order = Order(OrderId.new(), 1)
+            assert order.submit() is None
+            """);
+    }
+
     // ---- #2119 application layer --------------------------------------------------------------
 
     [Fact]
@@ -120,7 +154,7 @@ public class PythonParityBatch3Tests
             import asyncio
             from decimal import Decimal
 
-            from koine_application import NotFoundError
+            from koine_application import NotFoundError, ValidationError
             from sales.application.handlers import (
                 OrderDiscountRequest, OrderDiscountValidator, OrderOpenRequest, OrderPlaceRequest, create_sales_handlers,
             )
@@ -171,6 +205,14 @@ public class PythonParityBatch3Tests
                 validator = OrderDiscountValidator()
                 assert validator.validate(OrderDiscountRequest(order.id, 0)) == ["discount must be positive"]
                 assert validator.validate(OrderDiscountRequest(order.id, 5)) == []
+                try:
+                    await handlers.order_discount.handle(OrderDiscountRequest(order.id, 0))
+                except ValidationError as error:
+                    assert error.errors == ["discount must be positive"], error.errors
+                else:
+                    raise SystemExit("the handler must run its validator before touching the aggregate")
+                assert order.discounts == 0
+
                 await handlers.order_discount.handle(OrderDiscountRequest(order.id, 5))
                 assert order.discounts == 5
 
@@ -248,6 +290,233 @@ public class PythonParityBatch3Tests
         TypeChecks(files);
         Runs(files.Append(new EmittedFile("tests/__init__.py", "")).ToList(),
             "from tests.test_layer_boundaries import test_domain_does_not_depend_on_outer_layers as t\nt()\n");
+    }
+
+    private const string ServiceFixture = """
+        context Sales {
+          aggregate Order root Order {
+            repository { operations: getById, add }
+            entity Order identified by OrderId {
+              total: Int
+              command discount(amount: Int) {
+                requires amount > 0   "discount must be positive"
+                total -> total - amount
+              }
+              create open(total: Int) {}
+            }
+          }
+          service OrderAppService {
+            usecase Reprice(order: OrderId, total: Int): OrderId
+            usecase Archive(order: OrderId)
+          }
+        }
+        """;
+
+    [Fact]
+    public Task A_service_with_use_cases_gets_an_application_stub_implementation()
+    {
+        var files = Emit(ServiceFixture, "application");
+        return Snapshot.Match(Render(files, "sales/application/order_app_service_application.py"), "Snapshots");
+    }
+
+    [Fact]
+    public void The_service_stub_typechecks_and_raises_until_wired()
+    {
+        var files = Emit(ServiceFixture, "application,infrastructure");
+        TypeChecks(files);
+        Runs(files, """
+            import asyncio
+
+            from sales.application.order_app_service_application import OrderAppServiceApplication
+            from sales.value_objects.order_id import OrderId
+
+
+            async def main() -> None:
+                service = OrderAppServiceApplication()
+                try:
+                    await service.archive(OrderId.new())
+                except NotImplementedError as error:
+                    assert "OrderAppService.Archive" in str(error), error
+                else:
+                    raise SystemExit("an unbound use case must raise")
+
+
+            asyncio.run(main())
+            """);
+    }
+
+    [Fact]
+    public void The_router_answers_a_failed_validator_with_a_422()
+    {
+        var files = Emit(ServiceFixture, "api,infrastructure");
+        TypeChecks(files);
+        Runs(files, FakeFastApi + """
+            import asyncio
+
+            from fastapi import HTTPException
+            from sales.api.router import create_sales_router
+            from sales.application.handlers import OrderDiscountRequest, OrderOpenRequest, create_sales_handlers
+            from sales.infrastructure.unit_of_work import UnitOfWork
+
+
+            async def main() -> None:
+                router = create_sales_router(create_sales_handlers(UnitOfWork()))
+                order = await router.routes[("POST", "/order/open")][0](OrderOpenRequest(5))
+                discount = router.routes[("POST", "/order/discount")][0]
+                try:
+                    await discount(OrderDiscountRequest(order.id, 0))
+                except HTTPException as error:
+                    assert error.status_code == 422 and error.detail == ["discount must be positive"], error.detail
+                else:
+                    raise SystemExit("a failed validator must surface as a 422")
+                await discount(OrderDiscountRequest(order.id, 2))
+                assert order.total == 3
+
+
+            asyncio.run(main())
+            """);
+    }
+
+    // ---- #2256 stale-version catch ----------------------------------------------------------------
+
+    private const string VersionedFixture = """
+        context Shop {
+          aggregate Cart root Cart versioned {
+            repository { operations: getById, add, update }
+            entity Cart identified by CartId { owner: String }
+          }
+        }
+        """;
+
+    [Fact]
+    public Task A_versioned_repository_remembers_the_version_it_loaded()
+    {
+        var files = Emit(VersionedFixture, "domain,infrastructure");
+        return Snapshot.Match(Render(files, "shop/infrastructure/cart_repository_impl.py"), "Snapshots");
+    }
+
+    [Fact]
+    public void A_stale_writer_sharing_a_store_is_rejected_at_runtime()
+    {
+        var files = Emit(VersionedFixture, "domain,infrastructure");
+        TypeChecks(files);
+        Runs(files, """
+            import asyncio
+
+            from koine_infrastructure import InMemoryStore
+            from koine_runtime import ConcurrencyConflictError
+            from shop.cart import Cart
+            from shop.infrastructure.cart_repository_impl import CartRepositoryImpl
+            from shop.value_objects.cart_id import CartId
+
+
+            async def main() -> None:
+                store = InMemoryStore[CartId, Cart](lambda entity: entity.id)
+                first, second = CartRepositoryImpl(store), CartRepositoryImpl(store)
+                cart = Cart(CartId.new(), "me")
+                await first.save(cart)
+
+                stale = await first.get(cart.id)
+                fresh = await second.get(cart.id)
+                assert stale is not None and fresh is not None
+                await second.update(fresh)
+                assert cart.version == 1
+
+                try:
+                    await first.update(stale)
+                except ConcurrencyConflictError as error:
+                    assert (error.expected, error.actual) == (0, 1), (error.expected, error.actual)
+                else:
+                    raise SystemExit("a writer that loaded version 0 must not overwrite version 1")
+
+                await second.update(fresh)
+                assert cart.version == 2
+
+
+            asyncio.run(main())
+            """);
+    }
+
+    // ---- #2256 request-name collisions -------------------------------------------------------------
+
+    private const string CollisionFixture = """
+        context Sales {
+          aggregate Order root Order {
+            repository { operations: getById, add }
+            entity Order identified by OrderId {
+              total: Int
+              command placeLine { total -> total + 1 }
+            }
+          }
+          aggregate Shipment root OrderPlace {
+            repository { operations: getById, add }
+            entity OrderPlace identified by OrderPlaceId {
+              lines: Int
+              command line { lines -> lines + 1 }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void Colliding_request_names_are_disambiguated_instead_of_shadowing()
+    {
+        var files = Emit(CollisionFixture, "application,infrastructure");
+        var handlers = files.Single(f => f.RelativePath == "sales/application/handlers.py").Contents;
+        handlers.ShouldContain("class OrderPlaceLineRequest:");
+        handlers.ShouldContain("class OrderPlaceLine2Request:");
+        handlers.Split("class OrderPlaceLineRequest:").Length.ShouldBe(2);
+        TypeChecks(files);
+        Runs(files, """
+            import asyncio
+
+            from sales.application.handlers import OrderPlaceLine2Request, OrderPlaceLineRequest, create_sales_handlers
+            from sales.infrastructure.unit_of_work import UnitOfWork
+            from sales.order import Order
+            from sales.order_place import OrderPlace
+            from sales.value_objects.order_id import OrderId
+            from sales.value_objects.order_place_id import OrderPlaceId
+
+
+            async def main() -> None:
+                uow = UnitOfWork()
+                handlers = create_sales_handlers(uow)
+                order, place = Order(OrderId.new(), 0), OrderPlace(OrderPlaceId.new(), 0)
+                await uow.orders.save(order)
+                await uow.order_places.save(place)
+                await handlers.order_place_line.handle(OrderPlaceLineRequest(order.id))
+                await handlers.order_place_line2.handle(OrderPlaceLine2Request(place.id))
+                assert (order.total, place.lines) == (1, 1)
+
+
+            asyncio.run(main())
+            """);
+    }
+
+    // ---- #2256 imports follow code, not string literals ----------------------------------------------
+
+    [Fact]
+    public void A_name_that_only_appears_inside_a_string_literal_drives_no_import()
+    {
+        const string src = """
+            context Sales {
+              aggregate Order root Order {
+                entity Order identified by OrderId {
+                  total: Int
+                  command discount(amount: Int) {
+                    requires amount > 0   "Decimal # amounts and uuid values must be positive"
+                    total -> total - amount
+                  }
+                }
+              }
+            }
+            """;
+        var files = Emit(src, "domain");
+        var order = files.Single(f => f.RelativePath == "sales/order.py").Contents;
+        order.ShouldContain("Decimal # amounts and uuid values must be positive");
+        order.ShouldNotContain("from decimal import");
+        order.ShouldNotContain("import uuid");
+        TypeChecks(files);
     }
 
     // ---- #2122 realtime layer -----------------------------------------------------------------
@@ -335,7 +604,7 @@ public class PythonParityBatch3Tests
               @route("/orders/{id}/submit")
               @put
               @auth("admin")
-              command submit { total -> total + 1 }
+              command submit {}
               create open(total: Int) {}
             }
           }
@@ -360,7 +629,15 @@ public class PythonParityBatch3Tests
                 self.routes[(methods[0], path)] = (endpoint, list(dependencies))
 
 
+        class HTTPException(Exception):
+            def __init__(self, status_code, detail=None):
+                super().__init__(detail)
+                self.status_code = status_code
+                self.detail = detail
+
+
         fastapi.APIRouter = APIRouter
+        fastapi.HTTPException = HTTPException
         fastapi.Depends = lambda dependency=None: ("depends", dependency)
         sys.modules["fastapi"] = fastapi
 
@@ -383,9 +660,11 @@ public class PythonParityBatch3Tests
         Runs(files, FakeFastApi + """
             import asyncio
 
+            from koine_application import NotFoundError
             from sales.api.router import create_sales_router
             from sales.application.handlers import OrderOpenRequest, OrderSubmitRequest, create_sales_handlers
             from sales.infrastructure.unit_of_work import UnitOfWork
+            from sales.value_objects.order_id import OrderId
 
 
             async def main() -> None:
@@ -399,9 +678,56 @@ public class PythonParityBatch3Tests
 
                 open_order = router.routes[("POST", "/order/open")][0]
                 order = await open_order(OrderOpenRequest(5))
-                await submit(OrderSubmitRequest(order.id))
+                # The id comes from the path, not the body: a request naming another aggregate still hits this order.
+                await submit(OrderSubmitRequest(OrderId.new()), order.id.value)
                 summary = await router.routes[("GET", "/order-by-id")][0](order.id)
-                assert summary.total == 6, summary
+                assert summary.total == 5, summary
+                try:
+                    await submit(OrderSubmitRequest(order.id), OrderId.new().value)
+                except NotFoundError:
+                    pass
+                else:
+                    raise SystemExit("the path id must win over the body id")
+
+
+            asyncio.run(main())
+            """);
+    }
+
+    [Fact]
+    public void A_route_token_of_a_query_becomes_a_wrapped_path_parameter()
+    {
+        const string src = """
+            context Sales {
+              aggregate Order root Order {
+                repository { operations: getById, add }
+                entity Order identified by OrderId {
+                  total: Int
+                  create open(total: Int) {}
+                }
+              }
+              readmodel OrderSummary from Order { id  total }
+              @route("/orders/{id}")
+              query OrderById(id: OrderId): OrderSummary
+            }
+            """;
+        var files = Emit(src, "api,infrastructure");
+        files.Single(f => f.RelativePath == "sales/api/router.py").Contents
+            .ShouldContain("async def order_by_id(id: uuid.UUID) -> OrderSummary:");
+        TypeChecks(files);
+        Runs(files, FakeFastApi + """
+            import asyncio
+
+            from sales.api.router import create_sales_router
+            from sales.application.handlers import OrderOpenRequest, create_sales_handlers
+            from sales.infrastructure.unit_of_work import UnitOfWork
+
+
+            async def main() -> None:
+                router = create_sales_router(create_sales_handlers(UnitOfWork()))
+                order = await router.routes[("POST", "/order/open")][0](OrderOpenRequest(7))
+                summary = await router.routes[("GET", "/orders/{id}")][0](order.id.value)
+                assert summary.total == 7, summary
 
 
             asyncio.run(main())
