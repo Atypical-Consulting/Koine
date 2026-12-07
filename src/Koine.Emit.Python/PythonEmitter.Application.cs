@@ -40,10 +40,18 @@ public sealed partial class PythonEmitter
                 self.type_name = type_name
                 self.entity_id = entity_id
 
+
+        class ValidationError(ValueError):
+            """Raised by a handler when its request fails the validator's pre-flight checks."""
+
+            def __init__(self, errors: list[str]) -> None:
+                super().__init__("; ".join(errors))
+                self.errors = errors
+
         """";
 
     /// <summary>One emitted handler: its wiring attribute, class, and whether it takes the uow/dispatcher.</summary>
-    private sealed record PyHandler(string Attr, string ClassName, bool TakesUow, bool TakesDispatcher);
+    private sealed record PyHandler(string Attr, string ClassName, bool TakesUow, bool TakesDispatcher, bool HasValidator = false);
 
     /// <summary>
     /// Emits the application layer for every context (the C# gates: entity-rooted aggregates, command
@@ -90,6 +98,12 @@ public sealed partial class PythonEmitter
                 handlers.Add((WriteQueryHandler(sb, ctx, query, typeMapper, extra), query, null));
             }
 
+            // One `<Service>Application` stub per service with use cases (C# EmitApplicationServiceImpl).
+            foreach (ServiceDecl svc in ctx.Services.Where(sv => sv.UseCases.Count > 0))
+            {
+                files.Add(EmitApplicationServiceImpl(emit, svc, ctx.Name, typeMapper));
+            }
+
             if (handlers.Count == 0)
             {
                 continue;
@@ -113,6 +127,11 @@ public sealed partial class PythonEmitter
                 extra.Add((ApplicationModule, "NotFoundError"));
             }
 
+            if (handlers.Any(h => h.Item1.HasValidator))
+            {
+                extra.Add((ApplicationModule, "ValidationError"));
+            }
+
             files.Add(new EmittedFile(
                 PathFor(ctx.Name, KindFolder.Application, "handlers"),
                 WithImports(Assemble(emit, ctx.Name, sb.ToString(), "handlers"), extra)));
@@ -124,6 +143,52 @@ public sealed partial class PythonEmitter
         }
 
         return byContext;
+    }
+
+    /// <summary>
+    /// Emits the <c>&lt;Service&gt;Application</c> implementation of a service's use-case <c>Protocol</c>: Koine does
+    /// not bind a use case to an aggregate behavior, so each method raises <c>NotImplementedError</c> until the
+    /// consumer wires it (the generated handlers are the real entry points) - the C# <c>EmitApplicationServiceImpl</c>.
+    /// </summary>
+    private EmittedFile EmitApplicationServiceImpl(PyEmitContext emit, ServiceDecl svc, string context, PythonTypeMapper typeMapper)
+    {
+        var protocol = PythonNaming.ToPascalCase(svc.Name);
+        var implType = protocol + "Application";
+        var sb = new StringBuilder();
+        sb.Append("class ").Append(implType).Append('(').Append(protocol).Append("):\n");
+        WriteDoc(sb, $"Application-service implementation of {protocol}. Koine does not bind use cases to aggregate behaviors, "
+            + "so each method raises until wired; the generated command/factory handlers are the real entry points.", Indent);
+
+        var symbolContext = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (UseCaseDecl uc in svc.UseCases)
+        {
+            foreach (Param p in uc.Parameters)
+            {
+                CollectImportHints(p.Type, context, symbolContext);
+            }
+
+            if (uc.ReturnType is not null)
+            {
+                CollectImportHints(uc.ReturnType, context, symbolContext);
+            }
+        }
+
+        foreach (UseCaseDecl uc in svc.UseCases)
+        {
+            var ret = uc.ReturnType is null ? "None" : typeMapper.Map(uc.ReturnType, context);
+            var parameters = string.Concat(uc.Parameters.Select(p => ", " + Snake(p.Name) + ": " + typeMapper.Map(p.Type, context)));
+            sb.Append('\n').Append(Indent).Append("async def ").Append(Snake(uc.Name)).Append("(self").Append(parameters)
+              .Append(") -> ").Append(ret).Append(":\n");
+            sb.Append(Indent).Append(Indent).Append("raise NotImplementedError(")
+              .Append(PyString($"{svc.Name}.{PythonNaming.ToPascalCase(uc.Name)} is not bound to an aggregate behavior; call the generated handler or implement this method."))
+              .Append(")\n");
+        }
+
+        var module = ModuleDottedFor(context, KindFolder.Root, svc.Name);
+        return new EmittedFile(
+            PathFor(context, KindFolder.Application, implType),
+            WithImports(Assemble(emit, context, sb.ToString(), implType, symbolContext.Count > 0 ? symbolContext : null),
+                [(module, protocol)]));
     }
 
     /// <summary>Inserts explicit <c>from m import s</c> lines (grouped, sorted) after an assembled module's import block.</summary>
@@ -220,7 +285,7 @@ public sealed partial class PythonEmitter
     /// its parameters (the C# FluentValidation rules' source (b)); value-object parameters need no rule here, a
     /// Python value object rejects a broken invariant at construction. Nothing is written without a rule.
     /// </summary>
-    private void WriteValidator(StringBuilder sb, string requestName, string validatorName, IReadOnlyList<Param> parameters,
+    private bool WriteValidator(StringBuilder sb, string requestName, string validatorName, IReadOnlyList<Param> parameters,
         IReadOnlyList<CommandStmt> body, string context, PythonTypeMapper typeMapper, ModelIndex index,
         IReadOnlyDictionary<string, string> enumMemberToType)
     {
@@ -250,7 +315,7 @@ public sealed partial class PythonEmitter
 
         if (rules.Count == 0)
         {
-            return;
+            return false;
         }
 
         sb.Append("class ").Append(validatorName).Append(":\n");
@@ -265,14 +330,16 @@ public sealed partial class PythonEmitter
         }
 
         sb.Append(Indent).Append(Indent).Append("return errors\n\n\n");
+        return true;
     }
 
     /// <summary>Writes a handler's class header and constructor.</summary>
-    private static void WriteHandlerHeader(StringBuilder sb, string className, string doc, string? uowName, bool dispatcher)
+    private static void WriteHandlerHeader(StringBuilder sb, string className, string doc, string? uowName, bool dispatcher,
+        string? validatorName = null)
     {
         sb.Append("class ").Append(className).Append(":\n");
         WriteDoc(sb, doc, Indent);
-        if (uowName is null && !dispatcher)
+        if (uowName is null && !dispatcher && validatorName is null)
         {
             sb.Append('\n');
             return;
@@ -301,7 +368,21 @@ public sealed partial class PythonEmitter
             sb.Append(Indent).Append(Indent).Append("self._dispatcher = dispatcher\n");
         }
 
+        if (validatorName is not null)
+        {
+            sb.Append(Indent).Append(Indent).Append("self._validator = ").Append(validatorName).Append("()\n");
+        }
+
         sb.Append('\n');
+    }
+
+    /// <summary>Rejects a request that fails its validator before anything is loaded or changed.</summary>
+    private static void WriteValidation(StringBuilder sb)
+    {
+        var i2 = Indent + Indent;
+        sb.Append(i2).Append("errors = self._validator.validate(request)\n");
+        sb.Append(i2).Append("if errors:\n");
+        sb.Append(i2).Append(Indent).Append("raise ValidationError(errors)\n");
     }
 
     /// <summary>Commit, then dispatch and clear the domain events (cleared after the loop, so a failure keeps them for a retry).</summary>
@@ -328,13 +409,18 @@ public sealed partial class PythonEmitter
 
         WriteRequest(sb, request, $"Runs `{cmd.Name}` on the {rootName} identified by `{idField}`.",
             (idField, PythonNaming.ToPascalCase(root.IdentityName)), cmd.Parameters, context, typeMapper);
-        WriteValidator(sb, request, behavior + "Validator", cmd.Parameters, cmd.Body, context, typeMapper, index, enumMemberToType);
+        var validated = WriteValidator(sb, request, behavior + "Validator", cmd.Parameters, cmd.Body, context, typeMapper, index, enumMemberToType);
         WriteHandlerHeader(sb, behavior + "Handler",
             $"Loads the {rootName}, runs `{cmd.Name}`, commits, then dispatches its domain events.",
-            UnitOfWorkContractName(context), dispatches);
+            UnitOfWorkContractName(context), dispatches, validated ? behavior + "Validator" : null);
 
         var i2 = Indent + Indent;
         sb.Append(Indent).Append("async def handle(self, request: ").Append(request).Append(") -> ").Append(returnType).Append(":\n");
+        if (validated)
+        {
+            WriteValidation(sb);
+        }
+
         sb.Append(i2).Append("aggregate = await self._uow.").Append(repo).Append(".get(request.").Append(idField).Append(")\n");
         sb.Append(i2).Append("if aggregate is None:\n");
         sb.Append(i2).Append(Indent).Append("raise NotFoundError(").Append(PyString(rootName)).Append(", request.").Append(idField).Append(")\n");
@@ -354,7 +440,7 @@ public sealed partial class PythonEmitter
         }
 
         sb.Append("\n\n");
-        return new PyHandler(Snake(behavior), behavior + "Handler", true, dispatches);
+        return new PyHandler(Snake(behavior), behavior + "Handler", true, dispatches, validated);
     }
 
     private PyHandler WriteFactoryHandler(StringBuilder sb, string context, EntityDecl root, FactoryDecl factory, string repo,
@@ -365,19 +451,24 @@ public sealed partial class PythonEmitter
         var request = behavior + "Request";
 
         WriteRequest(sb, request, $"Creates a new {rootName} through `{factory.Name}`.", null, factory.Parameters, context, typeMapper);
-        WriteValidator(sb, request, behavior + "Validator", factory.Parameters, factory.Body, context, typeMapper, index, enumMemberToType);
+        var validated = WriteValidator(sb, request, behavior + "Validator", factory.Parameters, factory.Body, context, typeMapper, index, enumMemberToType);
         WriteHandlerHeader(sb, behavior + "Handler",
             $"Creates a new {rootName} through `{factory.Name}`, adds it, commits, then dispatches its domain events.",
-            UnitOfWorkContractName(context), dispatches);
+            UnitOfWorkContractName(context), dispatches, validated ? behavior + "Validator" : null);
 
         var i2 = Indent + Indent;
         sb.Append(Indent).Append("async def handle(self, request: ").Append(request).Append(") -> ").Append(rootName).Append(":\n");
+        if (validated)
+        {
+            WriteValidation(sb);
+        }
+
         sb.Append(i2).Append("aggregate = ").Append(rootName).Append('.').Append(Snake(factory.Name)).Append('(')
           .Append(string.Join(", ", factory.Parameters.Select(p => "request." + Snake(p.Name)))).Append(")\n");
         sb.Append(i2).Append("await self._uow.").Append(repo).Append(".save(aggregate)\n");
         WriteCommitAndDispatch(sb, dispatches);
         sb.Append(i2).Append("return aggregate\n\n\n");
-        return new PyHandler(Snake(behavior), behavior + "Handler", true, dispatches);
+        return new PyHandler(Snake(behavior), behavior + "Handler", true, dispatches, validated);
     }
 
     /// <summary>

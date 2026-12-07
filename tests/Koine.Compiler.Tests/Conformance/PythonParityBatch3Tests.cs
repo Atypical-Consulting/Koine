@@ -154,7 +154,7 @@ public class PythonParityBatch3Tests
             import asyncio
             from decimal import Decimal
 
-            from koine_application import NotFoundError
+            from koine_application import NotFoundError, ValidationError
             from sales.application.handlers import (
                 OrderDiscountRequest, OrderDiscountValidator, OrderOpenRequest, OrderPlaceRequest, create_sales_handlers,
             )
@@ -205,6 +205,14 @@ public class PythonParityBatch3Tests
                 validator = OrderDiscountValidator()
                 assert validator.validate(OrderDiscountRequest(order.id, 0)) == ["discount must be positive"]
                 assert validator.validate(OrderDiscountRequest(order.id, 5)) == []
+                try:
+                    await handlers.order_discount.handle(OrderDiscountRequest(order.id, 0))
+                except ValidationError as error:
+                    assert error.errors == ["discount must be positive"], error.errors
+                else:
+                    raise SystemExit("the handler must run its validator before touching the aggregate")
+                assert order.discounts == 0
+
                 await handlers.order_discount.handle(OrderDiscountRequest(order.id, 5))
                 assert order.discounts == 5
 
@@ -282,6 +290,91 @@ public class PythonParityBatch3Tests
         TypeChecks(files);
         Runs(files.Append(new EmittedFile("tests/__init__.py", "")).ToList(),
             "from tests.test_layer_boundaries import test_domain_does_not_depend_on_outer_layers as t\nt()\n");
+    }
+
+    private const string ServiceFixture = """
+        context Sales {
+          aggregate Order root Order {
+            repository { operations: getById, add }
+            entity Order identified by OrderId {
+              total: Int
+              command discount(amount: Int) {
+                requires amount > 0   "discount must be positive"
+                total -> total - amount
+              }
+              create open(total: Int) {}
+            }
+          }
+          service OrderAppService {
+            usecase Reprice(order: OrderId, total: Int): OrderId
+            usecase Archive(order: OrderId)
+          }
+        }
+        """;
+
+    [Fact]
+    public Task A_service_with_use_cases_gets_an_application_stub_implementation()
+    {
+        var files = Emit(ServiceFixture, "application");
+        return Snapshot.Match(Render(files, "sales/application/order_app_service_application.py"), "Snapshots");
+    }
+
+    [Fact]
+    public void The_service_stub_typechecks_and_raises_until_wired()
+    {
+        var files = Emit(ServiceFixture, "application,infrastructure");
+        TypeChecks(files);
+        Runs(files, """
+            import asyncio
+
+            from sales.application.order_app_service_application import OrderAppServiceApplication
+            from sales.value_objects.order_id import OrderId
+
+
+            async def main() -> None:
+                service = OrderAppServiceApplication()
+                try:
+                    await service.archive(OrderId.new())
+                except NotImplementedError as error:
+                    assert "OrderAppService.Archive" in str(error), error
+                else:
+                    raise SystemExit("an unbound use case must raise")
+
+
+            asyncio.run(main())
+            """);
+    }
+
+    [Fact]
+    public void The_router_answers_a_failed_validator_with_a_422()
+    {
+        var files = Emit(ServiceFixture, "api,infrastructure");
+        TypeChecks(files);
+        Runs(files, FakeFastApi + """
+            import asyncio
+
+            from fastapi import HTTPException
+            from sales.api.router import create_sales_router
+            from sales.application.handlers import OrderDiscountRequest, OrderOpenRequest, create_sales_handlers
+            from sales.infrastructure.unit_of_work import UnitOfWork
+
+
+            async def main() -> None:
+                router = create_sales_router(create_sales_handlers(UnitOfWork()))
+                order = await router.routes[("POST", "/order/open")][0](OrderOpenRequest(5))
+                discount = router.routes[("POST", "/order/discount")][0]
+                try:
+                    await discount(OrderDiscountRequest(order.id, 0))
+                except HTTPException as error:
+                    assert error.status_code == 422 and error.detail == ["discount must be positive"], error.detail
+                else:
+                    raise SystemExit("a failed validator must surface as a 422")
+                await discount(OrderDiscountRequest(order.id, 2))
+                assert order.total == 3
+
+
+            asyncio.run(main())
+            """);
     }
 
     // ---- #2122 realtime layer -----------------------------------------------------------------
@@ -394,7 +487,15 @@ public class PythonParityBatch3Tests
                 self.routes[(methods[0], path)] = (endpoint, list(dependencies))
 
 
+        class HTTPException(Exception):
+            def __init__(self, status_code, detail=None):
+                super().__init__(detail)
+                self.status_code = status_code
+                self.detail = detail
+
+
         fastapi.APIRouter = APIRouter
+        fastapi.HTTPException = HTTPException
         fastapi.Depends = lambda dependency=None: ("depends", dependency)
         sys.modules["fastapi"] = fastapi
 

@@ -77,6 +77,7 @@ public sealed partial class PythonEmitter
             var requestTypes = new List<string>();
             var auth = false;
             var usesReplace = false;
+            var validated = false;
             foreach (var (handler, decl, root) in handlers)
             {
                 (RouteInfo route, string requestType, string returnType) = decl switch
@@ -131,8 +132,20 @@ public sealed partial class PythonEmitter
                 endpoints.Append(Indent).Append("async def ").Append(handler.Attr).Append('(').Append(parameters).Append(") -> ")
                          .Append(returnType).Append(":\n");
                 endpoints.Append(prelude);
-                endpoints.Append(i2).Append(returnType == "None" ? "await " : "return await ").Append("handlers.").Append(handler.Attr)
-                         .Append(".handle(").Append(argument).Append(")\n\n");
+                var call = (returnType == "None" ? "await " : "return await ") + "handlers." + handler.Attr + ".handle(" + argument + ")\n";
+                if (handler.HasValidator)
+                {
+                    // A request that fails its validator is a 422 carrying the messages, not a 500.
+                    validated = true;
+                    endpoints.Append(i2).Append("try:\n").Append(i2).Append(Indent).Append(call);
+                    endpoints.Append(i2).Append("except ValidationError as error:\n");
+                    endpoints.Append(i2).Append(Indent).Append("raise HTTPException(status_code=422, detail=error.errors) from error\n\n");
+                }
+                else
+                {
+                    endpoints.Append(i2).Append(call).Append('\n');
+                }
+
                 endpoints.Append(Indent).Append("router.add_api_route(").Append(PyString(route.Route)).Append(", ").Append(handler.Attr)
                          .Append(", methods=[").Append(PyString(route.Verb)).Append(']');
                 if (route.AuthRole is { } role)
@@ -164,6 +177,12 @@ public sealed partial class PythonEmitter
             var extra = new List<(string Module, string Symbol)> { ("fastapi", "APIRouter"), (appModule, bundle) };
             extra.AddRange(requestTypes.Select(t => (appModule, t)));
             var body = sb.ToString();
+            if (validated)
+            {
+                extra.Add(("fastapi", "HTTPException"));
+                extra.Add((ApplicationModule, "ValidationError"));
+            }
+
             if (usesReplace)
             {
                 extra.Add(("dataclasses", "replace"));
