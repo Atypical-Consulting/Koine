@@ -46,7 +46,7 @@ public sealed partial class PythonEmitter
         // member referencing the identity resolves), mirroring the TS emitter's scope augmentation.
         var scopeMembers = entity.Members.Append(new Member("id", new TypeRef(entity.IdentityName), null)).ToList();
         var context = ContextOf(ns);
-        var translator = new PythonExpressionTranslator(emit.Index, scopeMembers, emit.EnumMemberToType, typeMapper, context, regexMatchTimeoutMs: _options.RegexMatchTimeoutMs);
+        var translator = new PythonExpressionTranslator(emit.Index, scopeMembers, emit.EnumMemberToType, typeMapper, context, regexMatchTimeoutMs: _options.RegexMatchTimeoutMs, specBodies: SpecBodiesFor(entity.Name, emit.Index));
 
         // Per-symbol import hint for Assemble (issue #1712, mirroring #1701's read-model fix and
         // EmitValueObject's own fix): a field's own cross-type import must resolve against ITS

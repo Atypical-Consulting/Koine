@@ -17,6 +17,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The Source Map v3 builder is shared with the TypeScript backend by source link (#2125): it is
+         internal to each assembly, so neither emitter takes a dependency on the other. -->
+    <Compile Include="..\Koine.Emit.TypeScript\SourceMapV3.cs" Link="SourceMapV3.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Koine.Compiler.Tests" />
   </ItemGroup>
 
