@@ -1,3 +1,4 @@
+using Koine.Compiler.Diagnostics;
 using Koine.Compiler.Services;
 
 namespace Koine.Compiler.Tests.Conformance;
@@ -68,6 +69,25 @@ public class TypeScriptParityBatch1Tests
     {
         var result = Compile("context Shop { value Plain { n: Int } }");
         Find(result, "runtime.ts").ShouldNotContain("AggregateRoot");
+    }
+
+    // ---- #2112 tsc over every template ----------------------------------------------------------
+
+    [Theory]
+    [MemberData(nameof(TemplatesValidationTests.TemplateFolders), MemberType = typeof(TemplatesValidationTests))]
+    public void Template_emits_typescript_that_typechecks(string folder)
+    {
+        var sources = Directory
+            .EnumerateFiles(folder, "*.koi", SearchOption.AllDirectories)
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .Select(p => new SourceFile(p, File.ReadAllText(p)))
+            .ToList();
+
+        var result = new KoineCompiler().Compile(sources, new TypeScriptEmitter());
+        var errors = result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        errors.ShouldBeEmpty(string.Join("\n", errors.Select(d => $"{d.File}:{d.Line}:{d.Column}: {d.Code}: {d.Message}")));
+
+        TypeChecks(result);
     }
 
     // ---- #2108 dedicated shared-kernel module ---------------------------------------------------

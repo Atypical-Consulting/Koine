@@ -29,7 +29,7 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 | Target | ✅ | 🟡 partial | 🟡 in progress | ❌ | n/a | ✅ share |
 |---|---:|---:|---:|---:|---:|---:|
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
-| **TypeScript** | 38 | 1 | 0 | 6 | 0 | 84% |
+| **TypeScript** | 39 | 0 | 0 | 6 | 0 | 87% |
 | **Python** | 32 | 6 | 0 | 7 | 0 | 71% |
 | **PHP** | 25 | 11 | 0 | 9 | 0 | 56% |
 | **Rust** | 16 | 13 | 0 | 16 | 0 | 36% |
@@ -106,7 +106,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | [Q01](#ev-q01) | Snapshot coverage | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Q02](#ev-q02) | Real-toolchain conformance | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2195](https://github.com/Atypical-Consulting/Koine/issues/2195) | 🟡 [#2218](https://github.com/Atypical-Consulting/Koine/issues/2218) |
-| [Q03](#ev-q03) | Template coverage | ✅ | 🟡 [#2112](https://github.com/Atypical-Consulting/Koine/issues/2112) | 🟡 [#2126](https://github.com/Atypical-Consulting/Koine/issues/2126) | 🟡 [#2146](https://github.com/Atypical-Consulting/Koine/issues/2146) | 🟡 [#2176](https://github.com/Atypical-Consulting/Koine/issues/2176) | ✅ | 🟡 [#2219](https://github.com/Atypical-Consulting/Koine/issues/2219) |
+| [Q03](#ev-q03) | Template coverage | ✅ | ✅ | 🟡 [#2126](https://github.com/Atypical-Consulting/Koine/issues/2126) | 🟡 [#2146](https://github.com/Atypical-Consulting/Koine/issues/2146) | 🟡 [#2176](https://github.com/Atypical-Consulting/Koine/issues/2176) | ✅ | 🟡 [#2219](https://github.com/Atypical-Consulting/Koine/issues/2219) |
 
 ## Evidence by row
 
@@ -645,7 +645,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **Q03 · Template coverage**
 
 - **C#**: TemplatesValidationTests.Template_emits_csharp_that_compiles (theory over every template) (every template, Roslyn).
-- **TypeScript** 🟡 [#2112](https://github.com/Atypical-Consulting/Koine/issues/2112): only `starters/ordering` goes through tsc + node (DemoBuildTests).
+- **TypeScript** ✅: `TypeScriptParityBatch1Tests.Template_emits_typescript_that_typechecks` runs `tsc --strict` over every template folder (theory over `TemplatesValidationTests.TemplateFolders`).
 - **Python** 🟡 [#2126](https://github.com/Atypical-Consulting/Koine/issues/2126): only `starters/ordering` goes through mypy (DemoBuildTests).
 - **PHP** 🟡 [#2146](https://github.com/Atypical-Consulting/Koine/issues/2146): only `starters/ordering` is phpstan-checked; pizzeria checked for layout only.
 - **Rust** 🟡 [#2176](https://github.com/Atypical-Consulting/Koine/issues/2176): all but `ticketing` are cargo-checked.
