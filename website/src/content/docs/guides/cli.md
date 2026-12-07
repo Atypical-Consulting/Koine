@@ -56,7 +56,7 @@ Parses and validates the model, then — if you ask for output — emits files.
 | `--target` | `csharp` | The emitter: `csharp`, `typescript`, `python`, `php`, `rust`, `java`, `glossary`, `docs`, or `openapi`. |
 | `--layers <list>` | `domain` | Comma-separated layers to emit: `domain` (the model + application contracts) and/or `infrastructure` (a runnable realization — EF Core for C#; a dependency-light in-memory realization for TypeScript, Python & Java). `infrastructure` implies `domain`. See [C# infrastructure layer](#c-infrastructure-layer---layers), [TypeScript & Python infrastructure](#typescript--python-infrastructure---layers), and [Java infrastructure](#java-infrastructure---layers). |
 | `--out <dir>` | *(none)* | Write the emitted files under this directory. Omit to only validate. |
-| `--layers <list>` | `domain` | Comma-separated output layers (`domain`, `application`, `api`, `realtime`). `application` implies `domain`; `api` (ASP.NET Minimal API endpoints binding each command/query to its handler) implies `application`; `realtime` (a SignalR hub + domain-event broadcaster, see [the realtime layer](#realtime-layer---layers-realtime)) implies `application` and `--app-dispatch-events`. C# only. See [the Application layer](#the-c-application-layer). |
+| `--layers <list>` | `domain` | Comma-separated output layers (`domain`, `application`, `api`, `realtime`). `application` implies `domain`; `api` (ASP.NET Minimal API endpoints binding each command/query to its handler) implies `application`; `realtime` (a SignalR hub + domain-event broadcaster, see [the realtime layer](#realtime-layer---layers-realtime)) implies `application` and `--app-dispatch-events`. C# and TypeScript (see [the TypeScript API layer](#typescript-api-layer---layers-api)). See [the Application layer](#the-c-application-layer). |
 | `--app-mediatr` | *(off)* | Application layer: emit the MediatR request/handler shape + validation/transaction pipeline behaviors instead of plain handlers. |
 | `--app-mapping <mode>` | `plain` | Application layer: DTO/read-model mapping strategy — `plain` (hand-rolled) or `mapperly` (reserved). |
 | `--app-dispatch-events` | *(off)* | Application layer: dispatch each domain event an aggregate recorded **after** the transaction commits, then clear it. Koine emits the `IDomainEventDispatcher` contract; you supply the implementation. See [post-commit domain-event dispatch](#post-commit-domain-event-dispatch---app-dispatch-events). |
@@ -279,6 +279,21 @@ Per bounded context with at least one entity-rooted aggregate, the infrastructur
 - a **composition-root factory** (TypeScript `create<Context>Infrastructure`) / **provider helper** (Python `create_<context>_infrastructure`) — the analogue of C#'s `Add<Context>Infrastructure`.
 
 The shared primitives live once in an emitted `infrastructure-runtime.ts` / `koine_infrastructure.py`. The layer is **off by default**, so an unconfigured emit stays **byte-identical**; the generated TypeScript is `tsc --strict`-clean and the Python is `mypy --strict`-clean.
+
+### TypeScript API layer (`--layers api`)
+
+`--target typescript --layers api` (which implies `application`) adds `api/<Context>Routes.ts` per context. It exports `<context>Routes(app)`, a framework-free route table over the application layer: one `{ method, path, auth?, handle }` entry per command, factory and query, with the verb, the OpenAPI-style path (`/orders/{id}`) and the `@auth` role derived exactly as the C# endpoints and the OpenAPI document derive them. Each route decodes its request from the JSON body (a body-less query verb reads the query string), lets a route value win over the body, runs the request's validator and calls the handler.
+
+```ts
+import { dispatchApi } from './runtime';
+import { salesRoutes } from './Sales/api/SalesRoutes';
+import { registerSalesApplication } from './Sales/application/SalesApplication';
+
+const routes = salesRoutes(registerSalesApplication(unitOfWork, dispatcher));
+const response = await dispatchApi(routes, { method: 'PUT', path: '/orders/42', body: {}, roles: ['admin'] });
+```
+
+`dispatchApi` is a reference dispatcher: it picks the most specific matching route, answers 401/403 for an `@auth` route without the role (TypeScript reads the `@auth` value as a role, where C# reads it as a policy name), 400 for an undecodable or invalid request or a violated precondition, and 404 for a missing aggregate or route. Any framework can mount the table instead (Express or Hono: register each route under its method, with `{token}` rewritten to `:token`).
 
 ### Java infrastructure (`--layers`)
 
