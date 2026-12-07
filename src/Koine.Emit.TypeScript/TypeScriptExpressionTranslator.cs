@@ -1236,8 +1236,8 @@ internal sealed class TypeScriptExpressionTranslator
                 WriteDistinctBy(call, iter, sb);
                 return;
             default:
-                sb.Append("/* unsupported call '").Append(call.Method).Append("' */ undefined");
-                return;
+                // Unreachable for a validated model; a gap must fail loudly, never emit a wrong value.
+                throw new NotSupportedException($"The TypeScript emitter does not support the call '{call.Method}'.");
         }
     }
 
