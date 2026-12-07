@@ -114,7 +114,7 @@ public class JavaSnapshotTests
 
         // Identity-equality entity class with an invariant-guarded behavior that records the event.
         var invoice = result.Files.Single(f => f.RelativePath.EndsWith("Invoice.java", StringComparison.Ordinal)).Contents;
-        invoice.ShouldContain("public final class Invoice {");
+        invoice.ShouldContain("public final class Invoice implements koine.runtime.AggregateRoot<InvoiceId> {");
         invoice.ShouldContain("public void issue() {");
         invoice.ShouldContain("this.domainEvents.add(new InvoiceIssued(this.id, this.total));");
 
@@ -318,6 +318,169 @@ public class JavaSnapshotTests
     {
         var result = new KoineCompiler().Compile(DistinctByFixture, new JavaEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
+
+    /// <summary>#2178: a quantity's additive operators check the unit; the shared <c>Range</c> rejects <c>start &gt; end</c>.</summary>
+    private const string QuantityRangeFixture = """
+        context Shop {
+          enum MassUnit { Gram, Kilogram }
+          quantity Weight {
+            amount: Decimal
+            unit:   MassUnit
+          }
+          value Parcel {
+            a: Weight
+            b: Weight
+            total: Weight = a + b
+            span: Range<Int>
+          }
+        }
+        """;
+
+    [Fact]
+    public Task Java_quantity_unit_check_and_range_guard_emit_expected_java()
+    {
+        var result = new KoineCompiler().Compile(QuantityRangeFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
+
+    /// <summary>#2185: a <c>@deprecated</c> type and member carry the Java <c>@Deprecated</c> annotation and a Javadoc tag.</summary>
+    private const string DeprecatedFixture = """
+        context Shop {
+          @deprecated("use Money") value OldMoney {
+            amount: Decimal
+            @deprecated("use amount") legacyAmount: Decimal
+          }
+          @deprecated("use Opened") event Closed { order: String }
+        }
+        """;
+
+    [Fact]
+    public Task Java_deprecated_emits_expected_java()
+    {
+        var result = new KoineCompiler().Compile(DeprecatedFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
+
+    /// <summary>#2181: an entity that records domain and integration events can forget them again.</summary>
+    private const string ClearEventsFixture = """
+        context Shop {
+          publishes OrderPlaced
+          integration event OrderPlaced { at: Instant }
+          aggregate Ordering root Order {
+            event Opened { order: OrderId }
+            entity Order identified by OrderId {
+              customer: String
+              command place {
+                publish OrderPlaced(at: now)
+              }
+              create open(customer: String) {
+                emit Opened(order: id)
+              }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public Task Java_clear_domain_events_emit_expected_java()
+    {
+        var result = new KoineCompiler().Compile(ClearEventsFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
+
+    [Fact]
+    public Task Java_aggregate_root_marker_emit_expected_java()
+    {
+        // #2179: the aggregate's root entity implements the runtime AggregateRoot<ID> marker.
+        var result = new KoineCompiler().Compile(EntityEventFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var invoice = result.Files.Single(f => f.RelativePath.EndsWith("Invoice.java", StringComparison.Ordinal)).Contents;
+        invoice.ShouldContain("public final class Invoice implements koine.runtime.AggregateRoot<InvoiceId> {");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
+
+    [Fact]
+    public Task Java_integration_event_marker_emit_expected_java()
+    {
+        // #2187: an integration event implements koine.runtime.IntegrationEvent, not the sealed DomainEvent.
+        var result = new KoineCompiler().Compile(ClearEventsFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var placed = result.Files.Single(f => f.RelativePath.EndsWith("OrderPlaced.java", StringComparison.Ordinal)).Contents;
+        placed.ShouldContain("implements koine.runtime.IntegrationEvent");
+        var domainEvent = result.Files.Single(f => f.RelativePath.EndsWith("DomainEvent.java", StringComparison.Ordinal)).Contents;
+        domainEvent.ShouldNotContain("OrderPlaced");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
+
+    [Fact]
+    public Task Java_factory_only_construction_emit_expected_java()
+    {
+        // #2182: an entity with a `create` factory has a private all-args constructor.
+        var result = new KoineCompiler().Compile(ClearEventsFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var order = result.Files.Single(f => f.RelativePath.EndsWith("Order.java", StringComparison.Ordinal)).Contents;
+        order.ShouldContain("    private Order(OrderId id, String customer) {");
+        order.ShouldContain("public static Order open(String customer)");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
+
+    [Fact]
+    public Task Java_unit_of_work_contract_emit_expected_java()
+    {
+        // #2186: a domain-level `<Context>UnitOfWork` interface, implemented by the infrastructure `UnitOfWork`.
+        var result = new KoineCompiler().Compile(
+            ClearEventsFixture,
+            new JavaEmitterProvider().Create(EmitterOptions.Empty with { Layers = "domain,infrastructure" }));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var contract = result.Files.Single(f => f.RelativePath.EndsWith("shop/ShopUnitOfWork.java", StringComparison.Ordinal)).Contents;
+        contract.ShouldContain("OrderRepository orders();");
+        contract.ShouldContain("void enqueue(Object integrationEvent);");
+        var impl = result.Files.Single(f => f.RelativePath.EndsWith("shop/UnitOfWork.java", StringComparison.Ordinal)).Contents;
+        impl.ShouldContain("public final class UnitOfWork implements ShopUnitOfWork {");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
+
+    /// <summary>#2190: a shared-kernel enum and value object emit once into a dedicated kernel package.</summary>
+    private const string SharedKernelFixture = """
+        context Sales {
+          enum Currency { EUR, USD }
+          value Money { amount: Decimal  currency: Currency }
+          value Price { total: Money }
+        }
+        context Shipping {
+          enum Currency { EUR, USD }
+          value Money { amount: Decimal  currency: Currency }
+          value Tariff { cost: Money  c: Currency }
+        }
+        contextmap { Sales <-> Shipping : shared-kernel { Currency, Money } }
+        """;
+
+    [Fact]
+    public Task Java_shared_kernel_package_emit_expected_java()
+    {
+        var result = new KoineCompiler().Compile(SharedKernelFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        result.Files.ShouldContain(f => f.RelativePath == "koine/generated/sales__shipping/kernel/Currency.java");
+        result.Files.ShouldContain(f => f.RelativePath == "koine/generated/sales__shipping/kernel/Money.java");
+        result.Files.Count(f => f.RelativePath.EndsWith("/Currency.java", StringComparison.Ordinal)).ShouldBe(1);
 
         return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
