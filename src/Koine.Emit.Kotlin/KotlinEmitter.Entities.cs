@@ -502,7 +502,9 @@ public sealed partial class KotlinEmitter
 
         var argByField = clauseArgs.ToDictionary(a => a.Field, a => a.Value, StringComparer.Ordinal);
         var hoist = new ResultHoist.HoistTracker(hoistedResultExpr);
-        var args = members.Select(m =>
+        // Only stored members are constructor components; a derived member is a computed property (#1899).
+        var memberNames = new HashSet<string>(members.Select(m => m.Name), StringComparer.Ordinal);
+        var args = members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).Select(m =>
         {
             if (!argByField.TryGetValue(m.Name, out Expr? value))
             {

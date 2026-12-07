@@ -44,13 +44,36 @@ public sealed partial class JavaEmitter
         var typeName = JavaNaming.Type(name);
         var typeMapper = new JavaTypeMapper(emit.Index, context, PackageFor);
 
+        // A derived member is a computed accessor, never a stored component (#1899) -- a stored snapshot
+        // could go stale against its inputs and breaks the positional `new E(a, b)` the entity slice emits.
+        var memberNames = new HashSet<string>(members.Select(m => m.Name), StringComparer.Ordinal);
+        var stored = members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).ToList();
+        var derived = members.Where(m => MemberAnalysis.IsDerived(m, memberNames)).ToList();
+
         var sb = new StringBuilder();
         WriteJavadoc(sb, doc, string.Empty);
         var components = string.Join(
             ", ",
-            members.Select(m => typeMapper.Map(m.Type) + " " + JavaNaming.Member(m.Name)));
+            stored.Select(m => typeMapper.Map(m.Type) + " " + JavaNaming.Member(m.Name)));
         sb.Append("public record ").Append(typeName).Append('(').Append(components)
-          .Append(") implements DomainEvent {}\n");
+          .Append(") implements DomainEvent");
+        if (derived.Count == 0)
+        {
+            sb.Append(" {}\n");
+            return TypeFile(context, typeName, sb.ToString());
+        }
+
+        sb.Append(" {\n");
+        var translator = new JavaExpressionTranslator(
+            emit.Index, members, typeMapper, context: context,
+            memberReceiver: "this", membersAsAccessors: true);
+        foreach (Member m in derived)
+        {
+            sb.Append('\n');
+            WriteDerivedAccessor(sb, m, typeMapper, translator);
+        }
+
+        sb.Append("}\n");
         return TypeFile(context, typeName, sb.ToString());
     }
 

@@ -640,7 +640,9 @@ public sealed partial class RustEmitter
 
         var argByField = clauseArgs.ToDictionary(a => a.Field, a => a.Value, StringComparer.Ordinal);
         var hoist = new ResultHoist.HoistTracker(hoistedResult?.Inner);
-        var args = members.Select(m =>
+        // Only stored members are struct fields; a derived member is a computed method (#1899).
+        var memberNames = new HashSet<string>(members.Select(m => m.Name), StringComparer.Ordinal);
+        var args = members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).Select(m =>
         {
             if (!argByField.TryGetValue(m.Name, out Expr? value))
             {
