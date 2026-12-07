@@ -111,9 +111,11 @@ Koine.Compiler.Emit.EmitterOptions.ApplicationMediatr.get -> bool
 Koine.Compiler.Emit.EmitterOptions.ApplicationMediatr.init -> void
 Koine.Compiler.Emit.EmitterOptions.ApplicationNotFound.get -> string?
 Koine.Compiler.Emit.EmitterOptions.ApplicationNotFound.init -> void
+Koine.Compiler.Emit.EmitterOptions.EmitArchTest.get -> bool
+Koine.Compiler.Emit.EmitterOptions.EmitArchTest.init -> void
 Koine.Compiler.Emit.EmitterOptions.EmitSourceMaps.get -> bool
 Koine.Compiler.Emit.EmitterOptions.EmitSourceMaps.init -> void
-Koine.Compiler.Emit.EmitterOptions.EmitterOptions(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! NamespaceMap, string? InstantMode = null, string? Layout = null, bool EmitSourceMaps = false, bool ReferenceOnly = false, string? Layers = null, bool ApplicationMediatr = false, string? ApplicationMapping = null, int? RegexMatchTimeoutMs = null, string? RegexMode = null, string? ApplicationHandlerResult = null, string? ApplicationNotFound = null, bool ApplicationDispatchEvents = false) -> void
+Koine.Compiler.Emit.EmitterOptions.EmitterOptions(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! NamespaceMap, string? InstantMode = null, string? Layout = null, bool EmitSourceMaps = false, bool ReferenceOnly = false, string? Layers = null, bool ApplicationMediatr = false, string? ApplicationMapping = null, int? RegexMatchTimeoutMs = null, string? RegexMode = null, string? ApplicationHandlerResult = null, string? ApplicationNotFound = null, bool ApplicationDispatchEvents = false, bool EmitArchTest = false) -> void
 Koine.Compiler.Emit.EmitterOptions.Layers.get -> string?
 Koine.Compiler.Emit.EmitterOptions.Layers.init -> void
 Koine.Compiler.Emit.EmitterOptions.ReferenceOnly.get -> bool
@@ -650,7 +652,7 @@ Koine.Compiler.Emit.EmittedFile.<Clone>$() -> Koine.Compiler.Emit.EmittedFile!
 Koine.Compiler.Emit.EmittedFile.Deconstruct(out string! RelativePath, out string! Contents, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.Emit.SourceMapSegment!>? SourceMap, out string? Kind) -> void
 Koine.Compiler.Emit.EmittedFile.Equals(Koine.Compiler.Emit.EmittedFile? other) -> bool
 Koine.Compiler.Emit.EmitterOptions.<Clone>$() -> Koine.Compiler.Emit.EmitterOptions!
-Koine.Compiler.Emit.EmitterOptions.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! NamespaceMap, out string? InstantMode, out string? Layout, out bool EmitSourceMaps, out bool ReferenceOnly, out string? Layers, out bool ApplicationMediatr, out string? ApplicationMapping, out int? RegexMatchTimeoutMs, out string? RegexMode, out string? ApplicationHandlerResult, out string? ApplicationNotFound, out bool ApplicationDispatchEvents) -> void
+Koine.Compiler.Emit.EmitterOptions.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! NamespaceMap, out string? InstantMode, out string? Layout, out bool EmitSourceMaps, out bool ReferenceOnly, out string? Layers, out bool ApplicationMediatr, out string? ApplicationMapping, out int? RegexMatchTimeoutMs, out string? RegexMode, out string? ApplicationHandlerResult, out string? ApplicationNotFound, out bool ApplicationDispatchEvents, out bool EmitArchTest) -> void
 Koine.Compiler.Emit.EmitterOptions.Equals(Koine.Compiler.Emit.EmitterOptions? other) -> bool
 Koine.Compiler.Emit.Glossary.GlossaryEntry.<Clone>$() -> Koine.Compiler.Emit.Glossary.GlossaryEntry!
 Koine.Compiler.Emit.Glossary.GlossaryEntry.Deconstruct(out string! Id, out string! Name, out string! Kind, out string! Context, out string! QualifiedName, out string? Doc, out Koine.Compiler.Ast.SourceSpan NameSpan) -> void
@@ -1944,3 +1946,120 @@ Koine.Compiler.Extensions.CanonicalRoot.Path.get -> string!
 Koine.Compiler.Extensions.PathEscapeReason.Unresolvable = 5 -> Koine.Compiler.Extensions.PathEscapeReason
 static Koine.Compiler.Extensions.CanonicalRoot.TryCreate(string! root, out Koine.Compiler.Extensions.CanonicalRoot? canonicalRoot, out Koine.Compiler.Extensions.PathEscapeReason reason) -> bool
 static Koine.Compiler.Extensions.ContainedPath.TryResolve(Koine.Compiler.Extensions.CanonicalRoot! root, string! candidate, out string! resolved, out Koine.Compiler.Extensions.PathEscapeReason reason) -> bool
+abstract Koine.Compiler.Extensions.ExtensionCapability.<Clone>$() -> Koine.Compiler.Extensions.ExtensionCapability!
+abstract Koine.Compiler.Extensions.ExtensionCapability.Kind.get -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionCapabilityInvalidScope = "KOI5012" -> string!
+Koine.Compiler.Extensions.CapabilityDecision
+Koine.Compiler.Extensions.CapabilityDecision.<Clone>$() -> Koine.Compiler.Extensions.CapabilityDecision!
+Koine.Compiler.Extensions.CapabilityDecision.CapabilityDecision(Koine.Compiler.Extensions.CapabilityState State, System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.ExtensionCapability!>! Ungranted) -> void
+Koine.Compiler.Extensions.CapabilityDecision.Deconstruct(out Koine.Compiler.Extensions.CapabilityState State, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.ExtensionCapability!>! Ungranted) -> void
+Koine.Compiler.Extensions.CapabilityDecision.Equals(Koine.Compiler.Extensions.CapabilityDecision? other) -> bool
+Koine.Compiler.Extensions.CapabilityDecision.State.get -> Koine.Compiler.Extensions.CapabilityState
+Koine.Compiler.Extensions.CapabilityDecision.State.init -> void
+Koine.Compiler.Extensions.CapabilityDecision.Ungranted.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.ExtensionCapability!>!
+Koine.Compiler.Extensions.CapabilityDecision.Ungranted.init -> void
+Koine.Compiler.Extensions.CapabilityGranter
+Koine.Compiler.Extensions.CapabilityState
+Koine.Compiler.Extensions.CapabilityState.Granted = 1 -> Koine.Compiler.Extensions.CapabilityState
+Koine.Compiler.Extensions.CapabilityState.NeedsApproval = 2 -> Koine.Compiler.Extensions.CapabilityState
+Koine.Compiler.Extensions.CapabilityState.NoSpecialAccess = 0 -> Koine.Compiler.Extensions.CapabilityState
+Koine.Compiler.Extensions.ExtensionCapability
+Koine.Compiler.Extensions.ExtensionCapability.ExtensionCapability(Koine.Compiler.Extensions.ExtensionCapability! original) -> void
+Koine.Compiler.Extensions.ExtensionCapability.FsRead
+Koine.Compiler.Extensions.ExtensionCapability.FsRead.Deconstruct(out System.Collections.Generic.IReadOnlyList<string!>! Paths) -> void
+Koine.Compiler.Extensions.ExtensionCapability.FsRead.Equals(Koine.Compiler.Extensions.ExtensionCapability.FsRead? other) -> bool
+Koine.Compiler.Extensions.ExtensionCapability.FsRead.FsRead(System.Collections.Generic.IReadOnlyList<string!>! Paths) -> void
+Koine.Compiler.Extensions.ExtensionCapability.FsRead.Paths.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Koine.Compiler.Extensions.ExtensionCapability.FsRead.Paths.init -> void
+Koine.Compiler.Extensions.ExtensionCapability.FsWrite
+Koine.Compiler.Extensions.ExtensionCapability.FsWrite.Deconstruct(out System.Collections.Generic.IReadOnlyList<string!>! Paths) -> void
+Koine.Compiler.Extensions.ExtensionCapability.FsWrite.Equals(Koine.Compiler.Extensions.ExtensionCapability.FsWrite? other) -> bool
+Koine.Compiler.Extensions.ExtensionCapability.FsWrite.FsWrite(System.Collections.Generic.IReadOnlyList<string!>! Paths) -> void
+Koine.Compiler.Extensions.ExtensionCapability.FsWrite.Paths.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Koine.Compiler.Extensions.ExtensionCapability.FsWrite.Paths.init -> void
+Koine.Compiler.Extensions.ExtensionCapability.NetFetch
+Koine.Compiler.Extensions.ExtensionCapability.NetFetch.Deconstruct(out System.Collections.Generic.IReadOnlyList<string!>! Hosts) -> void
+Koine.Compiler.Extensions.ExtensionCapability.NetFetch.Equals(Koine.Compiler.Extensions.ExtensionCapability.NetFetch? other) -> bool
+Koine.Compiler.Extensions.ExtensionCapability.NetFetch.Hosts.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Koine.Compiler.Extensions.ExtensionCapability.NetFetch.Hosts.init -> void
+Koine.Compiler.Extensions.ExtensionCapability.NetFetch.NetFetch(System.Collections.Generic.IReadOnlyList<string!>! Hosts) -> void
+Koine.Compiler.Extensions.ExtensionCapability.ProcessExec
+Koine.Compiler.Extensions.ExtensionCapability.ProcessExec.Args.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Koine.Compiler.Extensions.ExtensionCapability.ProcessExec.Args.init -> void
+Koine.Compiler.Extensions.ExtensionCapability.ProcessExec.Command.get -> string!
+Koine.Compiler.Extensions.ExtensionCapability.ProcessExec.Command.init -> void
+Koine.Compiler.Extensions.ExtensionCapability.ProcessExec.Deconstruct(out string! Command, out System.Collections.Generic.IReadOnlyList<string!>! Args) -> void
+Koine.Compiler.Extensions.ExtensionCapability.ProcessExec.Equals(Koine.Compiler.Extensions.ExtensionCapability.ProcessExec? other) -> bool
+Koine.Compiler.Extensions.ExtensionCapability.ProcessExec.ProcessExec(string! Command, System.Collections.Generic.IReadOnlyList<string!>! Args) -> void
+Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite
+Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite.Deconstruct(out System.Collections.Generic.IReadOnlyList<string!>! KeyPrefixes) -> void
+Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite.Equals(Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite? other) -> bool
+Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite.KeyPrefixes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite.KeyPrefixes.init -> void
+Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite.SettingsWrite(System.Collections.Generic.IReadOnlyList<string!>! KeyPrefixes) -> void
+override Koine.Compiler.Extensions.CapabilityDecision.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.CapabilityDecision.GetHashCode() -> int
+override Koine.Compiler.Extensions.CapabilityDecision.ToString() -> string!
+override Koine.Compiler.Extensions.ExtensionCapability.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.ExtensionCapability.FsRead.<Clone>$() -> Koine.Compiler.Extensions.ExtensionCapability.FsRead!
+override Koine.Compiler.Extensions.ExtensionCapability.FsRead.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.ExtensionCapability.FsRead.GetHashCode() -> int
+override Koine.Compiler.Extensions.ExtensionCapability.FsRead.Kind.get -> string!
+override Koine.Compiler.Extensions.ExtensionCapability.FsRead.ToString() -> string!
+override Koine.Compiler.Extensions.ExtensionCapability.FsWrite.<Clone>$() -> Koine.Compiler.Extensions.ExtensionCapability.FsWrite!
+override Koine.Compiler.Extensions.ExtensionCapability.FsWrite.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.ExtensionCapability.FsWrite.GetHashCode() -> int
+override Koine.Compiler.Extensions.ExtensionCapability.FsWrite.Kind.get -> string!
+override Koine.Compiler.Extensions.ExtensionCapability.FsWrite.ToString() -> string!
+override Koine.Compiler.Extensions.ExtensionCapability.GetHashCode() -> int
+override Koine.Compiler.Extensions.ExtensionCapability.NetFetch.<Clone>$() -> Koine.Compiler.Extensions.ExtensionCapability.NetFetch!
+override Koine.Compiler.Extensions.ExtensionCapability.NetFetch.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.ExtensionCapability.NetFetch.GetHashCode() -> int
+override Koine.Compiler.Extensions.ExtensionCapability.NetFetch.Kind.get -> string!
+override Koine.Compiler.Extensions.ExtensionCapability.NetFetch.ToString() -> string!
+override Koine.Compiler.Extensions.ExtensionCapability.ProcessExec.<Clone>$() -> Koine.Compiler.Extensions.ExtensionCapability.ProcessExec!
+override Koine.Compiler.Extensions.ExtensionCapability.ProcessExec.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.ExtensionCapability.ProcessExec.GetHashCode() -> int
+override Koine.Compiler.Extensions.ExtensionCapability.ProcessExec.Kind.get -> string!
+override Koine.Compiler.Extensions.ExtensionCapability.ProcessExec.ToString() -> string!
+override Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite.<Clone>$() -> Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite!
+override Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite.GetHashCode() -> int
+override Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite.Kind.get -> string!
+override Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite.ToString() -> string!
+override Koine.Compiler.Extensions.ExtensionCapability.ToString() -> string!
+override sealed Koine.Compiler.Extensions.ExtensionCapability.FsRead.Equals(Koine.Compiler.Extensions.ExtensionCapability? other) -> bool
+override sealed Koine.Compiler.Extensions.ExtensionCapability.FsWrite.Equals(Koine.Compiler.Extensions.ExtensionCapability? other) -> bool
+override sealed Koine.Compiler.Extensions.ExtensionCapability.NetFetch.Equals(Koine.Compiler.Extensions.ExtensionCapability? other) -> bool
+override sealed Koine.Compiler.Extensions.ExtensionCapability.ProcessExec.Equals(Koine.Compiler.Extensions.ExtensionCapability? other) -> bool
+override sealed Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite.Equals(Koine.Compiler.Extensions.ExtensionCapability? other) -> bool
+static Koine.Compiler.Ast.MemberAnalysis.IsFaultFree(Koine.Compiler.Ast.Expr! expr, System.Func<string!, Koine.Compiler.Ast.Expr?>! derivedBody, System.Collections.Generic.HashSet<string!>? visiting = null) -> bool
+static Koine.Compiler.Extensions.CapabilityDecision.operator !=(Koine.Compiler.Extensions.CapabilityDecision? left, Koine.Compiler.Extensions.CapabilityDecision? right) -> bool
+static Koine.Compiler.Extensions.CapabilityDecision.operator ==(Koine.Compiler.Extensions.CapabilityDecision? left, Koine.Compiler.Extensions.CapabilityDecision? right) -> bool
+static Koine.Compiler.Extensions.CapabilityGranter.Evaluate(Koine.Compiler.Extensions.ExtensionManifest! manifest, System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.ExtensionCapability!>!>! grantsByExtension) -> Koine.Compiler.Extensions.CapabilityDecision!
+static Koine.Compiler.Extensions.CapabilityGranter.Evaluate(Koine.Compiler.Extensions.ExtensionManifest! manifest, System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.ExtensionCapability!>! granted) -> Koine.Compiler.Extensions.CapabilityDecision!
+static Koine.Compiler.Extensions.ExtensionCapability.FromDeclaration(Koine.Compiler.Extensions.ExtensionCapabilityDeclaration! declaration, out string? problem) -> Koine.Compiler.Extensions.ExtensionCapability?
+static Koine.Compiler.Extensions.ExtensionCapability.FsRead.operator !=(Koine.Compiler.Extensions.ExtensionCapability.FsRead? left, Koine.Compiler.Extensions.ExtensionCapability.FsRead? right) -> bool
+static Koine.Compiler.Extensions.ExtensionCapability.FsRead.operator ==(Koine.Compiler.Extensions.ExtensionCapability.FsRead? left, Koine.Compiler.Extensions.ExtensionCapability.FsRead? right) -> bool
+static Koine.Compiler.Extensions.ExtensionCapability.FsWrite.operator !=(Koine.Compiler.Extensions.ExtensionCapability.FsWrite? left, Koine.Compiler.Extensions.ExtensionCapability.FsWrite? right) -> bool
+static Koine.Compiler.Extensions.ExtensionCapability.FsWrite.operator ==(Koine.Compiler.Extensions.ExtensionCapability.FsWrite? left, Koine.Compiler.Extensions.ExtensionCapability.FsWrite? right) -> bool
+static Koine.Compiler.Extensions.ExtensionCapability.NetFetch.operator !=(Koine.Compiler.Extensions.ExtensionCapability.NetFetch? left, Koine.Compiler.Extensions.ExtensionCapability.NetFetch? right) -> bool
+static Koine.Compiler.Extensions.ExtensionCapability.NetFetch.operator ==(Koine.Compiler.Extensions.ExtensionCapability.NetFetch? left, Koine.Compiler.Extensions.ExtensionCapability.NetFetch? right) -> bool
+static Koine.Compiler.Extensions.ExtensionCapability.operator !=(Koine.Compiler.Extensions.ExtensionCapability? left, Koine.Compiler.Extensions.ExtensionCapability? right) -> bool
+static Koine.Compiler.Extensions.ExtensionCapability.operator ==(Koine.Compiler.Extensions.ExtensionCapability? left, Koine.Compiler.Extensions.ExtensionCapability? right) -> bool
+static Koine.Compiler.Extensions.ExtensionCapability.ProcessExec.operator !=(Koine.Compiler.Extensions.ExtensionCapability.ProcessExec? left, Koine.Compiler.Extensions.ExtensionCapability.ProcessExec? right) -> bool
+static Koine.Compiler.Extensions.ExtensionCapability.ProcessExec.operator ==(Koine.Compiler.Extensions.ExtensionCapability.ProcessExec? left, Koine.Compiler.Extensions.ExtensionCapability.ProcessExec? right) -> bool
+static Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite.operator !=(Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite? left, Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite? right) -> bool
+static Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite.operator ==(Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite? left, Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite? right) -> bool
+virtual Koine.Compiler.Extensions.ExtensionCapability.EqualityContract.get -> System.Type!
+virtual Koine.Compiler.Extensions.ExtensionCapability.Equals(Koine.Compiler.Extensions.ExtensionCapability? other) -> bool
+virtual Koine.Compiler.Extensions.ExtensionCapability.PrintMembers(System.Text.StringBuilder! builder) -> bool
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionApiVersionUnsupported = "KOI5013" -> string!
+Koine.Compiler.Extensions.KoineExtensionApi
+static Koine.Compiler.Extensions.KoineExtensionApi.IsSupported(System.Version! apiVersion) -> bool
+static Koine.Compiler.Extensions.KoineExtensionApi.ParseApiVersion(string! apiVersion) -> System.Version?
+static readonly Koine.Compiler.Extensions.KoineExtensionApi.MaxVersion -> System.Version!
+static readonly Koine.Compiler.Extensions.KoineExtensionApi.MinVersion -> System.Version!
+Koine.Compiler.Extensions.KoineExtensionLoadContext
+Koine.Compiler.Extensions.KoineExtensionLoadContext.Dispose() -> void
+Koine.Compiler.Extensions.KoineExtensionLoadContext.KoineExtensionLoadContext(string! extensionFolder, string? mainAssemblyPath = null) -> void

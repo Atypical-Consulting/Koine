@@ -70,8 +70,9 @@ namespace Koine.Compiler.Tests;
 /// <b>What this guard proves, precisely.</b> That every path-capable command parameter is
 /// <em>accounted for</em>: routed through the primitive, or written down with a reason. <b>Not</b>
 /// that they are all contained — several allowlist rows below describe parameters that genuinely are
-/// not, and say so: the dialog-chosen absolute paths of <c>read_text_file</c>,
-/// <c>write_text_file</c> and <c>write_bytes</c>. (The explorer tokens of <c>move_entry</c>,
+/// not, and say so. (<c>read_text_file</c>, <c>write_text_file</c> and <c>write_bytes</c> still carry
+/// rows, but since #2076 the host bounds them to an opened root or a save-dialog grant through the root
+/// registry rather than the primitive's <c>resolve_in</c>.) (The explorer tokens of <c>move_entry</c>,
 /// <c>delete_entry</c> and <c>rename_entry</c> used to sit here too; issue #1957 contained them, so
 /// they are now routed and carry no row.) The value of the guard is that the
 /// NEXT one cannot be added without somebody noticing.
@@ -251,13 +252,17 @@ public class PathSinkGuardTests
         ("git_clone", UnroutedCommand, "`parent_dir: String`",
             "the folder the user picked to clone INTO — the root itself; the clone is confined to it by clone_dest_name, which reduces the destination to a single segment"),
 
-        // --- Rule 2: user-chosen absolute paths from the OS dialog --------------------------------
+        // --- Rule 2: raw absolute paths, bounded by the root registry or a save-dialog grant ------
         ("read_text_file", UnroutedCommand, "`path: String`",
-            "an absolute path the user picked in the OS file dialog (or an explorer token minted from it). NOT contained — the user's own choice IS the root, so there is no root to contain it against. (The explorer-token commands — rename_entry, delete_entry, move_entry — ARE contained since #1957: each takes the owning root — supplied by Studio's own code, like every `folder` — and resolves its token through resolve_token/resolve_in against it)"),
+            "an absolute path — an open tab's file or a .gitignore under an opened root. bounded since #2076: roots::resolve_file_arg accepts it only when it resolves under an opened root (contained_path_under — the I/O uses the resolved path) or is the exact path the user picked in the host's native save dialog (a one-shot grant from pick_save_path); a file directly inside the host's config folder is refused either way"),
         ("write_text_file", UnroutedCommand, "`path: String`",
-            "the save side of the same user-chosen dialog path, and likewise NOT contained"),
+            "the save side of the same raw path; likewise bounded since #2076: roots::resolve_file_arg accepts it only when it resolves under an opened root (contained_path_under — the I/O uses the resolved path) or is the exact path the user picked in the host's native save dialog (a one-shot grant from pick_save_path); a file directly inside the host's config folder is refused either way"),
         ("write_bytes", UnroutedCommand, "`path: String`",
-            "the absolute save-zip target the user chose in the OS dialog; write_text_file cannot carry binary. Likewise NOT contained"),
+            "the zip/diagram export target; write_text_file cannot carry binary. Likewise bounded since #2076: roots::resolve_file_arg accepts it only when it resolves under an opened root (contained_path_under — the I/O uses the resolved path) or is the exact path the user picked in the host's native save dialog (a one-shot grant from pick_save_path); a file directly inside the host's config folder is refused either way"),
+        ("pick_save_path", UnroutedCommand, "`title: String`", "the native save dialog's window title — display text, never a path"),
+        ("pick_save_path", UnroutedCommand, "`default_name: String`", "the file name the native save dialog suggests — the USER's pick, not this string, becomes the grant"),
+        ("pick_save_path", UnroutedCommand, "`filter_name: String`", "the save dialog's type-filter label — display text, never a path"),
+        ("pick_save_path", UnroutedCommand, "`extensions: Vec<String>`", "the save dialog's type-filter extensions — never a path"),
 
         // --- Rule 2: pathspecs and arguments the git BINARY resolves ------------------------------
         //
@@ -298,9 +303,9 @@ public class PathSinkGuardTests
         ("lsp_send", UnroutedCommand, "`message: String`", "one LSP JSON-RPC frame written to the language server's stdin"),
         ("pty_write", UnroutedCommand, "`data: String`", "keystrokes written to the terminal's pty — bytes, not a path"),
         ("pty_start", UnroutedCommand, "`cwd: Option<String>`",
-            "the interactive shell's starting directory. Deliberately NOT contained: a terminal is an unrestricted user shell by design, and a `cd` in its first second reaches anywhere containment here could have stopped"),
+            "the interactive shell's starting directory — an opened root or under one, checked by roots::require_opened in build_shell_command (#2082). Not contained further: the shell can still `cd` anywhere"),
         ("pty_start", UnroutedCommand, "`shell_args: Option<Vec<String>>`",
-            "argv for that same user shell — the same reasoning, and no path is composed from it"),
+            "flags for that same user shell, refused unless every one is in ALLOWED_SHELL_ARGS (#2082) — no path is composed from it"),
         ("collab_start", UnroutedCommand, "`mode: String`", "`host` or `join` — a session role"),
         ("collab_start", UnroutedCommand, "`token: Option<String>`",
             "the collaboration INVITE token (a Noise pre-shared secret). Not an explorer token and not a path, despite the shared spelling"),
@@ -745,6 +750,17 @@ public class PathSinkGuardTests
             "appends the CONSTANT manifest file name (koine-extension.json) to the extension folder the CALLER "
             + "chose (the CLI argument, or a folder Discover enumerated under it); no manifest-supplied path is "
             + "composed here — every contribution path goes through ContainedPath.TryResolve in the validator"),
+        ($"{NetExtensionLayer}/KoineExtensionLoadContext.cs", "Path.GetFullPath(extensionFolder)",
+            "absolutizes the plugin folder the CALLER chose — the directory of an assembly path the user named in "
+            + "their own koine.config — to name and anchor the load context; nothing a plugin supplies is composed "
+            + "(a dependency name from plugin metadata goes through ContainedPath.TryResolve)"),
+        ($"{NetExtensionLayer}/KoineExtensionLoadContext.cs", "Path.GetFullPath(mainAssemblyPath)",
+            "absolutizes the plugin assembly path the user named in their own koine.config, for "
+            + "AssemblyDependencyResolver; no plugin-supplied path is composed here"),
+        ($"{NetExtensionLayer}/KoineExtensionLoadContext.cs", "Path.GetFullPath(assemblyPath)",
+            "absolutizes the plugin assembly path the user named in their own koine.config (it replaces the "
+            + "Assembly.LoadFrom(Path.GetFullPath(path)) the loaders used before #1939); no plugin-supplied path "
+            + "is composed here"),
     ];
 
     private static IReadOnlyList<NetSite> FindNetPathCompositions()

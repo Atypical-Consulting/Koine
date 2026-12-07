@@ -125,7 +125,7 @@ public sealed partial class CSharpEmitter
         sb.Append("}\n");
 
         files.Add(new EmittedFile(PathFor(emit, ns, KindFolder.Realtime, $"{ns}Realtime.cs"),
-            Assemble(emit, ns, sb.ToString(), usesLinq: false, SignalRUsings)));
+            Assemble(emit, LayerNs(ns, KindFolder.Realtime), sb.ToString(), usesLinq: false, SignalRUsings)));
     }
 
     /// <summary>

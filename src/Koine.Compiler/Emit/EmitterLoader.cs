@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using Koine.Compiler.Extensions;
 
 namespace Koine.Compiler.Emit;
 
@@ -118,10 +119,12 @@ public static class EmitterLoader
             return match;
         }
 
-        // A real assembly file on disk loads from its path.
+        // A real assembly file on disk loads into its own collectible KoineExtensionLoadContext: its
+        // dependencies resolve from its folder, the contract types are shared with the host. That is
+        // dependency isolation and unload, not a security boundary — the plugin is trusted code.
         if (File.Exists(path))
         {
-            return Assembly.LoadFrom(Path.GetFullPath(path));
+            return KoineExtensionLoadContext.LoadPlugin(path);
         }
 
         // Fall back to a by-name load (resolves against the probing path).

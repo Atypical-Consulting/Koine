@@ -86,8 +86,15 @@ export interface AgentSpec {
   command: string;
   args?: string[];
   env?: { name: string; value: string }[];
-  /** Working directory for the agent; the workspace root in practice. Omitted inherits the host's. */
-  cwd?: string;
+  /**
+   * Working directory for the agent: an opened workspace root. Required — the host refuses a launch
+   * without one, and refuses a root it has not verified as opened (ADR 0027 rule 3).
+   */
+  cwd: string;
+  /** The entry's display name. The host's consent dialog shows it as the caller's claim, nothing more. */
+  label?: string;
+  /** Where the entry came from (`built-in`, `user`, a registry URL). Display only, never trusted. */
+  source?: string;
 }
 
 /**
@@ -124,7 +131,9 @@ export interface AcpTransport {
 export interface TerminalTransport {
   /** Spawn the shell, rooted at `cwd` when given (null lets the host pick the default). `shellArgs`
    *  overrides the shell's arguments (the Studio `terminal.shellArgs` setting, #467); an omitted, null,
-   *  or empty value keeps the host's built-in default (a `-l` login shell). */
+   *  or empty value keeps the host's built-in default (a `-l` login shell). The host decides the rest
+   *  (#2082): the shell is always the user's login shell, `cwd` must be an opened workspace folder,
+   *  and only login/interactive flags are accepted — anything else rejects the start. */
   start: (cwd: string | null, shellArgs?: string[] | null) => Promise<void>;
   /** Feed keystrokes / pasted text to the shell. */
   write: (data: string) => Promise<void>;
@@ -209,8 +218,9 @@ export interface CollabSessionInfo {
  * surfaces peer events. It moves **opaque** CRDT-update payloads and presence frames — it does not
  * understand `.koi`, and collaboration state never reaches the semantic model or the emitters.
  *
- * A browser tab can neither listen as a server nor dial peers, so a broker-capable host (the Tauri
- * desktop shell, or a user-configured relay) supplies this; see {@link Platform.canCollaborate}.
+ * A browser tab can neither listen as a server nor open a TCP socket, so a broker-capable host supplies
+ * this: the Tauri desktop shell, or — in a browser — a configured WebSocket relay (`koine collab-relay`,
+ * #1810); see {@link Platform.canCollaborate}.
  * Register the `on*` handlers BEFORE `start`, exactly like the terminal and LSP transports.
  */
 export interface CollabTransport {
@@ -376,9 +386,9 @@ export interface Platform {
   /**
    * Whether this host can broker a real-time co-editing session (issue #481) — true iff it can relay
    * CRDT updates and presence between participants, which means the Tauri desktop shell's session
-   * broker or a user-configured relay. **False in a bare browser tab**, which can neither listen as a
-   * server nor dial peers; there the collaboration affordance renders a graceful "desktop only /
-   * configure a relay" placeholder instead. Gates {@link createCollabTransport} — true iff that factory
+   * broker or a user-configured relay. In a browser tab it is true only while `collab.relayUrl` names a
+   * WebSocket relay (#1810) — a tab can neither listen as a server nor open the desktop's TCP socket —
+   * and otherwise the collaboration affordance renders a graceful "configure a relay / desktop" placeholder. Gates {@link createCollabTransport} — true iff that factory
    * exists — exactly as {@link canRunShell} gates {@link createTerminal}. Never branch on {@link kind}.
    */
   readonly canCollaborate: boolean;

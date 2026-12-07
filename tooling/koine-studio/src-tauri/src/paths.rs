@@ -1309,9 +1309,9 @@ mod tests {
     //
     // WHAT IT PROVES, EXACTLY. Every `#[tauri::command]` parameter whose type could name a path is
     // either handed to the containment primitive or carries an allowlist row. That is an
-    // ACCOUNTING property, not a safety property: several rows below describe parameters that are
-    // genuinely not contained (the dialog-chosen paths of `read_text_file`/`write_text_file`/
-    // `write_bytes`). The guard's job is that
+    // ACCOUNTING property, not a safety property: rows below may describe parameters that are not
+    // routed through the primitive (`read_text_file`/`write_text_file`/`write_bytes` are bounded by
+    // the root registry instead, #2076). The guard's job is that
     // nobody adds a new one WITHOUT NOTICING — the first version of it keyed the obligation on the
     // parameter's NAME, which is how `move_entry` came to count as satisfied while its `token`
     // reached `fs::rename` unexamined, and how `delete_entry` was never reported at all.
@@ -1431,25 +1431,29 @@ mod tests {
             "`parent_dir: String`",
             "the folder the user picked to clone INTO — the root itself; the clone is confined to it by clone_dest_name, which reduces the destination to one segment",
         ),
-        // --- unrouted-command: user-chosen absolute paths from the OS dialog ------------------------
+        // --- unrouted-command: raw absolute paths, bounded by the root registry or a grant ----------
         (
             "read_text_file",
             UNROUTED_COMMAND,
             "`path: String`",
-            "an absolute path the user picked in the OS file dialog (or an explorer token minted from it). NOT contained — the user's own choice IS the root. (The explorer-token commands — rename_entry, delete_entry, move_entry — ARE contained since #1957: each takes the owning root — supplied by Studio's own code, like every `folder` — and resolves its token through resolve_token/resolve_in against it)",
+            "an absolute path — an open tab's file or a .gitignore under an opened root. bounded since #2076: roots::resolve_file_arg accepts it only when it resolves under an opened root (contained_path_under — the I/O uses the resolved path) or is the exact path the user picked in the host's native save dialog (a one-shot grant from pick_save_path); a file directly inside the host's config folder is refused either way",
         ),
         (
             "write_text_file",
             UNROUTED_COMMAND,
             "`path: String`",
-            "the save side of the same user-chosen dialog path — likewise NOT contained",
+            "the save side of the same raw path; likewise bounded since #2076: roots::resolve_file_arg accepts it only when it resolves under an opened root (contained_path_under — the I/O uses the resolved path) or is the exact path the user picked in the host's native save dialog (a one-shot grant from pick_save_path); a file directly inside the host's config folder is refused either way",
         ),
         (
             "write_bytes",
             UNROUTED_COMMAND,
             "`path: String`",
-            "the absolute save-zip target the user chose in the OS dialog; write_text_file cannot carry binary. NOT contained",
+            "the zip/diagram export target; write_text_file cannot carry binary. Likewise bounded since #2076: roots::resolve_file_arg accepts it only when it resolves under an opened root (contained_path_under — the I/O uses the resolved path) or is the exact path the user picked in the host's native save dialog (a one-shot grant from pick_save_path); a file directly inside the host's config folder is refused either way",
         ),
+        ("pick_save_path", UNROUTED_COMMAND, "`title: String`", "the native save dialog's window title — display text, never a path"),
+        ("pick_save_path", UNROUTED_COMMAND, "`default_name: String`", "the file name the native save dialog suggests — the USER's pick, not this string, becomes the grant"),
+        ("pick_save_path", UNROUTED_COMMAND, "`filter_name: String`", "the save dialog's type-filter label — display text, never a path"),
+        ("pick_save_path", UNROUTED_COMMAND, "`extensions: Vec<String>`", "the save dialog's type-filter extensions — never a path"),
         // --- unrouted-command: pathspecs the git BINARY resolves ------------------------------------
         //
         // Every git_* command runs `git -C <dir> <args…>`, and each mutating call is scoped by an
@@ -1505,13 +1509,13 @@ mod tests {
             "pty_start",
             UNROUTED_COMMAND,
             "`cwd: Option<String>`",
-            "the interactive shell's starting directory. Deliberately NOT contained: a terminal is an unrestricted user shell by design, and a `cd` in its first second reaches anywhere containment here could have stopped",
+            "the interactive shell's starting directory — an opened root or under one, checked by roots::require_opened in build_shell_command (#2082). Not contained further: the shell can still `cd` anywhere",
         ),
         (
             "pty_start",
             UNROUTED_COMMAND,
             "`shell_args: Option<Vec<String>>`",
-            "argv for that same user shell — same reasoning, and no path is composed from it",
+            "flags for that same user shell, refused unless every one is in ALLOWED_SHELL_ARGS (#2082) — no path is composed from it",
         ),
         ("collab_start", UNROUTED_COMMAND, "`mode: String`", "`host` or `join`, a session role"),
         ("collab_start", UNROUTED_COMMAND, "`token: Option<String>`", "the collaboration INVITE token (a Noise pre-shared secret), not an explorer token and not a path"),

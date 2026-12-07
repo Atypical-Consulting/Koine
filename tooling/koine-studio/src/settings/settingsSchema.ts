@@ -63,6 +63,8 @@ const BUILT_IN_SETTINGS_FIELDS: readonly FieldDef[] = [
   { runtimeKey: 'aiInlineCompletions', group: 'ai', docKey: 'inlineCompletions' },
   { runtimeKey: 'aiConstrainGrammar', group: 'ai', docKey: 'constrainGrammar' },
   { runtimeKey: 'aiTemperature', group: 'ai', docKey: 'temperature' },
+  { runtimeKey: 'acpAgent', group: 'ai', docKey: 'agent' },
+  { runtimeKey: 'acpCustomAgents', group: 'ai', docKey: 'customAgents' },
   { runtimeKey: 'mcpEnabled', group: 'mcp', docKey: 'enabled' },
   { runtimeKey: 'mcpPort', group: 'mcp', docKey: 'port' },
   { runtimeKey: 'mcpClient', group: 'mcp', docKey: 'client' },
@@ -158,6 +160,29 @@ const LEAF_SCHEMAS: Record<FieldDef['runtimeKey'], LeafSchema> = {
     title: 'Temperature',
     description: 'Assistant sampling temperature (0..2). Lower is more deterministic.',
   },
+  acpAgent: {
+    type: 'string',
+    minLength: 1,
+    title: 'Coding agent',
+    description: 'Id of the ACP coding agent the desktop assistant launches: claude-code, codex, goose-local, or a custom agent id.',
+  },
+  acpCustomAgents: {
+    type: 'array',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'command'],
+      properties: {
+        id: { type: 'string', minLength: 1 },
+        label: { type: 'string' },
+        command: { type: 'string', minLength: 1 },
+        args: { type: 'array', items: { type: 'string' } },
+      },
+    },
+    title: 'Custom coding agents',
+    description:
+      'Extra ACP agents for the desktop assistant: { id, label, command, args }. The first launch of each asks for your consent in a native dialog. No env here: secrets never go in settings.json.',
+  },
   mcpEnabled: { type: 'boolean', title: 'Enable MCP', description: 'Enable the local MCP server (desktop sidecar).' },
   mcpPort: {
     type: 'integer',
@@ -202,7 +227,7 @@ const LEAF_SCHEMAS: Record<FieldDef['runtimeKey'], LeafSchema> = {
     type: 'string',
     title: 'Collaboration relay',
     description:
-      'Optional relay to broker collaboration sessions through instead of this machine, as host:port/<public-key> — the key is what your session pins so nobody can answer in the relay’s place. A relay reads the session in the clear, so it is a machine you have to trust. Blank hosts the session locally.',
+      'Optional relay to broker collaboration sessions through instead of this machine. Desktop: host:port/<public-key> — the key is what your session pins so nobody can answer in the relay’s place. Browser: a WebSocket relay URL such as wss://relay.example/collab (run one with `koine collab-relay`; plain ws:// only to this machine) — it is what lets a browser tab collaborate at all. A relay reads the session in the clear, so it is a machine you have to trust. Blank hosts the session locally (desktop only).',
   },
   startupView: {
     type: 'string',

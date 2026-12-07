@@ -301,16 +301,20 @@ appended to the result's notes rather than left implied:
 |---|---|---|---|
 | Managed-heap ceiling (1 GiB) | ✅ | ✅ | ✅ *(also capped by a Job Object)* |
 | Processor-time ceiling | ✅ | ✅ | ✅ *(Job Object)* |
-| Network denied | ✅ | ⚠️ *(only where unprivileged user namespaces are permitted)* | ❌ *(reported)* |
+| Network denied | ✅ | ⚠️ *(an unprivileged network namespace, or Landlock's TCP rules on kernel 6.7+)* | ❌ *(reported)* |
 | Writes confined to the run directory | ✅ | ⚠️ *(kernel 5.13+, via Landlock)* | ✅ *(low-integrity token)* |
 
 The memory row is a **managed-heap** ceiling on macOS and Linux — the .NET runtime enforces it, and it
 bounds the managed heap, which is where an allocation storm in emitted code lands. It does not bound
 native allocations; only the Windows Job Object caps those too.
 
-Linux network denial uses an unprivileged network namespace, which several distributions restrict —
-Ubuntu 24.04's AppArmor policy blocks it by default, and this project's own CI runners fall in that
-group. Where it is blocked, the run says so in its notes rather than pretending otherwise.
+Linux network denial uses an unprivileged network namespace. Where the distribution refuses the uid
+map that namespace normally gets (Ubuntu 23.10 and later, through AppArmor, including this project's own
+CI runners), the sandbox creates the namespace without one, which still denies the network. Where no
+namespace can be created at all (`unshare` missing, user namespaces disabled, or a container that
+forbids them), a kernel of 6.7 or newer falls back to **Landlock's network rules**, which block TCP
+`bind` and `connect` but leave UDP and Unix sockets open; that run carries a note saying the denial was
+partial. On a host with none of these, the run says so in its notes rather than pretending otherwise.
 
 Linux write confinement uses **Landlock**, which needs no privileges and no user namespace, so it works
 even on the hosts that restrict namespaces. It needs a kernel of 5.13 or newer with Landlock enabled; on

@@ -299,8 +299,9 @@ so cross-file imports, context maps, and integration events resolve.
 
 Other CLI commands: `check` (model-versioning compatibility against a `--baseline`), `coverage` (proves
 *declared == emitted* and doubles as a CI gate), `fmt` (canonical formatter), `init` (scaffold a
-project), `watch` (rebuild on change), `lsp` (language server over stdio), and `mcp` (the MCP server —
-stdio by default, or `--http` to serve it over HTTP). See the
+project), `watch` (rebuild on change), `lsp` (language server over stdio), `mcp` (the MCP server —
+stdio by default, or `--http` to serve it over HTTP), and `collab-relay` (the WebSocket relay a Koine
+Studio browser tab collaborates through — [ADR 0028](adr/0028-browser-collaboration-over-a-websocket-relay-hosted-by-the-koine-cli.md)). See the
 [CLI reference](https://atypical-consulting.github.io/Koine/guides/cli/).
 
 <details>
@@ -332,6 +333,12 @@ the `Action<DbContextOptionsBuilder>`, so the emitter stays provider-agnostic. E
 The C# EF Core mappings are exercised end-to-end: every persisted aggregate round-trips — scalar-only
 roots, owned scalar value objects, versioned aggregates, nested value objects, and value-object
 collections all insert and re-query correctly.
+
+Add `--layout layerFirst` (or `targets.csharp.layout = layerFirst`) to group the output by layer
+(`Domain/`, `Application/`, `Infrastructure/`, `Api/`), each outer layer in its own `<Context>.<Layer>`
+namespace. Each folder can then be its own project, giving one assembly per layer. Add
+`--emit-arch-test` to also emit a reflection-based xUnit test that fails if a Domain type references
+an outer layer. See [C# output layout](https://atypical-consulting.github.io/Koine/guides/cli/#c-output-layout---layout).
 
 </details>
 
@@ -755,7 +762,7 @@ emitters = ./build/Acme.GoEmitter.dll
   ([schema](extensions/koine-extension.schema.json)) lets a third party contribute themes, snippets,
   starter templates, palette commands, settings, MCP servers, export presets and severity profiles as
   pure data, with no code. `koine ext validate <folder>` checks it (id equals folder, semver, path
-  containment, namespaced settings, `KOI5001`–`KOI5011`), and Studio's registries merge the
+  containment, namespaced settings, `KOI5001`–`KOI5013`), and Studio's registries merge the
   contributions after their built-ins. Executable kinds are reserved and rejected for now. See
   [Authoring an extension](https://atypical-consulting.github.io/Koine/extensions/authoring/) and the
   worked example in [`extensions/examples/acme-dark`](extensions/examples/acme-dark).
