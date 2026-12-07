@@ -29,19 +29,23 @@ public sealed partial class KotlinEmitter
     /// but whose text mentions an outer-layer package. Runnable as a plain <c>main</c> (exit code 1 on a
     /// violation) or callable from any test framework through <c>LayerBoundaryTest.violations</c>.
     /// </summary>
-    private EmittedFile? EmitArchTest(IReadOnlyList<EmittedFile> files)
+    private EmittedFile? EmitArchTest(IReadOnlyList<EmittedFile> files, KoineModel model)
     {
         if (!_options.LayerFirst || !_options.EmitArchTest)
         {
             return null;
         }
 
+        // An application package can carry a `domain` segment (a context named Domain, a remap through `….domain.…`):
+        // it is never a domain package, or the arch test would flag the layer's own package line.
+        var applicationPackages = model.Contexts.Select(c => ApplicationPackageFor(c.Name)).ToHashSet(StringComparer.Ordinal);
         var domainPackages = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var file in files)
         {
             if (file.RelativePath.EndsWith(".kt", StringComparison.Ordinal)
                 && PackageLine.Match(file.Contents) is { Success: true } m
-                && IsDomainPackage(m.Groups[1].Value))
+                && IsDomainPackage(m.Groups[1].Value)
+                && !applicationPackages.Contains(m.Groups[1].Value))
             {
                 domainPackages.Add(m.Groups[1].Value.Replace("`", "", StringComparison.Ordinal));
             }

@@ -72,9 +72,9 @@ public class CliStrictTargetTests
     [Fact]
     public void A_requested_layer_reaches_the_check()
     {
-        var (code, err) = Run("build", Pizzeria(), "--target", "kotlin", "--layers", "application");
+        var (code, err) = Run("build", Pizzeria(), "--target", "kotlin", "--layers", "api");
 
         code.ShouldBe(0);
-        err.ShouldContain("'application' layer");
+        err.ShouldContain("'api' layer");
     }
 }
