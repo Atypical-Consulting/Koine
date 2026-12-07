@@ -21,7 +21,8 @@ public sealed class RustEmitterProvider : IEmitterProvider
     /// </summary>
     private static RustEmitterOptions ToRustOptions(EmitterOptions options)
     {
-        if (options.NamespaceMap.Count == 0)
+        var layerFirst = string.Equals(options.Layout, "layerFirst", StringComparison.OrdinalIgnoreCase);
+        if (options.NamespaceMap.Count == 0 && !layerFirst && !options.EmitArchTest && !options.ReferenceOnly && !options.EmitSourceMaps)
         {
             return RustEmitterOptions.Empty;
         }
@@ -32,6 +33,6 @@ public sealed class RustEmitterProvider : IEmitterProvider
             moduleMap[RustNaming.ToSnakeCase(context)] = module;
         }
 
-        return new RustEmitterOptions(moduleMap);
+        return new RustEmitterOptions(moduleMap, layerFirst, options.EmitArchTest, options.ReferenceOnly, options.EmitSourceMaps);
     }
 }
