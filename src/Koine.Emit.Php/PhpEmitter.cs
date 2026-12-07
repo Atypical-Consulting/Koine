@@ -208,7 +208,8 @@ public sealed partial class PhpEmitter : IEmitter
         // The aggregate itself has no file (its nested types do, and recorded their own spans).
         if (_options.EmitSourceMaps && files.Count > firstNew && !type.Span.IsNone && type is not AggregateDecl)
         {
-            emit.SourceMaps.Add((firstNew, type.Span, contextName));
+            // An entity emits its branded id file first and the entity class last; map the class.
+            emit.SourceMaps.Add((type is EntityDecl ? files.Count - 1 : firstNew, type.Span, contextName));
         }
     }
 

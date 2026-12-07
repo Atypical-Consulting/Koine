@@ -31,12 +31,12 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
 | **TypeScript** | 44 | 0 | 0 | 1 | 0 | 98% |
 | **Python** | 42 | 0 | 0 | 3 | 0 | 93% |
-| **PHP** | 37 | 0 | 0 | 8 | 0 | 82% |
+| **PHP** | 40 | 0 | 0 | 5 | 0 | 89% |
 | **Rust** | 30 | 2 | 0 | 13 | 0 | 67% |
 | **Java** | 35 | 3 | 0 | 7 | 0 | 78% |
 | **Kotlin** | 31 | 4 | 0 | 10 | 0 | 69% |
 
-Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers everything but the API layer. **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core only: services are dropped. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are module and shared-kernel sub-packages and a few silent drops.
+Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers everything but the API layer. **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core, CQRS, the layer-first layout, reference-only emit and source maps, and the infrastructure pipeline behaviors, but not the concrete repositories or the outbox. **Rust** covers the tactical core only: services are dropped. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are module and shared-kernel sub-packages and a few silent drops.
 
 ## Tactical
 
@@ -94,11 +94,11 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | [O01](#ev-o01) | Infrastructure: repositories + unit of work | ✅ | ✅ | ✅ | ❌ [#2139](https://github.com/Atypical-Consulting/Koine/issues/2139) | ❌ [#2169](https://github.com/Atypical-Consulting/Koine/issues/2169) | ✅ | ❌ [#2211](https://github.com/Atypical-Consulting/Koine/issues/2211) |
 | [O02](#ev-o02) | Infrastructure: transactional outbox | ✅ | ✅ | ✅ | ❌ [#2140](https://github.com/Atypical-Consulting/Koine/issues/2140) | ❌ [#2170](https://github.com/Atypical-Consulting/Koine/issues/2170) | ✅ | ❌ [#2212](https://github.com/Atypical-Consulting/Koine/issues/2212) |
-| [O03](#ev-o03) | Infrastructure: pipeline behaviors + composition root | ✅ | ✅ | ✅ | ❌ [#2141](https://github.com/Atypical-Consulting/Koine/issues/2141) | ❌ [#2171](https://github.com/Atypical-Consulting/Koine/issues/2171) | ✅ | ❌ [#2213](https://github.com/Atypical-Consulting/Koine/issues/2213) |
+| [O03](#ev-o03) | Infrastructure: pipeline behaviors + composition root | ✅ | ✅ | ✅ | ✅ | ❌ [#2171](https://github.com/Atypical-Consulting/Koine/issues/2171) | ✅ | ❌ [#2213](https://github.com/Atypical-Consulting/Koine/issues/2213) |
 | [O04](#ev-o04) | API layer (`--layers api`, `@route`/`@auth`) | ✅ | ❌ [#2109](https://github.com/Atypical-Consulting/Koine/issues/2109) | ❌ [#2121](https://github.com/Atypical-Consulting/Koine/issues/2121) | ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142) | ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172) | ❌ [#2191](https://github.com/Atypical-Consulting/Koine/issues/2191) | ❌ [#2214](https://github.com/Atypical-Consulting/Koine/issues/2214) |
 | [O05](#ev-o05) | Realtime layer (`--layers realtime`) | 🟡 [#2084](https://github.com/Atypical-Consulting/Koine/issues/2084) | ✅ | ❌ [#2122](https://github.com/Atypical-Consulting/Koine/issues/2122) | ❌ [#2143](https://github.com/Atypical-Consulting/Koine/issues/2143) | ❌ [#2173](https://github.com/Atypical-Consulting/Koine/issues/2173) | ❌ [#2192](https://github.com/Atypical-Consulting/Koine/issues/2192) | ❌ [#2215](https://github.com/Atypical-Consulting/Koine/issues/2215) |
-| [O06](#ev-o06) | Layer-first layout + arch test | 🟡 [#2087](https://github.com/Atypical-Consulting/Koine/issues/2087) | ✅ | ✅ | ❌ [#2144](https://github.com/Atypical-Consulting/Koine/issues/2144) | ❌ [#2174](https://github.com/Atypical-Consulting/Koine/issues/2174) | ❌ [#2193](https://github.com/Atypical-Consulting/Koine/issues/2193) | ❌ [#2216](https://github.com/Atypical-Consulting/Koine/issues/2216) |
-| [O07](#ev-o07) | Reference-only emit & source maps | ✅ | ✅ | ✅ | ❌ [#2145](https://github.com/Atypical-Consulting/Koine/issues/2145) | ❌ [#2175](https://github.com/Atypical-Consulting/Koine/issues/2175) | ❌ [#2194](https://github.com/Atypical-Consulting/Koine/issues/2194) | ❌ [#2217](https://github.com/Atypical-Consulting/Koine/issues/2217) |
+| [O06](#ev-o06) | Layer-first layout + arch test | 🟡 [#2087](https://github.com/Atypical-Consulting/Koine/issues/2087) | ✅ | ✅ | ✅ | ❌ [#2174](https://github.com/Atypical-Consulting/Koine/issues/2174) | ❌ [#2193](https://github.com/Atypical-Consulting/Koine/issues/2193) | ❌ [#2216](https://github.com/Atypical-Consulting/Koine/issues/2216) |
+| [O07](#ev-o07) | Reference-only emit & source maps | ✅ | ✅ | ✅ | ✅ | ❌ [#2175](https://github.com/Atypical-Consulting/Koine/issues/2175) | ❌ [#2194](https://github.com/Atypical-Consulting/Koine/issues/2194) | ❌ [#2217](https://github.com/Atypical-Consulting/Koine/issues/2217) |
 
 ## Quality
 
@@ -563,7 +563,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **C#**: `CSharpEmitter.Application.cs :: EmitValidationBehavior, EmitTransactionBehavior; CSharpEmitter.Infrastructure.cs :: EmitServiceCollectionExtension`; proven by `R18CSharpInfrastructureTests.Di_extension_registers_dbcontext_repositories_uow_and_dispatcher`.
 - **TypeScript** ✅: Infrastructure.Behaviors.cs + composition root.
 - **Python** ✅: behaviors + provider.
-- **PHP** ❌ [#2141](https://github.com/Atypical-Consulting/Koine/issues/2141): none.
+- **PHP** ✅: under `--layers infrastructure`, per context `ValidationBehavior`, `TransactionBehavior` and a `<Ctx>Infrastructure::compose()` composition root over the caller's unit of work, with `PipelineBehavior`/`Validator`/`ValidationException` in the runtime; PhpParityBatch3Tests. Concrete repositories and the outbox stay with O01/O02.
 - **Rust** ❌ [#2171](https://github.com/Atypical-Consulting/Koine/issues/2171): none.
 - **Java** ✅: Infrastructure.Behaviors.cs + `<Ctx>Infrastructure.create()`.
 - **Kotlin** ❌ [#2213](https://github.com/Atypical-Consulting/Koine/issues/2213): none.
@@ -599,7 +599,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **C#**: `CSharpEmitter.cs :: LayerNs, KindForFolder; CSharpEmitter.ArchTest.cs :: EmitArchTest`; proven by `R18CSharpLayoutTests.Arch_test_fails_when_a_domain_type_references_an_outer_layer` (shipped; follow-ups in #2087).
 - **TypeScript** ✅: `--layout layerFirst` puts files under `domain/` and `infrastructure/`; `--emit-arch-test` adds a `.dependency-cruiser.cjs` rule (not combined with a module map); `TypeScriptParityBatch2Tests.Layer_first_domain_modules_never_import_the_infrastructure_layer`.
 - **Python** ✅: `--layout layerFirst` roots the tree as `domain/<ctx>/…` and `infrastructure/<ctx>/…` (`PythonEmitter.Support.cs :: ModuleDottedFor`); `--emit-arch-test` adds a dependency-free `tests/test_layer_boundaries.py` that fails when a `domain/` module imports an outer layer; `PythonParityBatch2Tests.Layer_first_typechecks_and_the_arch_test_passes_then_fails_on_a_violation`. The Python target has no application layer, so there is no `application/` root.
-- **PHP** ❌ [#2144](https://github.com/Atypical-Consulting/Koine/issues/2144): fixed kind-folder layout.
+- **PHP** ✅: `--layout layerFirst` emits `src/Domain/<Ctx>/<Kind>/…` and `src/Infrastructure/<Ctx>/…` (namespaces `Koine\Domain\…`), and `--emit-arch-test` adds a `deptrac.yaml` forbidding Domain from depending on Infrastructure; not combined with a namespace remap; PhpParityBatch3Tests.
 - **Rust** ❌ [#2174](https://github.com/Atypical-Consulting/Koine/issues/2174): single flat crate layout.
 - **Java** ❌ [#2193](https://github.com/Atypical-Consulting/Koine/issues/2193): Layout/EmitArchTest never read.
 - **Kotlin** ❌ [#2216](https://github.com/Atypical-Consulting/Koine/issues/2216): single per-context package layout.
@@ -611,7 +611,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **C#**: `CSharpEmitter.cs :: RefOnly, WriteRefStubBlockBody; Assemble (#line source maps)`; proven by `ReferenceOnlyEmitTests.CSharp_referenceOnly_output_roslyn_compiles; CliBuildSourceMapsTests`.
 - **TypeScript** ✅: RefOnly stubs + SourceMapV3; TypeScriptRefOnlyTests.
 - **Python** ✅: reference-only keeps declarations and turns every function body into `raise NotImplementedError` (`PythonEmitter.ReferenceOnly.cs :: StubBodies`), so the tree stays importable and `mypy --strict`-clean; source maps add a Source Map v3 `<module>.py.map` sidecar and a `SourceMap` segment per type module; `PythonParityBatch2Tests.Reference_only_typechecks_and_stubs_throw_when_called`.
-- **PHP** ❌ [#2145](https://github.com/Atypical-Consulting/Koine/issues/2145): PhpEmitterProvider maps neither option.
+- **PHP** ✅: `--reference-only` keeps every declaration and replaces each method body with `throw new \LogicException('reference-only')` (constructors keep their property assignments); `--source-maps` adds a Source Map v3 `<File>.php.map` sidecar per type file and `EmittedFile.SourceMap`; PhpParityBatch3Tests.
 - **Rust** ❌ [#2175](https://github.com/Atypical-Consulting/Koine/issues/2175): neither option consumed.
 - **Java** ❌ [#2194](https://github.com/Atypical-Consulting/Koine/issues/2194): neither option consumed.
 - **Kotlin** ❌ [#2217](https://github.com/Atypical-Consulting/Koine/issues/2217): neither option consumed.

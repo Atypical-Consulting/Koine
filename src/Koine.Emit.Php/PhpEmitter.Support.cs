@@ -551,7 +551,7 @@ public sealed partial class PhpEmitter
             }
 
             // The per-context unit-of-work interface (R12.1), referenced by the infrastructure behaviors.
-            if (ctx.Types.OfType<AggregateDecl>().Any(a => a.RootEntity() is not null))
+            if (_options.EmitsInfrastructure && ctx.Types.OfType<AggregateDecl>().Any(a => a.RootEntity() is not null))
             {
                 Add(ctx.Name, KindFolder.Abstractions, PhpNaming.ToPascalCase(ctx.Name) + "UnitOfWork");
             }
