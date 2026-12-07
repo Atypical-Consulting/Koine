@@ -1017,6 +1017,29 @@ public class CrossEmitterConformanceTests
         TestSupport.RequireOrSkip(phpCheck.ToolchainAvailable, NoPhpToolchainNotice);
     }
 
+    /// <summary>Issue #1899 — a derived event member is computed, so supplying it in an <c>emit</c> is rejected.</summary>
+    [Fact]
+    public void Emit_supplying_a_derived_event_member_is_rejected()
+    {
+        const string koi =
+            "context Billing {\n" +
+            "  event Charged {\n" +
+            "    amount: Int\n" +
+            "    doubled: Int = amount * 2\n" +
+            "  }\n" +
+            "  entity Invoice identified by InvoiceId {\n" +
+            "    tax: Int\n" +
+            "    command raiseCharge {\n" +
+            "      emit Charged(amount: tax, doubled: tax)\n" +
+            "    }\n" +
+            "  }\n" +
+            "}\n";
+
+        CompileResult r = new KoineCompiler().Compile(koi, new CSharpEmitter());
+        r.Success.ShouldBeFalse();
+        r.Diagnostics.ShouldContain(d => d.Message.Contains("is derived (computed)"));
+    }
+
     /// <summary>
     /// Issue #1890 — the same cross-target guard pointed at a domain-service <c>operation</c> body, never
     /// reconciled against its declared return type in TypeScript, Python, PHP or Java. C# is transparent

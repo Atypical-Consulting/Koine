@@ -997,6 +997,12 @@ internal static class EntityBehaviorValidator
             eventFields[m.Name] = m.Type;
         }
 
+        // A derived member is computed, not payload (#1899): neither required nor accepted. Mirrors ValidateEmit.
+        var eventMemberNames = new HashSet<string>(ev.Members.Select(m => m.Name), StringComparer.Ordinal);
+        var derivedFields = new HashSet<string>(
+            ev.Members.Where(m => MemberAnalysis.IsDerived(m, eventMemberNames)).Select(m => m.Name),
+            StringComparer.Ordinal);
+
         var provided = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var arg in publish.Args)
@@ -1007,7 +1013,12 @@ internal static class EntityBehaviorValidator
                     $"duplicate field '{arg.Field}' in publish of '{ev.Name}'", arg.Span));
             }
 
-            if (eventFields.TryGetValue(arg.Field, out var fieldType))
+            if (derivedFields.Contains(arg.Field))
+            {
+                diagnostics.Add(Diagnostic.Error(DiagnosticCodes.EmitPayloadMismatch,
+                    $"integration event '{ev.Name}' field '{arg.Field}' is derived (computed) and cannot be supplied in a publish", arg.Span));
+            }
+            else if (eventFields.TryGetValue(arg.Field, out var fieldType))
             {
                 checker.CheckEmitArg(arg.Value, fieldType, ev.Name, arg.Field, scope);
             }
@@ -1020,7 +1031,7 @@ internal static class EntityBehaviorValidator
 
         foreach (var field in ev.Members)
         {
-            if (!provided.Contains(field.Name))
+            if (!provided.Contains(field.Name) && !derivedFields.Contains(field.Name))
             {
                 diagnostics.Add(Diagnostic.Error(DiagnosticCodes.EmitPayloadMismatch,
                     $"publish of '{ev.Name}' is missing field '{field.Name}'", publish.Span));
