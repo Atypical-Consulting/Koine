@@ -28,6 +28,7 @@ import { createLifecycleBoot } from '@/shell/lifecycleBoot';
 import { createWorkspaceOpLock } from '@/shell/workspaceOpLock';
 import { createFormatActive } from '@/shell/formatActive';
 import { initTheme } from '@/settings/theme';
+import { warmAgentSecrets } from '@/acp/agentEnvSecrets';
 import {
   peekLegacyScratch,
   effectiveSettings,
@@ -192,6 +193,9 @@ export function init(hooks: IdeHooks = {}): () => void {
   // key out of localStorage). Fire-and-forget: nothing at boot needs the key synchronously — the
   // assistant reads it lazily per request, long after this resolves.
   void initSecrets();
+  // Same for custom agents' credential env values (ADR 0027), which toAgentSpec merges into the launch spec;
+  // an agent launch awaits this warm (agentSecretsReady), so an early send never gets a blank credential.
+  void warmAgentSecrets(loadSettings().acpCustomAgents);
 
   // Render the header mark from the shared builder (logo.ts) so the welcome, about, and header marks
   // all flow from one source and can't drift apart on the next tweak.
@@ -560,13 +564,6 @@ export function init(hooks: IdeHooks = {}): () => void {
   // iterates workspace.buffers, so the buffer is already loaded — no ensureBuffer needed).
   function openUri(uri: string): void {
     workspace.activateFile(uri);
-  }
-
-  // Replace the active document's contents (used by the AI "Apply to editor" action). Setting the
-  // editor doc dispatches a change, so the editor's onChange handler runs the full sync pipeline
-  // (buffer text, lsp.changeDoc, doc-view refresh, tree) — don't repeat it here.
-  function replaceActiveDoc(source: string): void {
-    editor.setDoc(source);
   }
 
   // --- inspector / center-view / tab subsystem (extracted, src/inspectorController.ts) -------------
@@ -1238,10 +1235,8 @@ export function init(hooks: IdeHooks = {}): () => void {
       const line = editor.view.state.doc.lineAt(sel.head);
       return line.text.trim() ? { text: line.text } : null;
     },
-    applyModel: replaceActiveDoc,
     diagnosticsFor: (uri) => editorSession.diagnosticsFor(uri),
     workspace,
-    getCachedDomainIndex: () => controller.getCachedDomainIndex(),
     lsp,
     platform,
     reviewStore,

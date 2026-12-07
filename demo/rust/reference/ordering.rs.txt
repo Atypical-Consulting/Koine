@@ -32,6 +32,24 @@ pub enum OrderStatus {
 }
 
 impl OrderStatus {
+    /// Every variant, in declaration order.
+    pub const ALL: [OrderStatus; 4] = [Self::Draft, Self::Placed, Self::Shipped, Self::Cancelled];
+
+    /// The declared member name.
+    pub fn name(&self) -> &'static str {
+        match self {
+            OrderStatus::Draft => "Draft",
+            OrderStatus::Placed => "Placed",
+            OrderStatus::Shipped => "Shipped",
+            OrderStatus::Cancelled => "Cancelled",
+        }
+    }
+
+    /// The ordinal value (declaration index).
+    pub fn value(&self) -> i64 {
+        *self as i64
+    }
+
     /// Looks up a variant by its declared name (a non-throwing `TryFromName`).
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
@@ -182,6 +200,13 @@ impl Order {
     }
 }
 
+impl crate::koine_runtime::AggregateRoot for Order {
+    type Id = OrderId;
+    fn id(&self) -> &OrderId {
+        Order::id(self)
+    }
+}
+
 /// Persistence-ignorant repository contract for the `Order` aggregate root.
 pub trait OrderRepository {
     /// Loads the aggregate by its identity, if present.
@@ -195,6 +220,17 @@ pub trait OrderRepository {
 
     /// Removes the aggregate with the given identity.
     fn remove(&mut self, id: &OrderId);
+}
+
+/// Transactional boundary over this context's aggregate repositories.
+pub trait UnitOfWork {
+    type OrderRepo: OrderRepository;
+
+    /// The `Order` repository taking part in this unit of work.
+    fn order_repository(&mut self) -> &mut Self::OrderRepo;
+
+    /// Persists every pending change as one unit.
+    fn commit(&mut self) -> Result<(), DomainError>;
 }
 
 /// A branded identity value.

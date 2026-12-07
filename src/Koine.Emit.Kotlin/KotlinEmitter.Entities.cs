@@ -24,7 +24,7 @@ namespace Koine.Compiler;
 public sealed partial class KotlinEmitter
 {
     /// <summary>Emits an entity as its class file plus its generated identity <c>value class</c> file (one top-level type per file).</summary>
-    private void EmitEntity(KotlinEmitContext emit, List<EmittedFile> files, string context, EntityDecl entity)
+    private void EmitEntity(KotlinEmitContext emit, List<EmittedFile> files, string context, EntityDecl entity, bool isAggregateRoot = false)
     {
         // #1848: an identity type the model ALSO declares explicitly (`value OrderId { … }`) is
         // already emitted via the ValueObjectDecl case elsewhere — synthesizing a second one here
@@ -34,7 +34,7 @@ public sealed partial class KotlinEmitter
             files.Add(EmitId(emit, context, entity));
         }
 
-        files.Add(EmitEntityClass(emit, context, entity));
+        files.Add(EmitEntityClass(emit, context, entity, isAggregateRoot));
     }
 
     /// <summary>The root entities of every <c>versioned</c> aggregate in the model (reference-identity set).</summary>
@@ -48,7 +48,7 @@ public sealed partial class KotlinEmitter
             .ToHashSet(ReferenceEqualityComparer.Instance as IEqualityComparer<EntityDecl>);
 
     /// <summary>Builds the entity class file: identity + members, invariant guard, accessors, behaviors/factories, and identity equality.</summary>
-    private EmittedFile EmitEntityClass(KotlinEmitContext emit, string context, EntityDecl entity)
+    private EmittedFile EmitEntityClass(KotlinEmitContext emit, string context, EntityDecl entity, bool isAggregateRoot)
     {
         var name = KotlinNaming.ToTypeName(entity.Name);
         var idType = KotlinNaming.ToTypeName(entity.IdentityName);
@@ -80,21 +80,24 @@ public sealed partial class KotlinEmitter
 
         var sb = new StringBuilder();
         WriteKdoc(sb, entity.Doc, string.Empty);
+        WriteDeprecated(sb, entity.Deprecated, string.Empty);
 
         // Primary constructor: identity first, then the required members (defaulted members take their
         // initializer inside the body; they are not constructor parameters).
-        sb.Append("class ").Append(name).Append("(\n");
+        // Factory-only construction (R8): when the entity declares a factory the primary constructor is
+        // private, so the companion factory is the sole way in (the factory body is inside the class).
+        sb.Append("class ").Append(name).Append(entity.Factories.Count > 0 ? " private constructor(\n" : "(\n");
         sb.Append(Indent).Append("id: ").Append(idType).Append(",\n");
         foreach (Member m in required)
         {
             sb.Append(Indent).Append(KotlinNaming.ToMemberName(m.Name)).Append(": ").Append(typeMapper.Map(m.Type)).Append(",\n");
         }
 
-        sb.Append(") {\n");
+        sb.Append(')').Append(isAggregateRoot ? " : koine.runtime.AggregateRoot<" + idType + ">" : string.Empty).Append(" {\n");
 
         // Properties: identity, then each stored member (a `val`, or a `var … private set` when a behavior
         // mutates it), then the recorded-events collector.
-        sb.Append(Indent).Append("val id: ").Append(idType).Append(" = id\n");
+        sb.Append(Indent).Append(isAggregateRoot ? "override val id: " : "val id: ").Append(idType).Append(" = id\n");
 
         // Optimistic-concurrency token on a versioned aggregate's root (R11.4): assigned by the persistence
         // layer, excluded from identity equality (by id alone), checked by the repository contract.
@@ -127,12 +130,11 @@ public sealed partial class KotlinEmitter
 
         // The published-integration-events collector (R19): a SEPARATE list from the domain events
         // above — the two have distinct delivery (in-process dispatch vs. the transactional outbox).
-        // The element type stays the per-context `DomainEvent` sealed interface, which this emitter
-        // already has every integration-event data class implement (see EmitDomainEventInterface).
+        // Typed on the `koine.runtime.IntegrationEvent` marker every integration event implements (#2206).
         if (hasPublishes)
         {
             sb.Append(Indent).Append("private val ").Append(integrationEventsField)
-              .Append(": MutableList<DomainEvent> = mutableListOf()\n");
+              .Append(": MutableList<koine.runtime.IntegrationEvent> = mutableListOf()\n");
         }
 
         // Validating init block + the shared invariant check.
@@ -160,6 +162,7 @@ public sealed partial class KotlinEmitter
             WriteKdoc(sb, "The domain events recorded so far, as a read-only snapshot.", Indent);
             sb.Append(Indent).Append("fun ").Append(eventsAccessor).Append("(): List<DomainEvent> = this.")
               .Append(eventsField).Append(".toList()\n");
+            WriteClearer(sb, "domain", eventsAccessor, eventsField);
         }
 
         // The published-integration-events accessor (R19), parallel to the domain-event one above.
@@ -167,8 +170,9 @@ public sealed partial class KotlinEmitter
         {
             sb.Append('\n');
             WriteKdoc(sb, "The integration events published so far, as a read-only snapshot.", Indent);
-            sb.Append(Indent).Append("fun ").Append(integrationEventsAccessor).Append("(): List<DomainEvent> = this.")
+            sb.Append(Indent).Append("fun ").Append(integrationEventsAccessor).Append("(): List<koine.runtime.IntegrationEvent> = this.")
               .Append(integrationEventsField).Append(".toList()\n");
+            WriteClearer(sb, "integration", integrationEventsAccessor, integrationEventsField);
         }
 
         // Mutating behaviors.
@@ -198,6 +202,15 @@ public sealed partial class KotlinEmitter
         return TypeFile(emit, context, name, sb.ToString(), entity);
     }
 
+    /// <summary>Writes <c>clear&lt;Accessor&gt;()</c> (e.g. <c>clearDomainEvents</c>), which empties the recorded list once a dispatcher has drained it.</summary>
+    private static void WriteClearer(StringBuilder sb, string kind, string accessor, string field)
+    {
+        sb.Append('\n');
+        WriteKdoc(sb, "Clears the recorded " + kind + " events once they have been dispatched.", Indent);
+        sb.Append(Indent).Append("fun clear").Append(char.ToUpperInvariant(accessor[0])).Append(accessor, 1, accessor.Length - 1)
+          .Append("() = this.").Append(field).Append(".clear()\n");
+    }
+
     /// <summary>
     /// Writes one stored member as a property: a <c>var … private set</c> when a behavior mutates it (read-only
     /// from outside, mutable within), else a <c>val</c>. A collection is defensively copied so the entity never
@@ -207,6 +220,7 @@ public sealed partial class KotlinEmitter
     private static void WriteStoredProperty(StringBuilder sb, Member m, KotlinTypeMapper typeMapper, string init, bool isMutated)
     {
         WriteKdoc(sb, m.Doc, Indent);
+        WriteDeprecated(sb, m.Deprecated, Indent);
         var field = KotlinNaming.ToMemberName(m.Name);
         var value = DefensiveCopy(m, init);
         if (isMutated)
@@ -249,6 +263,7 @@ public sealed partial class KotlinEmitter
         StringBuilder sb, KotlinEmitContext emit, Member m, KotlinTypeMapper typeMapper, KotlinExpressionTranslator translator)
     {
         WriteKdoc(sb, m.Doc, Indent);
+        WriteDeprecated(sb, m.Deprecated, Indent);
         // Reconciled against the member's OWN declared type (#1888) — the entity half of the same fix
         // applied to a value object's derived property in KotlinEmitter.ValueObjects.cs, and the sibling
         // half of the `MemberAnalysis.IsDerived` split whose stored-default arm #1880 closed.

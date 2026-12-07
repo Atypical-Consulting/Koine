@@ -49,6 +49,7 @@ public sealed partial class KotlinEmitter
 
         var sb = new StringBuilder();
         WriteKdoc(sb, vo.Doc, string.Empty);
+        WriteDeprecated(sb, vo.Deprecated, string.Empty);
         sb.Append("data class ").Append(name).Append("(\n");
         foreach (Member m in stored)
         {
@@ -115,6 +116,7 @@ public sealed partial class KotlinEmitter
         KotlinExpressionTranslator translator, bool asProperty)
     {
         WriteKdoc(sb, m.Doc, Indent);
+        WriteDeprecated(sb, m.Deprecated, Indent);
         sb.Append(Indent);
         if (asProperty)
         {
@@ -152,6 +154,7 @@ public sealed partial class KotlinEmitter
     {
         var sb = new StringBuilder();
         WriteKdoc(sb, vo.Doc, string.Empty);
+        WriteDeprecated(sb, vo.Deprecated, string.Empty);
 
         // Primary constructor: a collection member is a plain parameter (re-bound below as a copied body `val`);
         // every other member stays a constructor-property `val`, exactly as the `data class` path emits it.
@@ -273,6 +276,7 @@ public sealed partial class KotlinEmitter
         StringBuilder sb, KotlinEmitContext emit, Member m, KotlinTypeMapper typeMapper, KotlinExpressionTranslator translator)
     {
         WriteKdoc(sb, m.Doc, Indent);
+        WriteDeprecated(sb, m.Deprecated, Indent);
         // Reconciled against the member's OWN declared type (#1888) via the same TranslateReconciled the
         // sibling call sites in this family already use — including the DEFAULT-initializer half of the
         // very `MemberAnalysis.IsDerived` split that routes a member here (#1880). The property carries

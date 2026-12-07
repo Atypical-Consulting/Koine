@@ -18,7 +18,7 @@ namespace Koine.Compiler;
 /// </summary>
 public sealed partial class RustEmitter
 {
-    private void EmitEvent(StringBuilder body, RustEmitContext emit, string context, string name, string? doc, IReadOnlyList<Member> members)
+    private void EmitEvent(StringBuilder body, RustEmitContext emit, string context, string name, string? doc, IReadOnlyList<Member> members, string? deprecated = null)
     {
         var typeMapper = new RustTypeMapper(emit.Index, context, _options);
         var typeName = RustNaming.ToPascalCase(name);
@@ -31,6 +31,7 @@ public sealed partial class RustEmitter
         members = members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).ToList();
 
         WriteDoc(body, doc, string.Empty);
+        WriteDeprecated(body, deprecated, string.Empty);
         body.Append("#[derive(Debug, Clone, PartialEq)]\n");
         body.Append("pub struct ").Append(typeName).Append(" {\n");
         foreach (Member m in members)
@@ -155,6 +156,7 @@ public sealed partial class RustEmitter
         }
 
         WriteDoc(body, rm.Doc, string.Empty);
+        WriteDeprecated(body, rm.Deprecated, string.Empty);
         body.Append("#[derive(Debug, Clone, PartialEq)]\n");
         body.Append("pub struct ").Append(name).Append(" {\n");
         foreach (var f in fields)
@@ -283,6 +285,7 @@ public sealed partial class RustEmitter
         var resultType = typeMapper.Map(q.ResultType);
 
         WriteDoc(body, q.Doc ?? $"Query criteria returning `{resultType}`.", string.Empty);
+        WriteDeprecated(body, q.Deprecated, string.Empty);
         body.Append("#[derive(Debug, Clone, PartialEq)]\n");
         body.Append("pub struct ").Append(name).Append(" {\n");
         foreach (Param p in q.Criteria)
@@ -304,5 +307,15 @@ public sealed partial class RustEmitter
         body.Append(Indent).Append(Indent).Append("}\n");
         body.Append(Indent).Append("}\n");
         body.Append("}\n");
+
+        // The handler seam: `<Query>Handler` is any `QueryHandler<Query>` whose output is the declared
+        // result type (the C# `IQueryHandler<TQuery, TResult>`), so an adapter implements one runtime trait
+        // and gets a named, result-typed bound for free via the blanket impl.
+        var handlerBound = $"crate::koine_runtime::QueryHandler<{name}, Output = {resultType}>";
+        body.Append('\n');
+        body.Append("/// Handler seam for `").Append(name).Append("`: implement `QueryHandler<").Append(name).Append(">` with `Output = ")
+            .Append(resultType).Append("`.\n");
+        body.Append("pub trait ").Append(name).Append("Handler: ").Append(handlerBound).Append(" {}\n");
+        body.Append("impl<T: ").Append(handlerBound).Append("> ").Append(name).Append("Handler for T {}\n");
     }
 }

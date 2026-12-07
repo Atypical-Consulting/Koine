@@ -71,20 +71,20 @@ public sealed partial class RustEmitter : IEmitter
         var files = new List<EmittedFile>
         {
             new("Cargo.toml", RustRuntime.CargoToml(ModelUsesGuidFactories(model)) + "\n"),
-            new(RustRuntime.FileName, RustRuntime.Source + "\n"),
+            new(RustRuntime.FileName, RustRuntime.Source + "\n" + (ModelHasIntegrationEvents(model) ? RustRuntime.IntegrationEventMarker + "\n" : string.Empty)),
             new("src/lib.rs", EmitLibRs(model)),
         };
 
         foreach (ContextNode ctx in model.Contexts)
         {
-            files.Add(EmitContextModule(emit, ctx));
+            files.Add(EmitContextModule(emit, ctx, model.ContextMap));
         }
 
         return files;
     }
 
     /// <summary>Emits one bounded context as a single Rust module file (all its types, flat).</summary>
-    private EmittedFile EmitContextModule(RustEmitContext emit, ContextNode ctx)
+    private EmittedFile EmitContextModule(RustEmitContext emit, ContextNode ctx, ContextMapNode? map)
     {
         var body = new StringBuilder();
         WriteDomainError(body);
@@ -102,8 +102,16 @@ public sealed partial class RustEmitter : IEmitter
             EmitType(emit, body, type, ctx.Name, adoptedIdentityNames);
         }
 
+        EmitUnitOfWork(body, ctx);
+
         // The context-wide DomainEvent enum (empty when the context declares no events).
         EmitDomainEventEnum(body, ctx);
+
+        // Policy reactor seams (R10.3), integration-event subscriber seams (R14.3) and the
+        // anti-corruption translators (R14.2) this context is the downstream of.
+        EmitPolicies(body, emit, ctx);
+        EmitSubscribers(body, emit, ctx);
+        EmitAclTranslators(body, emit, ctx, map);
 
         // Foreign *Id types referenced but not owned by a local entity: materialize a branded newtype
         // so the references resolve (e.g. billing's `ProductId`, used but with no `Product` entity).
@@ -184,6 +192,10 @@ public sealed partial class RustEmitter : IEmitter
     private static bool ModelUsesGuidFactories(KoineModel model) =>
         model.Contexts.SelectMany(c => c.AllEntities()).Any(MintsUuidIdentity);
 
+    /// <summary>True when any context declares an integration event (so the runtime needs its marker trait).</summary>
+    private static bool ModelHasIntegrationEvents(KoineModel model) =>
+        model.Contexts.Any(c => c.AllTypeDecls().Any(t => t is IntegrationEventDecl));
+
     /// <summary>Dispatches a single declaration to its construct emitter.</summary>
     private void EmitType(RustEmitContext emit, StringBuilder body, TypeDecl type, string context, IReadOnlySet<string> adoptedIdentityNames)
     {
@@ -210,11 +222,13 @@ public sealed partial class RustEmitter : IEmitter
                 break;
             case EventDecl ev:
                 body.Append('\n');
-                EmitEvent(body, emit, context, ev.Name, ev.Doc, ev.Members);
+                EmitEvent(body, emit, context, ev.Name, ev.Doc, ev.Members, ev.Deprecated);
                 break;
             case IntegrationEventDecl iev:
                 body.Append('\n');
-                EmitEvent(body, emit, context, iev.Name, iev.Doc, iev.Members);
+                EmitEvent(body, emit, context, iev.Name, iev.Doc, iev.Members, iev.Deprecated);
+                body.Append("\nimpl crate::koine_runtime::IntegrationEvent for ")
+                    .Append(RustNaming.ToPascalCase(iev.Name)).Append(" {}\n");
                 break;
             case ReadModelDecl rm:
                 body.Append('\n');

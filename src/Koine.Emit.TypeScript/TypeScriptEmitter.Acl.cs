@@ -31,7 +31,7 @@ public sealed partial class TypeScriptEmitter
         var downstream = TypeScriptNaming.ToPascalCase(r.Downstream);
         var iface = $"I{upstream}To{downstream}Translator";
         var ns = r.Downstream;
-        var folder = FolderFor(ns) + "/" + KindFolder.Abstractions;
+        var folder = FolderOf(ns, KindFolder.Abstractions);
 
         // Resolve the import module for a type as declared in a given context, preferring a location
         // in that context (mirrors Assemble's per-context preference). Both the upstream and local

@@ -815,8 +815,7 @@ internal sealed class KotlinExpressionTranslator
                     return;
                 }
 
-                sb.Append("/* unsupported call '").Append(call.Method).Append("' */ false");
-                return;
+                throw new NotSupportedException($"Kotlin emitter: unsupported call '{call.Method}'.");
         }
     }
 

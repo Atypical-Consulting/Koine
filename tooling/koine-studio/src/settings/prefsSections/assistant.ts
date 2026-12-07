@@ -1,6 +1,8 @@
-// The Assistant (AI) section (extracted from prefs.ts, #987 task 6): provider/base-URL/API-key/model
-// fields, sampling temperature (#750), and the Compiler-tools / grammar-constraint mutual exclusion
-// (#447) — see syncAiExclusivity below for the collapsing rule (grammar wins).
+// The Assistant (AI) section (extracted from prefs.ts, #987 task 6), in two separate groups (#2229):
+// - "Coding agent": the ACP agent the assistant chat launches (desktop only) and the approved launches.
+// - "Inline completions": the ghost-text toggle and the endpoint it calls — provider/base-URL/API-key/
+//   model and sampling temperature (#750). This endpoint feeds ONLY the editor's inline completions;
+//   the chat never uses it.
 //
 // Two call sites route through ctx.onChange instead of ctx.commit, because both need something
 // ctx.commit's single-field-patch shape doesn't expose:
@@ -75,7 +77,7 @@ export function buildAssistantSection(
         agentSelect.value = selectedAgent(registry, s.acpAgent).id;
     }
     const agentRow = row(
-        "Coding agent",
+        "Agent",
         "The ACP agent the assistant runs. Studio asks before the first launch of each agent in each workspace. Add your own under ai.customAgents in settings.json.",
         agentSelect,
     );
@@ -165,48 +167,10 @@ export function buildAssistantSection(
         placeholder: "claude-opus-4-8",
     });
 
-    // #447: Compiler tools and grammar-constraint are mutually exclusive — a GBNF that only accepts `.koi`
-    // can't also emit the tool-call JSON the agentic loop needs, so with both on the grammar would
-    // silently disable the tools. Enabling one CLEARS the other (grammar is the default winner); the
-    // losing toggle is greyed by syncAiExclusivity() so the broken pairing can never be set.
-    const aiAgenticTools = toggle("Compiler tools", (on) => {
-        if (on) aiConstrainGrammar.set(false); // tools win this turn → reflect grammar going off
-        ctx.commit(
-            on
-                ? { aiAgenticTools: true, aiConstrainGrammar: false }
-                : { aiAgenticTools: false },
-        );
-        syncAiExclusivity();
-    });
     const aiInlineCompletions = toggle("AI inline completions", (on) =>
         ctx.commit({ aiInlineCompletions: on }),
     );
-    const aiConstrainGrammar = toggle(
-        "Constrain AI output to the Koine grammar",
-        (on) => {
-            if (on) aiAgenticTools.set(false); // grammar wins this turn → reflect tools going off
-            ctx.commit(
-                on
-                    ? { aiConstrainGrammar: true, aiAgenticTools: false }
-                    : { aiConstrainGrammar: false },
-            );
-            syncAiExclusivity();
-        },
-    );
-
-    // Reflect the mutual exclusion in the UI: whichever of the two is on disables (greys) the other, so
-    // it can't be turned on alongside. Reads the live aria-checked state so it stays correct after each
-    // toggle and on open. A function declaration (hoisted) so the toggle closures above can call it.
-    function syncAiExclusivity(): void {
-        const toolsOn =
-            aiAgenticTools.el.getAttribute("aria-checked") === "true";
-        const grammarOn =
-            aiConstrainGrammar.el.getAttribute("aria-checked") === "true";
-        aiAgenticTools.setDisabled(grammarOn);
-        aiConstrainGrammar.setDisabled(toolsOn);
-    }
-
-    // Assistant sampling temperature (#750), clamped 0..2; sent on every assistant request (getTemperature).
+    // Inline-completion sampling temperature (#750), clamped 0..2; sent to OpenAI-compatible endpoints.
     const temperatureInput = metricInput(
         TEMP_MIN,
         TEMP_MAX,
@@ -216,7 +180,7 @@ export function buildAssistantSection(
     );
     const temperatureRow = row(
         "Temperature",
-        "Assistant sampling temperature (0–2). Lower is steadier; higher is more varied.",
+        "Sampling temperature for OpenAI-compatible endpoints (0–2). Lower is steadier; higher is more varied. Claude models ignore it.",
         temperatureInput,
     );
 
@@ -225,27 +189,14 @@ export function buildAssistantSection(
         "Endpoint for the OpenAI-compatible provider.",
         aiBaseUrlInput,
     );
-    const agenticToolsRow = row(
-        "Compiler tools",
-        "Let the model validate, compile and format your model mid-chat. Off keeps replies streaming — some local servers (LM Studio) stop streaming when tools are offered. Mutually exclusive with grammar-constraint below — turn that off to use tools.",
-        aiAgenticTools.el,
-    );
     const inlineCompletionsRow = row(
         "AI inline completions",
-        "Predict the next line as ghost text while you type; Tab accepts, Esc dismisses. Off by default — it sends the surrounding buffer to the provider above on each idle pause, so it spends tokens and no-ops without a configured provider.",
+        "Predict the next line as ghost text while you type; Tab accepts, Esc dismisses. Off by default — it sends the surrounding buffer to the endpoint below on each idle pause, so it spends tokens and no-ops without a configured endpoint.",
         aiInlineCompletions.el,
-    );
-    const constrainGrammarRow = row(
-        "Constrain AI output to the Koine grammar",
-        "Guarantee the assistant's generated .koi parses: grammar-capable local models are constrained to the Koine grammar, while other providers validate-and-repair the model before Apply is enabled. Mutually exclusive with Compiler tools — grammar wins, since a grammar-constrained model can't also call tools.",
-        aiConstrainGrammar.el,
     );
     function syncProviderFields(): void {
         const isOpenai = aiProviderSelect.value === "openai";
         baseUrlRow.hidden = !isOpenai;
-        // Compiler tool-use is supported on BOTH providers now (the Anthropic adapter advertises the
-        // koine tools too — see runAnthropic in ai.ts), so the opt-in applies regardless of provider.
-        agenticToolsRow.hidden = false;
         aiModelInput.placeholder = isOpenai
             ? "gpt-4o  ·  qwen2.5-coder  ·  …"
             : "claude-opus-4-8";
@@ -281,22 +232,40 @@ export function buildAssistantSection(
         );
     });
 
+    // Two visibly separate groups, each a role=group named by its heading (the keyboard section's #1421
+    // pattern), so the agent and the completions endpoint never read as one configuration.
+    function group(id: string, title: string, ...rows: HTMLElement[]): HTMLElement[] {
+        const h = document.createElement("h3");
+        h.className = "koi-set-label koi-set-subhead";
+        h.id = id;
+        h.textContent = title;
+        const g = document.createElement("div");
+        g.setAttribute("role", "group");
+        g.setAttribute("aria-labelledby", id);
+        g.append(...rows);
+        return [h, g];
+    }
+    const agentGroup = group("koi-ai-agent-head", "Coding agent", agentRow, approvedRow);
+    // The chat needs no agent group on a host that cannot launch agents.
+    for (const el of agentGroup) el.hidden = agentRow.hidden && approvedRow.hidden;
+
     const assistantPanel = panel(
         "assistant",
-        agentRow,
-        approvedRow,
-        row("Provider", "Which API the assistant talks to.", aiProviderSelect),
-        baseUrlRow,
-        row(
-            "API key",
-            "Encrypted in this browser and never leaves this device — sent only to the provider you choose.",
-            aiKeyInput,
+        ...agentGroup,
+        ...group(
+            "koi-ai-inline-head",
+            "Inline completions",
+            inlineCompletionsRow,
+            row("Provider", "Which API inline completions call.", aiProviderSelect),
+            baseUrlRow,
+            row(
+                "API key",
+                "Encrypted on this device and never leaves it — sent only to the endpoint you choose.",
+                aiKeyInput,
+            ),
+            row("Model", "The model id inline completions request.", aiModelInput),
+            temperatureRow,
         ),
-        row("Model", "The model id the assistant requests.", aiModelInput),
-        temperatureRow,
-        agenticToolsRow,
-        inlineCompletionsRow,
-        constrainGrammarRow,
         presets,
     );
 
@@ -309,15 +278,7 @@ export function buildAssistantSection(
         aiModelInput.value =
             s.aiProvider === "openai" ? s.aiModelOpenai : s.aiModel;
         temperatureInput.value = String(s.aiTemperature);
-        // #447: Compiler-tools and grammar-constraint are mutually exclusive. A legacy persisted state with
-        // BOTH on is the silently-broken combination → normalize to grammar-wins (tools off) and persist
-        // the correction, so the panel never even shows the broken pairing.
-        const bothAiOn = s.aiAgenticTools && s.aiConstrainGrammar;
-        if (bothAiOn) patchSettings({ aiAgenticTools: false });
-        aiAgenticTools.set(bothAiOn ? false : s.aiAgenticTools);
         aiInlineCompletions.set(s.aiInlineCompletions);
-        aiConstrainGrammar.set(s.aiConstrainGrammar);
-        syncAiExclusivity();
         syncProviderFields();
     }
 

@@ -190,42 +190,77 @@ That panel (`src/settings/prefs.ts`, data-driven off `src/mcp/mcp.ts`) is where 
 The web build can't host a server, so it passes `mcpHostable: false`: the toggle is disabled and the
 endpoint/test rows hide, but the recipes still render (pointing at the `koine mcp --http` CLI).
 
-## AI assistant
+## AI assistant (desktop only)
 
-The **Assistant** inspector tab (`src/ai/aiPanel.ts`, client in `src/ai/ai.ts`) is a domain copilot: it
-streams replies from the configured provider — **Anthropic** (Claude, the default) or any
-**OpenAI-compatible** endpoint (OpenAI / Ollama / LM Studio / Groq / …, selected by base URL) — each
-with the user's *own* key, or no key for a local server. Both SDKs are dynamically imported, so they
-stay out of the main bundle until the assistant is used. Everything below works identically in both
-hosts (browser/WASM and the Tauri desktop build).
+The **Assistant** inspector tab is an **ACP host**: it runs a coding agent (Claude Code, Codex, Goose,
+or any agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com)) as a child
+process and talks to it over stdio. Decisions: [ADR 0022](../../adr/0022-studio-hosts-coding-agents-over-acp-on-desktop.md)
+(ACP on desktop, no assistant on web) and [ADR 0027](../../adr/0027-acp-agent-commands-run-only-with-host-pinned-consent.md)
+(consent and confinement). User guide:
+[Coding agents in Studio](https://atypical-consulting.github.io/Koine/guides/studio-coding-agents/).
 
-- **Compiler tool-use on both providers.** When enabled (Settings → Assistant → *agentic tools*), the
-  model can call the koine tools — `koine_validate` / `koine_compile` / `koine_format` — inside a
-  bounded agentic loop, so it drafts a model, validates it, and fixes it before answering. The tool
-  definitions are provider-neutral (`src/ai/assistantTools.ts`) and adapted to each API; the tools run
-  in-process (in-WASM in the browser, via the `koine mcp --http` sidecar on desktop). Tool-use is now
-  available on the **default Anthropic** path too, not just the OpenAI-compatible one. (It is opt-in
-  because many local servers buffer the whole reply instead of streaming when tools are advertised.)
-- **Domain-grounded answers.** The system prompt carries a compact **domain index** built from the
-  compiled model (bounded contexts, aggregates → roots, context-map relations, and glossary
-  documentation coverage), so reviews and questions see the *real* structure of the workspace, not
-  just the current file. Built best-effort from the LSP; absent for an empty model.
+- **Desktop only.** ACP's only stable transport is stdio, so the host must spawn the agent, which a
+  browser cannot. The web build (`__KOINE_WEB__`) drops the Assistant tab, its Settings section, the
+  LLM SDKs and the API-key store; `Platform.canHostAgents` is false there and `createAcpTransport` is
+  omitted.
+- **Layers.** The Rust broker (`src-tauri/src/acp.rs`: `acp_start` / `acp_send` / `acp_stop`, plus
+  `acp_terminal_*`) owns the process and the newline framing. The client (`src/acp/client.ts`, on
+  `@agentclientprotocol/sdk`) does `initialize`, `session/new` / `session/load`, `session/prompt`,
+  `session/set_mode` and `session/cancel`, and serves `session/request_permission`, `fs/*` and
+  `terminal/*`. `src/acp/acpChat.ts` owns the panel's one session; `src/ai/aiPanel.ts` and
+  `src/ai/components/` render it.
+- **Agent registry** (`src/acp/registry.ts`). Three built-in seeds with version-pinned packages
+  (`@agentclientprotocol/claude-agent-acp`, `@agentclientprotocol/codex-acp` via `npx --yes`, and
+  `goose acp` against LM Studio on `localhost:1234`), plus the user's `ai.customAgents` from
+  settings.json (`{ id, label, command, args, env }`). Picked under **Settings → Assistant → Coding
+  agent**. Nothing in the registry is a trust decision.
+- **Launch consent** (ADR 0027). Before spawning, the host checks an HMAC fingerprint of the exact
+  launch (command, resolved executable, args, env names and values, workspace root) against a pin
+  file only the host writes. No pin: a native `rfd` dialog with **Deny** (default), **Allow once** and
+  **Always allow**; closing denies. The host resolves the executable on the scrubbed `PATH` (never the
+  workspace), requires `cwd` to be an opened root (`roots::require_opened`), clears the environment
+  down to a short pass-through list plus the entry's `env`, and refuses cmd metacharacters for Windows
+  batch targets. **Settings → Assistant → Approved agents** lists the pins and revokes them
+  (`acp_approved_list` / `acp_revoke`); nothing can add one but the dialog.
+- **In-session prompts.** `session/request_permission` is shown verbatim in the panel
+  (`PermissionPrompt.tsx`); allow-always is remembered per tool kind for the session only. Every
+  `terminal/create` gets its own Run / Deny prompt, never remembered.
+- **Files and terminals.** `fs/read_text_file` is confined to the opened roots; `fs/write_text_file`
+  only stages into the turn's change set for review. Terminals run with no shell through the same
+  launch checks, keep at most 1 MiB of output (truncated from the start), and are killed with their
+  process group and released when the session ends or the agent exits (`src/acp/terminalBridge.ts`).
+- **Koine tools.** `session/new` passes Koine's own MCP server (`src/acp/mcpHandoff.ts`): the
+  desktop's `koine mcp --http` sidecar when the agent supports HTTP MCP, otherwise `koine mcp` over
+  stdio.
+- **Session state.** Agent plans render as a checklist in the turn (`AgentPlan.tsx`); a leading `/`
+  lists the agent's slash commands; a mode select appears when the agent declares modes. The session
+  id is saved per root and agent (`koine.studio.acpSession.*`), and a relaunch resumes it with
+  `session/load` when the agent supports it. **Clear conversation** forgets it. The handshake times
+  out 120 s after the agent process starts (the consent dialog does not count), and a failed start surfaces as "The agent could not start: <host reason>".
+- **Custom-agent secrets.** A credential-named `env` value (`KEY`, `TOKEN`, `SECRET`, `PASS`, …) is
+  moved on save into the encrypted secret store (`src/ai/secrets.ts`, AES-GCM in IndexedDB, keyed
+  `acpEnv:<agentId>:<NAME>`) and shown blank in settings.json; blank means "keep the stored secret"
+  (`src/acp/agentEnvSecrets.ts`). Code-loading variables are flagged by the host dialog and refused
+  by the registry import.
 - **Persisted conversations, per workspace.** Each opened folder keeps its own transcript
-  (`koine.studio.chat.<folder>`; the no-folder/default workspace falls back to the `scratch` key), so a
-  reload restores the conversation and switching folders swaps to that folder's history. A **Clear
-  conversation** button forgets it.
-- **Explain this construct.** A quick action (and the *Explain this construct* command-palette entry)
-  asks for a plain-language explanation of the current selection — or the whole model when nothing is
-  selected — aimed at a domain expert who doesn't code. It is explanatory, not generative: the reply
-  deliberately omits the *Apply to editor* affordance.
-- **Inline completions (ghost text).** With **Settings → Assistant → AI inline completions** on (off by
-  default), Studio predicts the next line as you type and shows it as dimmed ghost text after the caret —
-  **Tab** accepts, **Esc** (or more typing) dismisses. It reuses the same provider/key/model as the chat
-  and aborts the in-flight request on every edit; it no-ops when no provider is configured and never
-  merges with the deterministic LSP completion popup. The debounce/accept/abort state machine and the
-  provider client are pure-logic (`src/editor/inlineCompletionState.ts`, `src/ai/inlineCompletionClient.ts`);
-  the CodeMirror ghost-text extension is `src/editor/inlineCompletion.ts`. See
-  [Local LLM in the Assistant → Inline completions](https://atypical-consulting.github.io/Koine/guides/assistant-local-llm/#inline-completions-ghost-text).
+  (`koine.studio.chat.<folder>`; no folder falls back to `scratch`).
+- **Quick actions and Explain this construct.** Canned prompts (explain diagnostics, suggest
+  invariants, review the model, add an aggregate) and an explanatory *Explain this construct* turn
+  for a domain expert who doesn't code, sent to the agent like any other message.
+
+### Inline completions (ghost text)
+
+A separate, optional feature with its own endpoint, configured under **Settings → Assistant → Inline
+completions** (provider, base URL, API key, model, temperature). The chat never uses this endpoint.
+With **AI inline completions** on (off by default), Studio predicts the next line as you type and
+shows it as dimmed ghost text after the caret; **Tab** accepts, **Esc** (or more typing) dismisses.
+It talks to **Anthropic** or any **OpenAI-compatible** endpoint (OpenAI, Ollama, LM Studio, …) with the
+user's own key, or none for a local server; the SDKs are dynamically imported (`src/ai/ai.ts`). It
+aborts the in-flight request on every edit, no-ops when no endpoint is configured, and never merges
+with the LSP completion popup. The state machine and client are pure logic
+(`src/editor/inlineCompletionState.ts`, `src/ai/inlineCompletionClient.ts`); the CodeMirror extension
+is `src/editor/inlineCompletion.ts`. Desktop only, like the chat. See
+[Inline completions](https://atypical-consulting.github.io/Koine/guides/assistant-local-llm/#inline-completions-ghost-text).
 
 > **Local bundle builds: use Microsoft's .NET SDK, not Homebrew's.** Publishing the sidecar
 > (`dotnet publish src/Koine.Cli -p:PublishProfile=osx-arm64`) with a Homebrew SDK links

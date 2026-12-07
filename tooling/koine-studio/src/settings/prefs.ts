@@ -36,6 +36,7 @@ import { buildOutputSection } from "@/settings/prefsSections/output";
 import { buildAssistantSection, type AssistantDeps } from "@/settings/prefsSections/assistant";
 import { buildMcpSection } from "@/settings/prefsSections/mcp";
 import { buildAdvancedSection } from "@/settings/prefsSections/advanced";
+import { buildExtensionsSection } from "@/settings/prefsSections/extensions";
 
 export interface PrefsCallbacks {
     /** Fired after every committed change with the merged, persisted Settings. */
@@ -115,6 +116,7 @@ const ICON = {
     advanced:
         '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.6 4.6h10.8M2.6 8h10.8M2.6 11.4h10.8"/><circle cx="6" cy="4.6" r="1.7" fill="var(--koi-paper-2)"/><circle cx="10.4" cy="8" r="1.7" fill="var(--koi-paper-2)"/><circle cx="5" cy="11.4" r="1.7" fill="var(--koi-paper-2)"/></svg>',
     output: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.4 2.6c-1.2 0-1.7.6-1.7 1.8v1.6c0 .9-.3 1.3-1.1 1.4v1.2c.8.1 1.1.5 1.1 1.4v1.6c0 1.2.5 1.8 1.7 1.8M9.6 2.6c1.2 0 1.7.6 1.7 1.8v1.6c0 .9.3 1.3 1.1 1.4v1.2c-.8.1-1.1.5-1.1 1.4v1.6c0 1.2-.5 1.8-1.7 1.8"/></svg>',
+    extensions: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.4" y="2.4" width="4.8" height="4.8" rx="1"/><rect x="8.8" y="2.4" width="4.8" height="4.8" rx="1"/><rect x="2.4" y="8.8" width="4.8" height="4.8" rx="1"/><path d="M11.2 8.8v4.8M8.8 11.2h4.8"/></svg>',
     about: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.8"/><path d="M8 7.3v3.4"/><circle cx="8" cy="4.9" r="0.9" fill="currentColor" stroke="none"/></svg>',
 } as const;
 
@@ -261,9 +263,8 @@ export function mountPreferencesPane(
     const output = buildOutputSection({ scopeKit });
 
     // --- Assistant (AI) -------------------------------------------------------
-    // Construction + control wiring — including the Compiler-tools/grammar mutual exclusion (#447) and
-    // the on-open secret back-fill (backfillSecret) — extracted whole into prefsSections/assistant.ts
-    // (#987 task 6).
+    // Construction + control wiring — including the on-open secret back-fill (backfillSecret) —
+    // extracted whole into prefsSections/assistant.ts (#987 task 6).
 
     const assistant = buildAssistantSection(sectionCtx, cb);
 
@@ -279,6 +280,7 @@ export function mountPreferencesPane(
         mcpStop: cb.mcpStop,
         mcpHostable: cb.mcpHostable,
     });
+    const extensions = buildExtensionsSection({ canHostMcp: cb.mcpHostable !== false });
 
     // --- Advanced (+ Workspace root) --------------------------------------------
     // Construction + control wiring — the workspace-root control, the workspace-scopable LSP trace row,
@@ -374,6 +376,7 @@ export function mountPreferencesPane(
                   } as const,
               ]),
         { id: "mcp", label: "MCP", icon: ICON.mcp, panel: mcp.panel },
+        { id: "extensions", label: "Extensions", icon: ICON.extensions, panel: extensions.panel },
         {
             id: "advanced",
             label: "Advanced",
