@@ -4,7 +4,7 @@ using System.Text;
 namespace Koine.Compiler.Tests;
 
 /// <summary>
-/// In-house text snapshots (replaces Verify, see ADR 0011). A snapshot lives at
+/// In-house text snapshots (replaces Verify, see ADR 0030). A snapshot lives at
 /// <c>&lt;directory next to the test source file&gt;/&lt;TestClass&gt;.&lt;TestMethod&gt;.verified.txt</c>
 /// (UTF-8 with BOM, LF). A mismatch or missing file writes <c>.received.txt</c> beside it and fails with a diff;
 /// set <c>KOINE_ACCEPT_SNAPSHOTS=1</c> to overwrite the verified file instead.
