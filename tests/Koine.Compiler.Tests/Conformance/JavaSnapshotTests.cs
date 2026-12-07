@@ -367,4 +367,33 @@ public class JavaSnapshotTests
 
         return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
+
+    /// <summary>#2181: an entity that records domain and integration events can forget them again.</summary>
+    private const string ClearEventsFixture = """
+        context Shop {
+          publishes OrderPlaced
+          integration event OrderPlaced { at: Instant }
+          aggregate Ordering root Order {
+            event Opened { order: OrderId }
+            entity Order identified by OrderId {
+              customer: String
+              command place {
+                publish OrderPlaced(at: now)
+              }
+              create open(customer: String) {
+                emit Opened(order: id)
+              }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public Task Java_clear_domain_events_emit_expected_java()
+    {
+        var result = new KoineCompiler().Compile(ClearEventsFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
 }

@@ -152,6 +152,11 @@ public sealed partial class JavaEmitter
             sb.Append(Indent).Append("public java.util.List<DomainEvent> ").Append(eventsField).Append("() {\n");
             sb.Append(Indent).Append(Indent).Append("return java.util.List.copyOf(this.").Append(eventsField).Append(");\n");
             sb.Append(Indent).Append("}\n");
+
+            WriteJavadoc(sb, "Forgets the recorded domain events (call after they have been dispatched).", Indent);
+            sb.Append(Indent).Append("public void clearDomainEvents() {\n");
+            sb.Append(Indent).Append(Indent).Append("this.").Append(eventsField).Append(".clear();\n");
+            sb.Append(Indent).Append("}\n");
         }
 
         // The published-integration-events accessor (R19), parallel to the domain-event one above.
@@ -161,6 +166,11 @@ public sealed partial class JavaEmitter
             WriteJavadoc(sb, "The integration events published so far, as an unmodifiable snapshot.", Indent);
             sb.Append(Indent).Append("public java.util.List<DomainEvent> ").Append(integrationEventsField).Append("() {\n");
             sb.Append(Indent).Append(Indent).Append("return java.util.List.copyOf(this.").Append(integrationEventsField).Append(");\n");
+            sb.Append(Indent).Append("}\n");
+
+            WriteJavadoc(sb, "Forgets the published integration events (call after they have been dispatched).", Indent);
+            sb.Append(Indent).Append("public void clearIntegrationEvents() {\n");
+            sb.Append(Indent).Append(Indent).Append("this.").Append(integrationEventsField).Append(".clear();\n");
             sb.Append(Indent).Append("}\n");
         }
 

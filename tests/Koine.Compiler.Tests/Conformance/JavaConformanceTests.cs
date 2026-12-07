@@ -2806,4 +2806,60 @@ public class JavaConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>
+    /// Issue #2181: <c>clearDomainEvents()</c> / <c>clearIntegrationEvents()</c> empty the recorded lists.
+    /// Compiled AND executed: a factory records one of each, clearing empties them.
+    /// </summary>
+    [Fact]
+    public void ClearDomainEvents_empties_the_recorded_events_at_runtime()
+    {
+        var result = new KoineCompiler().Compile("""
+            context Shop {
+              publishes OrderPlaced
+              integration event OrderPlaced { at: Instant }
+              aggregate Ordering root Order {
+                event Opened { order: OrderId }
+                entity Order identified by OrderId {
+                  customer: String
+                  command place {
+                    publish OrderPlaced(at: now)
+                  }
+                  create open(customer: String) {
+                    emit Opened(order: id)
+                  }
+                }
+              }
+            }
+            """, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var order = result.Files.Single(f => f.RelativePath.EndsWith("shop/Order.java", StringComparison.Ordinal)).Contents;
+        order.ShouldContain("public void clearDomainEvents() {");
+        order.ShouldContain("public void clearIntegrationEvents() {");
+
+        const string driver = """
+            import koine.generated.shop.Order;
+
+            public class ClearEventsDriver {
+                public static void main(String[] args) {
+                    Order order = Order.open("ada");
+                    order.place();
+                    if (order.domainEvents().size() != 1) throw new AssertionError("one domain event expected");
+                    if (order.integrationEvents().size() != 1) throw new AssertionError("one integration event expected");
+                    order.clearDomainEvents();
+                    if (!order.domainEvents().isEmpty()) throw new AssertionError("domain events not cleared");
+                    if (order.integrationEvents().size() != 1) throw new AssertionError("clearDomainEvents must keep integration events");
+                    order.clearIntegrationEvents();
+                    if (!order.integrationEvents().isEmpty()) throw new AssertionError("integration events not cleared");
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("ClearEventsDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "ClearEventsDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }
