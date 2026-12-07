@@ -196,9 +196,10 @@ We will:
   example `acp-consent.json`). **No IPC command writes a pin.** A read-only listing for Settings and a
   revoke command that only deletes pins are allowed, because deleting a pin can only remove authority.
 * In `acp_start`, before spawning: look up the fingerprint. If no pin matches, show a **native
-  dialog from the host** using `tauri-plugin-dialog`, which is already in `src-tauri/Cargo.toml`. The
-  dialog offers **Deny** (the default button), **Allow once** and **Always allow**. Only "Always
-  allow" writes the pin. A denial refuses the spawn with an error that names the reason. The webview
+  dialog from the host** through `rfd`, the dialog library `tauri-plugin-dialog` wraps (the plugin's
+  wrapper reports a closed three-button dialog as a click on its third button, so it cannot make Deny
+  both the default and the close answer). The dialog offers **Deny** (the default button), **Allow
+  once** and **Always allow**; closing it denies. Only "Always allow" writes the pin. A denial refuses the spawn with an error that names the reason. The webview
   never learns how to skip the prompt, because no input it can send affects it.
 * Lay the dialog out for reading, not for clicking:
   * The full command line comes first, exactly as it will run, with the resolved executable path.
@@ -273,7 +274,7 @@ reviewing work and stopping Studio's own authority leaking. They are not a bound
 | `session/request_permission` | Shows the agent's options verbatim, with their kind (`allow_once`, `allow_always`, `reject_once`, `reject_always`), in the #1970 Task 5 prompt. `allow_always` is remembered **for that session only**. It is never persisted and never written to the host pin store. Closing the panel, cancelling the turn or the session ending resolves an open prompt as `cancelled`. Studio never answers "allow" on its own. | Yes, every time unless the session already holds an allow-always answer for that tool kind |
 | `fs/read_text_file` | Reads only inside the session's verified root, resolved through `contained_path` against that root. A path outside it gets a JSON-RPC error. It must go through a root-plus-relative command, never `read_text_file`, which is the uncontained, dialog-chosen path in the ADR 0021 allowlist. | No |
 | `fs/write_text_file` | **Never writes.** It stages into the per-turn `EditSession`, and the `ChangeSetPanel` Apply is the user's decision, as ADR 0022 decided. A path outside the root is refused before staging. It must never go through `write_text_file`. | Yes, through the change-set review |
-| `terminal/create` and the other `terminal/*` methods | Runs the requested command with no shell. It does **not** go through `pty_start`, which spawns a login shell with an uncontained `cwd` by design, and it does not go through `program_command`. It uses the agent's own rule 3 launch path: host-side absolute resolution that never searches the workspace, the scrubbed environment, the Windows metacharacter refusal for a `.cmd` target, and a `cwd` that `roots::require_opened` accepts. The terminal shows in the panel and is released when the session ends (#1970 Task 10). | No separate prompt. The agent's own `request_permission` for the tool call is the prompt, because a terminal the agent opens through Studio does nothing the agent could not do itself. |
+| `terminal/create` and the other `terminal/*` methods | Runs the requested command with no shell. It does **not** go through `pty_start`, which spawns the user's interactive login shell (bounded by [ADR 0030](0030-the-integrated-terminal-spawns-only-the-host-resolved-login-shell.md)), and it does not go through `program_command`. It uses the agent's own rule 3 launch path: host-side absolute resolution that never searches the workspace, the scrubbed environment, the Windows metacharacter refusal for a `.cmd` target, and a `cwd` that `roots::require_opened` accepts. The terminal shows in the panel and is released when the session ends (#1970 Task 10). | No separate prompt. The agent's own `request_permission` for the tool call is the prompt, because a terminal the agent opens through Studio does nothing the agent could not do itself. |
 
 ### 5. How a registry entry is verified, and the threat model
 

@@ -86,8 +86,27 @@ export interface AgentSpec {
   command: string;
   args?: string[];
   env?: { name: string; value: string }[];
-  /** Working directory for the agent; the workspace root in practice. Omitted inherits the host's. */
-  cwd?: string;
+  /**
+   * Working directory for the agent: an opened workspace root. Required — the host refuses a launch
+   * without one, and refuses a root it has not verified as opened (ADR 0027 rule 3).
+   */
+  cwd: string;
+  /** The entry's display name. The host's consent dialog shows it as the caller's claim, nothing more. */
+  label?: string;
+  /** Where the entry came from (`built-in`, `user`, a registry URL). Display only, never trusted. */
+  source?: string;
+}
+
+/** One launch the user approved with "Always allow" (ADR 0027). Display fields only — the host never
+ *  stores an env value with it. `label` is the caller's own words, not verified. */
+export interface ApprovedAgent {
+  /** The keyed launch fingerprint: the approval's id. */
+  fingerprint: string;
+  label: string;
+  /** The absolute executable the host resolved. */
+  program: string;
+  /** The workspace root the approval covers. */
+  root: string;
 }
 
 /**
@@ -124,7 +143,9 @@ export interface AcpTransport {
 export interface TerminalTransport {
   /** Spawn the shell, rooted at `cwd` when given (null lets the host pick the default). `shellArgs`
    *  overrides the shell's arguments (the Studio `terminal.shellArgs` setting, #467); an omitted, null,
-   *  or empty value keeps the host's built-in default (a `-l` login shell). */
+   *  or empty value keeps the host's built-in default (a `-l` login shell). The host decides the rest
+   *  (#2082): the shell is always the user's login shell, `cwd` must be an opened workspace folder,
+   *  and only login/interactive flags are accepted — anything else rejects the start. */
   start: (cwd: string | null, shellArgs?: string[] | null) => Promise<void>;
   /** Feed keystrokes / pasted text to the shell. */
   write: (data: string) => Promise<void>;
@@ -373,6 +394,17 @@ export interface Platform {
    * cross-talk; a caller that wants a different agent must `stop()` first.
    */
   createAcpTransport?: () => AcpTransport;
+
+  /**
+   * The agent launches the user approved with "Always allow" in the host's consent dialog (ADR 0027),
+   * for the Settings list. Read-only: no Platform method, and no IPC command, can add an approval —
+   * only the host dialog writes one. Present iff {@link canHostAgents}.
+   */
+  listApprovedAgents?: () => Promise<ApprovedAgent[]>;
+
+  /** Revoke one approval by fingerprint, so that launch prompts again. Delete-only. Present iff
+   *  {@link canHostAgents}. */
+  revokeApprovedAgent?: (fingerprint: string) => Promise<void>;
 
   /**
    * Whether this host can broker a real-time co-editing session (issue #481) — true iff it can relay

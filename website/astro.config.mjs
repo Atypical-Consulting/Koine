@@ -175,6 +175,7 @@ export default defineConfig({
 					label: 'Guides',
 					items: [
 						{ label: 'Feature catalogue', slug: 'guides/feature-catalogue' },
+						{ label: 'Target feature matrix', slug: 'reference/target-feature-matrix' },
 						{ label: 'CLI reference', slug: 'guides/cli' },
 						{ label: 'Architecture', slug: 'guides/architecture' },
 						{ label: 'Koine as a platform', slug: 'guides/platform' },
@@ -195,6 +196,7 @@ export default defineConfig({
 					label: 'Extensions',
 					items: [
 						{ label: 'Authoring an extension', slug: 'extensions/authoring' },
+						{ label: 'Capabilities and versioning', slug: 'extensions/capabilities' },
 						{ label: 'Path containment', slug: 'extensions/path-containment' },
 					],
 				},

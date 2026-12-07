@@ -156,4 +156,47 @@ public class ExtensionsValidationTests
 
         ExtensionManifestValidator.BuiltInCommandIds.Except(registered).ShouldBeEmpty();
     }
+
+    /// <summary>
+    /// The schema's per-kind capability shapes (#1939) and <see cref="ExtensionCapability.FromDeclaration"/>
+    /// agree: a declaration carrying exactly a branch's scope fields types, and adding a field from any
+    /// other branch is refused (KOI5012). Resolves each branch's <c>$ref</c> to <c>$defs</c>.
+    /// </summary>
+    [Fact]
+    public void TheSchemaCapabilityShapesMatchTheCompilerScopeRules()
+    {
+        JsonElement schema = Schema();
+        JsonElement defs = schema.GetProperty("$defs");
+        string[] scopeFields = ["paths", "hosts", "command", "args", "keyPrefixes"];
+        var fieldsByKind = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (JsonElement branch in schema.GetProperty("properties").GetProperty("capabilities").GetProperty("items").GetProperty("oneOf").EnumerateArray())
+        {
+            JsonElement shape = branch.TryGetProperty("$ref", out JsonElement r)
+                ? defs.GetProperty(r.GetString()!.Split('/')[^1])
+                : branch;
+            shape.GetProperty("additionalProperties").GetBoolean().ShouldBeFalse();
+            string kind = branch.GetProperty("properties").GetProperty("kind").GetProperty("const").GetString()!;
+            fieldsByKind[kind] = [.. shape.GetProperty("properties").EnumerateObject().Select(p => p.Name).Intersect(scopeFields)];
+        }
+
+        fieldsByKind.Keys.ShouldBe(ExtensionCapabilityDeclaration.KnownKinds, ignoreOrder: true);
+        foreach ((string kind, HashSet<string> fields) in fieldsByKind)
+        {
+            ExtensionCapability.FromDeclaration(Declaration(kind, fields), out string? problem).ShouldNotBeNull($"{kind}: {problem}");
+            foreach (string stray in scopeFields.Except(fields))
+            {
+                ExtensionCapability.FromDeclaration(Declaration(kind, [.. fields, stray]), out _).ShouldBeNull($"{kind} accepted '{stray}'");
+            }
+        }
+
+        static ExtensionCapabilityDeclaration Declaration(string kind, HashSet<string> fields) => new()
+        {
+            Kind = kind,
+            Paths = fields.Contains("paths") ? ["models/x.koi"] : null,
+            Hosts = fields.Contains("hosts") ? ["schemas.acme.dev"] : null,
+            Command = fields.Contains("command") ? "node" : null,
+            Args = fields.Contains("args") ? ["server.js"] : null,
+            KeyPrefixes = fields.Contains("keyPrefixes") ? ["acme."] : null,
+        };
+    }
 }

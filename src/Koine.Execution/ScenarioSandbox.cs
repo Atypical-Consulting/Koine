@@ -36,7 +36,8 @@ internal static class ScenarioSandbox
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(2);
 
     /// <summary>How many probes one <see cref="Plan"/> can run in the worst case: the filesystem/network
-    /// wrapper for this platform, and the shell for the processor-time ceiling.
+    /// wrapper for this platform (on Linux, up to two network-namespace shapes — see the last paragraph),
+    /// and the shell for the processor-time ceiling.
     ///
     /// <para>Windows fits inside the same bound rather than widening it (issue #1780). Its write
     /// confinement DOES spawn a probe — the first Windows path that ever has — but the shell probe it
@@ -47,13 +48,20 @@ internal static class ScenarioSandbox
     /// asks the KERNEL directly (a <c>landlock_create_ruleset</c> version query, microseconds, no child)
     /// and then only checks that the launcher verb resolves to a file. Nothing is spawned, so the published
     /// latency promise below does not move — deliberately, since a mechanism that made every first Linux
-    /// run a second slower would be paid by every host, including the ones it cannot help.</para></summary>
-    private const int MaxProbesPerPlan = 2;
+    /// run a second slower would be paid by every host, including the ones it cannot help.</para>
+    ///
+    /// <para>Raised to three by issue #1787: Linux's network denial now has a FALLBACK namespace probe,
+    /// consulted only when the first one is refused — so an AppArmor-restricted host can spawn two
+    /// <c>unshare</c> probes before the child starts. Its other fallback, Landlock's network rules, asks the
+    /// kernel and spawns nothing.</para></summary>
+    private const int MaxProbesPerPlan = 3;
 
     /// <summary>
     /// The longest the confinement probes can add to a run. Callers that advertise a latency ceiling must
     /// include it: probing happens before the child spawns, so it sits OUTSIDE the run's own timeout.
-    /// Paid at most once per host process — every probe result is cached for its lifetime.
+    /// Paid at most once per host process — every probe result is cached for its lifetime. Six seconds
+    /// since issue #1787 added Linux's fallback namespace probe (see <see cref="MaxProbesPerPlan"/>); a host
+    /// whose first namespace probe succeeds never pays the third slot.
     /// </summary>
     public static readonly TimeSpan MaxProbeCost = ProbeTimeout * MaxProbesPerPlan;
 
@@ -66,10 +74,45 @@ internal static class ScenarioSandbox
     /// from an editor does not have.</summary>
     private const string SandboxExecPath = "/usr/bin/sandbox-exec";
 
-    /// <summary>Linux network denial: a network namespace with no interfaces in it. Wrapped in a USER
-    /// namespace (<c>--map-root-user</c>) because creating a network namespace otherwise needs
+    /// <summary>Linux network denial, first choice: a network namespace with no interfaces in it. Wrapped in
+    /// a USER namespace (<c>--map-root-user</c>) because creating a network namespace otherwise needs
     /// <c>CAP_SYS_ADMIN</c>, which an editor backend does not have and must not want.</summary>
-    private static readonly string[] UnshareArguments = ["--user", "--map-root-user", "--net"];
+    internal static readonly string[] MappedNamespaceArguments = ["--user", "--map-root-user", "--net"];
+
+    /// <summary>
+    /// Linux network denial on a host that refuses the uid map (issue #1787). Ubuntu 23.10 and later
+    /// (<c>kernel.apparmor_restrict_unprivileged_userns=1</c>) let an unprivileged process CREATE a user
+    /// namespace but not write its <c>/proc/self/uid_map</c>, so <c>--map-root-user</c> fails there while
+    /// the same namespaces without it are created — and still hold a network namespace with no interfaces.
+    ///
+    /// <para>Without the map the child's uid reads as the overflow uid (<c>nobody</c>) inside the namespace,
+    /// but the kernel checks file permissions against its REAL uid, so the run directory stays writable —
+    /// pinned by <c>A_namespace_without_a_uid_map_keeps_the_run_directory_writable</c> rather than
+    /// assumed.</para>
+    /// </summary>
+    internal static readonly string[] UnmappedNamespaceArguments = ["--user", "--net"];
+
+    /// <summary>The mechanisms that can deny a Linux child the network, in the order they are preferred.</summary>
+    internal enum LinuxNetworkDenial
+    {
+        /// <summary>Nothing this host offers works; the run carries a note instead.</summary>
+        None,
+
+        /// <summary><c>unshare</c> with <see cref="MappedNamespaceArguments"/> — what shipped first.</summary>
+        MappedNamespace,
+
+        /// <summary><c>unshare</c> with <see cref="UnmappedNamespaceArguments"/> — the AppArmor-restricted
+        /// fallback.</summary>
+        UnmappedNamespace,
+
+        /// <summary>
+        /// The Landlock launcher's network rules (ABI v4, Linux 6.7+) — last, because they govern TCP bind
+        /// and connect only, where a namespace with no interfaces denies every protocol. Reached where no
+        /// namespace can be created at all: <c>unshare</c> missing, user namespaces disabled outright, or a
+        /// container whose seccomp profile refuses <c>unshare(2)</c>.
+        /// </summary>
+        Landlock,
+    }
 
     private static readonly Lazy<bool> MacSandboxAvailable = new(() =>
         OperatingSystem.IsMacOS()
@@ -79,13 +122,34 @@ internal static class ScenarioSandbox
     private static readonly Lazy<string?> UnsharePath = new(() =>
         OperatingSystem.IsLinux() ? Locate("unshare") : null);
 
-    private static readonly Lazy<bool> UnshareAvailable = new(() =>
-        UnsharePath.Value is { } unshare && Probe(unshare, [.. UnshareArguments, TruePath()]));
+    /// <summary>The network mechanism this Linux settled on, probed once per process. The fallback probe
+    /// only runs when the first choice was refused, so a host where the mapped namespace works pays for one
+    /// probe exactly as before.</summary>
+    private static readonly Lazy<LinuxNetworkDenial> LinuxNetwork = new(() =>
+        ChooseLinuxNetworkDenial(
+            () => UnsharePath.Value is { } unshare && Probe(unshare, [.. MappedNamespaceArguments, TruePath()]),
+            () => UnsharePath.Value is { } unshare && Probe(unshare, [.. UnmappedNamespaceArguments, TruePath()]),
+            OperatingSystem.IsLinux() && LandlockAvailable.Value && LinuxLandlock.AbiVersion >= LinuxLandlock.NetworkAbi));
+
+    /// <summary>
+    /// Picks the first mechanism that works, in preference order. The namespace probes are functions so a
+    /// later one is consulted only when every earlier one was refused — each costs a child process; the
+    /// Landlock answer is a kernel query that spawns nothing.
+    /// </summary>
+    internal static LinuxNetworkDenial ChooseLinuxNetworkDenial(
+        Func<bool> mappedNamespace, Func<bool> unmappedNamespace, bool landlockNetwork) =>
+        mappedNamespace() ? LinuxNetworkDenial.MappedNamespace
+        : unmappedNamespace() ? LinuxNetworkDenial.UnmappedNamespace
+        : landlockNetwork ? LinuxNetworkDenial.Landlock
+        : LinuxNetworkDenial.None;
 
     /// <summary>The hidden <c>koine</c> verb that installs a Landlock ruleset on itself and then
     /// <c>exec</c>s the real command (issue #1781). Named here rather than in the CLI because the sandbox
     /// is what COMPOSES the invocation; the command class binds its own name to this constant.</summary>
     internal const string LandlockLauncherVerb = "sandbox-landlock";
+
+    /// <summary>The launcher option that adds Landlock's network rules to its ruleset (issue #1787).</summary>
+    internal const string LandlockDenyNetworkOption = "--deny-network";
 
     /// <summary>How to invoke this same binary as the Landlock launcher, or <c>null</c> where that cannot
     /// be resolved (an embedder whose <c>koine</c> is reachable only through the host's command
@@ -100,7 +164,7 @@ internal static class ScenarioSandbox
     /// the KERNEL must speak Landlock (ABI v1, 5.13+, not disabled through <c>lsm=</c>, on an architecture
     /// whose syscall numbers are known), and the launcher that installs the ruleset must be resolvable.
     /// Unlike an unprivileged network namespace, Landlock needs no privileges and no user namespace at all,
-    /// so this stays true on the AppArmor-restricted hosts where <see cref="UnshareAvailable"/> is false.
+    /// so this stays true on hosts where <see cref="LinuxNetwork"/> finds no namespace it may create.
     /// </summary>
     private static readonly Lazy<bool> LandlockAvailable = new(() =>
         OperatingSystem.IsLinux() && LandlockLauncher.Value is { } launcher
@@ -121,7 +185,7 @@ internal static class ScenarioSandbox
     /// <see cref="FilesystemConfinementAvailable"/> for what a <c>false</c> means.</summary>
     public static bool NetworkConfinementAvailable =>
         (OperatingSystem.IsMacOS() && MacSandboxAvailable.Value)
-        || (OperatingSystem.IsLinux() && UnshareAvailable.Value);
+        || (OperatingSystem.IsLinux() && LinuxNetwork.Value != LinuxNetworkDenial.None);
 
     /// <summary>
     /// The confinement to run <paramref name="fileName"/> <paramref name="arguments"/> under, for a child
@@ -326,43 +390,11 @@ internal static class ScenarioSandbox
 
         if (OperatingSystem.IsLinux())
         {
-            // INNERMOST FIRST, and the order is load-bearing. The Landlock launcher must sit INSIDE the
-            // network namespace: a ruleset is irrevocable once installed and denies the mount and /proc
-            // writes `unshare` needs to build its namespaces, so confining first would break the wrapper
-            // that has not run yet. It must equally sit inside the `ulimit` shell added by PlanUnix.
-            if (options.RestrictFilesystem)
-            {
-                if (LandlockAvailable.Value && LandlockLauncher.Value is { } launcher)
-                {
-                    Wrap(ref file, args, launcher.FileName,
-                        [.. launcher.Arguments, "--run", runDirectory, "--"]);
-                }
-                else
-                {
-                    // Reads are unrestricted here in any case (ADR 0012): the child must load the .NET
-                    // shared framework, which does not live in its run directory.
-                    degradations.Add("Filesystem confinement was not applied: this Linux host offers no "
-                        + "mechanism the sandbox can apply without a helper, so nothing stopped the executed "
-                        + "code from reading or writing files outside its run directory.");
-                }
-            }
-
-            if (!options.DenyNetwork)
-            {
-                return;
-            }
-
-            if (!UnshareAvailable.Value)
-            {
-                degradations.Add("Network confinement was not applied: an unprivileged network namespace "
-                    + "could not be created here (unshare is missing, or unprivileged user namespaces are "
-                    + "disabled — Ubuntu 23.10 and later restrict them by default through AppArmor's "
-                    + "kernel.apparmor_restrict_unprivileged_userns), so nothing stopped the executed code "
-                    + "from opening a connection.");
-                return;
-            }
-
-            Wrap(ref file, args, UnsharePath.Value!, UnshareArguments);
+            PlanLinux(
+                ref file, args, runDirectory, options, degradations,
+                LandlockAvailable.Value ? LandlockLauncher.Value : null,
+                options.DenyNetwork ? LinuxNetwork.Value : LinuxNetworkDenial.None,
+                UnsharePath.Value);
             return;
         }
 
@@ -370,6 +402,97 @@ internal static class ScenarioSandbox
             + "mechanism the sandbox knows how to use, so the run kept its resource ceilings, its process "
             + "isolation and its wall-clock deadline.");
     }
+
+    /// <summary>
+    /// Linux's half of <see cref="PlanUnixIsolation"/>, over facts the caller has already settled — the
+    /// Landlock launcher (<c>null</c> when this kernel cannot install a ruleset), the network mechanism
+    /// probing chose, and where <c>unshare</c> lives — so the composition can be asserted on any host.
+    /// </summary>
+    internal static void PlanLinux(
+        ref string file,
+        List<string> args,
+        string runDirectory,
+        ScenarioSandboxOptions options,
+        List<string> degradations,
+        (string FileName, IReadOnlyList<string> Arguments)? landlockLauncher,
+        LinuxNetworkDenial network,
+        string? unshare)
+    {
+        // INNERMOST FIRST, and the order is load-bearing. The Landlock launcher must sit INSIDE the
+        // network namespace: a ruleset is irrevocable once installed and denies the mount and /proc
+        // writes `unshare` needs to build its namespaces, so confining first would break the wrapper
+        // that has not run yet. It must equally sit inside the `ulimit` shell added by PlanUnix.
+        bool landlockFilesystem = options.RestrictFilesystem && landlockLauncher is not null;
+        bool landlockNetwork = options.DenyNetwork && network == LinuxNetworkDenial.Landlock
+            && landlockLauncher is not null;
+
+        if (options.RestrictFilesystem && !landlockFilesystem)
+        {
+            // Reads are unrestricted here in any case (ADR 0012): the child must load the .NET
+            // shared framework, which does not live in its run directory.
+            degradations.Add("Filesystem confinement was not applied: this Linux host offers no "
+                + "mechanism the sandbox can apply without a helper, so nothing stopped the executed "
+                + "code from reading or writing files outside its run directory.");
+        }
+
+        if (landlockLauncher is { } launcher && (landlockFilesystem || landlockNetwork))
+        {
+            // ONE launcher for both halves: a second ruleset would only stack on the first.
+            List<string> launcherArguments = [.. launcher.Arguments];
+            if (landlockFilesystem)
+            {
+                launcherArguments.AddRange(["--run", runDirectory]);
+            }
+
+            if (landlockNetwork)
+            {
+                launcherArguments.Add(LandlockDenyNetworkOption);
+            }
+
+            launcherArguments.Add("--");
+            Wrap(ref file, args, launcher.FileName, launcherArguments);
+        }
+
+        if (landlockNetwork)
+        {
+            degradations.Add(LinuxLandlockNetworkNote);
+            return;
+        }
+
+        if (!options.DenyNetwork)
+        {
+            return;
+        }
+
+        IReadOnlyList<string>? namespaceArguments = network switch
+        {
+            LinuxNetworkDenial.MappedNamespace => MappedNamespaceArguments,
+            LinuxNetworkDenial.UnmappedNamespace => UnmappedNamespaceArguments,
+            _ => null,
+        };
+
+        if (namespaceArguments is null || unshare is null)
+        {
+            degradations.Add(LinuxNetworkNote);
+            return;
+        }
+
+        Wrap(ref file, args, unshare, namespaceArguments);
+    }
+
+    /// <summary>The note a Linux host gets when only Landlock's network rules were available: they are real
+    /// confinement, but of TCP alone, and a run that looked fully network-confined would overstate it.</summary>
+    internal const string LinuxLandlockNetworkNote =
+        "Network confinement was partial: no network namespace could be created here, so the sandbox fell "
+        + "back to Landlock's network rules, which deny explicit TCP bind and connect but leave UDP, Unix "
+        + "sockets and other protocols open to the executed code.";
+
+    /// <summary>The note a Linux host gets when no network mechanism the sandbox may use works here.</summary>
+    internal const string LinuxNetworkNote =
+        "Network confinement was not applied: an unprivileged network namespace could not be created here "
+        + "(unshare is missing, or unprivileged user namespaces are disabled) and this kernel offers no "
+        + "Landlock network rules (ABI v4, Linux 6.7+), so nothing stopped the executed code from opening "
+        + "a connection.";
 
     /// <summary>Makes <paramref name="launcher"/> the command, with the previous command and its arguments
     /// appended after <paramref name="launcherArguments"/> — the shape every one of these wrappers takes.</summary>

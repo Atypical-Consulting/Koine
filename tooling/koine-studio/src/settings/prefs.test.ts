@@ -1306,6 +1306,22 @@ describe("mountPreferencesPane", () => {
         handle.destroy();
     });
 
+    it("forwards the host's approved-agent list to the Assistant section (ADR 0027)", async () => {
+        const listApprovedAgents = vi.fn(async () => [
+            { fingerprint: "fp123456789", label: "Goose", program: "/opt/goose", root: "/work" },
+        ]);
+        const handle = mountPreferencesPane(host, {
+            onChange: () => {},
+            canHostAgents: true,
+            approvedAgents: { listApprovedAgents, revokeApprovedAgent: async () => {} },
+        });
+        await settle();
+        const list = host.querySelector<HTMLUListElement>('ul[aria-label="Approved agents"]')!;
+        expect(list.closest<HTMLElement>(".koi-set-row")!.hidden).toBe(false);
+        await vi.waitFor(() => expect(list.textContent).toContain("/opt/goose"));
+        handle.destroy();
+    });
+
     it("destroy clears the container and tears down the MCP code view", () => {
         const handle = mountPreferencesPane(host, noopCb);
         // The MCP recipe is a read-only CodeMirror view (createJsonView) mounted inside the pane.

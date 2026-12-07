@@ -92,7 +92,12 @@ export function isLocalProviderUrl(baseUrl: string): boolean {
 let anthropicPromise: Promise<typeof AnthropicSdk> | null = null;
 let openaiPromise: Promise<typeof OpenAiSdk> | null = null;
 
+/** The web build hosts no assistant (#1970, ADR 0022). Each loader below checks `__KOINE_WEB__` before
+ *  its `import()`, so the web bundle contains neither SDK — the check folds to a constant at build time. */
+const NO_WEB_ASSISTANT = 'The web build of Koine Studio has no AI assistant; use Studio Desktop.';
+
 async function loadAnthropic(): Promise<typeof AnthropicSdk> {
+  if (__KOINE_WEB__) throw new Error(NO_WEB_ASSISTANT);
   if (!anthropicPromise) {
     anthropicPromise = import('@anthropic-ai/sdk').then((m) => m.default);
     // Don't cache a rejected import — null it so a retry re-imports (e.g. after the network recovers).
@@ -104,6 +109,7 @@ async function loadAnthropic(): Promise<typeof AnthropicSdk> {
 }
 
 async function loadOpenAi(): Promise<typeof OpenAiSdk> {
+  if (__KOINE_WEB__) throw new Error(NO_WEB_ASSISTANT);
   if (!openaiPromise) {
     openaiPromise = import('openai').then((m) => m.default);
     openaiPromise.catch(() => {

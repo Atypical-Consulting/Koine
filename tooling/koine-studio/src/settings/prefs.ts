@@ -33,7 +33,7 @@ import { buildAboutSection } from "@/settings/prefsSections/about";
 import { buildEditorSection } from "@/settings/prefsSections/editor";
 import { buildKeyboardSection } from "@/settings/prefsSections/keyboard";
 import { buildOutputSection } from "@/settings/prefsSections/output";
-import { buildAssistantSection } from "@/settings/prefsSections/assistant";
+import { buildAssistantSection, type AssistantDeps } from "@/settings/prefsSections/assistant";
 import { buildMcpSection } from "@/settings/prefsSections/mcp";
 import { buildAdvancedSection } from "@/settings/prefsSections/advanced";
 
@@ -74,6 +74,11 @@ export interface PrefsCallbacks {
      * When false or omitted the "Terminal shell args" Advanced row is hidden.
      */
     hasIntegratedTerminal?: boolean;
+
+    /** ACP agent hosting (Tauri desktop only): the Assistant section's agent picker and approvals list.
+     *  Omitted hides both. */
+    canHostAgents?: AssistantDeps["canHostAgents"];
+    approvedAgents?: AssistantDeps["approvedAgents"];
 
     /** Return the remembered workspace root's display name (for Settings), or null if not yet set. */
     workspaceRootName?: () => Promise<string | null>;
@@ -260,7 +265,7 @@ export function mountPreferencesPane(
     // the on-open secret back-fill (backfillSecret) — extracted whole into prefsSections/assistant.ts
     // (#987 task 6).
 
-    const assistant = buildAssistantSection(sectionCtx);
+    const assistant = buildAssistantSection(sectionCtx, cb);
 
     // --- MCP server (Settings → MCP) -------------------------------------------
     // Construction + control wiring — including the sidecar start/stop lifecycle, the copy-confirmation
@@ -357,12 +362,17 @@ export function mountPreferencesPane(
             icon: ICON.output,
             panel: output.panel,
         },
-        {
-            id: "assistant",
-            label: "Assistant",
-            icon: ICON.assistant,
-            panel: assistant.panel,
-        },
+        // The web build ships no assistant (#1970): no Assistant category, so no API-key field either.
+        ...(__KOINE_WEB__
+            ? []
+            : [
+                  {
+                      id: "assistant",
+                      label: "Assistant",
+                      icon: ICON.assistant,
+                      panel: assistant.panel,
+                  } as const,
+              ]),
         { id: "mcp", label: "MCP", icon: ICON.mcp, panel: mcp.panel },
         {
             id: "advanced",

@@ -10,6 +10,12 @@ namespace Koine.Compiler.Emit;
 /// interface is discovered by the <see cref="EmitterLoader"/> from an assembly named in
 /// <c>koine.config</c>'s <c>emitters</c> key, exactly mirroring how
 /// <see cref="Koine.Compiler.Semantics.AnalyzerLoader"/> discovers analyzers.</para>
+///
+/// <para><b>An external provider is trusted code.</b> It is loaded into a collectible
+/// <see cref="Koine.Compiler.Extensions.KoineExtensionLoadContext"/>, which gives dependency isolation
+/// and unload, not a security or resource boundary: the provider and the emitter it builds run with
+/// the host's full authority, and the host neither bounds their CPU or memory nor stops one that never
+/// returns (ADR 0011, ADR 0020, #1939). Only load providers you trust.</para>
 /// </summary>
 public interface IEmitterProvider
 {

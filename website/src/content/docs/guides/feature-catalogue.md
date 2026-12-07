@@ -10,6 +10,12 @@ and a pointer into the canonical
 [`templates/pizzeria`](https://github.com/Atypical-Consulting/Koine/tree/main/templates/pizzeria)
 template). Tables are grouped by capability. Each family links to its reference page for the full story.
 
+:::note[Other targets]
+The "Emits" column describes the C# reference target. Which of these constructs the TypeScript, Python,
+PHP, Rust, Java and Kotlin targets emit today is mapped, with evidence, in the
+[target feature matrix](/Koine/reference/target-feature-matrix/).
+:::
+
 :::tip
 Everything in `templates/pizzeria/*.koi` exercises **every row below**. The fastest way to learn a
 construct is to grep its demo location and read the surrounding `.koi`, then look at the matching file
