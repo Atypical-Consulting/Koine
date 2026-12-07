@@ -725,7 +725,13 @@ public sealed partial class PhpEmitter
 
         // PHP 8.1 floor: readonly *properties* are 8.1, readonly *classes* are 8.2 — so the class
         // is a plain `final class` and immutability comes from the `public readonly` promoted props.
-        sb.Append("final class ").Append(name).Append('\n');
+        sb.Append("final class ").Append(name);
+        if (kind == DddKind.IntegrationEvent)
+        {
+            sb.Append(" implements \\Koine\\Runtime\\IntegrationEvent");
+        }
+
+        sb.Append('\n');
         sb.Append("{\n");
 
         // Defaulted/optional members move last so PHP never sees a required parameter after an

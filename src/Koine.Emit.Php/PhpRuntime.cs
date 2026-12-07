@@ -320,12 +320,22 @@ internal static class PhpRuntime
         "{\n" +
         "}\n";
 
+    /// <summary>Marker interface implemented by every integration event (#2135); appended only when one exists.</summary>
+    private const string IntegrationEventInterface =
+        "\n" +
+        "/**\n" +
+        " * Marker for a published-language integration event that crosses a context boundary.\n" +
+        " */\n" +
+        "interface IntegrationEvent\n" +
+        "{\n" +
+        "}\n";
+
     /// <summary>
     /// The runtime source, with the optional marker interfaces appended only when the model uses them
     /// (so a model without the construct keeps byte-identical output).
     /// </summary>
-    public static string Compose(bool aggregateRoot) =>
-        Source + (aggregateRoot ? AggregateRootInterface : "");
+    public static string Compose(bool aggregateRoot, bool integrationEvent) =>
+        Source + (aggregateRoot ? AggregateRootInterface : "") + (integrationEvent ? IntegrationEventInterface : "");
 
     /// <summary>
     /// A minimal PSR-4 <c>composer.json</c> for the generated package.

@@ -77,7 +77,9 @@ public sealed partial class PhpEmitter : IEmitter
         var files = new List<EmittedFile>();
 
         // 1. Runtime support files, emitted once at the output root.
-        files.Add(new EmittedFile(PhpRuntime.FileName, PhpRuntime.Compose(emit.RootEntities.Count > 0)));
+        files.Add(new EmittedFile(PhpRuntime.FileName, PhpRuntime.Compose(
+            emit.RootEntities.Count > 0,
+            model.Contexts.Any(c => c.AllTypeDecls().OfType<IntegrationEventDecl>().Any()))));
         files.Add(new EmittedFile("composer.json", PhpRuntime.ComposerJson));
         files.Add(new EmittedFile("phpstan.neon", PhpRuntime.PhpStanNeon));
 

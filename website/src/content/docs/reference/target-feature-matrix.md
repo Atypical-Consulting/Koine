@@ -31,7 +31,7 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
 | **TypeScript** | 32 | 7 | 0 | 6 | 0 | 71% |
 | **Python** | 32 | 6 | 0 | 7 | 0 | 71% |
-| **PHP** | 31 | 5 | 0 | 9 | 0 | 69% |
+| **PHP** | 32 | 4 | 0 | 9 | 0 | 71% |
 | **Rust** | 17 | 12 | 0 | 16 | 0 | 38% |
 | **Java** | 27 | 11 | 0 | 7 | 0 | 60% |
 | **Kotlin** | 13 | 14 | 8 | 10 | 0 | 29% |
@@ -74,7 +74,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [A03](#ev-a03) | Read models + projection | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A04](#ev-a04) | Queries + handler seam | ✅ | 🟡 [#2106](https://github.com/Atypical-Consulting/Koine/issues/2106) | ✅ | ✅ | 🟡 [#2160](https://github.com/Atypical-Consulting/Koine/issues/2160) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A05](#ev-a05) | Policies | ✅ | ✅ | ✅ | ✅ | ❌ [#2161](https://github.com/Atypical-Consulting/Koine/issues/2161) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
-| [A06](#ev-a06) | Integration events (+ marker) | ✅ | ✅ | 🟡 [#2117](https://github.com/Atypical-Consulting/Koine/issues/2117) | 🟡 [#2135](https://github.com/Atypical-Consulting/Koine/issues/2135) | 🟡 [#2162](https://github.com/Atypical-Consulting/Koine/issues/2162) | 🟡 [#2187](https://github.com/Atypical-Consulting/Koine/issues/2187) | 🟡 [#2206](https://github.com/Atypical-Consulting/Koine/issues/2206) |
+| [A06](#ev-a06) | Integration events (+ marker) | ✅ | ✅ | 🟡 [#2117](https://github.com/Atypical-Consulting/Koine/issues/2117) | ✅ | 🟡 [#2162](https://github.com/Atypical-Consulting/Koine/issues/2162) | 🟡 [#2187](https://github.com/Atypical-Consulting/Koine/issues/2187) | 🟡 [#2206](https://github.com/Atypical-Consulting/Koine/issues/2206) |
 | [A07](#ev-a07) | Publish clause (`IntegrationEvents`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [A08](#ev-a08) | Subscribers (`IHandle<Event>`) | ✅ | ✅ | ❌ [#2118](https://github.com/Atypical-Consulting/Koine/issues/2118) | ✅ | ❌ [#2163](https://github.com/Atypical-Consulting/Koine/issues/2163) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A09](#ev-a09) | Concrete application layer (`--layers application`) | ✅ | ❌ [#2107](https://github.com/Atypical-Consulting/Koine/issues/2107) | ❌ [#2119](https://github.com/Atypical-Consulting/Koine/issues/2119) | ❌ [#2136](https://github.com/Atypical-Consulting/Koine/issues/2136) | ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164) | ❌ [#2188](https://github.com/Atypical-Consulting/Koine/issues/2188) | ❌ [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207) |
@@ -443,7 +443,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **C#**: `CSharpEmitter.cs :: EmitIntegrationEvent; CSharpEmitter.Runtime.cs :: EmitIntegrationEventInterface`; proven by `R14IntegrationEventsTests.Integration_event_emits_a_record_with_the_runtime_marker`.
 - **TypeScript** ✅: readonly class; no marker needed under structural typing.
 - **Python** 🟡 [#2117](https://github.com/Atypical-Consulting/Koine/issues/2117): emitted as a plain event; no `IntegrationEvent` marker base.
-- **PHP** 🟡 [#2135](https://github.com/Atypical-Consulting/Koine/issues/2135): no `IntegrationEvent` marker interface.
+- **PHP** ✅: integration events implement the runtime `IntegrationEvent` marker interface; PhpParityBatch1Tests.
 - **Rust** 🟡 [#2162](https://github.com/Atypical-Consulting/Koine/issues/2162): no marker; integration events join the `DomainEvent` enum.
 - **Java** 🟡 [#2187](https://github.com/Atypical-Consulting/Koine/issues/2187): records `implements DomainEvent`; no `IntegrationEvent` marker.
 - **Kotlin** 🟡 [#2206](https://github.com/Atypical-Consulting/Koine/issues/2206): emitted as a `DomainEvent` subtype; no `IntegrationEvent` marker.

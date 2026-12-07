@@ -184,4 +184,25 @@ public class PhpParityBatch1Tests
         await Snapshot.Match(text, "Snapshots");
         TypeChecks(files);
     }
+
+    // #2135
+    [Fact]
+    public async Task Integration_event_implements_the_IntegrationEvent_marker()
+    {
+        var files = Emit("""
+            context Ordering {
+              integration event OrderPlaced { orderId: String }
+              event OrderOpened { orderId: String }
+            }
+            """);
+        var text = Render(files, withRuntime: true);
+        text.ShouldContain("final class OrderPlaced implements \\Koine\\Runtime\\IntegrationEvent");
+        text.ShouldContain("final class OrderOpened\n");
+        await Snapshot.Match(Render(files), "Snapshots");
+        RunDriver(files, """
+            if (!(new Koine\Ordering\Events\OrderPlaced('o') instanceof Koine\Runtime\IntegrationEvent)) { fwrite(STDERR, "no marker\n"); exit(1); }
+            if (new Koine\Ordering\Events\OrderOpened('o') instanceof Koine\Runtime\IntegrationEvent) { fwrite(STDERR, "domain event marked\n"); exit(1); }
+            """);
+        TypeChecks(files);
+    }
 }
