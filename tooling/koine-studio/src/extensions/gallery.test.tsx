@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/preact';
 import { axe } from 'vitest-axe';
 import { loadExtensionGrants } from '@/extensions/capabilities';
 import { installedContributions, withContributions } from '@/extensions/contributions';
-import { BUNDLED_CATALOGUE, fetchRegistryCatalogue, parseRegistryIndex } from '@/extensions/catalogue';
+import { BUNDLED_CATALOGUE, fetchRegistryCatalogue, parseRegistryIndex, verifyArtifact } from '@/extensions/catalogue';
 import { GalleryPage } from '@/extensions/GalleryPage';
 import {
   compareVersions,
@@ -301,5 +301,84 @@ describe('the registry source (#2237)', () => {
 
     expect((await fetchRegistryCatalogue('https://registry.test/index.json', ok)).map((e) => e.id)).toEqual(['remote-only']);
     await expect(fetchRegistryCatalogue('https://registry.test/index.json', down)).rejects.toThrow('503');
+  });
+});
+
+describe('registry install integrity (#2257)', () => {
+  // SHA-256('abc'), the FIPS 180-2 test vector — an independent expected value, not one recomputed here.
+  const ABC = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+  const url = 'https://raw.githubusercontent.com/Atypical-Consulting/koine-extensions/main/artifacts/signed-2.0.0.zip';
+  const published = (sha256: string) =>
+    parseRegistryIndex({
+      extensions: [
+        {
+          id: 'signed',
+          version: '2.0.0',
+          apiVersion: '0.1.0',
+          name: 'Signed',
+          license: 'MIT',
+          artifact: 'artifacts/signed-2.0.0.zip',
+          sha256,
+          capabilities: [netFetch],
+        },
+      ],
+    })[0];
+  const serving = (body: BodyInit | null, status = 200) =>
+    vi.fn(async (input: RequestInfo | URL) => {
+      if (input !== url) throw new TypeError("not the entry's artifact URL");
+      return new Response(body, { status });
+    });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps the artifact URL, resolved against the index, and the pinned digest', () => {
+    expect(published(ABC)).toMatchObject({ artifact: url, sha256: ABC });
+  });
+
+  it('accepts an archive whose SHA-256 matches the index, in either case', async () => {
+    await expect(verifyArtifact(published(ABC), serving('abc'))).resolves.toBeUndefined();
+    await expect(verifyArtifact(published(ABC.toUpperCase()), serving('abc'))).resolves.toBeUndefined();
+  });
+
+  it('refuses a mismatched archive with the CLI\'s integrity message', async () => {
+    await expect(verifyArtifact(published(ABC), serving('abd'))).rejects.toThrow(
+      `Integrity check failed: '${url}' has SHA-256 a52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9, expected ${ABC}.`,
+    );
+  });
+
+  it('refuses an unreachable archive and a non-OK response, as the CLI does', async () => {
+    const offline = vi.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    await expect(verifyArtifact(published(ABC), offline)).rejects.toThrow(`Downloading '${url}' failed: Failed to fetch`);
+    await expect(verifyArtifact(published(ABC), serving('gone', 404))).rejects.toThrow(`Downloading '${url}' failed: HTTP 404.`);
+  });
+
+  it('refuses an archive over the CLI\'s size cap without reading it', async () => {
+    const huge = vi.fn(async () => new Response('x', { headers: { 'content-length': String(129 * 1024 * 1024) } }));
+    await expect(verifyArtifact(published(ABC), huge)).rejects.toThrow('larger than the 134217728-byte limit');
+  });
+
+  it('writes nothing from the gallery when the archive does not match', async () => {
+    vi.stubGlobal('fetch', serving('tampered'));
+    render(<GalleryPage catalogue={[]} host={desktop} remote={async () => [published(ABC)]} />);
+
+    fireEvent.click(await screen.findByText('Signed'));
+    fireEvent.click(screen.getByRole('button', { name: 'Grant access and install' }));
+
+    expect((await screen.findByText(/Integrity check failed/)).textContent).toContain('Nothing was installed.');
+    expect(loadInstalled()).toEqual({});
+    expect(loadExtensionGrants()).toEqual({});
+  });
+
+  it('writes nothing from the gallery when the archive cannot be downloaded', async () => {
+    vi.stubGlobal('fetch', serving('gone', 503));
+    render(<GalleryPage catalogue={[]} host={desktop} remote={async () => [published(ABC)]} />);
+
+    fireEvent.click(await screen.findByText('Signed'));
+    fireEvent.click(screen.getByRole('button', { name: 'Grant access and install' }));
+
+    expect((await screen.findByText(/failed: HTTP 503/)).textContent).toContain('Nothing was installed.');
+    expect(loadInstalled()).toEqual({});
   });
 });

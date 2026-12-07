@@ -38,6 +38,10 @@ export interface GalleryEntry {
   capabilities?: readonly CapabilityDeclaration[];
   /** The manifest's `contributes` object, kept verbatim. */
   contributes?: Readonly<Record<string, readonly unknown[] | undefined>>;
+  /** Registry entries only (#2257): the archive's SHA-256 the index pins, checked before install. */
+  sha256?: string;
+  /** Registry entries only: the archive's absolute URL, under the index's own folder. */
+  artifact?: string;
 }
 
 /** What the current host can run (a slice of the `Platform` port). */

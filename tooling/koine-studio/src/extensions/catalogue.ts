@@ -63,6 +63,8 @@ function toEntry(raw: unknown, indexUrl: string): GalleryEntry | null {
     license: typeof license === 'string' ? license : '',
     capabilities,
     contributes: lists as GalleryEntry['contributes'],
+    sha256,
+    artifact: new URL(artifact as string, indexUrl).href,
   };
 }
 
@@ -82,6 +84,33 @@ export async function fetchRegistryCatalogue(url = REGISTRY_INDEX_URL, fetchImpl
   const res = await fetchImpl(url);
   if (!res.ok) throw new Error(`The extension registry answered HTTP ${res.status}.`);
   return parseRegistryIndex(await res.json(), url);
+}
+
+/** The CLI's download cap: Koine.Compiler's SafeArchiveExtractor.DefaultMaxArchiveBytes. */
+export const MAX_ARCHIVE_BYTES = 128 * 1024 * 1024;
+
+const hex = (digest: ArrayBuffer) => Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+
+/** Download a registry entry's archive and check its SHA-256 against the digest the index pins: the rule
+ *  `koine ext install` applies (RemoteExtensionCatalogue.DownloadAsync, then ExtensionInstaller's
+ *  integrity check), with the same messages. Rejects on an unreachable archive, a non-OK response, one
+ *  over {@link MAX_ARCHIVE_BYTES}, or a digest mismatch; the caller writes nothing until it resolves. */
+export async function verifyArtifact(entry: GalleryEntry, fetchImpl: typeof fetch = fetch): Promise<void> {
+  const { id, artifact, sha256 } = entry;
+  if (!artifact || !sha256) throw new Error(`Extension '${id}' has no .zip or .tar artifact under the registry's folder.`);
+  let bytes: ArrayBuffer;
+  try {
+    const res = await fetchImpl(artifact);
+    if (!res.ok) throw new Error(`HTTP ${res.status}.`);
+    const tooLarge = new Error(`The response is larger than the ${MAX_ARCHIVE_BYTES}-byte limit.`);
+    if (Number(res.headers.get('content-length')) > MAX_ARCHIVE_BYTES) throw tooLarge;
+    bytes = await res.arrayBuffer();
+    if (bytes.byteLength > MAX_ARCHIVE_BYTES) throw tooLarge;
+  } catch (e) {
+    throw new Error(`Downloading '${artifact}' failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const actual = hex(await crypto.subtle.digest('SHA-256', bytes));
+  if (actual !== sha256.toLowerCase()) throw new Error(`Integrity check failed: '${artifact}' has SHA-256 ${actual}, expected ${sha256}.`);
 }
 
 /** Merge sources by id, a later source's entry replacing an earlier one's (the registry wins). */
