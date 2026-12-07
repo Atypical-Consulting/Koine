@@ -1,0 +1,193 @@
+---
+title: "Authoring a declarative extension"
+description: "The koine-extension.json manifest: what a declarative Koine extension can contribute, the rules it is validated against, and the KOI5001–KOI5009 diagnostics."
+---
+
+:::note
+This is **Stage 0** of Koine's extension system ([#1936](https://github.com/Atypical-Consulting/Koine/issues/1936)).
+You can write and validate an extension today, and Studio's registries already merge contributions,
+but there is no gallery or install flow yet. That arrives with the registry
+([#1941](https://github.com/Atypical-Consulting/Koine/issues/1941)).
+:::
+
+A Koine extension is a **folder of data**: a `koine-extension.json` manifest plus the files it points
+at. It contributes declarative things, such as themes, snippets, starter templates, palette commands,
+settings, MCP servers, export presets and diagnostic severity profiles. It never contains code, so the
+same extension loads the same way in the desktop app, the browser tab and the `koine` CLI.
+[ADR 0020](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0020-declarative-first-extension-model.md)
+records why this tier comes first.
+
+## The manifest
+
+The manifest sits at the root of the extension folder. Its shape is published as
+[`extensions/koine-extension.schema.json`](https://github.com/Atypical-Consulting/Koine/blob/main/extensions/koine-extension.schema.json);
+point `$schema` at it to get editor completion.
+
+```json
+{
+  "$schema": "https://koine.dev/extensions/koine-extension.schema.json",
+  "id": "acme-dark",
+  "name": "Acme Dark",
+  "version": "1.2.0",
+  "apiVersion": "0.1.0",
+  "description": "A dark theme tuned for long modelling sessions.",
+  "license": "MIT",
+  "author": "Acme",
+  "capabilities": [],
+  "contributes": {}
+}
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `id` | yes | Lowercase kebab-case (`^[a-z0-9][a-z0-9-]*$`). **Must equal the folder name.** |
+| `name` | yes | Display name. |
+| `version` | yes | The extension's own semantic version. |
+| `apiVersion` | yes | The semver extension-API version the manifest targets. Use `0.1.0`. |
+| `description` | yes | One paragraph. |
+| `license` | yes | An SPDX identifier. |
+| `author`, `repository`, `icon`, `tags` | no | Gallery metadata. |
+| `capabilities` | no | What the extension asks to reach (see [Capabilities](#capabilities)). Defaults to `[]`. |
+| `contributes` | no | The contributions, one key per kind. Defaults to `{}`. |
+
+Every object in the manifest is closed (`additionalProperties: false`). A key the schema does not list
+is an error, not something Koine quietly ignores.
+
+## Contribution kinds
+
+Each `contributes` key adds entries to one Studio registry. Contributions are **additive only**: an
+extension cannot remove or override a built-in. Entries from several extensions follow the built-ins,
+ordered by extension id.
+
+### `themes`
+
+```json
+"themes": [{ "id": "acme-dark", "label": "Acme Dark", "path": "./themes/acme-dark.json" }]
+```
+
+`path` names the theme's token file inside the extension folder. A theme must satisfy the
+Concept-Colors contract of
+[ADR 0004](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0004-concept-colors-single-palette-and-lsp-kind-modifiers.md).
+
+### `snippets`
+
+```json
+"snippets": [{ "language": "koine", "path": "./snippets/aggregates.json" }]
+```
+
+Editor snippets for one language, in the familiar `prefix` / `body` / `description` file format.
+
+### `templates`
+
+```json
+"templates": [{ "path": "./templates/subscriptions" }]
+```
+
+`path` names a folder that holds an **unmodified** [`template.json`](/Koine/reference/templates/) and
+its `.koi` files, exactly like a folder under the repository's `templates/`.
+
+### `commands`
+
+```json
+"commands": [{ "id": "acme-dark.check", "title": "Acme: Check the model", "runs": "check", "args": {} }]
+```
+
+A ⌘K palette entry. It carries no code: `runs` names an **existing** Studio command (`check`,
+`format`, `toggle-theme`, `export-diagram-svg`, …) and `args` is an optional object passed to it. That
+boundary keeps the tier declarative.
+
+### `settings`
+
+```json
+"settings": [
+  { "key": "acme-dark.compactMode", "type": "boolean", "default": false, "label": "Compact mode", "group": "appearance" }
+]
+```
+
+`type` is `boolean`, `number`, `string` or `enum` (with an `enum` list). Every key **must start with
+the extension id and a dot**, so two extensions can never collide on a setting.
+
+### `mcpServers`
+
+```json
+"mcpServers": [{ "id": "acme-mcp", "label": "Acme MCP", "command": "npx", "args": ["-y", "@acme/mcp"] }]
+```
+
+An MCP server Studio can launch, described as a command and its arguments. Pair it with a
+`process:exec` capability that names the same command.
+
+### `exportPresets`
+
+```json
+"exportPresets": [{ "id": "acme-png", "label": "Acme PNG (3x)", "format": "png", "options": { "scale": 3 } }]
+```
+
+A named option bundle over one of the existing diagram export formats: `svg`, `png` or `plantuml`.
+
+### `severityProfiles`
+
+```json
+"severityProfiles": [{ "id": "acme-strict", "label": "Acme strict", "rules": { "KOI1203": "error" } }]
+```
+
+Maps diagnostic codes to `none`, `hidden`, `info`, `warning` or `error`, the same values as the
+`[diagnostics]` section of `koine.config`.
+
+### Reserved: executable kinds
+
+`analyzers`, `emitters`, `panels`, `diagramRenderers` and `languageServers` are **reserved** for the
+executable tier ([ADR 0025](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0025-executable-extensions-run-as-core-wasm-behind-a-default-deny-abi.md)).
+That tier is **not supported yet**. A manifest that uses one of these keys fails validation with
+`KOI5006` and a message that says the kind is reserved. You get a clear error instead of an extension
+that silently does nothing.
+
+## Capabilities
+
+```json
+"capabilities": [
+  { "kind": "process:exec", "command": "npx", "args": ["-y", "@acme/mcp"], "description": "Launches the Acme MCP server." }
+]
+```
+
+| Kind | Scoped by |
+|---|---|
+| `fs:read`, `fs:write` | `paths`: globs relative to the workspace |
+| `net:fetch` | `hosts`: a host allowlist |
+| `process:exec` | `command` and `args` |
+| `settings:write` | `keyPrefixes` |
+
+Every capability is deny-by-default. In Stage 0 Koine checks that each `kind` is known and grants
+nothing, because nothing declarative needs a grant. Granting, the never-raised `apiVersion` floor and
+the approval UI belong to Stage 1 ([#1939](https://github.com/Atypical-Consulting/Koine/issues/1939)).
+`description` is shown to the user as plain text, attributed to you.
+
+## Validation
+
+Run the validator on one extension folder, or on a folder of extension folders:
+
+```bash
+koine ext validate ./acme-dark
+koine ext validate ./extensions
+```
+
+It prints each problem as `file:line:column: error KOI50xx: message` and exits `1` if there is any
+error. These are the rules:
+
+| Code | Rule |
+|---|---|
+| `KOI5001` | `id` must be lowercase kebab-case and equal the folder name. |
+| `KOI5002` | `version` and `apiVersion` must be valid semantic versions. |
+| `KOI5003` | Every `path` must resolve **inside** the extension folder. `..` traversal, absolute paths and symlinks that lead out are rejected, through the same [containment primitive](/Koine/extensions/path-containment/) the rest of Koine uses. |
+| `KOI5004` | A command's `runs` must name an existing command. |
+| `KOI5005` | A setting's `key` must be prefixed with `<id>.`. |
+| `KOI5006` | A `contributes` key must be one of the eight kinds above. Reserved executable kinds say so. |
+| `KOI5007` | Two contributions of the same kind cannot share an `id` (or a setting `key`). |
+| `KOI5008` | A capability's `kind` must be one of the five kinds above. |
+| `KOI5009` | The folder must hold a readable `koine-extension.json` that parses and has every required field. |
+
+## A complete example
+
+[`extensions/examples/acme-dark`](https://github.com/Atypical-Consulting/Koine/tree/main/extensions/examples/acme-dark)
+uses every contribution kind and the asset files they reference. CI validates it on every build, along
+with the schema itself. A good way to start is to copy that folder, rename it, and change the `id`
+to match.

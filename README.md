@@ -750,6 +750,14 @@ emitters = ./build/Acme.GoEmitter.dll
   `./scripts/install-mcp/install-mcp.sh` (or `.ps1` / `.cmd`) packs, installs, and registers the stdio
   server with **Claude Desktop** in one step. Full tool list + the HTTP recipe in the
   [MCP guide](https://atypical-consulting.github.io/Koine/guides/mcp-server/).
+- **Declarative extensions.** A `koine-extension.json` manifest
+  ([schema](extensions/koine-extension.schema.json)) lets a third party contribute themes, snippets,
+  starter templates, palette commands, settings, MCP servers, export presets and severity profiles as
+  pure data, with no code. `koine ext validate <folder>` checks it (id equals folder, semver, path
+  containment, namespaced settings, `KOI5001`–`KOI5009`), and Studio's registries merge the
+  contributions after their built-ins. Executable kinds are reserved and rejected for now. See
+  [Authoring an extension](https://atypical-consulting.github.io/Koine/extensions/authoring/) and the
+  worked example in [`extensions/examples/acme-dark`](extensions/examples/acme-dark).
 
 ## Koine in the AI workflow
 
