@@ -364,7 +364,7 @@ describe('registry install integrity (#2257)', () => {
     render(<GalleryPage catalogue={[]} host={desktop} remote={async () => [published(ABC)]} />);
 
     fireEvent.click(await screen.findByText('Signed'));
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access and install' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Install disabled' }));
 
     expect((await screen.findByText(/Integrity check failed/)).textContent).toContain('Nothing was installed.');
     expect(loadInstalled()).toEqual({});
@@ -376,9 +376,34 @@ describe('registry install integrity (#2257)', () => {
     render(<GalleryPage catalogue={[]} host={desktop} remote={async () => [published(ABC)]} />);
 
     fireEvent.click(await screen.findByText('Signed'));
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access and install' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Install disabled' }));
 
     expect((await screen.findByText(/failed: HTTP 503/)).textContent).toContain('Nothing was installed.');
     expect(loadInstalled()).toEqual({});
+  });
+
+  it('lands a verified remote install disabled, enabling it only once the user consents', async () => {
+    vi.stubGlobal('fetch', serving('abc'));
+    render(<GalleryPage catalogue={[]} host={desktop} remote={async () => [published(ABC)]} />);
+
+    fireEvent.click(await screen.findByText('Signed'));
+    expect(screen.queryByRole('button', { name: 'Grant access and install' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Install disabled' }));
+
+    await screen.findByText(/Installed Signed, disabled until you grant its access/);
+    expect(loadInstalled().signed.enabled).toBe(false);
+    expect(loadExtensionGrants()).toEqual({});
+
+    fireEvent.click(screen.getByRole('button', { name: 'Grant access to Signed' }));
+    expect(loadInstalled().signed.enabled).toBe(true);
+    expect(loadExtensionGrants().signed).toEqual([{ kind: 'net:fetch', hosts: ['api.acme.dev'] }]);
+  });
+
+  it('never enables a registry entry at install, even a capability-free one or with a grant', () => {
+    const plain = { ...published(ABC), id: 'plain', capabilities: [] };
+    expect(installExtension(plain).enabled).toBe(false);
+    expect(installExtension(published(ABC), true).enabled).toBe(false);
+    expect(loadExtensionGrants()).toEqual({});
+    expect(setExtensionEnabled('plain', true)).toBe(true);
   });
 });

@@ -79,3 +79,23 @@ export const RegistryUnreachable: Story = {
   },
   render: seeded(),
 };
+
+// A registry entry (#2257) carries the index's sha256: its only action is "Install disabled" (the archive
+// is downloaded and hash-checked first), and once installed it waits for the user's consent.
+const signed = entry({
+  ...syncer,
+  id: 'acme-signed',
+  name: 'Acme Signed',
+  sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+  artifact: 'https://raw.githubusercontent.com/Atypical-Consulting/koine-extensions/main/artifacts/acme-signed-1.0.0.zip',
+});
+
+export const RegistryEntryInstallsDisabled: Story = {
+  args: { catalogue: [signed] },
+  render: seeded(),
+};
+
+export const RegistryEntryAwaitingConsent: Story = {
+  args: { catalogue: [signed] },
+  render: seeded(() => installExtension(signed)),
+};
