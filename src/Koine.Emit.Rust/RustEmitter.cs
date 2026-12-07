@@ -102,6 +102,8 @@ public sealed partial class RustEmitter : IEmitter
             EmitType(emit, body, type, ctx.Name, adoptedIdentityNames);
         }
 
+        EmitUnitOfWork(body, ctx);
+
         // The context-wide DomainEvent enum (empty when the context declares no events).
         EmitDomainEventEnum(body, ctx);
 

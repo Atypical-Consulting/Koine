@@ -97,6 +97,46 @@ public sealed partial class RustEmitter
         body.Append("}\n");
     }
 
+    /// <summary>
+    /// Emits the per-context <c>UnitOfWork</c> trait (C# <c>IUnitOfWork</c>): the transactional boundary
+    /// over this context's aggregate repositories. One associated repository type + accessor per
+    /// aggregate root, and a <c>commit</c> that persists the work as one unit. Skipped when the
+    /// context has no aggregate with a resolvable root.
+    /// </summary>
+    private static void EmitUnitOfWork(StringBuilder body, ContextNode ctx)
+    {
+        List<string> roots = ctx.Types.OfType<AggregateDecl>()
+            .Select(a => a.RootEntity())
+            .OfType<EntityDecl>()
+            .Select(r => RustNaming.ToPascalCase(r.Name))
+            .ToList();
+        if (roots.Count == 0)
+        {
+            return;
+        }
+
+        body.Append('\n');
+        body.Append("/// Transactional boundary over this context's aggregate repositories.\n");
+        body.Append("pub trait UnitOfWork {\n");
+        foreach (var root in roots)
+        {
+            body.Append(Indent).Append("type ").Append(root).Append("Repo: ").Append(root).Append("Repository;\n");
+        }
+
+        foreach (var root in roots)
+        {
+            body.Append('\n');
+            body.Append(Indent).Append("/// The `").Append(root).Append("` repository taking part in this unit of work.\n");
+            body.Append(Indent).Append("fn ").Append(RustNaming.ToSnakeCase(root)).Append("_repository(&mut self) -> &mut Self::")
+                .Append(root).Append("Repo;\n");
+        }
+
+        body.Append('\n');
+        body.Append(Indent).Append("/// Persists every pending change as one unit.\n");
+        body.Append(Indent).Append("fn commit(&mut self) -> Result<(), DomainError>;\n");
+        body.Append("}\n");
+    }
+
     /// <summary>A finder parameter type: by value for Copy types, by shared reference otherwise.</summary>
     private static string RepoParamType(TypeRef type, RustTypeMapper typeMapper) =>
         typeMapper.IsCopy(type) ? typeMapper.Map(type) : "&" + typeMapper.Map(type);
