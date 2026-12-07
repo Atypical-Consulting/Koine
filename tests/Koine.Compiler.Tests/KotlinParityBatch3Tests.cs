@@ -74,6 +74,22 @@ public class KotlinParityBatch3Tests
     }
 
     [Fact]
+    public void Kotlin_source_map_of_an_entity_lands_on_the_entity_file_not_its_generated_id()
+    {
+        const string src = """
+            context Sales {
+              entity Customer identified by CustomerId { name: String }
+            }
+            """;
+        var result = new KoineCompiler().Compile(src, Emitter(EmitterOptions.Empty with { EmitSourceMaps = true }));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        result.Files.Single(f => f.RelativePath == "koine/generated/sales/Customer.kt").SourceMap.ShouldNotBeNull();
+        result.Files.Single(f => f.RelativePath == "koine/generated/sales/CustomerId.kt").SourceMap.ShouldBeNull();
+        result.Files.ShouldContain(f => f.RelativePath == "koine/generated/sales/Customer.kt.map");
+    }
+
+    [Fact]
     public void Kotlin_reference_only_and_source_maps_are_off_by_default()
     {
         var result = new KoineCompiler().Compile(KotlinParityBatch2Tests.SpecFixture, new KotlinEmitter());

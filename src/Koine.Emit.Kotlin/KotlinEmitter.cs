@@ -130,7 +130,10 @@ public sealed partial class KotlinEmitter : IEmitter
                 EmitType(emit, files, ctx.Name, type);
                 if (_options.EmitSourceMaps && files.Count > firstNew && !type.Span.IsNone && type is not AggregateDecl)
                 {
-                    sourceMaps.Add((firstNew, type.Span, ctx.Name));
+                    // An entity emits its generated `<Name>Id` first: map the file that declares the type itself.
+                    var own = "/" + KotlinNaming.ToTypeName(type.Name) + ".kt";
+                    var at = files.FindIndex(firstNew, f => f.RelativePath.EndsWith(own, StringComparison.Ordinal));
+                    sourceMaps.Add((at < 0 ? firstNew : at, type.Span, ctx.Name));
                 }
             }
 

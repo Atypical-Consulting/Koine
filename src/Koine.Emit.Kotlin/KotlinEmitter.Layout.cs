@@ -56,6 +56,8 @@ public sealed partial class KotlinEmitter
         var outer = new SortedSet<string>(StringComparer.Ordinal);
         var roots = new List<string> { _options.BasePackage };
         roots.AddRange(_options.PackageMap.Values);
+        // The emitted sources backtick keyword segments, so match that spelling too (`com.`when`.app`).
+        roots.Add(string.Join('.', _options.BasePackage.Split('.').Select(KotlinNaming.EscapeIdentifier)));
         foreach (var root in roots)
         {
             foreach (var layer in OuterLayers)
