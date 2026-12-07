@@ -244,9 +244,9 @@ public sealed class CollabRelayHostTests : IAsyncDisposable
     [Fact]
     public async Task A_connection_past_the_cap_is_closed_with_a_policy_violation()
     {
-        await using var small = new CollabRelayHostTests(new CollabRelay(maxConnections: 2));
-        await small.ConnectAsync();
-        await small.ConnectAsync();
+        await using var small = new CollabRelayHostTests(new CollabRelay(handshakeTimeout: TimeSpan.FromSeconds(2), maxConnections: 2));
+        // Admission, not a returned connect, proves a slot is held (the server increments after the upgrade).
+        await small.SessionAsync();
 
         var extra = await small.ConnectAsync();
 
