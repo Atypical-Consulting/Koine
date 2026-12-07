@@ -347,4 +347,24 @@ public class JavaSnapshotTests
 
         return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
+
+    /// <summary>#2185: a <c>@deprecated</c> type and member carry the Java <c>@Deprecated</c> annotation and a Javadoc tag.</summary>
+    private const string DeprecatedFixture = """
+        context Shop {
+          @deprecated("use Money") value OldMoney {
+            amount: Decimal
+            @deprecated("use amount") legacyAmount: Decimal
+          }
+          @deprecated("use Opened") event Closed { order: String }
+        }
+        """;
+
+    [Fact]
+    public Task Java_deprecated_emits_expected_java()
+    {
+        var result = new KoineCompiler().Compile(DeprecatedFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
 }

@@ -173,10 +173,10 @@ public sealed partial class JavaEmitter : IEmitter
                 EmitAggregate(emit, files, context, agg);
                 break;
             case EventDecl ev:
-                files.Add(EmitEvent(emit, context, ev.Name, ev.Doc, ev.Members));
+                files.Add(EmitEvent(emit, context, ev.Name, ev.Doc, ev.Deprecated, ev.Members));
                 break;
             case IntegrationEventDecl iev:
-                files.Add(EmitEvent(emit, context, iev.Name, iev.Doc, iev.Members));
+                files.Add(EmitEvent(emit, context, iev.Name, iev.Doc, iev.Deprecated, iev.Members));
                 break;
             // The Phase-2 application/CQRS layer (JavaEmitter.Cqrs.cs): a read model emits a record + its
             // static projection; a query emits its criteria record AND a named `<Q>Handler` seam (two

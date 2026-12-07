@@ -42,11 +42,11 @@ public sealed partial class JavaEmitter
             memberReceiver: "this", membersAsAccessors: true);
 
         var sb = new StringBuilder();
-        WriteJavadoc(sb, vo.Doc, string.Empty);
+        WriteJavadoc(sb, vo.Doc, string.Empty, vo.Deprecated);
 
         var components = string.Join(
             ", ",
-            stored.Select(m => typeMapper.Map(m.Type) + " " + JavaNaming.Member(m.Name)));
+            stored.Select(m => ComponentDecl(m, typeMapper)));
         sb.Append("public record ").Append(name).Append('(').Append(components).Append(") {\n");
 
         WriteCompactConstructor(sb, name, vo, stored, translator);
@@ -398,7 +398,7 @@ public sealed partial class JavaEmitter
     private static void WriteDerivedAccessor(
         StringBuilder sb, Member m, JavaTypeMapper typeMapper, JavaExpressionTranslator translator)
     {
-        WriteJavadoc(sb, m.Doc, Indent);
+        WriteJavadoc(sb, m.Doc, Indent, m.Deprecated);
         // Reconciled against the member's OWN declared type (#1888) through the same
         // ReconcileAgainstDeclared every sibling call site in this family uses — including the
         // DEFAULT-initializer half of the very `MemberAnalysis.IsDerived` split that routes a member here

@@ -33,7 +33,7 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 | **Python** | 32 | 6 | 0 | 7 | 0 | 71% |
 | **PHP** | 25 | 11 | 0 | 9 | 0 | 56% |
 | **Rust** | 17 | 12 | 0 | 16 | 0 | 38% |
-| **Java** | 28 | 10 | 0 | 7 | 0 | 62% |
+| **Java** | 29 | 9 | 0 | 7 | 0 | 64% |
 | **Kotlin** | 13 | 14 | 8 | 10 | 0 | 29% |
 
 Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript**, **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core only: services, policies, subscribers and ACL are dropped. **Kotlin** covers the tactical core, and its strategic/CQRS layer is in review in [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065).
@@ -63,7 +63,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T19](#ev-t19) | Expressions core (arithmetic, strings, `if`, `now`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T20](#ev-t20) | Collection ops + lambdas | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T21](#ev-t21) | Optional narrowing (`??`, `isPresent`, guards) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T22](#ev-t22) | Doc comments & `@deprecated` | ✅ | 🟡 [#2105](https://github.com/Atypical-Consulting/Koine/issues/2105) | 🟡 [#2115](https://github.com/Atypical-Consulting/Koine/issues/2115) | 🟡 [#2133](https://github.com/Atypical-Consulting/Koine/issues/2133) | 🟡 [#2157](https://github.com/Atypical-Consulting/Koine/issues/2157) | 🟡 [#2185](https://github.com/Atypical-Consulting/Koine/issues/2185) | 🟡 [#2204](https://github.com/Atypical-Consulting/Koine/issues/2204) |
+| [T22](#ev-t22) | Doc comments & `@deprecated` | ✅ | 🟡 [#2105](https://github.com/Atypical-Consulting/Koine/issues/2105) | 🟡 [#2115](https://github.com/Atypical-Consulting/Koine/issues/2115) | 🟡 [#2133](https://github.com/Atypical-Consulting/Koine/issues/2133) | 🟡 [#2157](https://github.com/Atypical-Consulting/Koine/issues/2157) | ✅ | 🟡 [#2204](https://github.com/Atypical-Consulting/Koine/issues/2204) |
 
 ## Application / CQRS
 
@@ -373,7 +373,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** 🟡 [#2115](https://github.com/Atypical-Consulting/Koine/issues/2115): docstrings, but `@deprecated` is dropped.
 - **PHP** 🟡 [#2133](https://github.com/Atypical-Consulting/Koine/issues/2133): PHPDoc, but `@deprecated` is dropped.
 - **Rust** 🟡 [#2157](https://github.com/Atypical-Consulting/Koine/issues/2157): `///` docs, but `Deprecated` is never read.
-- **Java** 🟡 [#2185](https://github.com/Atypical-Consulting/Koine/issues/2185): Javadoc, but `Deprecated` is ignored.
+- **Java** ✅: WriteJavadoc emits a Javadoc `@deprecated` tag plus `@Deprecated` on a deprecated type and member (record components included); `Deprecated_type_and_member_carry_the_Deprecated_annotation_at_runtime`.
 - **Kotlin** 🟡 [#2204](https://github.com/Atypical-Consulting/Koine/issues/2204): KDoc, but `@deprecated` is dropped.
 
 <a id="ev-a01"></a>

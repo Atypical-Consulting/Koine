@@ -119,6 +119,30 @@ public sealed partial class JavaEmitter
         sb.Append(indent).Append(" */\n");
     }
 
+    /// <summary>
+    /// <see cref="WriteJavadoc(StringBuilder, string?, string)"/> for a possibly <c>@deprecated</c>
+    /// declaration (R15.1): the reason becomes a Javadoc <c>@deprecated</c> tag and the declaration also
+    /// carries the <c>@Deprecated</c> annotation (the Java analogue of C#'s <c>[Obsolete]</c>), so
+    /// <c>javac</c> flags its uses. With no reason this is exactly the plain overload.
+    /// </summary>
+    internal static void WriteJavadoc(StringBuilder sb, string? doc, string indent, string? deprecated)
+    {
+        if (string.IsNullOrEmpty(deprecated))
+        {
+            WriteJavadoc(sb, doc, indent);
+            return;
+        }
+
+        var tag = "@deprecated " + deprecated.Replace('\n', ' ');
+        WriteJavadoc(sb, string.IsNullOrEmpty(doc) ? tag : doc + "\n" + tag, indent);
+        sb.Append(indent).Append("@Deprecated\n");
+    }
+
+    /// <summary>A record component declaration (<c>Type name</c>), annotated <c>@Deprecated</c> when the member is.</summary>
+    internal static string ComponentDecl(Member m, JavaTypeMapper typeMapper) =>
+        (string.IsNullOrEmpty(m.Deprecated) ? "" : "@Deprecated ")
+        + typeMapper.Map(m.Type) + " " + JavaNaming.Member(m.Name);
+
     /// <summary>Renders <paramref name="raw"/> as a Java double-quoted string literal (escaping backslash, quote, and the C0 whitespace escapes).</summary>
     internal static string JavaStringLiteral(string raw)
     {

@@ -86,7 +86,7 @@ public sealed partial class JavaEmitter
             memberReceiver: "this", membersAsAccessors: false);
 
         var sb = new StringBuilder();
-        WriteJavadoc(sb, entity.Doc, string.Empty);
+        WriteJavadoc(sb, entity.Doc, string.Empty, entity.Deprecated);
         sb.Append("public final class ").Append(name).Append(" {\n");
 
         // Fields: identity first (always final), then stored members (final unless a behavior mutates them).
@@ -319,7 +319,7 @@ public sealed partial class JavaEmitter
     /// <summary>Emits a get-accessor for a stored member: <c>public &lt;type&gt; &lt;name&gt;() { return this.&lt;name&gt;; }</c>.</summary>
     private static void WriteFieldAccessor(StringBuilder sb, Member m, JavaTypeMapper typeMapper)
     {
-        WriteJavadoc(sb, m.Doc, Indent);
+        WriteJavadoc(sb, m.Doc, Indent, m.Deprecated);
         var field = JavaNaming.Member(m.Name);
         sb.Append(Indent).Append("public ").Append(typeMapper.Map(m.Type)).Append(' ').Append(field).Append("() {\n");
         sb.Append(Indent).Append(Indent).Append("return this.").Append(field).Append(";\n");
@@ -330,7 +330,7 @@ public sealed partial class JavaEmitter
     private static void WriteDerivedMethod(
         StringBuilder sb, JavaEmitContext emit, Member m, JavaTypeMapper typeMapper, JavaExpressionTranslator translator)
     {
-        WriteJavadoc(sb, m.Doc, Indent);
+        WriteJavadoc(sb, m.Doc, Indent, m.Deprecated);
         // Reconciled against the member's OWN declared type (#1888) — the entity half of the same fix
         // applied to a value object's derived accessor in JavaEmitter.ValueObjects.cs, and the sibling
         // half of the `MemberAnalysis.IsDerived` split whose stored-default arm #1880 closed.

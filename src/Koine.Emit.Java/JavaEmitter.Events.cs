@@ -39,7 +39,7 @@ public sealed partial class JavaEmitter
     /// constructor. The declaration order is load-bearing: the entity slice constructs an emitted event
     /// positionally (<c>new E(a, b)</c>), so it must line up with these components.
     /// </summary>
-    private EmittedFile EmitEvent(JavaEmitContext emit, string context, string name, string? doc, IReadOnlyList<Member> members)
+    private EmittedFile EmitEvent(JavaEmitContext emit, string context, string name, string? doc, string? deprecated, IReadOnlyList<Member> members)
     {
         var typeName = JavaNaming.Type(name);
         var typeMapper = new JavaTypeMapper(emit.Index, context, PackageFor);
@@ -51,10 +51,10 @@ public sealed partial class JavaEmitter
         var derived = members.Where(m => MemberAnalysis.IsDerived(m, memberNames)).ToList();
 
         var sb = new StringBuilder();
-        WriteJavadoc(sb, doc, string.Empty);
+        WriteJavadoc(sb, doc, string.Empty, deprecated);
         var components = string.Join(
             ", ",
-            stored.Select(m => typeMapper.Map(m.Type) + " " + JavaNaming.Member(m.Name)));
+            stored.Select(m => ComponentDecl(m, typeMapper)));
         sb.Append("public record ").Append(typeName).Append('(').Append(components)
           .Append(") implements DomainEvent");
         if (derived.Count == 0)

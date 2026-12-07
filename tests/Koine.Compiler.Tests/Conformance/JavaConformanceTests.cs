@@ -2763,4 +2763,47 @@ public class JavaConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>
+    /// Issue #2185: <c>@deprecated</c> renders the Java <c>@Deprecated</c> annotation (and a Javadoc tag) on a
+    /// type and on a record component. Compiled AND executed: the annotations are read back by reflection.
+    /// </summary>
+    [Fact]
+    public void Deprecated_type_and_member_carry_the_Deprecated_annotation_at_runtime()
+    {
+        var result = new KoineCompiler().Compile("""
+            context Shop {
+              @deprecated("use Money") value OldMoney {
+                amount: Decimal
+                @deprecated("use amount") legacyAmount: Decimal
+              }
+            }
+            """, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var oldMoney = result.Files.Single(f => f.RelativePath.EndsWith("OldMoney.java", StringComparison.Ordinal)).Contents;
+        oldMoney.ShouldContain(" * @deprecated use Money");
+        oldMoney.ShouldContain("@Deprecated java.math.BigDecimal legacyAmount");
+
+        const string driver = """
+            import koine.generated.shop.OldMoney;
+
+            public class DeprecatedDriver {
+                public static void main(String[] args) {
+                    if (!OldMoney.class.isAnnotationPresent(Deprecated.class)) throw new AssertionError("type not @Deprecated");
+                    // @Deprecated cannot target a record component: javac propagates it to the accessor.
+                    try {
+                        if (OldMoney.class.getMethod("amount").isAnnotationPresent(Deprecated.class)) throw new AssertionError("amount must not be deprecated");
+                        if (!OldMoney.class.getMethod("legacyAmount").isAnnotationPresent(Deprecated.class)) throw new AssertionError("legacyAmount not @Deprecated");
+                    } catch (NoSuchMethodException e) { throw new AssertionError(e); }
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("DeprecatedDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "DeprecatedDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }
