@@ -20,6 +20,13 @@ public sealed partial class JavaEmitter
     {
         foreach (TypeDecl nested in agg.Types)
         {
+            // The root entity implements the runtime AggregateRoot<ID> marker.
+            if (nested is EntityDecl root && string.Equals(root.Name, agg.RootName, StringComparison.Ordinal))
+            {
+                EmitEntity(emit, files, context, root, isAggregateRoot: true);
+                continue;
+            }
+
             EmitType(emit, files, context, nested);
         }
 

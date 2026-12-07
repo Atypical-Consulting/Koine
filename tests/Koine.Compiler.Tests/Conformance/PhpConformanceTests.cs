@@ -1656,6 +1656,7 @@ public class PhpConformanceTests
             require __DIR__ . '/src/Shipping/Enums/Status.php';
             require __DIR__ . '/src/Ordering/Enums/Status.php';
             require __DIR__ . '/src/Ordering/ValueObjects/OrderId.php';
+            require __DIR__ . '/KoineRuntime.php';
             require __DIR__ . '/src/Ordering/Entities/Order.php';
 
             $order = new Koine\Ordering\Entities\Order(Koine\Ordering\ValueObjects\OrderId::generate(), 1);

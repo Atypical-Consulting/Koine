@@ -8,7 +8,7 @@ use Koine\Ordering\Enums\OrderStatus;
 use Koine\Ordering\ValueObjects\OrderId;
 use Koine\Ordering\ValueObjects\OrderLine;
 
-class Order
+class Order implements \Koine\Runtime\AggregateRoot
 {
     public OrderId $id;
     /** @var list<OrderLine> */

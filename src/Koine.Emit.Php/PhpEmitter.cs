@@ -73,12 +73,15 @@ public sealed partial class PhpEmitter : IEmitter
         // Build the cross-namespace type catalog (short class name → FQN) so each emitted file can
         // import the sibling-namespace types it references via `use`. Includes the runtime types
         // referenced by short name and any unowned branded ids that need a self-contained class.
+        RegisterModules(model, index);
         _typeCatalog = BuildTypeCatalog(model, index);
 
         var files = new List<EmittedFile>();
 
         // 1. Runtime support files, emitted once at the output root.
-        files.Add(new EmittedFile(PhpRuntime.FileName, PhpRuntime.Source));
+        files.Add(new EmittedFile(PhpRuntime.FileName, PhpRuntime.Compose(
+            emit.RootEntities.Count > 0,
+            model.Contexts.Any(c => c.AllTypeDecls().OfType<IntegrationEventDecl>().Any()))));
         files.Add(new EmittedFile("composer.json", PhpRuntime.ComposerJson));
         files.Add(new EmittedFile("phpstan.neon", PhpRuntime.PhpStanNeon));
 
@@ -87,6 +90,12 @@ public sealed partial class PhpEmitter : IEmitter
         {
             foreach (TypeDecl type in ctx.Types)
             {
+                // A shared-kernel type (R14.2, #2138) is emitted once, by its owning context.
+                if (IsForeignKernelType(index, type, ctx.Name))
+                {
+                    continue;
+                }
+
                 EmitType(emit, files, type, ctx.Name, typeMapper);
             }
 
@@ -108,6 +117,14 @@ public sealed partial class PhpEmitter : IEmitter
             if (contextSpecs.Count > 0)
             {
                 files.Add(EmitSpecifications(emit, contextSpecs, ctx.Name, typeMapper));
+            }
+
+            // The context's Unit of Work (R12.1, #2134): emitted when it has aggregates with a root entity
+            // (only those produce a repository to expose), exactly like the C# gate.
+            var uowAggregates = ctx.Types.OfType<AggregateDecl>().Where(a => a.RootEntity() is not null).ToList();
+            if (uowAggregates.Count > 0)
+            {
+                files.Add(EmitUnitOfWork(uowAggregates, ctx.Name));
             }
 
             // Policies (R10.3): an event→command reactor lives on `ContextNode.Policies` (not in
@@ -166,10 +183,10 @@ public sealed partial class PhpEmitter : IEmitter
                 EmitEntity(emit, files, entity, contextName, typeMapper);
                 break;
             case EventDecl ev:
-                files.Add(EmitEvent(emit, ev.Name, ev.Doc, ev.Members, contextName, typeMapper, DddKind.Event));
+                files.Add(EmitEvent(emit, ev.Name, DocWithDeprecated(ev.Doc, ev.Deprecated), ev.Members, contextName, typeMapper, DddKind.Event));
                 break;
             case IntegrationEventDecl iev:
-                files.Add(EmitEvent(emit, iev.Name, iev.Doc, iev.Members, contextName, typeMapper, DddKind.IntegrationEvent));
+                files.Add(EmitEvent(emit, iev.Name, DocWithDeprecated(iev.Doc, iev.Deprecated), iev.Members, contextName, typeMapper, DddKind.IntegrationEvent));
                 break;
             case AggregateDecl agg:
                 // Recurse into aggregate-nested types (entities, events).

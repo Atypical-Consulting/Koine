@@ -815,7 +815,13 @@ public sealed partial class PhpEmitter
 
         // PHP 8.1 floor: readonly *properties* are 8.1, readonly *classes* are 8.2 — so the class
         // is a plain `final class` and immutability comes from the `public readonly` promoted props.
-        sb.Append("final class ").Append(name).Append('\n');
+        sb.Append("final class ").Append(name);
+        if (kind == DddKind.IntegrationEvent)
+        {
+            sb.Append(" implements \\Koine\\Runtime\\IntegrationEvent");
+        }
+
+        sb.Append('\n');
         sb.Append("{\n");
 
         // Defaulted/optional members move last so PHP never sees a required parameter after an
@@ -840,6 +846,7 @@ public sealed partial class PhpEmitter
             Member m = ordered[i];
             var propName = PhpNaming.EscapeIdentifier(PhpNaming.PropertyName(m.Name));
             var typeName = typeMapper.Map(m.Type, contextName);
+            WriteDeprecatedParamDoc(sb, m);
             sb.Append(Indent).Append(Indent).Append("public readonly ").Append(typeName).Append(" $").Append(propName);
 
             // Default value for constant-initializer fields. A Decimal default is folded first
@@ -869,7 +876,7 @@ public sealed partial class PhpEmitter
         foreach (Member m in members.Where(m => MemberAnalysis.IsDerived(m, memberNames)))
         {
             sb.Append('\n');
-            WriteMethodDoc(sb, Indent, typeMapper, NoDocParams, m.Type, m.Doc, contextName);
+            WriteMethodDoc(sb, Indent, typeMapper, NoDocParams, m.Type, DocWithDeprecated(m.Doc, m.Deprecated), contextName);
             sb.Append(Indent).Append("public function ").Append(PhpNaming.MethodName(m.Name)).Append("(): ")
               .Append(typeMapper.Map(m.Type, contextName)).Append('\n');
             sb.Append(Indent).Append("{\n");
