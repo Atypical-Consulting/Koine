@@ -27,7 +27,7 @@ public sealed partial class KotlinEmitter
         StatesDecl? states = entity.States.FirstOrDefault(s => s.Field == tr.Field);
         if (field is null || states is null || tr.Value is not IdentifierExpr target
             || emit.Index.Classify(field.Type.Qualifier ?? translator.Context, field.Type.Name) != TypeKind.Enum
-            || !emit.Index.EnumsDeclaring(target.Name).Contains(field.Type.Name))
+            || !emit.Index.EnumsDeclaring(translator.Context, target.Name).Contains(field.Type.Name))
         {
             return;
         }

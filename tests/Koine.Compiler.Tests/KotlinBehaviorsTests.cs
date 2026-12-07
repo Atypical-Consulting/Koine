@@ -65,4 +65,46 @@ public class KotlinBehaviorsTests
         order.ShouldNotContain("illegal transition of status to Placed");
         return Verify(order).UseDirectory("Snapshots");
     }
+
+    /// <summary>
+    /// A guard reads PERSISTED state: a command parameter named like the guarded member must not shadow it,
+    /// and a transition to a parameter (a dynamic target) gets no guard at all.
+    /// </summary>
+    internal const string ShadowFixture = """
+        context Sales {
+          enum Phase { Open, Review, Closed }
+
+          aggregate Tickets root Ticket {
+            entity Ticket identified by TicketId {
+              phase:    Phase = Open
+              approved: Bool  = false
+
+              states phase {
+                Open   -> Review
+                Review -> Closed when approved
+                Closed
+              }
+
+              command close(approved: Bool) {
+                phase -> Closed
+              }
+
+              command moveTo(next: Phase) {
+                phase -> next
+              }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void Guard_reads_persisted_state_and_skips_a_dynamic_target()
+    {
+        var result = new KoineCompiler().Compile(ShadowFixture, new KotlinEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+        var ticket = result.Files.Single(f => f.RelativePath.EndsWith("/Ticket.kt", StringComparison.Ordinal)).Contents;
+
+        ticket.ShouldContain("if (!(this.phase == Phase.Review && (this.approved))) throw");
+        ticket.ShouldNotContain("illegal transition of phase to next");
+    }
 }

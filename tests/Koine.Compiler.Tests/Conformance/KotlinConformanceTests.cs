@@ -1,3 +1,4 @@
+using Koine.Compiler.Diagnostics;
 using Koine.Compiler.Emit;
 using Koine.Compiler.Services;
 
@@ -1672,6 +1673,109 @@ public class KotlinConformanceTests
     public void Harness_accepts_acl_translators()
     {
         var result = new KoineCompiler().Compile(KotlinAclTests.Fixture, new KotlinEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.CompileKotlin(result.Files);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
+
+    /// <summary>
+    /// Issue #1104 review: every template — library, saas-subscription and ticketing now emit read models,
+    /// queries, state-machine guards, policies, subscribers and an ACL translator — must emit Kotlin
+    /// <c>kotlinc</c> accepts, the Kotlin twin of <c>JavaConformanceTests.Template_emits_java_that_compiles</c>.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TemplatesValidationTests.TemplateFolders), MemberType = typeof(TemplatesValidationTests))]
+    public void Template_emits_kotlin_that_compiles(string folder)
+    {
+        string name = Path.GetFileName(folder);
+
+        var sources = Directory
+            .EnumerateFiles(folder, "*.koi", SearchOption.AllDirectories)
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .Select(p => new SourceFile(p, File.ReadAllText(p)))
+            .ToList();
+
+        var result = new KoineCompiler().Compile(sources, new KotlinEmitter());
+        var errors = result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        errors.ShouldBeEmpty(
+            $"template '{name}' did not compile cleanly for the kotlin target:\n" +
+            string.Join("\n", errors.Select(d => $"{d.File}:{d.Line}:{d.Column}: {d.Code}: {d.Message}")));
+
+        var r = TestSupport.CompileKotlin(result.Files);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+        r.Ok.ShouldBeTrue($"template '{name}' emitted Kotlin that does not compile:\n" + string.Join("\n", r.Errors));
+    }
+
+    /// <summary>
+    /// Issue #1104 review: the strategic-layer edge shapes — a read model whose source lives in another
+    /// context (its direct field must bind the SOURCE's enum, not the reader's same-named value object,
+    /// #1702/#1638), a field-less read model (a <c>data object</c>), and a foreign identity named only by a
+    /// query criterion and a service use case (it still needs its local branded ID).
+    /// </summary>
+    private const string StrategicEdgeFixture = """
+        context Billing {
+          value Status {
+            code: String
+          }
+
+          import Ordering.{ Order }
+
+          readmodel OrderSummary from Order {
+            status
+          }
+
+          readmodel Ping from Order {
+          }
+
+          query InvoicesFor(customer: CustomerId): List<OrderSummary>
+
+          service Dunning {
+            usecase Remind(customer: CustomerId)
+          }
+        }
+
+        context Ordering {
+          enum Status {
+            Pending
+            Shipped
+            Delivered
+          }
+
+          entity Customer identified by CustomerId {
+            name: String
+          }
+
+          entity Order identified by OrderId {
+            status: Status = Pending
+          }
+        }
+        """;
+
+    [Fact]
+    public void Harness_accepts_strategic_edge_shapes()
+    {
+        var result = new KoineCompiler().Compile(StrategicEdgeFixture, new KotlinEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var summary = result.Files.Single(f => f.RelativePath.EndsWith("/billing/OrderSummary.kt", StringComparison.Ordinal)).Contents;
+        summary.ShouldContain("val status: koine.generated.ordering.Status,");
+        result.Files.Single(f => f.RelativePath.EndsWith("/billing/Ping.kt", StringComparison.Ordinal)).Contents
+            .ShouldContain("data object Ping {");
+        result.Files.ShouldContain(f => f.RelativePath.EndsWith("/billing/CustomerId.kt", StringComparison.Ordinal));
+
+        var r = TestSupport.CompileKotlin(result.Files);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
+
+    [Fact]
+    public void Harness_accepts_state_machine_guards_with_shadowing_parameters()
+    {
+        var result = new KoineCompiler().Compile(KotlinBehaviorsTests.ShadowFixture, new KotlinEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
         var r = TestSupport.CompileKotlin(result.Files);

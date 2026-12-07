@@ -61,6 +61,20 @@ public sealed partial class KotlinEmitter
 
         var sb = new StringBuilder();
         WriteKdoc(sb, rm.Doc, string.Empty);
+
+        // A field-less read model (the grammar allows it) cannot be a `data class` — Kotlin requires at least
+        // one constructor parameter — so, like a criteria-less query, it is a `data object` whose projection
+        // returns the singleton.
+        if (fields.Count == 0)
+        {
+            sb.Append("data object ").Append(name).Append(" {\n");
+            WriteKdoc(sb, "Projects [" + sourceName + "] to [" + name + "].", Indent);
+            sb.Append(Indent).Append("fun from(@Suppress(\"UNUSED_PARAMETER\") src: ").Append(sourceName).Append("): ")
+              .Append(name).Append(" = ").Append(name).Append('\n');
+            sb.Append("}\n");
+            return TypeFile(context, name, sb.ToString());
+        }
+
         sb.Append("data class ").Append(name).Append("(\n");
         foreach (var f in fields)
         {
@@ -112,7 +126,7 @@ public sealed partial class KotlinEmitter
     /// <summary>The members a read model projects from; an entity adds its synthetic <c>id</c> unless it declares one.</summary>
     private static IReadOnlyList<Member> ReadModelSourceMembers(string context, string sourceType, ModelIndex index)
     {
-        if (!index.TryGetDeclIn(context, sourceType, out TypeDecl decl) && !index.TryGetDecl(sourceType, out decl))
+        if (!index.TryGetDecl(context, sourceType, out TypeDecl decl))
         {
             return Array.Empty<Member>();
         }

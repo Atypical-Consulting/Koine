@@ -38,8 +38,8 @@ public sealed partial class KotlinEmitter
         var sb = new StringBuilder();
         WriteKdoc(
             sb,
-            "Policy seam: when [" + eventType + "] occurs, the intended reaction is\n`" + sketch
-            + "`. Koine does not generate the cross-aggregate call\n(no imperative logic in the model); implement react to wire it.",
+            "Policy seam: when [" + eventType + "] occurs, the intended reaction is\n" + sketch
+            + ". Koine does not generate the cross-aggregate call\n(no imperative logic in the model); implement react to wire it.",
             string.Empty);
         sb.Append("fun interface ").Append(policyType).Append(" {\n");
         WriteKdoc(sb, "Reacts to a [" + eventType + "] event.", Indent);

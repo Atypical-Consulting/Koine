@@ -4,7 +4,7 @@ package koine.generated.sales
 
 /**
  * Policy seam: when [ChargeCaptured] occurs, the intended reaction is
- * `Books.record(amount = event.capturedAmount)`. Koine does not generate the cross-aggregate call
+ * Books.record(amount = event.capturedAmount). Koine does not generate the cross-aggregate call
  * (no imperative logic in the model); implement react to wire it.
  */
 fun interface PostToLedgerPolicy {
