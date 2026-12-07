@@ -184,8 +184,7 @@ public class R10ServicesTests
         var result = new KoineCompiler().Compile(SpecInOperationSrc, new CSharpEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]

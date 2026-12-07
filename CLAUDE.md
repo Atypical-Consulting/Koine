@@ -162,18 +162,18 @@ code; edit the `.g4` files.
 
 ## Testing stack & conventions
 
-xUnit v3 + **Shouldly** assertions + **Verify** snapshots + an in-memory **Roslyn** meta-test
+xUnit v3 + **Shouldly** assertions + in-house text **snapshots** (`Snapshot.Match`, [ADR 0030](adr/0030-replace-verify-with-an-in-house-text-snapshot-helper.md)) + an in-memory **Roslyn** meta-test
 (`Microsoft.CodeAnalysis.CSharp`) that actually compiles and executes the emitted C#. Tests live in `tests/Koine.Compiler.Tests/`, with
 files named per release (`R1ExpressionTests.cs` … `R17ToolingTests.cs`) plus focused suites.
 
 - A **green build proves the domain**: emitted code is snapshot-tested *and* Roslyn-compile-tested, so
   a passing `dotnet test` means the generated C# is correct and usable.
-- **Snapshots** (`Snapshots/`, `Conformance/Snapshots/`) are Verify `.verified.txt` files. When you
-  intentionally change emitter output, review and accept the new `.received.txt` (the diff *is* the
-  review of generated code). Don't blindly overwrite.
+- **Snapshots** (`Snapshots/`, `Conformance/Snapshots/`) are `<Class>.<Method>.verified.txt` files compared by `Snapshot.Match` (`tests/Koine.Compiler.Tests/Snapshot.cs`).
+  When you intentionally change emitter output, review the new `.received.txt` (the diff *is* the
+  review of generated code), then accept deliberately with `KOINE_ACCEPT_SNAPSHOTS=1 dotnet test …`. Don't blindly overwrite.
 - The compiler exposes internals to the test and CLI projects via `InternalsVisibleTo`.
 - The suite runs on **xUnit v3** with **Shouldly** assertions (`actual.ShouldBe(expected)`), matching the
-  workspace house standard. Verify `await Verify(...)` snapshots and the Roslyn compile/execute meta-test
+  workspace house standard. `Snapshot.Match(...)` snapshots and the Roslyn compile/execute meta-test
   are **not** assertions — leave them exactly as-is.
 
 ## Templates (`templates/`)

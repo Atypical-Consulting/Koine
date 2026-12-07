@@ -29,7 +29,7 @@ public class ResilienceEndToEndTests
     public Task Partial_model_and_diagnostics_for_a_broken_file()
     {
         var (model, diagnostics) = new KoineCompiler().Parse(BrokenSource);
-        return Verify(RenderPartialModel(model!, diagnostics)).UseDirectory("Snapshots");
+        return Snapshot.Match(RenderPartialModel(model!, diagnostics), "Snapshots");
     }
 
     [Fact]

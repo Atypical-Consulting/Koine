@@ -60,7 +60,7 @@ public class R18CoverageTests
         var result = new KoineCompiler().Compile(TestSupport.BillingFixture, new CSharpEmitter());
         var report = ModelCoverage.Compute(result.Model!, result.Files, "csharp");
 
-        return Verify(ModelCoverage.ToJson(report)).UseDirectory("Snapshots");
+        return Snapshot.Match(ModelCoverage.ToJson(report), "Snapshots");
     }
 
     /// <summary>
@@ -91,6 +91,6 @@ public class R18CoverageTests
 
         result.Files.ShouldContain(f => f.Contents.Contains("## Coverage", StringComparison.Ordinal));
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 }

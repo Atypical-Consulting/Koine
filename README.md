@@ -577,7 +577,7 @@ Koine.slnx
 │   ├── Koine.Wasm/              # the compiler as a WebAssembly module (Playground + Studio web)
 │   └── Koine.Mcp/               # MCP server for AI agents
 └── tests/
-    └── Koine.Compiler.Tests/    # parsing, semantic, snapshot (Verify), Roslyn compile meta-tests
+    └── Koine.Compiler.Tests/    # parsing, semantic, snapshot, Roslyn compile meta-tests
 ```
 
 </details>
@@ -784,7 +784,7 @@ as a CI gate). See the
 
 - .NET 10, C#
 - ANTLR 4 via `Antlr4BuildTasks` + `Antlr4.Runtime.Standard` (visitor, not listener)
-- Tests: xUnit, [Verify](https://github.com/VerifyTests/Verify) snapshots, and an in-memory **Roslyn**
+- Tests: xUnit, in-house text snapshots, and an in-memory **Roslyn**
   meta-test that compiles and executes the emitted C#.
 
 ## Status and roadmap
