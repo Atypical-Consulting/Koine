@@ -141,6 +141,7 @@ See [application layer & CQRS](/Koine/reference/application-cqrs/) and the
 | Read model + projection | `readmodel OrderSummary from Order { id  customer  lineCount: Int = lines.count }` | a `sealed record` + a static `ToOrderSummary(this Order src)` projection mapper | `Menu.MenuItem`, `Ordering.OrderSummary` |
 | Query object | `query OrdersByStatus(status: OrderStatus): List<OrderSummary>` | a query DTO `record` + the shared `Koine.Runtime.IQueryHandler<TQuery, TResult>` | `PizzasBySize`, `PizzaByCode`, `OrdersByStatus` |
 | API annotations | `@route("/orders/{id}") @put @auth("admin")` before a `command`, a `query` or a `create` factory | nothing in the domain C#; with `--layers api` the endpoint becomes `endpoints.MapPut("/orders/{id}", …).RequireAuthorization("admin")`, and with `--target openapi` the operation is keyed at that path/verb with a `security` requirement | — |
+| Layered output layout | *(build option)* `--layout layerFirst [--emit-arch-test]` | the C# tree grouped as `Domain/`, `Application/`, `Infrastructure/`, `Api/`, each outer layer in its own `<Context>.<Layer>` namespace. Each folder can become its own project. `--emit-arch-test` adds `Tests/LayerBoundaryTests.cs`, a reflection xUnit test that fails if a Domain type references an outer layer ([C# output layout](/Koine/guides/cli/#c-output-layout---layout)) | — |
 
 :::note
 A query's result type is required and must be a read model (or `List<readmodel>`). `IQueryHandler<TQuery, TResult>`
