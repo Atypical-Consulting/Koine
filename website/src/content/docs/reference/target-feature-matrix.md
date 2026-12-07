@@ -30,7 +30,7 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 |---|---:|---:|---:|---:|---:|---:|
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
 | **TypeScript** | 32 | 7 | 0 | 6 | 0 | 71% |
-| **Python** | 36 | 2 | 0 | 7 | 0 | 80% |
+| **Python** | 37 | 2 | 0 | 6 | 0 | 82% |
 | **PHP** | 25 | 11 | 0 | 9 | 0 | 56% |
 | **Rust** | 16 | 13 | 0 | 16 | 0 | 36% |
 | **Java** | 26 | 12 | 0 | 7 | 0 | 58% |
@@ -76,7 +76,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [A05](#ev-a05) | Policies | ✅ | ✅ | ✅ | ✅ | ❌ [#2161](https://github.com/Atypical-Consulting/Koine/issues/2161) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A06](#ev-a06) | Integration events (+ marker) | ✅ | ✅ | ✅ | 🟡 [#2135](https://github.com/Atypical-Consulting/Koine/issues/2135) | 🟡 [#2162](https://github.com/Atypical-Consulting/Koine/issues/2162) | 🟡 [#2187](https://github.com/Atypical-Consulting/Koine/issues/2187) | 🟡 [#2206](https://github.com/Atypical-Consulting/Koine/issues/2206) |
 | [A07](#ev-a07) | Publish clause (`IntegrationEvents`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [A08](#ev-a08) | Subscribers (`IHandle<Event>`) | ✅ | ✅ | ❌ [#2118](https://github.com/Atypical-Consulting/Koine/issues/2118) | ✅ | ❌ [#2163](https://github.com/Atypical-Consulting/Koine/issues/2163) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
+| [A08](#ev-a08) | Subscribers (`IHandle<Event>`) | ✅ | ✅ | ✅ | ✅ | ❌ [#2163](https://github.com/Atypical-Consulting/Koine/issues/2163) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A09](#ev-a09) | Concrete application layer (`--layers application`) | ✅ | ❌ [#2107](https://github.com/Atypical-Consulting/Koine/issues/2107) | ❌ [#2119](https://github.com/Atypical-Consulting/Koine/issues/2119) | ❌ [#2136](https://github.com/Atypical-Consulting/Koine/issues/2136) | ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164) | ❌ [#2188](https://github.com/Atypical-Consulting/Koine/issues/2188) | ❌ [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207) |
 
 ## Strategic
@@ -466,7 +466,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 
 - **C#**: `CSharpEmitter.cs :: EmitIntegrationEventHandler`; proven by `R14IntegrationEventsTests.Subscriber_gets_a_handler_interface_with_a_precise_publisher_using`.
 - **TypeScript** ✅: `IHandle<Event>`, publisher-qualified on collision.
-- **Python** ❌ [#2118](https://github.com/Atypical-Consulting/Koine/issues/2118): no `SubscribeDecl` handling (CrossEmitterSubscriberParityTests.Python_is_collision_safe_with_no_subscriber_seam).
+- **Python** ✅: one `Handle<Event>` Protocol per `subscribes`, publisher-qualified on a name collision; CrossEmitterSubscriberParityTests.Python_qualifies_the_colliding_subscriber_seams_by_publisher.
 - **PHP** ✅: PhpCrossContextTests.
 - **Rust** ❌ [#2163](https://github.com/Atypical-Consulting/Koine/issues/2163): `ctx.Subscribes` never read.
 - **Java** ✅: `Handle<Pub><Event>` on collision.
