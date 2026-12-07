@@ -177,7 +177,7 @@ public class PhpParityBatch4Tests
             check($uow->commits === 1, 'the factory handler commits');
 
             ($h->orderPlace)(new Koine\Sales\Application\OrderPlaceRequest($order->id));
-            check($uow->repo->updates === 0, 'an unversioned aggregate is not re-saved through update');
+            check($uow->repo->updates === 1, 'nothing tracks the loaded aggregate, so the handler writes it back through update');
             $summary = $h->orderById->handle(new Koine\Sales\Queries\OrderById($order->id));
             check($summary->status === Koine\Sales\Enums\OrderStatus::PLACED, 'the by-id query projects the aggregate');
 
@@ -223,6 +223,27 @@ public class PhpParityBatch4Tests
         files.Single(f => f.RelativePath == "src/Shop/Application/CartBumpHandler.php").Contents
             .ShouldContain("$this->unitOfWork->carts()->update($aggregate);");
         TypeChecks(files);
+    }
+
+    [Fact]
+    public void A_same_named_foreign_parameter_type_never_redirects_the_loaded_aggregate()
+    {
+        const string src = """
+            context Billing {
+              aggregate Order root Order { entity Order identified by OrderId { n: Int } }
+            }
+            context Sales {
+              aggregate Order root Order {
+                entity Order identified by OrderId { n: Int  command link(prev: Billing.OrderId) { n -> n + 1 } }
+              }
+            }
+            """;
+        var files = Emit(src, Options());
+        var request = files.Single(f => f.RelativePath == "src/Sales/Application/OrderLinkRequest.php").Contents;
+        request.ShouldContain("use Koine\\Sales\\ValueObjects\\OrderId;");
+        files.Single(f => f.RelativePath == "src/Sales/Application/OrderLinkHandler.php").Contents
+            .ShouldContain("use Koine\\Sales\\Entities\\Order;");
+        // ponytail: the foreign `prev` itself still needs an aliased import in the request/handler (follow-up).
     }
 
     [Fact]

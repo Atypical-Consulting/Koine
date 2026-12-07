@@ -48,7 +48,7 @@ public sealed partial class PhpEmitter
                     foreach (CommandDecl cmd in root.Commands)
                     {
                         handlers.Add(EmitCommandHandler(emit, files, ctx.Name, root, cmd, dispatches,
-                            agg.IsVersioned && ops.Contains("update"), typeMapper, taken));
+                            ops.Contains("update"), typeMapper, taken));
                     }
                 }
 
@@ -82,8 +82,13 @@ public sealed partial class PhpEmitter
         new(PathFor(context, KindFolder.Application, className),
             Assemble(context, KindFolder.Application, body, className, symbolContext is { Count: > 0 } ? symbolContext : null));
 
-    /// <summary>The <c>use</c>-import hints for a set of parameters (and an optional result), as every other emit site builds them.</summary>
-    private static Dictionary<string, string> ImportHints(string context, IEnumerable<Param> parameters, TypeRef? result = null)
+    /// <summary>
+    /// The <c>use</c>-import hints for a set of parameters (and an optional result), as every other emit site builds them.
+    /// A handler's own root and identity are pinned to <paramref name="context"/> last, so a same-named parameter type from
+    /// another context never redirects the aggregate the handler loads.
+    /// </summary>
+    private static Dictionary<string, string> ImportHints(
+        string context, IEnumerable<Param> parameters, TypeRef? result = null, EntityDecl? root = null)
     {
         var hints = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (Param p in parameters)
@@ -94,6 +99,12 @@ public sealed partial class PhpEmitter
         if (result is not null)
         {
             CollectImportHints(result, context, hints);
+        }
+
+        if (root is not null)
+        {
+            hints[PhpNaming.ClassName(root.Name)] = context;
+            hints[PhpNaming.ClassName(root.IdentityName)] = context;
         }
 
         return hints;
@@ -134,7 +145,7 @@ public sealed partial class PhpEmitter
 
     /// <summary>Writes the request DTO: a <c>final readonly class</c> of the optional id, then the operation's parameters.</summary>
     private EmittedFile EmitRequest(string context, string requestName, string summary, (string Prop, string Type)? id,
-        IReadOnlyList<Param> parameters, PhpTypeMapper typeMapper)
+        IReadOnlyList<Param> parameters, PhpTypeMapper typeMapper, EntityDecl root)
     {
         var sb = new StringBuilder();
         WriteDoc(sb, summary, "");
@@ -155,7 +166,7 @@ public sealed partial class PhpEmitter
         }
 
         sb.Append("}\n");
-        return AppFile(context, requestName, sb.ToString(), ImportHints(context, parameters));
+        return AppFile(context, requestName, sb.ToString(), ImportHints(context, parameters, root: root));
     }
 
     /// <summary>
@@ -220,7 +231,7 @@ public sealed partial class PhpEmitter
         sb.Append('\n').Append(i2).Append("return $errors;\n");
         sb.Append(Indent).Append("}\n");
         sb.Append("}\n");
-        files.Add(AppFile(context, validatorName, sb.ToString()));
+        files.Add(AppFile(context, validatorName, sb.ToString(), ImportHints(context, parameters)));
         return true;
     }
 
@@ -295,7 +306,7 @@ public sealed partial class PhpEmitter
         var returnType = cmd.ReturnType is { } rt ? typeMapper.Map(rt, context) : "void";
 
         files.Add(EmitRequest(context, request, $"Runs `{cmd.Name}` on the {rootName} identified by `{idProp}`.",
-            (idProp, PhpNaming.ClassName(root.IdentityName)), cmd.Parameters, typeMapper));
+            (idProp, PhpNaming.ClassName(root.IdentityName)), cmd.Parameters, typeMapper, root));
         var validated = EmitValidator(emit, files, context, request, behavior + "Validator", cmd.Parameters, cmd.Body);
 
         var i2 = Indent + Indent;
@@ -325,7 +336,8 @@ public sealed partial class PhpEmitter
           .Append(string.Join(", ", cmd.Parameters.Select(p => "$request->" + Prop(p.Name)))).Append(");\n");
         if (persistsThroughUpdate)
         {
-            // A versioned aggregate persists through `update`, so a stale writer throws ConcurrencyConflictException.
+            // Nothing tracks a loaded aggregate, so the change is written back through `update` (as in TypeScript); a
+            // versioned repository rejects a stale writer there with ConcurrencyConflictException.
             sb.Append(i2).Append(repo).Append("->update($aggregate);\n");
         }
 
@@ -336,7 +348,7 @@ public sealed partial class PhpEmitter
         }
 
         sb.Append(Indent).Append("}\n}\n");
-        files.Add(AppFile(context, handler, sb.ToString(), ImportHints(context, cmd.Parameters, cmd.ReturnType)));
+        files.Add(AppFile(context, handler, sb.ToString(), ImportHints(context, cmd.Parameters, cmd.ReturnType, root)));
         return new PhpHandler(PhpNaming.MethodName(behavior), handler, true, dispatches);
     }
 
@@ -348,7 +360,7 @@ public sealed partial class PhpEmitter
         var request = behavior + "Request";
         var handler = behavior + "Handler";
 
-        files.Add(EmitRequest(context, request, $"Creates a new {rootName} through `{factory.Name}`.", null, factory.Parameters, typeMapper));
+        files.Add(EmitRequest(context, request, $"Creates a new {rootName} through `{factory.Name}`.", null, factory.Parameters, typeMapper, root));
         var validated = EmitValidator(emit, files, context, request, behavior + "Validator", factory.Parameters, factory.Body);
 
         var i2 = Indent + Indent;
@@ -368,7 +380,7 @@ public sealed partial class PhpEmitter
         WriteCommitAndDispatch(sb, dispatches);
         sb.Append('\n').Append(i2).Append("return $aggregate;\n");
         sb.Append(Indent).Append("}\n}\n");
-        files.Add(AppFile(context, handler, sb.ToString(), ImportHints(context, factory.Parameters)));
+        files.Add(AppFile(context, handler, sb.ToString(), ImportHints(context, factory.Parameters, root: root)));
         return new PhpHandler(PhpNaming.MethodName(behavior), handler, true, dispatches);
     }
 
@@ -435,7 +447,7 @@ public sealed partial class PhpEmitter
         }
 
         sb.Append(Indent).Append("}\n}\n");
-        files.Add(AppFile(ctx.Name, className, sb.ToString(), ImportHints(ctx.Name, query.Criteria, query.ResultType)));
+        files.Add(AppFile(ctx.Name, className, sb.ToString(), ImportHints(ctx.Name, query.Criteria, query.ResultType, root)));
         return new PhpHandler(PhpNaming.MethodName(queryName), className, criterion is not null, false);
     }
 

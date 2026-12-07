@@ -92,6 +92,7 @@ final readonly class OrderDiscountHandler
         }
 
         $aggregate->discount($request->amount);
+        $this->unitOfWork->orders()->update($aggregate);
         $this->unitOfWork->commit();
         foreach ($aggregate->domainEvents() as $event) {
             $this->dispatcher->dispatch($event);
@@ -259,6 +260,7 @@ final readonly class OrderPlaceHandler
         }
 
         $aggregate->place();
+        $this->unitOfWork->orders()->update($aggregate);
         $this->unitOfWork->commit();
         foreach ($aggregate->domainEvents() as $event) {
             $this->dispatcher->dispatch($event);
