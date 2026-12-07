@@ -99,7 +99,7 @@ public sealed class Order : IAggregateRoot
     /// `publish` hands over the `OrderPlaced` contract the context declares with
     /// `publishes`, whose primitive payload leaves the context through the
     /// outbox for Kitchen, Delivery and Payment to consume.
-    /// Once `placedAt -> now` has written a non-optional value, `placedAt` is narrowed
+    /// Once `placedAt -&gt; now` has written a non-optional value, `placedAt` is narrowed
     /// to `Instant` for the rest of this body, so `publish` names the member (one clock
     /// read) instead of re-evaluating `now`.
     /// </summary>
