@@ -6,7 +6,7 @@ using Koine.Execution;
 
 namespace Koine.Compiler.Tests;
 
-/// <summary>Issue #1783: the static deny-list that refuses to execute emitted C# referencing I/O APIs.</summary>
+/// <summary>Issue #1783: the static allowlist that refuses to execute emitted C# referencing I/O APIs.</summary>
 [Collection(ScenarioSandboxCollection.Name)]
 public class EmittedCodePolicyTests
 {
@@ -43,11 +43,15 @@ public class EmittedCodePolicyTests
     [InlineData("new System.Net.Http.HttpClient();", "System.Net.Http")]
     [InlineData("new System.Net.Sockets.TcpClient();", "System.Net.Sockets")]
     [InlineData("System.Diagnostics.Process.Start(\"ls\");", "System.Diagnostics")]
-    [InlineData("typeof(string).Assembly.GetTypes();", "System.Reflection")]
+    [InlineData("typeof(string).Assembly.GetTypes();", "System")]
     [InlineData("System.Activator.CreateInstance(typeof(string));", "System")]
     [InlineData("System.Type.GetType(\"System.IO.File\");", "System")]
     [InlineData("System.Console.WriteLine(\"x\");", "System")]
     [InlineData("System.Environment.Exit(1);", "System")]
+    // Unlisted but harmless-looking: the allowlist fails closed, not just on the known-hostile categories.
+    [InlineData("System.Environment.GetEnvironmentVariable(\"HOME\");", "System")]
+    [InlineData("System.Security.Cryptography.RandomNumberGenerator.GetBytes(1);", "System.Security.Cryptography")]
+    [InlineData("System.Xml.Linq.XDocument.Parse(\"<a/>\");", "System.Xml.Linq")]
     [InlineData("System.Runtime.InteropServices.Marshal.AllocHGlobal(1);", "System.Runtime.InteropServices")]
     public void A_denied_category_is_refused_with_a_located_emitter_attributed_note(string body, string ns)
     {

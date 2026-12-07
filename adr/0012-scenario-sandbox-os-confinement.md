@@ -364,12 +364,19 @@ should pay, so the network half is reported as unenforced on every Windows run r
 
 ## Amendment (issue #1783): static analysis added as a defence-in-depth layer
 
-The static-analysis option above has now been added as `Koine.Execution.EmittedCodePolicy`: before the
-scenario runner emits or loads a generated assembly, a Roslyn semantic-model walk resolves every bound
-symbol and refuses the run, as a not-ok result naming the symbol, namespace, emitted file and line, when it
-binds to a deny-listed namespace or type (file system, network, process, reflection, interop, `Console`,
-`Environment`, `Activator`, `Type.GetType`, ...). A test over every `templates/` entry asserts the emitter's
-default output passes, so an emitter regression reddens `dotnet test`. This is a layer **alongside** the
-OS confinement, never a substitute: it is a deny-list, and `Type.GetType("System.IO.File")` binds only to
-`System.Type` and a string, so reflection by name still defeats it. A green analysis does not make the
-sandbox unnecessary.
+The static-analysis option above has now been added as `Koine.Execution.EmittedCodePolicy`, and as an
+**allowlist** rather than the denylist this ADR described: before the scenario runner emits or loads a
+generated assembly, a Roslyn semantic-model walk resolves every bound symbol and refuses the run, as a
+not-ok result naming the symbol, namespace, emitted file and line, unless it lies in the compilation itself or
+in the small set of namespaces and types the emitters actually produce (collections, LINQ, `System.Text`
+incl. JSON and regex, tasks, nullable-flow attributes and a short list of `System` primitives). The set was
+derived by running every template and the emitter test corpus through the walk in report mode. An allowlist
+fails closed: an API nobody thought of (even a harmless-looking `Environment.GetEnvironmentVariable`) is
+refused, and a new emitter feature that starts producing an unlisted API reddens the every-template test.
+The high-risk categories pinned by tests are the file system (`System.IO`), network (`System.Net`),
+processes (`System.Diagnostics`), reflection (`System.Reflection`, `Type.GetType`, `Activator`), interop,
+`Console` and `Environment`.
+
+This is a layer **alongside** the OS confinement, never a substitute: `Type.GetType("System.IO.File")` binds
+only to `System.Type` and a string, so reflection by name still defeats any source-level check. A green
+analysis does not make the sandbox unnecessary.

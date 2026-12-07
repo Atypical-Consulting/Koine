@@ -26,7 +26,7 @@ public static class GeneratedAssemblyCompiler
     /// caller that compiles repeatedly (a scenario runner) can pass its own COLLECTIBLE context and
     /// reclaim each generated assembly by unloading it.</para>
     /// <para>When <paramref name="refuseIoReferences"/> is set, the compilation is first checked against the
-    /// <see cref="EmittedCodePolicy"/> deny-list and a violation is returned as an error without emitting or
+    /// <see cref="EmittedCodePolicy"/> allowlist and a violation is returned as an error without emitting or
     /// loading anything (issue #1783). Off by default so every other caller is unchanged.</para>
     /// </summary>
     public static (Assembly? Assembly, IReadOnlyList<string> Errors) Compile(
@@ -65,7 +65,7 @@ public static class GeneratedAssemblyCompiler
         }
 
         // Defence in depth (#1783): runs on the generator-augmented compilation, before anything is emitted
-        // or loaded. A deny-list over bound symbols — a layer ALONGSIDE the OS sandbox, never a substitute.
+        // or loaded. A allowlist over bound symbols — a layer ALONGSIDE the OS sandbox, never a substitute.
         if (refuseIoReferences && EmittedCodePolicy.Inspect(compilation) is { Count: > 0 } violations)
         {
             return (null, violations.Select(EmittedCodePolicy.Describe).ToList());
