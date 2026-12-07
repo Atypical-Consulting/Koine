@@ -198,4 +198,66 @@ public class TargetCapabilityTests
         Koi1701(result).ShouldNotBeEmpty();
         Koi1701(result).ShouldAllBe(d => d.Severity == DiagnosticSeverity.Error);
     }
+
+    [Theory]
+    [MemberData(nameof(Targets))]
+    public void Every_requested_option_the_target_cannot_honour_is_reported(string target)
+    {
+        var options = new EmitterOptions(
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            Layout: "layerFirst",
+            EmitSourceMaps: true,
+            ReferenceOnly: true,
+            Layers: "domain,application,infrastructure,api,realtime");
+        const string src = "context C {\n  value Money { amount: Decimal }\n}\n";
+        var emitter = Create(target, options);
+
+        var result = new KoineCompiler().Compile(
+            [new SourceFile("c.koi", src)], emitter, DiagnosticFilterOptions.None, options);
+
+        var optionConstructs = Enum.GetValues<EmitConstruct>().Except(ModelConstructs);
+        Koi1701(result).Select(d => Enum.Parse<EmitConstruct>(d.Properties!["construct"])).Order()
+            .ShouldBe(emitter.UnsupportedConstructs.Intersect(optionConstructs).Order());
+    }
+
+    [Fact]
+    public void The_arch_test_alone_requests_the_layer_first_layout()
+    {
+        var options = new EmitterOptions(new Dictionary<string, string>(StringComparer.Ordinal), EmitArchTest: true);
+
+        EmitConstructs.RequestedBy(options).ShouldBe([EmitConstruct.LayerFirstLayout]);
+    }
+
+    [Fact]
+    public void An_aggregate_level_spec_is_reported_at_its_line()
+    {
+        const string src =
+            "context Sales {\n" +
+            "  aggregate Orders root Order {\n" +
+            "    entity Order identified by id {\n" +
+            "      total: Int\n" +
+            "    }\n" +
+            "    spec IsBig on Order = total > 100\n" +
+            "  }\n" +
+            "}\n";
+
+        var result = new KoineCompiler().Compile([new SourceFile("sales.koi", src)], Create("rust"));
+
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics));
+        var warning = Koi1701(result).ShouldHaveSingleItem();
+        warning.Properties!["construct"].ShouldBe(nameof(EmitConstruct.Specification));
+        warning.Line.ShouldBe(6);
+    }
+
+    [Fact]
+    public void Each_occurrence_is_reported_not_just_each_construct()
+    {
+        // The pizzeria's delivery, kitchen and payment contexts each subscribe to Ordering.OrderPlaced.
+        var subscribers = Koi1701(new KoineCompiler().Compile(Pizzeria(), Create("rust")))
+            .Where(d => d.Properties!["construct"] == nameof(EmitConstruct.Subscriber))
+            .ToList();
+
+        subscribers.Count.ShouldBe(3);
+        subscribers.Select(d => d.File).Distinct().Count().ShouldBe(3);
+    }
 }
