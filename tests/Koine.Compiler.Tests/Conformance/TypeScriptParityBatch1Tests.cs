@@ -29,6 +29,81 @@ public class TypeScriptParityBatch1Tests
         check.Ok.ShouldBeTrue(string.Join("\n", check.Errors));
     }
 
+    // ---- #2101 AggregateRoot marker -------------------------------------------------------------
+
+    private const string AggregateFixture = """
+        context Shop {
+          aggregate Cart root Cart {
+            entity Cart identified by CartId {
+              owner: String
+            }
+          }
+          value Plain { n: Int }
+        }
+        """;
+
+    [Fact]
+    public void Aggregate_root_implements_the_AggregateRoot_marker()
+    {
+        var result = Compile(AggregateFixture);
+        Find(result, "Cart.ts").ShouldContain("export class Cart implements AggregateRoot<CartId> {");
+        Find(result, "runtime.ts").ShouldContain("export interface AggregateRoot<TId>");
+
+        const string driver = """
+            import { AggregateRoot } from './runtime';
+            import { Cart } from './Shop/Cart';
+            import { CartId, CartIdNew } from './Shop/value-objects/CartId';
+            const c = new Cart(CartIdNew(), 'me');
+            const root: AggregateRoot<CartId> = c;
+            console.log('root=' + (root.id === c.id));
+            """;
+        var run = TestSupport.RunTypeScript(result.Files, driver);
+        TestSupport.RequireOrSkip(run.ToolchainAvailable, NoToolchainNotice);
+        run.Ok.ShouldBeTrue(run.Stdout + string.Join("\n", run.Errors));
+        run.Stdout.ShouldContain("root=true");
+    }
+
+    [Fact]
+    public void Model_without_an_aggregate_emits_no_AggregateRoot()
+    {
+        var result = Compile("context Shop { value Plain { n: Int } }");
+        Find(result, "runtime.ts").ShouldNotContain("AggregateRoot");
+    }
+
+    // ---- #2104 inline spec references -----------------------------------------------------------
+
+    private const string SpecFixture = """
+        context Shop {
+          value Order {
+            subtotal: Int
+            invariant large "an order must be large"
+          }
+          spec large on Order = subtotal >= 100
+          spec hugeAndLarge on Order = large && subtotal >= 1000
+        }
+        """;
+
+    [Fact]
+    public void Spec_references_are_inlined_in_invariants_and_other_specs()
+    {
+        var result = Compile(SpecFixture);
+        var order = Find(result, "Order.ts");
+        order.ShouldContain("subtotal >= 100");
+        order.ShouldNotContain("if (!large");
+
+        const string driver = """
+            import { Order } from './Shop/value-objects/Order';
+            import { isHugeAndLarge } from './Shop/specifications/ShopSpecifications';
+            try { new Order(5); console.log('no-throw'); } catch (e) { console.log('threw'); }
+            console.log('ok=' + (new Order(1500) !== undefined) + isHugeAndLarge(new Order(1500)));
+            """;
+        var run = TestSupport.RunTypeScript(result.Files, driver);
+        TestSupport.RequireOrSkip(run.ToolchainAvailable, NoToolchainNotice);
+        run.Ok.ShouldBeTrue(run.Stdout + string.Join("\n", run.Errors));
+        run.Stdout.ShouldContain("threw");
+        run.Stdout.ShouldContain("ok=truetrue");
+    }
+
     // ---- #2100 defensive copy of collection arguments -------------------------------------------
 
     private const string CollectionsFixture = """

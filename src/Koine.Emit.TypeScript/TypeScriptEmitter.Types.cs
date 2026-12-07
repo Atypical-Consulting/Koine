@@ -24,7 +24,7 @@ public sealed partial class TypeScriptEmitter
         var memberNames = new HashSet<string>(vo.Members.Select(m => m.Name), StringComparer.Ordinal);
         var ctorMembers = vo.Members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).ToList();
         var derived = vo.Members.Where(m => MemberAnalysis.IsDerived(m, memberNames)).ToList();
-        var translator = new TypeScriptExpressionTranslator(emit.Index, vo.Members, emit.EnumMemberToType, typeMapper, context, regexMatchTimeoutMs: _options.RegexMatchTimeoutMs);
+        var translator = new TypeScriptExpressionTranslator(emit.Index, vo.Members, emit.EnumMemberToType, typeMapper, context, regexMatchTimeoutMs: _options.RegexMatchTimeoutMs, specBodies: SpecBodiesFor(vo.Name, emit.Index));
 
         var sb = new StringBuilder();
         WriteDoc(sb, vo.Doc, "");
@@ -398,7 +398,7 @@ public sealed partial class TypeScriptEmitter
         var context = ContextOf(ns);
         var memberNames = new HashSet<string>(entity.Members.Select(m => m.Name), StringComparer.Ordinal);
         var scopeMembers = entity.Members.Append(new Member("id", new TypeRef(entity.IdentityName), null)).ToList();
-        var translator = new TypeScriptExpressionTranslator(emit.Index, scopeMembers, emit.EnumMemberToType, typeMapper, context, regexMatchTimeoutMs: _options.RegexMatchTimeoutMs);
+        var translator = new TypeScriptExpressionTranslator(emit.Index, scopeMembers, emit.EnumMemberToType, typeMapper, context, regexMatchTimeoutMs: _options.RegexMatchTimeoutMs, specBodies: SpecBodiesFor(entity.Name, emit.Index));
 
         var ctorMembers = entity.Members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).ToList();
         var derived = entity.Members.Where(m => MemberAnalysis.IsDerived(m, memberNames)).ToList();
@@ -406,7 +406,12 @@ public sealed partial class TypeScriptEmitter
 
         var sb = new StringBuilder();
         WriteDoc(sb, entity.Doc, "");
-        sb.Append("export class ").Append(name).Append(" {\n");
+        sb.Append("export class ").Append(name);
+        if (isRoot)
+        {
+            sb.Append(" implements AggregateRoot<").Append(idName).Append('>');   // #2101
+        }
+        sb.Append(" {\n");
 
         // Identity, then member fields. A mutated field is not `readonly`.
         sb.Append(Indent).Append("readonly id").Append(FieldBang).Append(": ").Append(idName).Append(";\n");

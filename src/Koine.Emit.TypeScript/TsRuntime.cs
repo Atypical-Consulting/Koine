@@ -76,6 +76,20 @@ internal static class TsRuntime
         export function regexMatch(pattern: RegExp, input: string, timeoutMs?: number): boolean {
         """;
 
+    /// <summary>
+    /// The <c>AggregateRoot</c> marker, appended to the runtime only when the model declares an aggregate
+    /// (so a model without one stays byte-identical, #2101). The TS analogue of C#'s <c>IAggregateRoot</c>,
+    /// but typed by the root's identity.
+    /// </summary>
+    public const string AggregateRootSource =
+        """
+
+        /** Marks an entity as the consistency boundary (root) of an aggregate. */
+        export interface AggregateRoot<TId> {
+          readonly id: TId;
+        }
+        """;
+
     /// <summary>The full source of the runtime module.</summary>
     public const string Source =
         """

@@ -141,7 +141,12 @@ public sealed partial class TypeScriptEmitter : IEmitter
         // 1. Runtime support, emitted once at the output root. The `regexMatch` seam gains an advisory
         //    `timeoutMs?` parameter only when the neutral RegexMatchTimeoutMs key is set (#794/#812);
         //    unset ⇒ byte-identical to the historical runtime.
-        files.Add(new EmittedFile(TsRuntime.FileName, TsRuntime.SourceFor(_options.RegexMatchTimeoutMs) + "\n"));
+        var runtimeSource = TsRuntime.SourceFor(_options.RegexMatchTimeoutMs);
+        if (model.Contexts.Any(c => c.Types.OfType<AggregateDecl>().Any()))
+        {
+            runtimeSource += "\n" + TsRuntime.AggregateRootSource;   // #2101: the root marker, only when an aggregate exists
+        }
+        files.Add(new EmittedFile(TsRuntime.FileName, runtimeSource + "\n"));
 
         // A tsconfig so the emitted tree type-checks AS SHIPPED: the runtime and enums use
         // Set/Map/iterables/Array.find, which need a modern lib/target — a bare `tsc` (ES5 default)
