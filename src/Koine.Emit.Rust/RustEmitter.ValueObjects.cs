@@ -33,7 +33,10 @@ public sealed partial class RustEmitter
         var defaultedParams = stored.Where(HasConstantDefault).ToList();
 
         var typeMapper = new RustTypeMapper(emit.Index, context, _options);
-        var translator = new RustExpressionTranslator(emit.Index, vo.Members, emit.EnumMemberToType, emit.EnumVariants, typeMapper, context);
+        var translator = new RustExpressionTranslator(emit.Index, vo.Members, emit.EnumMemberToType, emit.EnumVariants, typeMapper, context)
+        {
+            SpecBodies = SpecBodiesFor(vo.Name, emit.Index),
+        };
 
         // The struct. An identity type — synthesized OR, per #1848, a declared `value` ADOPTED as
         // one via `identified by` — additionally derives `Hash`: an entity's id is used as a

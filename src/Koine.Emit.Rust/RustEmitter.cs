@@ -87,7 +87,7 @@ public sealed partial class RustEmitter : IEmitter
     private EmittedFile EmitContextModule(RustEmitContext emit, ContextNode ctx, ContextMapNode? map)
     {
         var body = new StringBuilder();
-        WriteDomainError(body);
+        WriteDomainError(body, ctx.AllTypeDecls().OfType<AggregateDecl>().Any(a => a.IsVersioned));
 
         // #1848: identity names this context's entities ADOPT from an explicitly declared `value`
         // (rather than a synthesized wrapper) — the declared value object must then derive `Hash`
@@ -103,6 +103,8 @@ public sealed partial class RustEmitter : IEmitter
         }
 
         EmitUnitOfWork(body, ctx);
+        EmitSpecifications(body, emit, ctx);
+        EmitServices(body, emit, ctx);
 
         // The context-wide DomainEvent enum (empty when the context declares no events).
         EmitDomainEventEnum(body, ctx);
@@ -212,6 +214,14 @@ public sealed partial class RustEmitter : IEmitter
             case AggregateDecl agg:
                 foreach (TypeDecl nested in agg.Types)
                 {
+                    if (agg.IsVersioned && nested is EntityDecl root && root.Name == agg.RootName)
+                    {
+                        // The versioned root carries the optimistic-concurrency token (#2151).
+                        body.Append('\n');
+                        EmitEntity(body, emit, root, context, versioned: true);
+                        continue;
+                    }
+
                     EmitType(emit, body, nested, context, adoptedIdentityNames);
                 }
                 EmitAggregateExtras(emit, body, agg, context);

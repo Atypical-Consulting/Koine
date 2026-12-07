@@ -1,11 +1,11 @@
 // The extension gallery (issue #1941): search + a grid of cards (the template gallery's idiom) + the
 // selected extension's detail. All state changes go through gallery.ts's installed store; this
 // component only re-reads it. Settings → Extensions hosts it (prefsSections/extensions.ts).
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { ExtensionCard } from '@/extensions/ExtensionCard';
 import { ExtensionDetail } from '@/extensions/ExtensionDetail';
 import { loadExtensionGrants } from '@/extensions/capabilities';
-import { mergeCatalogues } from '@/extensions/catalogue';
+import { mergeCatalogues, verifyArtifact } from '@/extensions/catalogue';
 import {
   compatibility,
   installExtension,
@@ -61,6 +61,21 @@ export function GalleryPage({ catalogue: local, host, remote }: GalleryPageProps
     setNotice(ok ? `${message} Some contributions apply after a reload.` : message);
   };
 
+  // A registry entry is downloaded and its SHA-256 checked first, as `koine ext install` does (#2257):
+  // `write` runs only once it verifies, so nothing is written or enabled otherwise. A bundled entry has
+  // no archive to check and writes at once. One download at a time: a second click while one runs is ignored.
+  const verifying = useRef(false);
+  const verifiedThen = (entry: GalleryEntry, refused: string, write: () => void) => {
+    if (!entry.sha256) return write();
+    if (verifying.current) return;
+    verifying.current = true;
+    setNotice(`Downloading and verifying ${entry.name}…`);
+    verifyArtifact(entry)
+      .then(write, (e: unknown) => act(`${e instanceof Error ? e.message : String(e)} ${refused}`, false))
+      .catch((e: unknown) => act(e instanceof Error ? e.message : String(e), false))
+      .finally(() => (verifying.current = false));
+  };
+
   return (
     <div class="koi-ext-gallery">
       <input
@@ -97,10 +112,12 @@ export function GalleryPage({ catalogue: local, host, remote }: GalleryPageProps
           compat={compatibility(selected, host)}
           installed={installed[selected.id]}
           grants={grants[selected.id] ?? []}
-          onInstall={(grant) => {
-            const rec = installExtension(selected, grant);
-            act(rec.enabled ? `Installed ${selected.name}.` : `Installed ${selected.name}, disabled until you grant its access.`);
-          }}
+          onInstall={(grant) =>
+            verifiedThen(selected, 'Nothing was installed.', () => {
+              const rec = installExtension(selected, grant);
+              act(rec.enabled ? `Installed ${selected.name}.` : `Installed ${selected.name}, disabled until you grant its access.`);
+            })
+          }
           onUninstall={() => {
             uninstallExtension(selected.id);
             act(`Uninstalled ${selected.name}.`);
@@ -114,15 +131,17 @@ export function GalleryPage({ catalogue: local, host, remote }: GalleryPageProps
             setExtensionEnabled(selected.id, true, true);
             act(`Granted access to ${selected.name} and enabled it.`);
           }}
-          onUpdate={(grant) => {
-            const outcome = updateExtension(selected, grant);
-            act(
-              outcome === 'needs-approval'
-                ? `The new version of ${selected.name} asks for more access; nothing changed.`
-                : `Updated ${selected.name} to ${selected.version}.`,
-              outcome === 'updated',
-            );
-          }}
+          onUpdate={(grant) =>
+            verifiedThen(selected, 'Nothing changed.', () => {
+              const outcome = updateExtension(selected, grant);
+              act(
+                outcome === 'needs-approval'
+                  ? `The new version of ${selected.name} asks for more access; nothing changed.`
+                  : `Updated ${selected.name} to ${selected.version}.`,
+                outcome === 'updated',
+              );
+            })
+          }
         />
       ) : null}
     </div>

@@ -38,6 +38,10 @@ export interface GalleryEntry {
   capabilities?: readonly CapabilityDeclaration[];
   /** The manifest's `contributes` object, kept verbatim. */
   contributes?: Readonly<Record<string, readonly unknown[] | undefined>>;
+  /** Registry entries only (#2257): the archive's SHA-256 the index pins, checked before install. */
+  sha256?: string;
+  /** Registry entries only: the archive's absolute URL, under the index's own folder. */
+  artifact?: string;
 }
 
 /** What the current host can run (a slice of the `Platform` port). */
@@ -133,10 +137,13 @@ function grantAll(entry: GalleryEntry): void {
 /**
  * Install `entry`. With `grant` (the user approved the capabilities they were shown) its declared
  * capabilities are granted; without it, an extension declaring any stays disabled until approved.
+ * A registry entry (it carries the index's `sha256`, #2257) always lands disabled with nothing granted:
+ * the user consents afterwards, through the installed extension's capability list or its toggle.
  */
 export function installExtension(entry: GalleryEntry, grant = false): InstalledExtension {
-  if (grant) grantAll(entry);
-  const rec = { entry, enabled: granted(entry) };
+  const remote = entry.sha256 !== undefined;
+  if (grant && !remote) grantAll(entry);
+  const rec = { entry, enabled: !remote && granted(entry) };
   save(entry.id, rec);
   return rec;
 }

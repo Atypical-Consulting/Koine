@@ -109,6 +109,11 @@ export function ExtensionDetail(props: ExtensionDetailProps) {
           </>
         ) : compat.status !== 'installable' ? (
           <Blocked compat={compat} />
+        ) : entry.sha256 ? (
+          // A registry extension installs disabled; consent comes after, from the list above (#2257).
+          <button type="button" class="koi-confirm-btn koi-confirm-btn-primary" onClick={() => props.onInstall(false)}>
+            Install disabled
+          </button>
         ) : declares ? (
           <>
             <button type="button" class="koi-confirm-btn koi-confirm-btn-primary" onClick={() => props.onInstall(true)}>
