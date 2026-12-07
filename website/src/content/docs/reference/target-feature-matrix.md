@@ -32,11 +32,11 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | **TypeScript** | 39 | 0 | 0 | 6 | 0 | 87% |
 | **Python** | 39 | 0 | 0 | 6 | 0 | 87% |
 | **PHP** | 34 | 2 | 0 | 9 | 0 | 76% |
-| **Rust** | 24 | 5 | 0 | 16 | 0 | 53% |
+| **Rust** | 30 | 2 | 0 | 13 | 0 | 67% |
 | **Java** | 35 | 3 | 0 | 7 | 0 | 78% |
 | **Kotlin** | 31 | 4 | 0 | 10 | 0 | 69% |
 
-Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript**, **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core only: services, policies, subscribers and ACL are dropped. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are module and shared-kernel sub-packages and a few silent drops.
+Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript**, **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core only: services are dropped. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are module and shared-kernel sub-packages and a few silent drops.
 
 ## Tactical
 
@@ -73,10 +73,10 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [A02](#ev-a02) | Application services / use cases | ✅ | ✅ | ✅ | ✅ | ❌ [#2159](https://github.com/Atypical-Consulting/Koine/issues/2159) | ✅ | ✅ |
 | [A03](#ev-a03) | Read models + projection | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [A04](#ev-a04) | Queries + handler seam | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [A05](#ev-a05) | Policies | ✅ | ✅ | ✅ | ✅ | ❌ [#2161](https://github.com/Atypical-Consulting/Koine/issues/2161) | ✅ | ✅ |
-| [A06](#ev-a06) | Integration events (+ marker) | ✅ | ✅ | ✅ | ✅ | 🟡 [#2162](https://github.com/Atypical-Consulting/Koine/issues/2162) | ✅ | ✅ |
+| [A05](#ev-a05) | Policies | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [A06](#ev-a06) | Integration events (+ marker) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [A07](#ev-a07) | Publish clause (`IntegrationEvents`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [A08](#ev-a08) | Subscribers (`IHandle<Event>`) | ✅ | ✅ | ✅ | ✅ | ❌ [#2163](https://github.com/Atypical-Consulting/Koine/issues/2163) | ✅ | ✅ |
+| [A08](#ev-a08) | Subscribers (`IHandle<Event>`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [A09](#ev-a09) | Concrete application layer (`--layers application`) | ✅ | ❌ [#2107](https://github.com/Atypical-Consulting/Koine/issues/2107) | ❌ [#2119](https://github.com/Atypical-Consulting/Koine/issues/2119) | ❌ [#2136](https://github.com/Atypical-Consulting/Koine/issues/2136) | ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164) | ❌ [#2188](https://github.com/Atypical-Consulting/Koine/issues/2188) | ❌ [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207) |
 
 ## Strategic
@@ -84,9 +84,9 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | ID | Feature | C# | TypeScript | Python | PHP | Rust | Java | Kotlin |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | [S01](#ev-s01) | Multi-context, `module`s & cross-context refs | ✅ | ✅ | ✅ | ✅ | 🟡 [#2165](https://github.com/Atypical-Consulting/Koine/issues/2165) | 🟡 [#2189](https://github.com/Atypical-Consulting/Koine/issues/2189) | 🟡 [#2208](https://github.com/Atypical-Consulting/Koine/issues/2208) |
-| [S02](#ev-s02) | Namespace / package remap | ✅ | ✅ | ✅ | ✅ | 🟡 [#2166](https://github.com/Atypical-Consulting/Koine/issues/2166) | ✅ | ✅ |
+| [S02](#ev-s02) | Namespace / package remap | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [S03](#ev-s03) | Shared kernel (dedicated kernel namespace) | ✅ | ✅ | ✅ | ✅ | 🟡 [#2167](https://github.com/Atypical-Consulting/Koine/issues/2167) | ✅ | 🟡 [#2210](https://github.com/Atypical-Consulting/Koine/issues/2210) |
-| [S04](#ev-s04) | ACL translators | ✅ | ✅ | ✅ | ✅ | ❌ [#2168](https://github.com/Atypical-Consulting/Koine/issues/2168) | ✅ | ✅ |
+| [S04](#ev-s04) | ACL translators | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ## Outer layers
 
@@ -106,7 +106,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | [Q01](#ev-q01) | Snapshot coverage | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Q02](#ev-q02) | Real-toolchain conformance | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2195](https://github.com/Atypical-Consulting/Koine/issues/2195) | 🟡 [#2218](https://github.com/Atypical-Consulting/Koine/issues/2218) |
-| [Q03](#ev-q03) | Template coverage | ✅ | ✅ | ✅ | 🟡 [#2146](https://github.com/Atypical-Consulting/Koine/issues/2146) | 🟡 [#2176](https://github.com/Atypical-Consulting/Koine/issues/2176) | ✅ | ✅ |
+| [Q03](#ev-q03) | Template coverage | ✅ | ✅ | ✅ | 🟡 [#2146](https://github.com/Atypical-Consulting/Koine/issues/2146) | ✅ | ✅ | ✅ |
 
 ## Evidence by row
 
@@ -432,7 +432,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: TypeScriptPoliciesSnapshotTests.
 - **Python** ✅: Protocol seam.
 - **PHP** ✅: PhpPoliciesTests.
-- **Rust** ❌ [#2161](https://github.com/Atypical-Consulting/Koine/issues/2161): `ctx.Policies` never read.
+- **Rust** ✅: a `<Name>Policy` reactor `trait` per policy (RustEmitter.Policies.cs), the intended reaction in its doc comment; RustParityBatch2Tests.
 - **Java** ✅: Java_policy_fixture snapshot.
 - **Kotlin** ✅: `EmitPolicy` reactor `fun interface` (KotlinEmitter.Policies.cs); KotlinPoliciesTests.
 
@@ -444,7 +444,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: readonly class; no marker needed under structural typing.
 - **Python** ✅: integration events subclass the `IntegrationEvent` runtime marker (`occurred_on`); Marker_and_handler_typecheck_and_work_at_runtime.
 - **PHP** ✅: integration events implement the runtime `IntegrationEvent` marker interface; PhpParityBatch1Tests.
-- **Rust** 🟡 [#2162](https://github.com/Atypical-Consulting/Koine/issues/2162): no marker; integration events join the `DomainEvent` enum.
+- **Rust** ✅: every integration event implements the runtime `IntegrationEvent` marker trait (emitted only for models that declare one); RustParityBatch2Tests.
 - **Java** ✅: Integration-event records implement `koine.runtime.IntegrationEvent` (JavaRuntime.IntegrationEventSource) instead of the sealed `DomainEvent`, and the publish list is typed on the marker; `Integration_event_implements_the_IntegrationEvent_marker_at_runtime`.
 - **Kotlin** ✅: integration events implement the `koine.runtime.IntegrationEvent` marker (not `DomainEvent`); publish lists are typed on it; KotlinParityBatch1Tests.
 
@@ -468,7 +468,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: `IHandle<Event>`, publisher-qualified on collision.
 - **Python** ✅: one `Handle<Event>` Protocol per `subscribes`, publisher-qualified on a name collision; CrossEmitterSubscriberParityTests.Python_qualifies_the_colliding_subscriber_seams_by_publisher.
 - **PHP** ✅: PhpCrossContextTests.
-- **Rust** ❌ [#2163](https://github.com/Atypical-Consulting/Koine/issues/2163): `ctx.Subscribes` never read.
+- **Rust** ✅: one `Handle<Event>` trait per `subscribes` over the publisher's `crate::<module>::<Event>`, publisher-qualified on a name collision (RustEmitter.Integration.cs); RustParityBatch2Tests.
 - **Java** ✅: `Handle<Pub><Event>` on collision.
 - **Kotlin** ✅: `EmitIntegrationEventHandler` seam in the subscribing context (KotlinEmitter.Integration.cs); KotlinPoliciesTests.
 
@@ -504,7 +504,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: TsEmitterOptionsTests.
 - **Python** ✅: PythonPackageMapTests.
 - **PHP** ✅: PhpEmitterOptions.RemapNamespace.
-- **Rust** 🟡 [#2166](https://github.com/Atypical-Consulting/Koine/issues/2166): RustEmitterOptions.RemapModule is wired but has no test.
+- **Rust** ✅: RustEmitterOptions.RemapModule renames a context module and every cross-context `crate::` path; RustParityBatch2Tests.Module_map_remaps_a_context_module_and_cross_context_paths (cargo check).
 - **Java** ✅: JavaEmitterOptions.PackageMap.
 - **Kotlin** ✅: `PackageMap` remap proven by a snapshot and `kotlinc`; the base package is set with the reserved `*` key of the namespaces map (`targets.kotlin.namespaces.* = "com.acme"`); KotlinParityBatch1Tests.
 
@@ -528,7 +528,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: TypeScriptAclSnapshotTests.
 - **Python** ✅: PythonEmitter.Acl.cs.
 - **PHP** ✅: PhpContextMapTests.Acl_translator_snapshot.
-- **Rust** ❌ [#2168](https://github.com/Atypical-Consulting/Koine/issues/2168): no ACL handling in src/Koine.Emit.Rust.
+- **Rust** ✅: one `<Up>To<Down>Translator` trait per ACL relation in the downstream module (RustEmitter.Acl.cs); RustParityBatch2Tests.
 - **Java** ✅: Java_acl_fixture snapshot.
 - **Kotlin** ✅: `EmitAclTranslators` interface in the downstream context (KotlinEmitter.Acl.cs); KotlinAclTests.
 
@@ -648,7 +648,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: `TypeScriptParityBatch1Tests.Template_emits_typescript_that_typechecks` runs `tsc --strict` over every template folder (theory over `TemplatesValidationTests.TemplateFolders`).
 - **Python** ✅: every template is emitted and type-checked with `mypy --strict`; Template_emits_python_that_typechecks.
 - **PHP** 🟡 [#2146](https://github.com/Atypical-Consulting/Koine/issues/2146): only `starters/ordering` is phpstan-checked; pizzeria checked for layout only.
-- **Rust** 🟡 [#2176](https://github.com/Atypical-Consulting/Koine/issues/2176): all but `ticketing` are cargo-checked.
+- **Rust** ✅: every template is cargo-checked (starters, pizzeria, ticketing); RustSnapshotTests.Rust_ticketing_template_compiles.
 - **Java** ✅: JavaConformanceTests.Template_emits_java_that_compiles over every template.
 - **Kotlin** ✅: `Template_emits_kotlin_that_compiles` is a theory over every template folder (KotlinConformanceTests).
 
