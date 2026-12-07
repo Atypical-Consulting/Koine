@@ -12,17 +12,17 @@ public class TypeScriptParityBatch1Tests
         "No TypeScript toolchain (tsc) available locally; check not run. " +
         "Install TypeScript (or set KOINE_TSC) — CI runs this for real.";
 
-    private static CompilationResult Compile(string source)
+    private static CompileResult Compile(string source)
     {
         var result = new KoineCompiler().Compile(source, new TypeScriptEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
         return result;
     }
 
-    private static string Find(CompilationResult result, string fileName) =>
+    private static string Find(CompileResult result, string fileName) =>
         result.Files.Single(f => f.RelativePath.EndsWith(fileName, StringComparison.Ordinal)).Contents;
 
-    private static void TypeChecks(CompilationResult result)
+    private static void TypeChecks(CompileResult result)
     {
         var check = TestSupport.TypeCheckTypeScript(result.Files);
         TestSupport.RequireOrSkip(check.ToolchainAvailable, NoToolchainNotice);
@@ -46,8 +46,7 @@ public class TypeScriptParityBatch1Tests
     public Task Collection_value_object_defensively_copies_its_arguments()
     {
         var result = Compile(CollectionsFixture);
-        TypeChecks(result);
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -69,5 +68,6 @@ public class TypeScriptParityBatch1Tests
         TestSupport.RequireOrSkip(run.ToolchainAvailable, NoToolchainNotice);
         run.Ok.ShouldBeTrue(run.Stdout + string.Join("\n", run.Errors));
         run.Stdout.ShouldContain("copy=111");
+        TypeChecks(result);
     }
 }

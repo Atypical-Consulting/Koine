@@ -11,7 +11,7 @@ export class Order {
 
   constructor(id: OrderId, lines: readonly OrderLine[], status: OrderStatusMember = OrderStatus.Draft) {
     this.id = id;
-    this.lines = lines;
+    this.lines = [...lines];
     this.status = status;
   }
 

@@ -29,7 +29,7 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 | Target | ✅ | 🟡 partial | 🟡 in progress | ❌ | n/a | ✅ share |
 |---|---:|---:|---:|---:|---:|---:|
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
-| **TypeScript** | 32 | 7 | 0 | 6 | 0 | 71% |
+| **TypeScript** | 33 | 6 | 0 | 6 | 0 | 73% |
 | **Python** | 32 | 6 | 0 | 7 | 0 | 71% |
 | **PHP** | 25 | 11 | 0 | 9 | 0 | 56% |
 | **Rust** | 16 | 13 | 0 | 16 | 0 | 36% |
@@ -44,7 +44,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | [T01](#ev-t01) | Value objects | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T02](#ev-t02) | Field typing, defaults, optional `T?` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T03](#ev-t03) | Collection fields (`List`/`Set`/`Map`) | ✅ | 🟡 [#2100](https://github.com/Atypical-Consulting/Koine/issues/2100) | ✅ | 🟡 [#2127](https://github.com/Atypical-Consulting/Koine/issues/2127) | ✅ | ✅ | ✅ |
+| [T03](#ev-t03) | Collection fields (`List`/`Set`/`Map`) | ✅ | ✅ | ✅ | 🟡 [#2127](https://github.com/Atypical-Consulting/Koine/issues/2127) | ✅ | ✅ | ✅ |
 | [T04](#ev-t04) | Invariants (range, `when`, `matches` + ReDoS bound) | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2177](https://github.com/Atypical-Consulting/Koine/issues/2177) | 🟡 [#2196](https://github.com/Atypical-Consulting/Koine/issues/2196) |
 | [T05](#ev-t05) | Derived members | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T06](#ev-t06) | Smart enums (+ associated data) | ✅ | ✅ | ✅ | ✅ | 🟡 [#2148](https://github.com/Atypical-Consulting/Koine/issues/2148) | ✅ | 🟡 [#2197](https://github.com/Atypical-Consulting/Koine/issues/2197) |
@@ -141,7 +141,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **T03 · Collection fields (`List`/`Set`/`Map`)**
 
 - **C#**: `CSharpEmitter.cs :: AppendCopyExpression, AppendBackingFieldPopulation`; proven by `GeneratedCodeTests.Value_object_with_collections_compares_by_content`.
-- **TypeScript** 🟡 [#2100](https://github.com/Atypical-Consulting/Koine/issues/2100): `readonly T[]`/`ReadonlySet`/`ReadonlyMap` types, but the ctor assigns the caller's collection as-is (`Types.cs` WriteAssignment): no defensive copy.
+- **TypeScript** ✅: `Types.cs` WriteAssignment copies every `List`/`Set`/`Map` ctor argument (`[...xs]`, `new Set(xs)`, `new Map(m)`); `TypeScriptParityBatch1Tests.Mutating_the_callers_collection_does_not_change_the_instance`.
 - **Python** ✅: immutable `tuple`/`frozenset`/`Mapping` by type.
 - **PHP** 🟡 [#2127](https://github.com/Atypical-Consulting/Koine/issues/2127): all collections lower to `array` (PhpTypeMapper.Map); a `Set` is never de-duplicated.
 - **Rust** ✅: `Vec`/`HashSet`/`HashMap`; ownership replaces the copy.
