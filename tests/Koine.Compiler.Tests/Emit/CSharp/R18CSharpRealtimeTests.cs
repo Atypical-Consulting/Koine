@@ -214,6 +214,16 @@ public class R18CSharpRealtimeTests
         }
         """;
 
+    /// <summary>Issue #2084: --app-dispatch-events changes emitted bytes, so toggling it alone must
+    /// change the incremental cache key (it predates the realtime layer, from #1721).</summary>
+    [Fact]
+    public void Cache_discriminator_changes_with_dispatch_events()
+    {
+        var app = R18CSharpApplicationTests.AppOn;
+        new CSharpEmitter(app with { DispatchEvents = true }).CacheDiscriminator
+            .ShouldNotBe(new CSharpEmitter(app).CacheDiscriminator);
+    }
+
     [Fact]
     public void Realtime_broadcaster_routes_an_event_with_an_optional_identity_to_all_clients()
     {

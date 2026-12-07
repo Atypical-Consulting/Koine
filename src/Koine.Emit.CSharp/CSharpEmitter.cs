@@ -95,6 +95,7 @@ public sealed partial class CSharpEmitter : IEmitter
                 "notFound=" + _options.NotFound,
                 "layout=" + _options.Layout,
                 "archTest=" + _options.EmitArchTest,
+                "dispatchEvents=" + _options.DispatchEvents,
                 "ns=" + map);
         }
     }
