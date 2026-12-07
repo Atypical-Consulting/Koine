@@ -231,6 +231,7 @@ export function createCenterDeckController(options: CenterDeckControllerOptions)
   const relationshipsPanel = domById('panel-relationships');
   const terminalPanel = domById('panel-terminal');
   const reviewPanel = domById('panel-review');
+  const collabPanel = domById('panel-collab');
 
   // --- center/deck construction reset: OWNED BY THE CALLER, NOT THIS MODULE (#1260) -------------------
   // This module no longer restores or resets the deck/chrome itself. The facade computes the restored (or
@@ -627,6 +628,7 @@ export function createCenterDeckController(options: CenterDeckControllerOptions)
     relationshipsPanel.hidden = tab !== 'relationships';
     terminalPanel.hidden = tab !== 'terminal';
     reviewPanel.hidden = tab !== 'review';
+    collabPanel.hidden = tab !== 'collab';
     diagCountEl.hidden = tab !== 'problems';
     // A tab click always reveals its panel: the slice's TRANSIENT reveal (#1095) moves only the runtime
     // flag (the subscription paints), never the preference — so it doesn't persist and a reload restores
