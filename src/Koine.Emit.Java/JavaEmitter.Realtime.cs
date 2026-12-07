@@ -111,7 +111,24 @@ public sealed partial class JavaEmitter
             sb.Append('\n');
             WriteJavadoc(sb, $"The realtime group of one {agg.Name}: every client watching it joins this group.", Indent);
             sb.Append(Indent).Append("public static String ").Append(group).Append("(String id) {\n");
-            sb.Append(i2).Append("return ").Append(JavaStringLiteral(agg.Name + ":")).Append(" + id;\n");
+            EntityDecl groupRoot = agg.RootEntity()!;
+            if (JavaIdBacking(groupRoot).Kind == JavaIdKind.Uuid
+                && !DeclaredIdentityValueObject.IsDeclaredIn(emit.Index, ctx.Name, groupRoot.IdentityName))
+            {
+                // Normalised like C#'s TryParse (#2084): an uppercase or braced Guid joins the broadcaster's group.
+                sb.Append(i2).Append("try {\n");
+                sb.Append(i2).Append(Indent).Append("return ").Append(JavaStringLiteral(agg.Name + ":"))
+                  .Append(" + java.util.UUID.fromString(id.trim().replaceAll(\"^\\\\{|\\\\}$\", \"\"));\n");
+                sb.Append(i2).Append("} catch (IllegalArgumentException ex) {\n");
+                sb.Append(i2).Append(Indent).Append("throw new IllegalArgumentException(\"'\" + id + \"' is not a valid ")
+                  .Append(JavaNaming.Type(groupRoot.IdentityName)).Append(".\", ex);\n");
+                sb.Append(i2).Append("}\n");
+            }
+            else
+            {
+                sb.Append(i2).Append("return ").Append(JavaStringLiteral(agg.Name + ":")).Append(" + id;\n");
+            }
+
             sb.Append(Indent).Append("}\n");
             foreach (var verb in new[] { "join", "leave" })
             {
@@ -127,7 +144,7 @@ public sealed partial class JavaEmitter
 
         sb.Clear();
         WriteJavadoc(sb, $"Pushes each committed {ctx.Name} domain event to its aggregate's group. Pass it to "
-            + $"{ctxName}Application.create as the dispatcher so the handlers broadcast after each commit.", string.Empty);
+            + $"{ApplicationShape(ctx, emit.Index)}.create as the dispatcher so the handlers broadcast after each commit.", string.Empty);
         sb.Append("public final class ").Append(broadcaster).Append(" implements ").Append(JavaRuntime.Package)
           .Append(".DomainEventDispatcher<DomainEvent> {\n");
         sb.Append(Indent).Append("private final ").Append(Transport).Append(" transport;\n\n");
