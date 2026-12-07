@@ -178,4 +178,35 @@ public sealed class ExtensionInstallerTests : IDisposable
         Installer.Uninstall("acme").ShouldBeTrue();
         File.Exists(Path.Combine(pkg, ExtensionManifest.FileName)).ShouldBeTrue(); // the author's files survive
     }
+
+    [Fact]
+    public void AnUnapprovedExtensionStillTakesASameCapabilityUpdateAndStaysDisabled()
+    {
+        Installer.Install(Package("v1", "1.0.0", NetFetch)).Enabled.ShouldBeFalse();
+
+        Installer.Update("acme", Package("v2", "1.1.0", NetFetch)).ShouldBe(UpdateOutcome.Updated);
+
+        ExtensionState state = Installer.GetState("acme")!;
+        state.Version.ShouldBe("1.1.0");
+        state.Enabled.ShouldBeFalse();
+        state.GrantedCapabilities.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void UpdateRefusesAForeignIdAndADevInstall()
+    {
+        Installer.Install(Package("v1", "1.0.0"));
+        string other = Path.Combine(_work, "other", "zeta");
+        Directory.CreateDirectory(other);
+        File.WriteAllText(Path.Combine(other, ExtensionManifest.FileName), """
+            {"id":"zeta","name":"Z","version":"2.0.0","apiVersion":"0.1.0","description":"d","license":"MIT"}
+            """);
+
+        Should.Throw<ExtensionInstallException>(() => Installer.Update("acme", other)).Message.ShouldContain("not 'acme'");
+        Installer.GetState("acme")!.Version.ShouldBe("1.0.0");
+
+        Installer.Uninstall("acme");
+        Installer.InstallDev(Package("dev", "1.0.0"));
+        Should.Throw<ExtensionInstallException>(() => Installer.Update("acme", Package("v2", "2.0.0"))).Message.ShouldContain("dev install");
+    }
 }

@@ -440,6 +440,15 @@ describe('commandWiring', () => {
       expect(deps.openSettings).toHaveBeenCalledOnce();
     });
 
+    it('opens Settings on the Extensions category from the palette (#1941)', () => {
+      const deps = makeDeps();
+      const wiring = createCommandWiring(deps);
+      dispose = wiring.dispose;
+
+      void wiring.getCommands().find((c) => c.id === 'extensions')!.run();
+      expect(deps.openSettings).toHaveBeenCalledWith('extensions');
+    });
+
     it('dispatches Save-to-disk through its command id when the host can save projects', () => {
       const deps = makeDeps({ canSaveProjects: true });
       const wiring = createCommandWiring(deps);

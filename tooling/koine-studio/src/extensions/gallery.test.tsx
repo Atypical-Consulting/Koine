@@ -88,7 +88,43 @@ describe('the installed store', () => {
   });
 });
 
+describe('installed contributions reach their registries', () => {
+  it('maps a command to the existing command it runs, and an MCP server verbatim', () => {
+    installExtension(
+      entry({
+        id: 'acme',
+        contributes: {
+          commands: [{ id: 'acme.check', title: 'Acme: Check', runs: 'check' }],
+          mcpServers: [{ id: 'acme-mcp', label: 'Acme MCP', command: 'npx', args: ['-y', '@acme/mcp'] }],
+        },
+      }),
+    );
+
+    expect(withContributions('commands', [])[0]).toMatchObject({ id: 'acme.check', title: 'Acme: Check', cmdId: 'check' });
+    expect(withContributions('mcpServers', [])).toEqual([
+      { id: 'acme-mcp', label: 'Acme MCP', command: 'npx', args: ['-y', '@acme/mcp'] },
+    ]);
+  });
+
+  it('lets an unapproved extension take a same-capability update, still disabled', () => {
+    installExtension(fetcher);
+
+    expect(updateExtension({ ...fetcher, version: '1.1.0' })).toBe('updated');
+    expect(loadInstalled().fetcher).toMatchObject({ enabled: false, entry: { version: '1.1.0' } });
+  });
+});
+
 describe('GalleryPage', () => {
+  it('updates through the detail view, approving the capabilities the new version adds', () => {
+    installExtension(entry({ id: 'fetcher' }));
+    render(<GalleryPage catalogue={[{ ...fetcher, version: '2.0.0' }]} host={desktop} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Grant access and update to 2.0.0' }));
+
+    expect(loadInstalled().fetcher.entry.version).toBe('2.0.0');
+    expect(loadExtensionGrants().fetcher).toEqual([{ kind: 'net:fetch', hosts: ['api.acme.dev'] }]);
+  });
+
   it('renders declared capabilities before any install action is offered', () => {
     const { container } = render(<GalleryPage catalogue={[fetcher]} host={desktop} />);
 

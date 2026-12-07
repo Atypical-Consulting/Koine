@@ -108,4 +108,36 @@ public sealed class ExtCommandTests : IDisposable
         code.ShouldBe(1);
         stderr.ShouldContain("not installed");
     }
+
+    [Fact]
+    public void UpdateRefusesACapabilityEscalationUntilYes()
+    {
+        Run("ext", "install", Package("alpha"));
+        string v2 = Path.Combine(_work, "v2", "alpha");
+        Directory.CreateDirectory(v2);
+        File.WriteAllText(Path.Combine(v2, ExtensionManifest.FileName), """
+            {"id":"alpha","name":"A","version":"2.0.0","apiVersion":"0.1.0","description":"d","license":"MIT",
+             "capabilities":[{"kind":"net:fetch","hosts":["api.acme.dev"]}]}
+            """);
+
+        (int code, _, string stderr) = Run("ext", "update", "alpha", v2);
+        code.ShouldBe(1);
+        stderr.ShouldContain("nothing changed");
+
+        (code, string stdout, _) = Run("ext", "update", "alpha", v2, "--yes");
+        code.ShouldBe(0);
+        stdout.ShouldContain("updated: alpha 2.0.0 enabled");
+        Run("ext", "update", "alpha", v2).Out.ShouldContain("already up to date");
+    }
+
+    [Fact]
+    public void InstallWithYesInstallsEnabledAndDevRefusesSha256()
+    {
+        string pkg = Package("alpha", """[{"kind":"net:fetch","hosts":["api.acme.dev"]}]""");
+
+        Run("ext", "install", pkg, "--yes").Out.ShouldContain("alpha 1.0.0 enabled");
+        (int code, _, string stderr) = Run("ext", "install", "--dev", Package("beta"), "--sha256", "00");
+        code.ShouldBe(1);
+        stderr.ShouldContain("--dev registers a folder in place");
+    }
 }
