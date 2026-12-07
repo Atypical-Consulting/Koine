@@ -299,8 +299,9 @@ so cross-file imports, context maps, and integration events resolve.
 
 Other CLI commands: `check` (model-versioning compatibility against a `--baseline`), `coverage` (proves
 *declared == emitted* and doubles as a CI gate), `fmt` (canonical formatter), `init` (scaffold a
-project), `watch` (rebuild on change), `lsp` (language server over stdio), and `mcp` (the MCP server —
-stdio by default, or `--http` to serve it over HTTP). See the
+project), `watch` (rebuild on change), `lsp` (language server over stdio), `mcp` (the MCP server —
+stdio by default, or `--http` to serve it over HTTP), and `collab-relay` (the WebSocket relay a Koine
+Studio browser tab collaborates through — [ADR 0028](adr/0028-browser-collaboration-over-a-websocket-relay-hosted-by-the-koine-cli.md)). See the
 [CLI reference](https://atypical-consulting.github.io/Koine/guides/cli/).
 
 <details>

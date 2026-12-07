@@ -202,7 +202,7 @@ const LEAF_SCHEMAS: Record<FieldDef['runtimeKey'], LeafSchema> = {
     type: 'string',
     title: 'Collaboration relay',
     description:
-      'Optional relay to broker collaboration sessions through instead of this machine, as host:port/<public-key> — the key is what your session pins so nobody can answer in the relay’s place. A relay reads the session in the clear, so it is a machine you have to trust. Blank hosts the session locally.',
+      'Optional relay to broker collaboration sessions through instead of this machine. Desktop: host:port/<public-key> — the key is what your session pins so nobody can answer in the relay’s place. Browser: a WebSocket relay URL such as wss://relay.example/collab (run one with `koine collab-relay`; plain ws:// only to this machine) — it is what lets a browser tab collaborate at all. A relay reads the session in the clear, so it is a machine you have to trust. Blank hosts the session locally (desktop only).',
   },
   startupView: {
     type: 'string',

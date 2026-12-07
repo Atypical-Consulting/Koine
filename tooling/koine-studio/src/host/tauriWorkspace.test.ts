@@ -259,3 +259,24 @@ describe('TauriPlatform explorer commands carry the owning root (#1957)', () => 
     ]);
   });
 });
+
+// #2076: `write_bytes` refuses a path outside every opened root unless the HOST's save dialog granted
+// it, so saveZip must get its destination from `pick_save_path` and write to exactly that path.
+describe('TauriPlatform.saveZip goes through the host save-dialog grant (#2076)', () => {
+  it('asks the host for the save path, then writes the bytes to exactly that path', async () => {
+    invokeMock.mockImplementation(async (cmd?: string) => (cmd === 'pick_save_path' ? '/elsewhere/out.svg' : undefined));
+    const p = new TauriPlatform();
+    await expect(p.saveZip('diagram.svg', new Uint8Array([1, 2]))).resolves.toBe(true);
+    expect(invokeMock.mock.calls).toEqual([
+      ['pick_save_path', { title: 'Save diagram', defaultName: 'diagram.svg', filterName: 'SVG image', extensions: ['svg'] }],
+      ['write_bytes', { path: '/elsewhere/out.svg', contents: [1, 2] }],
+    ]);
+  });
+
+  it('writes nothing when the user cancels the dialog', async () => {
+    invokeMock.mockResolvedValue(null);
+    const p = new TauriPlatform();
+    await expect(p.saveZip('project.zip', new Uint8Array([1]))).resolves.toBe(false);
+    expect(invokeMock.mock.calls.map(([cmd]) => cmd)).toEqual(['pick_save_path']);
+  });
+});

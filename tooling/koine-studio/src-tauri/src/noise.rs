@@ -145,9 +145,9 @@ pub fn decode_public_key(hex: &str) -> Option<[u8; PUBLIC_KEY_BYTES]> {
         return None;
     }
     let mut out = [0u8; PUBLIC_KEY_BYTES];
-    for (byte, pair) in out.iter_mut().zip(hex.as_bytes().chunks_exact(2)) {
+    for (byte, [hi, lo]) in out.iter_mut().zip(hex.as_bytes().as_chunks::<2>().0) {
         let digit = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
-        *byte = (digit(pair[0])? << 4) | digit(pair[1])?;
+        *byte = (digit(*hi)? << 4) | digit(*lo)?;
     }
     Some(out)
 }
