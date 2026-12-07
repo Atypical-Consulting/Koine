@@ -58,7 +58,7 @@ public sealed partial class JavaEmitter
     /// <summary>Members in scope for a spec on <paramref name="targetType"/>; an entity gains a synthetic <c>id</c>.</summary>
     private static IReadOnlyList<Member> SpecTargetMembers(string context, string targetType, ModelIndex index)
     {
-        if (!index.TryGetDeclIn(context, targetType, out TypeDecl? decl) && !index.TryGetDecl(targetType, out decl))
+        if (!index.TryGetDeclIn(context, targetType, out TypeDecl? decl))
         {
             return Array.Empty<Member>();
         }
