@@ -33,7 +33,7 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 | **Python** | 32 | 6 | 0 | 7 | 0 | 71% |
 | **PHP** | 25 | 11 | 0 | 9 | 0 | 56% |
 | **Rust** | 17 | 12 | 0 | 16 | 0 | 38% |
-| **Java** | 27 | 11 | 0 | 7 | 0 | 60% |
+| **Java** | 28 | 10 | 0 | 7 | 0 | 62% |
 | **Kotlin** | 13 | 14 | 8 | 10 | 0 | 29% |
 
 Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript**, **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core only: services, policies, subscribers and ACL are dropped. **Kotlin** covers the tactical core, and its strategic/CQRS layer is in review in [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065).
@@ -48,7 +48,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T04](#ev-t04) | Invariants (range, `when`, `matches` + ReDoS bound) | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2177](https://github.com/Atypical-Consulting/Koine/issues/2177) | 🟡 [#2196](https://github.com/Atypical-Consulting/Koine/issues/2196) |
 | [T05](#ev-t05) | Derived members | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T06](#ev-t06) | Smart enums (+ associated data) | ✅ | ✅ | ✅ | ✅ | 🟡 [#2148](https://github.com/Atypical-Consulting/Koine/issues/2148) | ✅ | 🟡 [#2197](https://github.com/Atypical-Consulting/Koine/issues/2197) |
-| [T07](#ev-t07) | Quantity & `Range<T>` | ✅ | ✅ | ✅ | ✅ | 🟡 [#2149](https://github.com/Atypical-Consulting/Koine/issues/2149) | 🟡 [#2178](https://github.com/Atypical-Consulting/Koine/issues/2178) | 🟡 [#2198](https://github.com/Atypical-Consulting/Koine/issues/2198) |
+| [T07](#ev-t07) | Quantity & `Range<T>` | ✅ | ✅ | ✅ | ✅ | 🟡 [#2149](https://github.com/Atypical-Consulting/Koine/issues/2149) | ✅ | 🟡 [#2198](https://github.com/Atypical-Consulting/Koine/issues/2198) |
 | [T08](#ev-t08) | Demand-driven VO operators | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T09](#ev-t09) | Entities (identity equality) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T10](#ev-t10) | Identity strategies (Guid / natural / sequence / declared) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -193,7 +193,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: unit-checked dunders; PyRuntime `Range`.
 - **PHP** ✅: WriteQuantityOps; PhpRuntime `Range`.
 - **Rust** 🟡 [#2149](https://github.com/Atypical-Consulting/Koine/issues/2149): unit-checked quantity ops OK, but `koine_runtime::Range::new` does not check `start <= end`.
-- **Java** 🟡 [#2178](https://github.com/Atypical-Consulting/Koine/issues/2178): quantity `plus`/`minus` copy `this` unit without a unit-equality check; `Range` record has no `start <= end` guard (JavaRuntime.RangeSource).
+- **Java** ✅: quantity `plus`/`minus` check the unit (JavaEmitter.ValueObjects.cs); `Range` compact constructor rejects `start > end`; `Quantity_mixed_unit_and_inverted_range_are_rejected_at_runtime`.
 - **Kotlin** 🟡 [#2198](https://github.com/Atypical-Consulting/Koine/issues/2198): unit-checked quantity ops OK, but runtime `Range<T>` has no `start <= end` check (KotlinRuntime).
 
 <a id="ev-t08"></a>

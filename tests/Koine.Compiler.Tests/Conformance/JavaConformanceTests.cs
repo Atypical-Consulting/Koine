@@ -2706,4 +2706,61 @@ public class JavaConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>
+    /// Issue #2178: a quantity's <c>plus</c> rejects mixed units and <c>Range</c> rejects <c>start &gt; end</c>.
+    /// Compiled AND executed.
+    /// </summary>
+    [Fact]
+    public void Quantity_mixed_unit_and_inverted_range_are_rejected_at_runtime()
+    {
+        var result = new KoineCompiler().Compile("""
+            context Shop {
+              enum MassUnit { Gram, Kilogram }
+              quantity Weight {
+                amount: Decimal
+                unit:   MassUnit
+              }
+              value Parcel {
+                a: Weight
+                b: Weight
+                total: Weight = a + b
+              }
+            }
+            """, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var weight = result.Files.Single(f => f.RelativePath.EndsWith("Weight.java", StringComparison.Ordinal)).Contents;
+        weight.ShouldContain("cannot add quantities of different units");
+
+        const string driver = """
+            import java.math.BigDecimal;
+            import koine.generated.shop.MassUnit;
+            import koine.generated.shop.Weight;
+            import koine.runtime.DomainException;
+            import koine.runtime.Range;
+
+            public class QuantityRangeDriver {
+                public static void main(String[] args) {
+                    Weight sum = new Weight(BigDecimal.ONE, MassUnit.Gram).plus(new Weight(BigDecimal.ONE, MassUnit.Gram));
+                    if (sum.amount().compareTo(new BigDecimal("2")) != 0) throw new AssertionError("same unit must add");
+                    try {
+                        new Weight(BigDecimal.ONE, MassUnit.Gram).plus(new Weight(BigDecimal.ONE, MassUnit.Kilogram));
+                        throw new AssertionError("mixed units must be rejected");
+                    } catch (DomainException e) { /* expected */ }
+                    new Range<Long>(1L, 1L);
+                    try {
+                        new Range<Long>(5L, 1L);
+                        throw new AssertionError("an inverted range must be rejected");
+                    } catch (DomainException e) { /* expected */ }
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("QuantityRangeDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "QuantityRangeDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }

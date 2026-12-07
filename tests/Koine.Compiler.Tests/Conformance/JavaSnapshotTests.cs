@@ -321,4 +321,30 @@ public class JavaSnapshotTests
 
         return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
+
+    /// <summary>#2178: a quantity's additive operators check the unit; the shared <c>Range</c> rejects <c>start &gt; end</c>.</summary>
+    private const string QuantityRangeFixture = """
+        context Shop {
+          enum MassUnit { Gram, Kilogram }
+          quantity Weight {
+            amount: Decimal
+            unit:   MassUnit
+          }
+          value Parcel {
+            a: Weight
+            b: Weight
+            total: Weight = a + b
+            span: Range<Int>
+          }
+        }
+        """;
+
+    [Fact]
+    public Task Java_quantity_unit_check_and_range_guard_emit_expected_java()
+    {
+        var result = new KoineCompiler().Compile(QuantityRangeFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
 }
