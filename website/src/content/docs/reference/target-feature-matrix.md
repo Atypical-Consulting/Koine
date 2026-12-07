@@ -33,7 +33,7 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | **Python** | 39 | 0 | 0 | 6 | 0 | 87% |
 | **PHP** | 34 | 2 | 0 | 9 | 0 | 76% |
 | **Rust** | 17 | 12 | 0 | 16 | 0 | 38% |
-| **Java** | 38 | 2 | 0 | 5 | 0 | 84% |
+| **Java** | 39 | 1 | 0 | 5 | 0 | 87% |
 | **Kotlin** | 13 | 14 | 8 | 10 | 0 | 29% |
 
 Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript**, **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core only: services, policies, subscribers and ACL are dropped. **Kotlin** covers the tactical core, and its strategic/CQRS layer is in review in [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065).
@@ -45,7 +45,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T01](#ev-t01) | Value objects | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T02](#ev-t02) | Field typing, defaults, optional `T?` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T03](#ev-t03) | Collection fields (`List`/`Set`/`Map`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T04](#ev-t04) | Invariants (range, `when`, `matches` + ReDoS bound) | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2177](https://github.com/Atypical-Consulting/Koine/issues/2177) | 🟡 [#2196](https://github.com/Atypical-Consulting/Koine/issues/2196) |
+| [T04](#ev-t04) | Invariants (range, `when`, `matches` + ReDoS bound) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2196](https://github.com/Atypical-Consulting/Koine/issues/2196) |
 | [T05](#ev-t05) | Derived members | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T06](#ev-t06) | Smart enums (+ associated data) | ✅ | ✅ | ✅ | ✅ | 🟡 [#2148](https://github.com/Atypical-Consulting/Koine/issues/2148) | ✅ | 🟡 [#2197](https://github.com/Atypical-Consulting/Koine/issues/2197) |
 | [T07](#ev-t07) | Quantity & `Range<T>` | ✅ | ✅ | ✅ | ✅ | 🟡 [#2149](https://github.com/Atypical-Consulting/Koine/issues/2149) | ✅ | 🟡 [#2198](https://github.com/Atypical-Consulting/Koine/issues/2198) |
@@ -157,7 +157,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: `re.search`, or `regex.search(timeout=)` when the budget is set.
 - **PHP** ✅: `preg_match`; budget **substituted** by PCRE limits (documented).
 - **Rust** ✅: linear-time `regex` crate: no ReDoS by construction.
-- **Java** 🟡 [#2177](https://github.com/Atypical-Consulting/Koine/issues/2177): `Pattern.compile(..).matcher().find()` (JavaExpressionTranslator): `regexMatchTimeoutMs` silently ignored, pattern recompiled per call; Java is absent from the invariants page's per-target ReDoS table.
+- **Java** ✅: `koine.runtime.KoineRegex.matches` (cached pattern, deadline-checking `CharSequence`, `regexMatchTimeoutMs` honoured); `JavaConformanceTests.Regex_match_is_timeout_bounded_at_runtime`.
 - **Kotlin** 🟡 [#2196](https://github.com/Atypical-Consulting/Koine/issues/2196): `Regex(..).containsMatchIn` (KotlinExpressionTranslator): no timeout, Regex rebuilt per call; absent from the per-target ReDoS table.
 
 <a id="ev-t05"></a>

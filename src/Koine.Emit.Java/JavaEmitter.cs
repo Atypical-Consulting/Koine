@@ -197,6 +197,16 @@ public sealed partial class JavaEmitter : IEmitter
             EmitInfrastructure(emit, model, files);
         }
 
+        // The regex helper every `matches` guard calls — gated on an emitted file actually using it, so a
+        // model with no `matches` stays byte-identical.
+        if (files.Any(f => f.Contents.Contains(JavaRuntime.RegexReference, StringComparison.Ordinal)))
+        {
+            files.Add(new EmittedFile(
+                JavaRuntime.KoineRegexFileName,
+                JavaRuntime.KoineRegexSource.Replace(
+                    "@TIMEOUT_MS@", _options.RegexMatchTimeoutMs.ToString(System.Globalization.CultureInfo.InvariantCulture)) + "\n"));
+        }
+
         return files;
     }
 

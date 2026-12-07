@@ -3276,4 +3276,51 @@ public class JavaConformanceTests
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
         r.Output.ShouldContain("specs ok");
     }
+
+    /// <summary>Issue #2177 — a <c>matches</c> guard is timeout-bounded: a catastrophic pattern fails fast instead of hanging.</summary>
+    [Fact]
+    public void Regex_match_is_timeout_bounded_at_runtime()
+    {
+        const string model = """
+            context Shop {
+              value Code {
+                raw: String
+                invariant raw matches /^[A-Z]{3}$/ "bad code"
+              }
+              value Evil {
+                raw: String
+                invariant raw matches /^(a+)+$/ "bad evil"
+              }
+            }
+            """;
+        const string driver = """
+            import koine.generated.shop.*;
+            import koine.runtime.DomainException;
+            import koine.runtime.KoineRegex;
+
+            public class Driver {
+                public static void main(String[] args) {
+                    new Code("ABC");
+                    try { new Code("abc"); throw new IllegalStateException("expected rejection"); }
+                    catch (DomainException e) { }
+                    String hostile = "a".repeat(5000) + "!";
+                    long start = System.nanoTime();
+                    try {
+                        KoineRegex.matches("^(a+)+$", hostile, 150);
+                        throw new IllegalStateException("expected a timeout");
+                    } catch (KoineRegex.MatchTimeoutException e) { }
+                    if ((System.nanoTime() - start) / 1_000_000L > 5000) throw new IllegalStateException("not bounded");
+                    System.out.println("regex ok");
+                }
+            }
+            """;
+        var result = new KoineCompiler().Compile(model, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.RunJava(result.Files, driver);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+        r.Output.ShouldContain("regex ok");
+    }
 }

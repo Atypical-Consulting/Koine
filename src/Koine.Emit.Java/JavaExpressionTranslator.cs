@@ -25,8 +25,8 @@ namespace Koine.Compiler;
 ///   <c>==</c>/<c>!=</c> (correct in Java).</item>
 ///   <item><c>long</c>/<c>boolean</c> (Koine <c>Int</c>/<c>Bool</c>) → plain Java operators
 ///   <c>+ - * / &lt; &gt; &lt;= &gt;= == != &amp;&amp; || !</c>; <c>String</c> <c>+</c> stays Java concatenation.</item>
-///   <item><c>matches /pat/</c> → an inline, dependency-free unanchored find:
-///   <c>java.util.regex.Pattern.compile("pat").matcher(input).find()</c>.</item>
+///   <item><c>matches /pat/</c> → a timeout-bounded unanchored find through the runtime helper:
+///   <c>koine.runtime.KoineRegex.matches("pat", input)</c>.</item>
 /// </list>
 /// <para>
 /// Member identifiers render per <see cref="NameMode"/>: a bare <c>camelCase</c> name in
@@ -1157,11 +1157,11 @@ internal sealed class JavaExpressionTranslator
 
     private void WriteMatch(MatchExpr m, StringBuilder sb)
     {
-        // Unanchored find, matching the Rust `regex_is_match` / C# `Regex.IsMatch` semantics — inline and
-        // dependency-free, so no runtime helper is needed.
-        sb.Append("java.util.regex.Pattern.compile(\"").Append(EscapeJavaString(m.Pattern)).Append("\").matcher(");
+        // Unanchored find, matching the Rust `regex_is_match` / C# `Regex.IsMatch` semantics, through the
+        // runtime's timeout-bounded, pattern-caching `KoineRegex.matches` (ReDoS bound, #2177).
+        sb.Append(JavaRuntime.RegexReference).Append("(\"").Append(EscapeJavaString(m.Pattern)).Append("\", ");
         WriteTopLevel(m.Target, sb);
-        sb.Append(").find()");
+        sb.Append(')');
     }
 
     /// <summary>

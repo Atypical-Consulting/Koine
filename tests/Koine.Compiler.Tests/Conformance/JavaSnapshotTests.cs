@@ -534,4 +534,27 @@ public class JavaSnapshotTests
 
         return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
+
+    [Fact]
+    public Task Java_regex_timeout_configured_emit_expected_java()
+    {
+        var result = new KoineCompiler().Compile(
+            ValueObjectFixture,
+            new JavaEmitterProvider().Create(EmitterOptions.Empty with { RegexMatchTimeoutMs = 250 }));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var regex = result.Files.Single(f => f.RelativePath.EndsWith("KoineRegex.java", StringComparison.Ordinal)).Contents;
+        regex.ShouldContain("DEFAULT_TIMEOUT_MS = 250L");
+        result.Files.Single(f => f.RelativePath.EndsWith("Email.java", StringComparison.Ordinal)).Contents
+            .ShouldContain("koine.runtime.KoineRegex.matches(");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
+
+    [Fact]
+    public void Java_model_without_matches_emits_no_regex_runtime()
+    {
+        var result = new KoineCompiler().Compile(VersionedFixture, new JavaEmitter());
+        result.Files.ShouldNotContain(f => f.RelativePath.EndsWith("KoineRegex.java", StringComparison.Ordinal));
+    }
 }
