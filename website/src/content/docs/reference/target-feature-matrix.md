@@ -249,7 +249,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **T12 · Optimistic concurrency (`versioned`)**
 
 - **C#**: `CSharpEmitter.Entities.cs :: EmitEntity (isVersioned); CSharpEmitter.Runtime.cs :: EmitConcurrencyConflictException`; proven by `R11IdentityRepositoryTests.Versioned_aggregate_and_its_repository_compile`.
-- **TypeScript** ✅: root `version` + `advanceVersion()`, `ConcurrencyConflictError` in the infrastructure runtime, and a repository `update`/`remove` that rejects a stale `expectedVersion`; `TypeScriptParityBatch2Tests.Versioned_aggregate_rejects_a_stale_write_at_runtime`.
+- **TypeScript** ✅: root `version` + `advanceVersion()`, `ConcurrencyConflictError` in the infrastructure runtime, and a repository `update`/`remove` that rejects a stale `expectedVersion` (by default the version that repository loaded, so a stale write is caught implicitly as EF's concurrency token does in C#); `TypeScriptParityBatch2Tests.Versioned_aggregate_rejects_a_stale_write_at_runtime`, `Versioned_repository_catches_a_stale_write_without_an_explicit_expected_version`.
 - **Python** ✅: `version` + `ConcurrencyConflictError`; Versioned_aggregate_and_repository_typecheck_under_strict.
 - **PHP** 🟡 [#2129](https://github.com/Atypical-Consulting/Koine/issues/2129): only a repository docblock; `ConcurrencyConflictException` exists in PhpRuntime but nothing uses it, no `version` on the root.
 - **Rust** ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151): `IsVersioned` never read: silently dropped.

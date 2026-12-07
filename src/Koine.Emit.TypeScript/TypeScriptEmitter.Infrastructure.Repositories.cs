@@ -46,11 +46,35 @@ public sealed partial class TypeScriptEmitter
           .Append(">((entity) => entity.id),\n");
         sb.Append(Indent).Append(") {}\n");
 
+        if (agg.IsVersioned)
+        {
+            // The version each aggregate had when THIS repository loaded or saved it: EF's tracked
+            // original value. The in-memory store hands every loader the same instance, so the live
+            // `version` cannot tell a stale writer from a fresh one; the snapshot can (#2241 follow-up).
+            sb.Append('\n');
+            sb.Append(Indent).Append("private readonly loadedVersions = new WeakMap<").Append(rootName).Append(", number>();\n\n");
+            sb.Append(Indent).Append("private track<T extends ").Append(rootName).Append(" | undefined>(aggregate: T): T {\n");
+            sb.Append(Indent).Append(Indent).Append("if (aggregate !== undefined) {\n");
+            sb.Append(Indent).Append(Indent).Append(Indent).Append("this.loadedVersions.set(aggregate, aggregate.version);\n");
+            sb.Append(Indent).Append(Indent).Append("}\n");
+            sb.Append(Indent).Append(Indent).Append("return aggregate;\n");
+            sb.Append(Indent).Append("}\n");
+        }
+
         if (ops.Contains("getById"))
         {
             sb.Append('\n');
-            sb.Append(Indent).Append("getById(id: ").Append(idType).Append("): Promise<").Append(rootName).Append(" | undefined> {\n");
-            sb.Append(Indent).Append(Indent).Append("return this.store.get(id);\n");
+            if (agg.IsVersioned)
+            {
+                sb.Append(Indent).Append("async getById(id: ").Append(idType).Append("): Promise<").Append(rootName).Append(" | undefined> {\n");
+                sb.Append(Indent).Append(Indent).Append("return this.track(await this.store.get(id));\n");
+            }
+            else
+            {
+                sb.Append(Indent).Append("getById(id: ").Append(idType).Append("): Promise<").Append(rootName).Append(" | undefined> {\n");
+                sb.Append(Indent).Append(Indent).Append("return this.store.get(id);\n");
+            }
+
             sb.Append(Indent).Append("}\n");
         }
 
@@ -62,11 +86,21 @@ public sealed partial class TypeScriptEmitter
             }
 
             sb.Append('\n');
-            if (agg.IsVersioned && op != "add")
+            if (agg.IsVersioned && op == "add")
+            {
+                sb.Append(Indent).Append("async add(aggregate: ").Append(rootName).Append("): Promise<void> {\n");
+                sb.Append(Indent).Append(Indent).Append("await this.store.add(this.track(aggregate));\n");
+                sb.Append(Indent).Append("}\n");
+                continue;
+            }
+
+            if (agg.IsVersioned)
             {
                 // Optimistic concurrency (#2102): reject a write whose expected version is not the stored one.
+                // The default expectation is the version this repository loaded, so a stale write is caught
+                // without the caller passing one, as EF's concurrency token does in the C# target.
                 sb.Append(Indent).Append("async ").Append(op).Append("(aggregate: ").Append(rootName)
-                  .Append(", expectedVersion: number = aggregate.version): Promise<void> {\n");
+                  .Append(", expectedVersion: number = this.loadedVersions.get(aggregate) ?? aggregate.version): Promise<void> {\n");
                 sb.Append(Indent).Append(Indent).Append("const stored = await this.store.get(aggregate.id);\n");
                 sb.Append(Indent).Append(Indent).Append("const actual = stored === undefined ? expectedVersion : stored.version;\n");
                 sb.Append(Indent).Append(Indent).Append("if (actual !== expectedVersion) {\n");
@@ -77,6 +111,7 @@ public sealed partial class TypeScriptEmitter
                     sb.Append(Indent).Append(Indent).Append("aggregate.advanceVersion();\n");
                 }
                 sb.Append(Indent).Append(Indent).Append("await this.store.").Append(op).Append("(aggregate);\n");
+                sb.Append(Indent).Append(Indent).Append(op == "update" ? "this.track(aggregate);\n" : "this.loadedVersions.delete(aggregate);\n");
                 sb.Append(Indent).Append("}\n");
                 continue;
             }
@@ -88,7 +123,7 @@ public sealed partial class TypeScriptEmitter
 
         foreach (FinderDecl finder in finders)
         {
-            WriteFinderImpl(sb, rootName, finder, rootProps, typeMapper, contextName);
+            WriteFinderImpl(sb, rootName, finder, rootProps, typeMapper, contextName, agg.IsVersioned);
         }
 
         sb.Append("}\n");
@@ -122,7 +157,7 @@ public sealed partial class TypeScriptEmitter
     /// the signature for the developer to wire up (the generated query ignores it), mirroring the C#
     /// emitter's convention.
     /// </summary>
-    private void WriteFinderImpl(StringBuilder sb, string rootName, FinderDecl finder, ISet<string> rootProps, TypeScriptTypeMapper typeMapper, string contextName)
+    private void WriteFinderImpl(StringBuilder sb, string rootName, FinderDecl finder, ISet<string> rootProps, TypeScriptTypeMapper typeMapper, string contextName, bool tracks)
     {
         var isList = finder.ResultType.Name == ModelIndex.ListTypeName;
         var method = TypeScriptNaming.ToCamelCase(finder.Name);
@@ -140,7 +175,17 @@ public sealed partial class TypeScriptEmitter
         sb.Append('\n');
         sb.Append(Indent).Append("async ").Append(method).Append('(').Append(paramList).Append("): ").Append(ret).Append(" {\n");
         sb.Append(Indent).Append(Indent).Append("const all = await this.store.all();\n");
-        if (isList)
+        if (tracks)
+        {
+            // A versioned root loaded through a finder is tracked like one loaded by id.
+            var found = isList
+                ? predicate.Length > 0 ? $"all.filter((entity) => {predicate})" : "all"
+                : predicate.Length > 0 ? $"all.find((entity) => {predicate})" : "all[0]";
+            sb.Append(Indent).Append(Indent).Append(isList
+                ? $"return {found}.map((entity) => this.track(entity));\n"
+                : $"return this.track({found});\n");
+        }
+        else if (isList)
         {
             sb.Append(Indent).Append(Indent).Append(predicate.Length > 0
                 ? $"return all.filter((entity) => {predicate});\n"
