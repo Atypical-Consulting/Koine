@@ -144,6 +144,14 @@ public sealed partial class JavaEmitter : IEmitter
             }
 
             EmitContextExtras(emit, files, ctx);
+
+            // The domain-level unit-of-work contract (A01): one interface per context that declares an
+            // aggregate root, which the opt-in Infrastructure layer's concrete `UnitOfWork` implements.
+            var rootAggregates = ctx.Types.OfType<AggregateDecl>().Where(a => a.RootEntity() is not null).ToList();
+            if (rootAggregates.Count > 0)
+            {
+                files.Add(EmitUnitOfWorkContract(ctx.Name, rootAggregates, ctx.Publishes.Count > 0));
+            }
         }
 
         // Anti-corruption-layer translator seams (R14.2): one interface per ACL relation carrying a

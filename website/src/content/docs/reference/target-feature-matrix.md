@@ -33,7 +33,7 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 | **Python** | 32 | 6 | 0 | 7 | 0 | 71% |
 | **PHP** | 25 | 11 | 0 | 9 | 0 | 56% |
 | **Rust** | 17 | 12 | 0 | 16 | 0 | 38% |
-| **Java** | 33 | 5 | 0 | 7 | 0 | 73% |
+| **Java** | 34 | 4 | 0 | 7 | 0 | 76% |
 | **Kotlin** | 13 | 14 | 8 | 10 | 0 | 29% |
 
 Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript**, **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core only: services, policies, subscribers and ACL are dropped. **Kotlin** covers the tactical core, and its strategic/CQRS layer is in review in [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065).
@@ -69,7 +69,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 
 | ID | Feature | C# | TypeScript | Python | PHP | Rust | Java | Kotlin |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| [A01](#ev-a01) | Repository & Unit of Work contracts | ✅ | ✅ | 🟡 [#2116](https://github.com/Atypical-Consulting/Koine/issues/2116) | 🟡 [#2134](https://github.com/Atypical-Consulting/Koine/issues/2134) | 🟡 [#2158](https://github.com/Atypical-Consulting/Koine/issues/2158) | 🟡 [#2186](https://github.com/Atypical-Consulting/Koine/issues/2186) | 🟡 [#2205](https://github.com/Atypical-Consulting/Koine/issues/2205) |
+| [A01](#ev-a01) | Repository & Unit of Work contracts | ✅ | ✅ | 🟡 [#2116](https://github.com/Atypical-Consulting/Koine/issues/2116) | 🟡 [#2134](https://github.com/Atypical-Consulting/Koine/issues/2134) | 🟡 [#2158](https://github.com/Atypical-Consulting/Koine/issues/2158) | ✅ | 🟡 [#2205](https://github.com/Atypical-Consulting/Koine/issues/2205) |
 | [A02](#ev-a02) | Application services / use cases | ✅ | ✅ | ✅ | ✅ | ❌ [#2159](https://github.com/Atypical-Consulting/Koine/issues/2159) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A03](#ev-a03) | Read models + projection | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A04](#ev-a04) | Queries + handler seam | ✅ | 🟡 [#2106](https://github.com/Atypical-Consulting/Koine/issues/2106) | ✅ | ✅ | 🟡 [#2160](https://github.com/Atypical-Consulting/Koine/issues/2160) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
@@ -385,7 +385,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** 🟡 [#2116](https://github.com/Atypical-Consulting/Koine/issues/2116): repository Protocol + finders OK; no domain-level per-context `UnitOfWork` contract (only the concrete one in infra).
 - **PHP** 🟡 [#2134](https://github.com/Atypical-Consulting/Koine/issues/2134): repository + finders OK; no per-context unit of work.
 - **Rust** 🟡 [#2158](https://github.com/Atypical-Consulting/Koine/issues/2158): repository trait + finders OK; no per-context unit of work.
-- **Java** 🟡 [#2186](https://github.com/Atypical-Consulting/Koine/issues/2186): repository + finders OK; no domain-level `UnitOfWork` contract (only the infra class).
+- **Java** ✅: A per-context `<Context>UnitOfWork` interface (repository accessors, `enqueue` for a publishing context, `saveChanges`) is emitted in the domain layer (JavaEmitter.Infrastructure.UnitOfWork.cs) and the infrastructure `UnitOfWork` implements it; `Infrastructure_unit_of_work_satisfies_the_domain_contract_at_runtime`.
 - **Kotlin** 🟡 [#2205](https://github.com/Atypical-Consulting/Koine/issues/2205): repository + finders OK; no per-context unit of work.
 
 <a id="ev-a02"></a>

@@ -3010,4 +3010,55 @@ public class JavaConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>
+    /// Issue #2186: the domain layer declares a <c>&lt;Context&gt;UnitOfWork</c> contract, and the infrastructure
+    /// <c>UnitOfWork</c> implements it. Compiled AND executed: domain code holds the contract, reads a repository
+    /// through it and commits.
+    /// </summary>
+    [Fact]
+    public void Infrastructure_unit_of_work_satisfies_the_domain_contract_at_runtime()
+    {
+        const string src = """
+            context Shop {
+              aggregate Ordering root Order {
+                repository { operations: getById, add }
+                entity Order identified by OrderId {
+                  customer: String
+                  create open(customer: String) {}
+                }
+              }
+            }
+            """;
+        var domainOnly = new KoineCompiler().Compile(src, new JavaEmitter());
+        domainOnly.Success.ShouldBeTrue(string.Join("\n", domainOnly.Diagnostics.Select(d => d.ToString())));
+        domainOnly.Files.ShouldContain(f => f.RelativePath.EndsWith("shop/ShopUnitOfWork.java", StringComparison.Ordinal));
+        domainOnly.Files.ShouldNotContain(f => f.RelativePath.EndsWith("shop/UnitOfWork.java", StringComparison.Ordinal));
+
+        var result = new KoineCompiler().Compile(
+            src, new JavaEmitterProvider().Create(EmitterOptions.Empty with { Layers = "domain,infrastructure" }));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        const string driver = """
+            import koine.generated.shop.Order;
+            import koine.generated.shop.ShopUnitOfWork;
+            import koine.generated.shop.UnitOfWork;
+
+            public class UnitOfWorkDriver {
+                public static void main(String[] args) throws Exception {
+                    ShopUnitOfWork uow = new UnitOfWork();
+                    Order order = Order.open("ada");
+                    uow.orders().add(order);
+                    if (uow.orders().getById(order.id()).isEmpty()) throw new AssertionError("the added order must be found");
+                    uow.saveChanges().get();
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("UnitOfWorkDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "UnitOfWorkDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }

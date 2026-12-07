@@ -438,4 +438,22 @@ public class JavaSnapshotTests
 
         return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
+
+    [Fact]
+    public Task Java_unit_of_work_contract_emit_expected_java()
+    {
+        // #2186: a domain-level `<Context>UnitOfWork` interface, implemented by the infrastructure `UnitOfWork`.
+        var result = new KoineCompiler().Compile(
+            ClearEventsFixture,
+            new JavaEmitterProvider().Create(EmitterOptions.Empty with { Layers = "domain,infrastructure" }));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var contract = result.Files.Single(f => f.RelativePath.EndsWith("shop/ShopUnitOfWork.java", StringComparison.Ordinal)).Contents;
+        contract.ShouldContain("OrderRepository orders();");
+        contract.ShouldContain("void enqueue(Object integrationEvent);");
+        var impl = result.Files.Single(f => f.RelativePath.EndsWith("shop/UnitOfWork.java", StringComparison.Ordinal)).Contents;
+        impl.ShouldContain("public final class UnitOfWork implements ShopUnitOfWork {");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
 }
