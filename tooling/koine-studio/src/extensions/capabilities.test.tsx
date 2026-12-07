@@ -44,6 +44,24 @@ describe('capabilityState (three tiers, default-deny)', () => {
     expect(ungrantedCapabilities(manifest, [toGrant(readModels)])).toEqual([fetchSchemas]);
   });
 
+  it('treats a missing process:exec args as [] (like the C# ProcessExec)', () => {
+    const exec: CapabilityDeclaration = { kind: 'process:exec', command: 'npx' };
+    expect(capabilityState(ext('a', [exec]), [{ kind: 'process:exec', command: 'npx', args: [] }])).toBe('granted');
+  });
+
+  it('fails closed: an unscoped, stray-field or wildcard declaration is never granted, even by an equal grant', () => {
+    const bad: CapabilityDeclaration[] = [
+      { kind: 'fs:read' },
+      { kind: 'fs:read', paths: ['**'] },
+      { kind: 'net:fetch', hosts: ['* *'] },
+      { kind: 'process:exec', command: 'node', paths: ['x'] },
+      { kind: 'process:exec', command: '  ' },
+    ];
+    for (const c of bad) {
+      expect(capabilityState(ext('a', [c]), [toGrant(c)])).toBe('needs-approval');
+    }
+  });
+
   it('a grant with a different scope does not cover the declaration', () => {
     expect(capabilityState(ext('a', [readModels]), [{ kind: 'fs:read', paths: ['models/a.koi'] }])).toBe(
       'needs-approval',

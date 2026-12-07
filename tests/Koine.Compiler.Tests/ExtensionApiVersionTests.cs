@@ -53,6 +53,42 @@ public sealed class ExtensionApiVersionTests : IDisposable
     }
 
     [Fact]
+    public void AnApiVersionBelowTheFloorSaysItIsOlderNotThatKoineIsTooOld()
+    {
+        ExtensionLoaderTests.WriteExtension(_root, "old", "old", """
+            {"id":"old","name":"N","version":"1.0.0","apiVersion":"0.0.9","description":"d","license":"MIT"}
+            """);
+
+        Diagnostic diag = ExtensionLoader.Discover(_root).ShouldHaveSingleItem().Diagnostics.ShouldHaveSingleItem();
+
+        diag.Code.ShouldBe(DiagnosticCodes.ExtensionApiVersionUnsupported);
+        diag.Message.ShouldContain("older");
+        diag.Message.ShouldNotContain("newer Koine");
+    }
+
+    [Fact]
+    public void ASemverApiVersionTooLargeToCompareFailsClosed()
+    {
+        ExtensionLoaderTests.WriteExtension(_root, "huge", "huge", """
+            {"id":"huge","name":"N","version":"1.0.0","apiVersion":"0.1.99999999999","description":"d","license":"MIT"}
+            """);
+
+        ExtensionLoader.Discover(_root).ShouldHaveSingleItem().Diagnostics.ShouldHaveSingleItem()
+            .Code.ShouldBe(DiagnosticCodes.ExtensionApiVersionUnsupported);
+    }
+
+    [Fact]
+    public void ABadExtensionVersionDoesNotHideTheApiVersionNegotiation()
+    {
+        ExtensionLoaderTests.WriteExtension(_root, "both", "both", """
+            {"id":"both","name":"N","version":"1.0","apiVersion":"99.0.0","description":"d","license":"MIT"}
+            """);
+
+        ExtensionLoader.Discover(_root).ShouldHaveSingleItem().Diagnostics.Select(d => d.Code)
+            .ShouldBe([DiagnosticCodes.ExtensionVersionNotSemver, DiagnosticCodes.ExtensionApiVersionUnsupported]);
+    }
+
+    [Fact]
     public void APrereleaseOfASupportedVersionIsSupported()
     {
         ExtensionLoaderTests.WriteExtension(_root, "pre", "pre", """

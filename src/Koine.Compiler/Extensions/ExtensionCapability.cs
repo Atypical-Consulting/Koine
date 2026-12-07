@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Koine.Compiler.Extensions;
 
 /// <summary>
@@ -7,7 +9,7 @@ namespace Koine.Compiler.Extensions;
 /// and <c>**</c>, KOI5012), so "grant everything" cannot be expressed. Capabilities compare by
 /// value, scope lists included, so a grant covers a declaration only when it names the same scope.
 /// </summary>
-public abstract record ExtensionCapability
+public abstract partial record ExtensionCapability
 {
     private ExtensionCapability()
     {
@@ -176,6 +178,18 @@ public abstract record ExtensionCapability
             return null;
         }
 
+        if (kind is "fs:read" or "fs:write" && list!.FirstOrDefault(EscapesWorkspace) is { } escaping)
+        {
+            problem = $"Capability '{kind}' path '{escaping}' is not relative to the workspace: no absolute paths, '~' or '..' segments.";
+            return null;
+        }
+
+        if (kind == "net:fetch" && list!.FirstOrDefault(IsBroadHost) is { } broad)
+        {
+            problem = $"Capability '{kind}' host '{broad}' is a wildcard; only a leading '*.' over a registrable domain (e.g. '*.acme.dev') is allowed.";
+            return null;
+        }
+
         return kind switch
         {
             "fs:read" => new FsRead(list!),
@@ -186,8 +200,24 @@ public abstract record ExtensionCapability
         };
     }
 
-    // A scope made only of glob/wildcard characters and separators (`*`, `**`, `/**`, `*.*`, …),
-    // or blank — it names nothing in particular and so would grant everything.
-    private static bool IsWildcard(string scope) =>
-        scope.Trim().Trim('*', '/', '\\', '.', '?').Length == 0;
+    // A scope made only of glob/wildcard characters, separators and whitespace (`*`, `**`, `/**`,
+    // `*.*`, `* *`, …) names nothing in particular and so would grant everything. The same pattern
+    // the published schema's `capScope` refuses, so the two validators agree.
+    private static bool IsWildcard(string scope) => WildcardOnly().IsMatch(scope);
+
+    [GeneratedRegex(@"^[*/\\.?\s]*$")]
+    private static partial Regex WildcardOnly();
+
+    // fs scopes are globs relative to the workspace: refuse anything rooted or climbing out of it.
+    private static bool EscapesWorkspace(string glob) =>
+        glob.StartsWith('/') || glob.StartsWith('\\') || glob.StartsWith('~')
+        || (glob.Length >= 2 && glob[1] == ':')
+        || glob.Split('/', '\\').Contains("..");
+
+    // A host allowlist entry may be exact, or `*.` followed by a name holding at least one dot
+    // (`*.acme.dev`); `*.com`, `a*b.dev` or a bare `*` would reach far more than the author can name.
+    private static bool IsBroadHost(string host) =>
+        host.StartsWith("*.", StringComparison.Ordinal)
+            ? host[2..].Contains('*') || !host[2..].Contains('.')
+            : host.Contains('*');
 }

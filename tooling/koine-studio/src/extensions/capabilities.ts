@@ -32,16 +32,45 @@ export interface CapabilityManifest {
   capabilities?: readonly CapabilityDeclaration[];
 }
 
-/** The identity a grant is matched on: kind plus every scope field, in a fixed order. */
+/** The identity a grant is matched on: kind plus every scope field, in a fixed order. A missing
+ *  `args` equals `[]`, as in the C# `ProcessExec`. */
 function keyOf(c: CapabilityGrant): string {
   return JSON.stringify([
     c.kind,
     c.paths ?? null,
     c.hosts ?? null,
     c.command ?? null,
-    c.args ?? null,
+    c.kind === 'process:exec' ? (c.args ?? []) : (c.args ?? null),
     c.keyPrefixes ?? null,
   ]);
+}
+
+const SCOPE_FIELDS: Record<CapabilityKind, readonly (keyof CapabilityGrant)[]> = {
+  'fs:read': ['paths'],
+  'fs:write': ['paths'],
+  'net:fetch': ['hosts'],
+  'process:exec': ['command', 'args'],
+  'settings:write': ['keyPrefixes'],
+};
+
+/**
+ * Could this declaration ever be granted? Fails closed like the C# `ExtensionCapability.FromDeclaration`
+ * (KOI5012): its kind's own scope fields only, a required scope that names something, and no scope value
+ * made only of wildcard characters. The compiler's validation is the full rule; this is the backstop
+ * that keeps an unvalidated manifest from ever reading as granted.
+ */
+function isGrantable(c: CapabilityDeclaration): boolean {
+  const own = SCOPE_FIELDS[c.kind];
+  if (!own) return false;
+  const all: (keyof CapabilityGrant)[] = ['paths', 'hosts', 'command', 'args', 'keyPrefixes'];
+  if (all.some((f) => c[f] !== undefined && !own.includes(f))) return false;
+  if (c.kind === 'process:exec') return typeof c.command === 'string' && c.command.trim() !== '';
+  const scope: unknown = c[own[0]];
+  return (
+    Array.isArray(scope) &&
+    scope.length > 0 &&
+    scope.every((s: unknown) => typeof s === 'string' && !/^[*/\\.?\s]*$/.test(s))
+  );
 }
 
 /** Strip the rationale: what a user grants is the kind and scope, never the author's prose. */
@@ -50,13 +79,13 @@ export function toGrant(c: CapabilityDeclaration): CapabilityGrant {
   return grant;
 }
 
-/** The declared capabilities not covered by an equal grant, in declaration order. */
+/** The declared capabilities not covered by an equal grant (an ungrantable one never is), in declaration order. */
 export function ungrantedCapabilities(
   manifest: CapabilityManifest,
   grants: readonly CapabilityGrant[],
 ): CapabilityDeclaration[] {
   const granted = new Set(grants.map(keyOf));
-  return (manifest.capabilities ?? []).filter((c) => !granted.has(keyOf(c)));
+  return (manifest.capabilities ?? []).filter((c) => !isGrantable(c) || !granted.has(keyOf(c)));
 }
 
 /** Decide the presentation state of one extension from ITS OWN grants. */

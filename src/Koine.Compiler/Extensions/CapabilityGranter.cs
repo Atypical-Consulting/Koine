@@ -18,7 +18,12 @@ public enum CapabilityState
 
 /// <summary>The outcome of <see cref="CapabilityGranter.Evaluate(ExtensionManifest, IReadOnlyList{ExtensionCapability})"/>.</summary>
 /// <param name="State">The presentation state.</param>
-/// <param name="Ungranted">The declared capabilities not covered by a grant, in declaration order.</param>
+/// <param name="Ungranted">
+/// The declared capabilities not covered by a grant, in declaration order. A declaration that cannot be
+/// typed (KOI5008/KOI5012) is never listed here, because it can never be granted; it still forces
+/// <see cref="CapabilityState.NeedsApproval"/>, and the validator's diagnostic is the stated reason
+/// (the extension is not loadable until the manifest is fixed).
+/// </param>
 public sealed record CapabilityDecision(CapabilityState State, IReadOnlyList<ExtensionCapability> Ungranted);
 
 /// <summary>

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://koine.dev/extensions/koine-extension.schema.json",
   "title": "Koine extension manifest",
-  "description": "Describes a declarative Koine Studio extension (Stage 0 of the extension epic, ADR 0020). One koine-extension.json sits at the root of the extension's folder. The extension contributes data only — themes, snippets, templates, palette commands, settings, MCP servers, export presets and severity profiles — and never executable code. The id must equal the folder name and every path must resolve inside the folder; those and the other cross-field rules are enforced by Koine.Compiler's ExtensionManifestValidator (KOI5001–KOI5011).",
+  "description": "Describes a declarative Koine Studio extension (Stage 0 of the extension epic, ADR 0020). One koine-extension.json sits at the root of the extension's folder. The extension contributes data only — themes, snippets, templates, palette commands, settings, MCP servers, export presets and severity profiles — and never executable code. The id must equal the folder name and every path must resolve inside the folder; those and the other cross-field rules are enforced by Koine.Compiler's ExtensionManifestValidator and ExtensionLoader (KOI5001–KOI5013).",
   "type": "object",
   "required": ["id", "name", "version", "apiVersion", "description", "license"],
   "additionalProperties": false,

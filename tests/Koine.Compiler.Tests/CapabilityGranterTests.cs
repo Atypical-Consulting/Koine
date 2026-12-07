@@ -95,6 +95,19 @@ public sealed class CapabilityGranterTests
         new ExtensionCapability.ProcessExec("node", ["a"]).ShouldNotBe(new ExtensionCapability.ProcessExec("node", ["b"]));
     }
 
+    [Theory]
+    [InlineData("fs:read", """["models/**/*.koi"]""")]
+    [InlineData("net:fetch", """["schemas.acme.dev", "*.acme.dev"]""")]
+    public void ANamedScopeIsAccepted(string kind, string scope)
+    {
+        string[] values = System.Text.Json.JsonSerializer.Deserialize<string[]>(scope)!;
+        ExtensionCapabilityDeclaration declaration = kind == "fs:read"
+            ? new() { Kind = kind, Paths = values }
+            : new() { Kind = kind, Hosts = values };
+
+        ExtensionCapability.FromDeclaration(declaration, out string? problem).ShouldNotBeNull(problem);
+    }
+
     [Fact]
     public void ADeclarationThatCannotBeTypedIsNeverTreatedAsNoAccess()
     {
@@ -110,6 +123,17 @@ public sealed class CapabilityGranterTests
     [InlineData("""{"kind":"fs:write","paths":["**"]}""", "wildcard")]
     [InlineData("""{"kind":"process:exec","command":"node","paths":["x"]}""", "'paths' does not apply")]
     [InlineData("""{"kind":"settings:write","keyPrefixes":["*"]}""", "wildcard")]
+    [InlineData("""{"kind":"fs:read","paths":["/**"]}""", "wildcard")]
+    [InlineData("""{"kind":"fs:read","paths":["*.*"]}""", "wildcard")]
+    [InlineData("""{"kind":"fs:read","paths":["* *"]}""", "wildcard")]
+    [InlineData("""{"kind":"process:exec","command":"  "}""", "requires 'command'")]
+    [InlineData("""{"kind":"net:fetch"}""", "requires 'hosts'")]
+    [InlineData("""{"kind":"fs:read","paths":["../secrets/**"]}""", "not relative to the workspace")]
+    [InlineData("""{"kind":"fs:write","paths":["/etc/**"]}""", "not relative to the workspace")]
+    [InlineData("""{"kind":"fs:read","paths":["~/.ssh/**"]}""", "not relative to the workspace")]
+    [InlineData("""{"kind":"fs:read","paths":["C:/Users/**"]}""", "not relative to the workspace")]
+    [InlineData("""{"kind":"net:fetch","hosts":["*.com"]}""", "wildcard")]
+    [InlineData("""{"kind":"net:fetch","hosts":["a*.acme.dev"]}""", "wildcard")]
     public void AnUnscopedOrWildcardCapabilityIsADiagnostic(string capability, string expected)
     {
         string root = Directory.CreateTempSubdirectory("koine-caps-").FullName;

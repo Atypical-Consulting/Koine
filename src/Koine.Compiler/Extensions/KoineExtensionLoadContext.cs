@@ -5,12 +5,13 @@ using System.Runtime.Loader;
 namespace Koine.Compiler.Extensions;
 
 /// <summary>
-/// A collectible <see cref="AssemblyLoadContext"/>, one per .NET extension (issue #1939). It resolves
-/// the extension's <b>own</b> dependencies from its folder (through its <c>.deps.json</c> when there is
-/// one) while sharing every assembly the host already has — <c>Koine.Compiler</c> above all — so an
-/// <c>IEmitterProvider</c> or <c>IModelAnalyzer</c> built against the contract is assignable to the
-/// host's interface type. Two extensions may therefore carry different versions of the same
-/// dependency, and <see cref="Dispose"/> lets an extension's assemblies be unloaded.
+/// A collectible <see cref="AssemblyLoadContext"/>, one per .NET extension folder (issue #1939). It
+/// resolves the extension's <b>own</b> dependencies from its folder (through its <c>.deps.json</c> when
+/// there is one) while sharing every assembly the host itself ships — <c>Koine.Compiler</c> above all —
+/// so an <c>IEmitterProvider</c> or <c>IModelAnalyzer</c> built against the contract is assignable to
+/// the host's interface type. Two extensions may therefore carry different versions of a dependency
+/// <b>the host does not ship</b> (one the host does ship always binds to the host's copy), and
+/// <see cref="Dispose"/> lets a host that holds the context unload the extension's assemblies.
 /// </summary>
 /// <remarks>
 /// <b>This is dependency isolation and unload, not a security or resource boundary.</b> Code loaded
@@ -18,7 +19,9 @@ namespace Koine.Compiler.Extensions;
 /// sockets and start processes, and nothing bounds its CPU or memory. A plugin that never returns is
 /// not stopped, because .NET cannot abort a running managed thread
 /// (<see href="https://github.com/Atypical-Consulting/Koine/blob/main/adr/0011-scenario-execution-sandbox.md">ADR 0011</see>).
-/// In-process .NET extensions are trusted code (ADR 0020). Unload is also best-effort: a plugin that
+/// In-process .NET extensions are trusted code (ADR 0020). The <c>koine.config</c> seams
+/// (<c>EmitterLoader</c>/<c>AnalyzerLoader</c>) keep their plugins for the life of the process and
+/// never unload them. Unload is also best-effort: a plugin that
 /// leaves a static reference, a running thread or a registered callback behind keeps its context
 /// alive, so callers must treat "disabled" as authoritative for behaviour (drop the plugin's
 /// contributions) even when its assembly lingers.
@@ -95,24 +98,22 @@ public sealed class KoineExtensionLoadContext : AssemblyLoadContext, IDisposable
     /// <summary>Begin unloading this extension's assemblies (best-effort; see the type remarks).</summary>
     public void Dispose() => Unload();
 
+    // The koine.config seams' contexts, one per plugin folder, so two assemblies of one extension share
+    // a context (and each other's types). They live as long as the process: nothing disables them.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, KoineExtensionLoadContext> PluginContexts =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
     /// <summary>
-    /// Load the plugin assembly at <paramref name="assemblyPath"/> into a fresh context for its folder.
+    /// Load the plugin assembly at <paramref name="assemblyPath"/> into the context for its folder.
     /// Throws like <see cref="AssemblyLoadContext.LoadFromAssemblyPath"/> when the file is not a
-    /// loadable assembly (the context is then unloaded again).
+    /// loadable assembly.
     /// </summary>
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = PluginLoadingIsTrimUnsafe)]
     internal static Assembly LoadPlugin(string assemblyPath)
     {
         string full = Path.GetFullPath(assemblyPath);
-        var context = new KoineExtensionLoadContext(Path.GetDirectoryName(full)!, full);
-        try
-        {
-            return context.LoadFromAssemblyPath(full);
-        }
-        catch
-        {
-            context.Unload();
-            throw;
-        }
+        KoineExtensionLoadContext context =
+            PluginContexts.GetOrAdd(Path.GetDirectoryName(full)!, folder => new KoineExtensionLoadContext(folder, full));
+        return context.LoadFromAssemblyPath(full);
     }
 }

@@ -69,14 +69,17 @@ public static class ExtensionLoader
         List<Diagnostic> diagnostics =
             [.. ExtensionManifestValidator.Validate(manifest, extensionFolder, ExtensionManifestValidator.BuiltInCommandIds)];
 
-        // A non-semver apiVersion is already KOI5002; only a parseable one is negotiated.
-        if (KoineExtensionApi.ParseApiVersion(manifest.ApiVersion) is { } api
-            && !diagnostics.Any(d => d.Code == DiagnosticCodes.ExtensionVersionNotSemver)
-            && !KoineExtensionApi.IsSupported(api))
+        // A non-semver apiVersion is already KOI5002 (its message starts with the field name); every
+        // other apiVersion is negotiated. One that is semver but does not parse to a version this host
+        // can compare (a component past int.MaxValue) fails closed as unsupported.
+        bool apiNotSemver = diagnostics.Any(d =>
+            d.Code == DiagnosticCodes.ExtensionVersionNotSemver && d.Message.StartsWith("'apiVersion'", StringComparison.Ordinal));
+        Version? api = KoineExtensionApi.ParseApiVersion(manifest.ApiVersion);
+        if (!apiNotSemver && (api is null || !KoineExtensionApi.IsSupported(api)))
         {
             string min = KoineExtensionApi.MinVersion.ToString(3);
             string max = KoineExtensionApi.MaxVersion.ToString(3);
-            string reason = api > KoineExtensionApi.MaxVersion
+            string reason = api is null || api > KoineExtensionApi.MaxVersion
                 ? $"requires a newer Koine: it targets extension API {manifest.ApiVersion}, and this Koine supports {min} to {max}"
                 : $"targets extension API {manifest.ApiVersion}, older than the oldest this Koine supports ({min})";
             diagnostics.Add(new Diagnostic(

@@ -53,7 +53,7 @@ Each extension is in exactly one of three states, and each state maps to one pre
 |---|---|
 | declares no capabilities | **Runs with no special access.** Enabled, no prompt. |
 | declares capabilities, all granted | Enabled. The detail page lists what it can reach. |
-| declares capabilities, some not granted | **Needs your approval.** Disabled until you grant the access it asks for. |
+| declares capabilities, some not granted | **Needs your approval.** It should stay disabled until you grant the access it asks for. |
 
 The `description` on each capability is the author's explanation of why the extension needs it. It is
 written by the extension author, not by Koine, so Studio shows it as plain text (never as Markdown or
@@ -84,15 +84,17 @@ A test in the compiler fails if the floor changes, so raising it has to be a del
 ## In-process .NET plugins are trusted code
 
 The analyzers and emitters named in `koine.config` (`analyzers` / `emitters`) are .NET assemblies that
-run inside the Koine process. Each one is loaded into its own **collectible `AssemblyLoadContext`**,
-which gives two things:
+run inside the Koine process. Each plugin folder is loaded into its own **collectible
+`AssemblyLoadContext`**, which gives two things:
 
 - **Dependency isolation.** A plugin's own dependencies are resolved from its folder, so two plugins
-  can ship different versions of the same library. The contract assembly (`Koine.Compiler`) is always
-  shared with the host, which is what makes a plugin's `IModelAnalyzer` or `IEmitterProvider` usable.
-- **Unload.** Disposing the context lets the plugin's assemblies be collected. This is best-effort: a
-  plugin that leaves a static reference or a running thread behind keeps itself loaded, so a disabled
-  plugin's contributions are dropped immediately even if its assembly lingers.
+  can ship different versions of a library that Koine itself does not ship. Anything Koine does ship
+  (the framework, `Koine.Compiler` and its own dependencies) always binds to Koine's copy: sharing the
+  contract assembly is what makes a plugin's `IModelAnalyzer` or `IEmitterProvider` usable at all.
+- **A path to unload.** A host that holds the context can dispose it so the plugin's assemblies can be
+  collected. The `koine.config` seams do not do this today: their plugins stay loaded until the process
+  exits. Unload is best-effort in any case, because a plugin that leaves a static reference or a
+  running thread behind keeps itself loaded.
 
 That is all it gives. **The load context is not a security or resource boundary**, and Koine does not
 confine in-process plugins in any other way:
