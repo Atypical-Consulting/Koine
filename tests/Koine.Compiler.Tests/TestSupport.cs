@@ -1358,7 +1358,7 @@ public static class TestSupport
     /// green without a modern JDK. When the toolchain IS usable, <see cref="Ok"/> reflects whether
     /// <c>javac --release 17</c> reported errors.
     /// </summary>
-    public readonly record struct JavaCheck(bool ToolchainAvailable, bool Ok, IReadOnlyList<string> Errors)
+    public readonly record struct JavaCheck(bool ToolchainAvailable, bool Ok, IReadOnlyList<string> Errors, string Output = "")
     {
         /// <summary>A skipped result: no usable JDK 17+ toolchain present, so nothing was verified.</summary>
         public static JavaCheck Skipped { get; } =
@@ -1440,7 +1440,7 @@ public static class TestSupport
 
             if (run.ExitCode == 0)
             {
-                return new JavaCheck(ToolchainAvailable: true, Ok: true, Array.Empty<string>());
+                return new JavaCheck(ToolchainAvailable: true, Ok: true, Array.Empty<string>(), run.StdOut);
             }
 
             var errors = (run.StdOut + run.StdErr)
@@ -1453,6 +1453,15 @@ public static class TestSupport
             try { Directory.Delete(root, recursive: true); } catch { /* best-effort cleanup */ }
         }
     }
+
+    /// <summary>
+    /// Compiles the emitted tree plus a default-package <paramref name="driverSource"/> (a class named
+    /// <paramref name="mainClass"/>) and RUNS it, so the emitted Java is executed, not just type-checked
+    /// (issue #2195). A failing driver (non-zero exit) yields <c>Ok == false</c>; its stdout is in
+    /// <see cref="JavaCheck.Output"/>. Callers funnel the result through <see cref="RequireOrSkip(bool, string)"/>.
+    /// </summary>
+    public static JavaCheck RunJava(IReadOnlyList<EmittedFile> files, string driverSource, string mainClass = "Driver") =>
+        CompileJava([.. files, new EmittedFile(mainClass + ".java", driverSource)], mainClass);
 
     /// <summary>
     /// Locates a usable <c>javac</c>: an explicit <c>KOINE_JAVAC</c> override (always wins) or a direct

@@ -33,7 +33,7 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | **Python** | 42 | 0 | 0 | 3 | 0 | 93% |
 | **PHP** | 37 | 0 | 0 | 8 | 0 | 82% |
 | **Rust** | 30 | 2 | 0 | 13 | 0 | 67% |
-| **Java** | 35 | 3 | 0 | 7 | 0 | 78% |
+| **Java** | 39 | 1 | 0 | 5 | 0 | 87% |
 | **Kotlin** | 31 | 4 | 0 | 10 | 0 | 69% |
 
 Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers everything but the API layer. **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core only: services are dropped. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are module and shared-kernel sub-packages and a few silent drops.
@@ -45,7 +45,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T01](#ev-t01) | Value objects | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T02](#ev-t02) | Field typing, defaults, optional `T?` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T03](#ev-t03) | Collection fields (`List`/`Set`/`Map`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T04](#ev-t04) | Invariants (range, `when`, `matches` + ReDoS bound) | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2177](https://github.com/Atypical-Consulting/Koine/issues/2177) | 🟡 [#2196](https://github.com/Atypical-Consulting/Koine/issues/2196) |
+| [T04](#ev-t04) | Invariants (range, `when`, `matches` + ReDoS bound) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2196](https://github.com/Atypical-Consulting/Koine/issues/2196) |
 | [T05](#ev-t05) | Derived members | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T06](#ev-t06) | Smart enums (+ associated data) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T07](#ev-t07) | Quantity & `Range<T>` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -53,12 +53,12 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T09](#ev-t09) | Entities (identity equality) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T10](#ev-t10) | Identity strategies (Guid / natural / sequence / declared) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T11](#ev-t11) | Aggregates (root marker, nested types) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T12](#ev-t12) | Optimistic concurrency (`versioned`) | ✅ | ✅ | ✅ | ✅ | ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151) | ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180) | ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200) |
+| [T12](#ev-t12) | Optimistic concurrency (`versioned`) | ✅ | ✅ | ✅ | ✅ | ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151) | ✅ | ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200) |
 | [T13](#ev-t13) | Commands (`requires`, `->`, `result`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T14](#ev-t14) | Domain events + `emit` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T15](#ev-t15) | State machines (transition guards) | ✅ | ✅ | ✅ | ✅ | ❌ [#2152](https://github.com/Atypical-Consulting/Koine/issues/2152) | ✅ | ✅ |
 | [T16](#ev-t16) | Factories (factory-only construction) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T17](#ev-t17) | Specifications | ✅ | ✅ | ✅ | ✅ | ❌ [#2154](https://github.com/Atypical-Consulting/Koine/issues/2154) | ❌ [#2183](https://github.com/Atypical-Consulting/Koine/issues/2183) | ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203) |
+| [T17](#ev-t17) | Specifications | ✅ | ✅ | ✅ | ✅ | ❌ [#2154](https://github.com/Atypical-Consulting/Koine/issues/2154) | ✅ | ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203) |
 | [T18](#ev-t18) | Domain services (pure + seam) | ✅ | ✅ | ✅ | ✅ | ❌ [#2155](https://github.com/Atypical-Consulting/Koine/issues/2155) | ✅ | ✅ |
 | [T19](#ev-t19) | Expressions core (arithmetic, strings, `if`, `now`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T20](#ev-t20) | Collection ops + lambdas | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -105,7 +105,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | ID | Feature | C# | TypeScript | Python | PHP | Rust | Java | Kotlin |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | [Q01](#ev-q01) | Snapshot coverage | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Q02](#ev-q02) | Real-toolchain conformance | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2195](https://github.com/Atypical-Consulting/Koine/issues/2195) | 🟡 [#2218](https://github.com/Atypical-Consulting/Koine/issues/2218) |
+| [Q02](#ev-q02) | Real-toolchain conformance | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2218](https://github.com/Atypical-Consulting/Koine/issues/2218) |
 | [Q03](#ev-q03) | Template coverage | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ## Evidence by row
@@ -157,7 +157,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: `re.search`, or `regex.search(timeout=)` when the budget is set.
 - **PHP** ✅: `preg_match`; budget **substituted** by PCRE limits (documented).
 - **Rust** ✅: linear-time `regex` crate: no ReDoS by construction.
-- **Java** 🟡 [#2177](https://github.com/Atypical-Consulting/Koine/issues/2177): `Pattern.compile(..).matcher().find()` (JavaExpressionTranslator): `regexMatchTimeoutMs` silently ignored, pattern recompiled per call; Java is absent from the invariants page's per-target ReDoS table.
+- **Java** ✅: `koine.runtime.KoineRegex.matches` (cached pattern, deadline-checking `CharSequence`, `regexMatchTimeoutMs` honoured); `JavaConformanceTests.Regex_match_is_timeout_bounded_at_runtime`.
 - **Kotlin** 🟡 [#2196](https://github.com/Atypical-Consulting/Koine/issues/2196): `Regex(..).containsMatchIn` (KotlinExpressionTranslator): no timeout, Regex rebuilt per call; absent from the per-target ReDoS table.
 
 <a id="ev-t05"></a>
@@ -253,7 +253,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: `version` + `ConcurrencyConflictError`; Versioned_aggregate_and_repository_typecheck_under_strict.
 - **PHP** ✅: `PhpEmitter.Entities.cs :: WriteAssertVersion`; a versioned root carries `version` and `assertVersion()` (throws `ConcurrencyConflictException`); `PhpParityBatch2Tests.Versioned_root_carries_a_version_and_a_concurrency_check`.
 - **Rust** ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151): `IsVersioned` never read: silently dropped.
-- **Java** ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180): `IsVersioned` never read: silently dropped (pizzeria and library use `versioned`).
+- **Java** ✅: `versioned` root gets `version()`/`assignVersion`; `koine.runtime.ConcurrencyConflictException`, thrown by `update(root, expectedVersion)` of the in-memory repository; `JavaConformanceTests.Versioned_aggregate_rejects_a_stale_update_at_runtime`.
 - **Kotlin** ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200): `IsVersioned` never read: silently dropped.
 
 <a id="ev-t13"></a>
@@ -313,7 +313,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: `<ctx>/specifications.py` of `is_<spec>(target) -> bool` predicates (`PythonEmitter.Specifications.cs`), with spec references inlined into invariants and other specs via `specBodies`; `PythonParityBatch2Tests.Specifications_typecheck_and_accept_or_reject_at_runtime`.
 - **PHP** ✅: a spec call in an expression resolves to `<Ctx>Specifications::is<Spec>($subject)` with the `use` import; PhpParityBatch1Tests.
 - **Rust** ❌ [#2154](https://github.com/Atypical-Consulting/Koine/issues/2154): `Specs` never read: silently dropped.
-- **Java** ❌ [#2183](https://github.com/Atypical-Consulting/Koine/issues/2183): `ctx.Specs` never iterated: silently dropped.
+- **Java** ✅: `ShopSpecifications` static predicates (`JavaEmitter.Specifications.cs`); spec calls lower in `JavaExpressionTranslator`; `JavaConformanceTests.Specifications_execute_at_runtime`.
 - **Kotlin** ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203): `ctx.Specs` never read: silently dropped (pizzeria `IsFreeOrder`).
 
 <a id="ev-t18"></a>
@@ -637,7 +637,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: `mypy --strict` + runtime execution.
 - **PHP** ✅: `phpstan --level max` + `php` runs.
 - **Rust** ✅: `cargo check` + `cargo test`.
-- **Java** 🟡 [#2195](https://github.com/Atypical-Consulting/Koine/issues/2195): `javac` only: emitted code is never executed (the T20 `distinctBy` bug passes).
+- **Java** ✅: `javac --release 17` plus `java` runs of a driver (`TestSupport.RunJava`); `JavaConformanceTests.Emitted_java_executes_invariants_guards_and_distinctBy`.
 - **Kotlin** 🟡 [#2218](https://github.com/Atypical-Consulting/Koine/issues/2218): `kotlinc` only: emitted code is never executed.
 
 <a id="ev-q03"></a>

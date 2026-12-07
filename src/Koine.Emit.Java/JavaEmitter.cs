@@ -98,6 +98,14 @@ public sealed partial class JavaEmitter : IEmitter
             files.Add(new EmittedFile(JavaRuntime.AggregateRootFileName, JavaRuntime.AggregateRootSource + "\n"));
         }
 
+        // The optimistic-concurrency exception a versioned aggregate's repository throws on a stale
+        // write — gated on the model declaring a `versioned` aggregate.
+        if (model.Contexts.SelectMany(c => c.AllTypeDecls()).OfType<AggregateDecl>().Any(a => a.IsVersioned))
+        {
+            files.Add(new EmittedFile(
+                JavaRuntime.ConcurrencyConflictExceptionFileName, JavaRuntime.ConcurrencyConflictExceptionSource + "\n"));
+        }
+
         // The IntegrationEvent marker every `integration event` record implements, gated on the model
         // declaring one.
         if (model.Contexts.SelectMany(c => c.AllTypeDecls()).OfType<IntegrationEventDecl>().Any())
@@ -158,6 +166,14 @@ public sealed partial class JavaEmitter : IEmitter
                 files.Add(EmitIntegrationEventHandler(emit, ctx.Name, sub));
             }
 
+            // Specifications (R10.1): a context's `spec` declarations (plus specs nested inside aggregates)
+            // gather into one `<Context>Specifications` final class of static predicates.
+            var contextSpecs = ctx.Specs.Concat(ctx.Types.OfType<AggregateDecl>().SelectMany(a => a.Specs)).ToList();
+            if (contextSpecs.Count > 0)
+            {
+                files.Add(EmitSpecifications(emit, ctx.Name, contextSpecs));
+            }
+
             EmitContextExtras(emit, files, ctx);
 
             // The domain-level unit-of-work contract (A01): one interface per context that declares an
@@ -179,6 +195,16 @@ public sealed partial class JavaEmitter : IEmitter
         if (_options.EmitsInfrastructure)
         {
             EmitInfrastructure(emit, model, files);
+        }
+
+        // The regex helper every `matches` guard calls — gated on an emitted file actually using it, so a
+        // model with no `matches` stays byte-identical.
+        if (files.Any(f => f.Contents.Contains(JavaRuntime.RegexReference, StringComparison.Ordinal)))
+        {
+            files.Add(new EmittedFile(
+                JavaRuntime.KoineRegexFileName,
+                JavaRuntime.KoineRegexSource.Replace(
+                    "@TIMEOUT_MS@", _options.RegexMatchTimeoutMs.ToString(System.Globalization.CultureInfo.InvariantCulture)) + "\n"));
         }
 
         return files;
