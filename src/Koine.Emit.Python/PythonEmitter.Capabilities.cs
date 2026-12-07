@@ -11,7 +11,6 @@ public sealed partial class PythonEmitter
     private static readonly FrozenSet<EmitConstruct> Unsupported = new[]
     {
         EmitConstruct.Specification,    // T17 #2113
-        EmitConstruct.Subscriber,       // A08 #2118
         EmitConstruct.ApplicationLayer, // A09 #2119
         EmitConstruct.ApiLayer,         // O04 #2121
         EmitConstruct.RealtimeLayer,    // O05 #2122
