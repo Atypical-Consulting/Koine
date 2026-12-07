@@ -28,6 +28,10 @@
 // records a one-shot grant. Anything else is refused, and so is any file directly inside the host's
 // config dir (the store, which would otherwise let a webview register `/` for the next launch) — even
 // when an opened root or a grant would cover it.
+//
+// LIMIT. The gate is check-then-use: the sink opens the resolved path by name after the check, so a
+// component another process swaps for a symlink in between is followed. It bounds what the webview
+// can ask for, not concurrent changes to the filesystem under it.
 
 use crate::paths::{contained_path_under, CanonicalRoot};
 use std::path::{Path, PathBuf};
@@ -89,10 +93,17 @@ impl RootRegistry {
         let Some(config) = self.store.as_deref().and_then(Path::parent) else {
             return Ok(());
         };
-        // Compare canonical parents, so `..` or a linked parent spelling cannot disguise the folder.
-        let canonical_parent = |p: &Path| p.parent().and_then(|d| std::fs::canonicalize(d).ok());
-        let target = canonical_parent(Path::new(path));
-        if target.is_some() && target == std::fs::canonicalize(config).ok() {
+        // Compare canonical locations, so `..`, a linked parent spelling, or a symlink FILE pointing
+        // into the config folder cannot disguise it. A file that does not exist yet has no link to
+        // follow; its canonical parent decides.
+        let path_ref = Path::new(path);
+        let target_dir = match std::fs::canonicalize(path_ref) {
+            Ok(target) => target.parent().map(Path::to_path_buf),
+            Err(_) => path_ref
+                .parent()
+                .and_then(|d| std::fs::canonicalize(d).ok()),
+        };
+        if target_dir.is_some() && target_dir == std::fs::canonicalize(config).ok() {
             Err(format!(
                 "refusing {path}: it is in the host's own config folder"
             ))
@@ -135,11 +146,16 @@ impl RootRegistry {
     /// grant — the exact path the user picked in the save dialog. Never a file in the config folder.
     pub(crate) fn resolve_file(&mut self, path: &str) -> Result<PathBuf, String> {
         self.refuse_config(path)?;
+        // A matching grant is used up even when the path is also under a root, so none lingers.
+        let granted = match self.grants.iter().position(|g| g.as_os_str() == path) {
+            Some(i) => Some(self.grants.swap_remove(i)),
+            None => None,
+        };
         if let Some(resolved) = self.contained(path) {
             return Ok(resolved);
         }
-        if let Some(i) = self.grants.iter().position(|g| g.as_os_str() == path) {
-            return Ok(self.grants.swap_remove(i));
+        if let Some(granted) = granted {
+            return Ok(granted);
         }
         Err(format!(
             "refusing {path}: not under an opened workspace folder, and not a path picked in the save dialog"
@@ -415,6 +431,38 @@ mod tests {
         assert!(err.contains("config folder"), "{err}");
         assert!(r.resolve_file(&t.s("cfg/settings.json")).is_err());
         assert!(r.resolve_file(&t.s("other.koi")).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_into_the_config_folder_is_refused() {
+        let t = Tmp::new("cfglink");
+        std::fs::create_dir_all(t.0.join("cfg")).unwrap();
+        std::fs::create_dir_all(t.0.join("repo")).unwrap();
+        let store = t.0.join("cfg/opened-roots.txt");
+        std::fs::write(&store, "").unwrap();
+        std::os::unix::fs::symlink(&store, t.0.join("repo/evil.koi")).unwrap();
+        let mut r = RootRegistry {
+            store: Some(store),
+            ..Default::default()
+        };
+        r.register(&t.0).unwrap(); // an opened ancestor, so `contained` alone would accept the link
+        r.grant(t.0.join("repo/evil.koi"));
+
+        let err = r.resolve_file(&t.s("repo/evil.koi")).unwrap_err();
+        assert!(err.contains("config folder"), "{err}");
+    }
+
+    #[test]
+    fn a_grant_for_a_path_under_a_root_is_still_used_up() {
+        let t = Tmp::new("grantroot");
+        std::fs::create_dir_all(t.0.join("ws")).unwrap();
+        let mut r = RootRegistry::default();
+        r.register(&t.0.join("ws")).unwrap();
+        r.grant(t.0.join("ws/out.svg"));
+
+        assert!(r.resolve_file(&t.s("ws/out.svg")).is_ok());
+        assert!(r.grants.is_empty());
     }
 
     #[test]

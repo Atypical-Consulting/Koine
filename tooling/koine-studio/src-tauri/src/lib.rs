@@ -2034,8 +2034,13 @@ async fn pick_save_path(
         return Ok(None);
     };
     let path = picked.into_path().map_err(|e| e.to_string())?;
-    roots::grant_save_target(path.clone());
-    Ok(Some(path.to_string_lossy().into_owned()))
+    // The webview sends the path back as a JS string, so a lossy spelling could never match its grant.
+    let spelled = path
+        .to_str()
+        .ok_or_else(|| format!("cannot save to {}: not valid UTF-8", path.display()))?
+        .to_owned();
+    roots::grant_save_target(path);
+    Ok(Some(spelled))
 }
 
 /// Write raw bytes to `path`, replacing any existing file. Used to save a generated-project zip or a
@@ -3021,6 +3026,25 @@ mod tests {
             move_entry(forged.clone(), token, forged.clone(), "z.koi".into(), true).map(|_| ()),
         );
         refused(run_git(&forged, &["status"]).map(|_| ()));
+    }
+
+    #[test]
+    fn raw_path_sinks_refuse_a_path_outside_every_opened_root() {
+        // The temp dir's PARENT is outside the test registry's only root (#2076). The gate refuses
+        // before any I/O, so nothing is written there.
+        let outside = std::env::temp_dir()
+            .parent()
+            .expect("temp dir has a parent")
+            .join("koine-2076-refused.koi")
+            .to_string_lossy()
+            .into_owned();
+        let refused = |r: Result<(), String>| {
+            let e = r.expect_err("a path outside every opened root must be refused");
+            assert!(e.contains("not under an opened workspace folder"), "{e}");
+        };
+        refused(read_text_file(outside.clone()).map(|_| ()));
+        refused(write_text_file(outside.clone(), String::new()));
+        refused(write_bytes(outside, vec![1]));
     }
     use std::path::PathBuf;
 
