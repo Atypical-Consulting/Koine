@@ -1944,3 +1944,6 @@ Koine.Compiler.Extensions.CanonicalRoot.Path.get -> string!
 Koine.Compiler.Extensions.PathEscapeReason.Unresolvable = 5 -> Koine.Compiler.Extensions.PathEscapeReason
 static Koine.Compiler.Extensions.CanonicalRoot.TryCreate(string! root, out Koine.Compiler.Extensions.CanonicalRoot? canonicalRoot, out Koine.Compiler.Extensions.PathEscapeReason reason) -> bool
 static Koine.Compiler.Extensions.ContainedPath.TryResolve(Koine.Compiler.Extensions.CanonicalRoot! root, string! candidate, out string! resolved, out Koine.Compiler.Extensions.PathEscapeReason reason) -> bool
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionEmitTargetCollision = "KOI5050" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.TemplatePackOutputPathEscapes = "KOI5052" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.TemplatePackTemplateError = "KOI5051" -> string!

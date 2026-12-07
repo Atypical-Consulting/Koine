@@ -172,3 +172,23 @@ static Koine.Compiler.TemplateField.operator !=(Koine.Compiler.TemplateField? le
 static Koine.Compiler.TemplateField.operator ==(Koine.Compiler.TemplateField? left, Koine.Compiler.TemplateField? right) -> bool
 static Koine.Compiler.TemplateType.operator !=(Koine.Compiler.TemplateType? left, Koine.Compiler.TemplateType? right) -> bool
 static Koine.Compiler.TemplateType.operator ==(Koine.Compiler.TemplateType? left, Koine.Compiler.TemplateType? right) -> bool
+Koine.Compiler.TemplateRenderOptions
+Koine.Compiler.TemplateRenderOptions.<Clone>$() -> Koine.Compiler.TemplateRenderOptions!
+Koine.Compiler.TemplateRenderOptions.Equals(Koine.Compiler.TemplateRenderOptions? other) -> bool
+Koine.Compiler.TemplateRenderOptions.Partials.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Koine.Compiler.TemplateRenderOptions.Partials.init -> void
+Koine.Compiler.TemplateRenderOptions.TemplateName.get -> string!
+Koine.Compiler.TemplateRenderOptions.TemplateName.init -> void
+Koine.Compiler.TemplateRenderOptions.TemplateRenderOptions() -> void
+Koine.Compiler.TemplateRenderOptions.TypeMap.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Koine.Compiler.TemplateRenderOptions.TypeMap.init -> void
+Koine.Compiler.TemplateRenderer
+override Koine.Compiler.TemplateRenderOptions.Equals(object? obj) -> bool
+override Koine.Compiler.TemplateRenderOptions.GetHashCode() -> int
+override Koine.Compiler.TemplateRenderOptions.ToString() -> string!
+static Koine.Compiler.TemplateRenderOptions.operator !=(Koine.Compiler.TemplateRenderOptions? left, Koine.Compiler.TemplateRenderOptions? right) -> bool
+static Koine.Compiler.TemplateRenderOptions.operator ==(Koine.Compiler.TemplateRenderOptions? left, Koine.Compiler.TemplateRenderOptions? right) -> bool
+static Koine.Compiler.TemplateRenderer.Filters.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Koine.Compiler.TemplateRenderer.Render(string! template, object! viewModel, Koine.Compiler.TemplateRenderOptions! options, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>! diagnostics) -> string!
+static Koine.Compiler.TemplateRenderer.Render(string! template, object! viewModel, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>! diagnostics) -> string!
+static readonly Koine.Compiler.TemplateRenderOptions.Default -> Koine.Compiler.TemplateRenderOptions!

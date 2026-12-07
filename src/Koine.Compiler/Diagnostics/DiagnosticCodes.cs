@@ -266,6 +266,12 @@ public static class DiagnosticCodes
     public const string ExtensionInvalidValue = "KOI5010";
     public const string ExtensionPathMissing = "KOI5011";
 
+    // Template-pack emit targets (issue #1938, ADR 0028). A separate sub-range so the manifest's own
+    // codes above can keep growing without colliding.
+    public const string ExtensionEmitTargetCollision = "KOI5050";
+    public const string TemplatePackTemplateError = "KOI5051";
+    public const string TemplatePackOutputPathEscapes = "KOI5052";
+
     // Helper: build a descriptor that carries the existing one-line description into both Title and
     // MessageFormat, so no information is lost while the richer shape is adopted incrementally.
     private static DiagnosticDescriptor D(
@@ -493,5 +499,8 @@ public static class DiagnosticCodes
             [ExtensionManifestMalformed] = D(ExtensionManifestMalformed, "An extension folder's koine-extension.json is missing, unreadable, not valid JSON, or lacks a required field.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
             [ExtensionInvalidValue] = D(ExtensionInvalidValue, "A manifest value breaks the published schema: a blank required string, a contribution id that is not kebab-case, a setting type or export format outside its enum, a severity rule that is not KOIxxxx → none|hidden|info|warning|error, or an 'args'/'options' that is not an object.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
             [ExtensionPathMissing] = D(ExtensionPathMissing, "A contribution 'path' stays inside the extension folder but names nothing there (or a template folder lacks its template.json).", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [ExtensionEmitTargetCollision] = D(ExtensionEmitTargetCollision, "An emitTargets contribution's 'target' is already served by a built-in emit target or by another template pack; a pack can add a target but never replace one.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [TemplatePackTemplateError] = D(TemplatePackTemplateError, "A template-pack template failed to parse or render: a syntax error, an unknown name, filter or partial, or a value used the wrong way. The message names the template and line.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [TemplatePackOutputPathEscapes] = D(TemplatePackOutputPathEscapes, "A template pack's layout rendered an output path that is absolute, climbs with '..', or has no folder, so it would not land inside the emit output directory.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
         };
 }
