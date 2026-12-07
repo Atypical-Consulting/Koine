@@ -585,6 +585,59 @@ public class ScenarioSandboxTests
     }
 
     /// <summary>
+    /// Issue #1787's precondition, pinned against the kernel rather than reasoned about: a user namespace
+    /// created WITHOUT <c>--map-root-user</c> leaves the child's uid unmapped inside it (it reads as the
+    /// overflow uid, <c>nobody</c>), while its run directory is owned by the OUTER uid. If that cost the
+    /// child its own scratch space, the uid-map-less fallback would turn a working scenario into a failed
+    /// one — so this proves the write survives. (It does: the kernel checks permissions against the
+    /// process's real kuid, which an unmapped namespace does not change.)
+    /// </summary>
+    [Fact]
+    public void A_namespace_without_a_uid_map_keeps_the_run_directory_writable()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Skip("User namespaces are a Linux mechanism; this suite is running on "
+                + RuntimeInformation.OSDescription + ".");
+            return;
+        }
+
+        string? unshare = ((string[])["/usr/bin/unshare", "/bin/unshare"]).FirstOrDefault(File.Exists);
+        if (unshare is null)
+        {
+            Assert.Skip("unshare is not installed on this host.");
+            return;
+        }
+
+        IReadOnlyList<string> unmapped = ["--user", "--net"];
+        (int created, string _, string refusal) = Run(unshare, [.. unmapped, "/bin/sh", "-c", "exit 0"]);
+        if (created != 0)
+        {
+            Assert.Skip("This host refuses even a uid-map-less user namespace (" + refusal + ").");
+            return;
+        }
+
+        string runDirectory = NewDirectory("koine-unmapped-");
+        string inside = Path.Combine(runDirectory, "inside.txt");
+        try
+        {
+            // The control: unwrapped, the same write lands. Without it, "written" below would prove nothing
+            // about the namespace if the directory had been unwritable to begin with.
+            Capture("/bin/sh", ["-c", ": > '" + inside + "'"]);
+            File.Exists(inside).ShouldBeTrue("the control write must land outside any namespace");
+            Forget(inside);
+
+            Capture(unshare, [.. unmapped, "/bin/sh", "-c", ": > '" + inside + "'"]);
+            File.Exists(inside).ShouldBeTrue("a child in a uid-map-less namespace must keep its run directory "
+                + "writable, or the fallback would break the scenario it exists to confine");
+        }
+        finally
+        {
+            Discard(runDirectory);
+        }
+    }
+
+    /// <summary>
     /// A POSIX-sh probe that tries to create <paramref name="inside"/> and <paramref name="outside"/> and
     /// leaves the verdicts in <c>$inside</c> / <c>$outside</c>.
     ///
