@@ -59,7 +59,7 @@ public class KotlinSnapshotTests
         var period = result.Files.Single(f => f.RelativePath.EndsWith("SalePeriod.kt", StringComparison.Ordinal)).Contents;
         period.ShouldContain("val window: koine.runtime.Range<java.time.Instant>");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     // A value object with a collection member (#1110): a `data class val` would alias the caller's mutable
@@ -133,7 +133,7 @@ public class KotlinSnapshotTests
         var sku = result.Files.Single(f => f.RelativePath.EndsWith("Sku.kt", StringComparison.Ordinal)).Contents;
         sku.ShouldContain("data class Sku(");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     // A plain value object scaled by an Int — Money gets a demand-driven `operator fun times(factor: Long)`,
@@ -166,7 +166,7 @@ public class KotlinSnapshotTests
         var line = result.Files.Single(f => f.RelativePath.EndsWith("Line.kt", StringComparison.Ordinal)).Contents;
         line.ShouldContain("val subtotal: Money get() = this.unitPrice.times(this.quantity)");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     // A quantity: unit-checked plus/minus and a scalar scale. Uses an enum for the unit, so the emitted-output
@@ -295,7 +295,7 @@ public class KotlinSnapshotTests
         status.ShouldContain("Cancelled;");
         status.ShouldContain("companion object {");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -372,7 +372,7 @@ public class KotlinSnapshotTests
         customer.ShouldContain("this === other || (other is Customer && this.id == other.id)");
         customer.ShouldContain("override fun hashCode(): Int = this.id.hashCode()");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     // An entity with guarded behaviors: read-only-outside mutable state (`var … private set`), preconditions,
@@ -505,7 +505,7 @@ public class KotlinSnapshotTests
         var customerId = result.Files.Single(f => f.RelativePath.EndsWith("CustomerId.kt", StringComparison.Ordinal)).Contents;
         customerId.ShouldContain("value class CustomerId(val value: java.util.UUID)");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     // End-to-end: the real billing starter template — value objects, a smart enum, entities, an aggregate with
@@ -528,6 +528,6 @@ public class KotlinSnapshotTests
         var productId = result.Files.Single(f => f.RelativePath.EndsWith("ProductId.kt", StringComparison.Ordinal)).Contents;
         productId.ShouldContain("value class ProductId(");   // unowned id materialized
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 }

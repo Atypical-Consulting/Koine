@@ -1010,9 +1010,17 @@ internal sealed class JavaExpressionTranslator
             case "max":
                 WriteMinMax(call, t, sb, isMin: false);
                 return;
-            default:
-                sb.Append("/* unsupported call '").Append(call.Method).Append("' */ false");
+            case "distinctBy":
+                // True when every projected key is distinct. Parenthesized: the bare `==` must not
+                // mis-group under an enclosing `!` or other operator.
+                sb.Append('(').Append(t).Append(".stream().map(");
+                WriteLambdaHeaderAndBody(call, sb);
+                sb.Append(").distinct().count() == ").Append(t).Append(".size())");
                 return;
+            default:
+                // Every call op BuiltinOps admits is handled above; fail loudly rather than emit a
+                // silently-wrong `false` for a gap (#2184).
+                throw new NotSupportedException($"Java emitter has no lowering for call '{call.Method}'.");
         }
     }
 

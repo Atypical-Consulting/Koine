@@ -56,7 +56,7 @@ public class JavaSnapshotTests
         money.ShouldContain("if (!(amount.compareTo(java.math.BigDecimal.ZERO) >= 0)) {");
         money.ShouldContain("throw new koine.runtime.DomainException(\"a monetary amount cannot be negative\");");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class JavaSnapshotTests
         var domainEvent = result.Files.Single(f => f.RelativePath.EndsWith("DomainEvent.java", StringComparison.Ordinal)).Contents;
         domainEvent.ShouldContain("public sealed interface DomainEvent permits InvoiceIssued {}");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public class JavaSnapshotTests
         var result = new KoineCompiler().Compile(JavaCqrsTests.Fixture, new JavaEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -183,7 +183,7 @@ public class JavaSnapshotTests
         var result = new KoineCompiler().Compile(JavaPoliciesTests.Fixture, new JavaEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -214,7 +214,7 @@ public class JavaSnapshotTests
         var result = new KoineCompiler().Compile(JavaBehaviorsTests.Fixture, new JavaEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -245,7 +245,7 @@ public class JavaSnapshotTests
         var result = new KoineCompiler().Compile(JavaAclTests.Fixture, new JavaEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -278,7 +278,7 @@ public class JavaSnapshotTests
             new JavaEmitterProvider().Create(EmitterOptions.Empty with { Layers = "domain,infrastructure" }));
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -298,5 +298,27 @@ public class JavaSnapshotTests
         TestSupport.RequireOrSkip(check.ToolchainAvailable, NoToolchainNotice);
 
         check.Ok.ShouldBeTrue(string.Join("\n", check.Errors));
+    }
+
+    /// <summary>#2184/#2156: <c>distinctBy</c> used to lower to <c>/* unsupported call */ false</c>, so the invariant ALWAYS rejected.</summary>
+    private const string DistinctByFixture = """
+        context Shop {
+          value Line {
+            pizza: String
+          }
+          value Order {
+            lines: List<Line>
+            invariant lines.distinctBy(l => l.pizza) "no duplicate pizzas in an order"
+          }
+        }
+        """;
+
+    [Fact]
+    public Task Java_distinctBy_emits_expected_java()
+    {
+        var result = new KoineCompiler().Compile(DistinctByFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 }

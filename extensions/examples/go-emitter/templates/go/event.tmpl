@@ -1,0 +1,6 @@
+{{ include "helpers" }}
+// {{ name }} is a domain event of the {{ context }} context: a record of something that happened.{{ if doc }} {{ doc }}{{ end }}
+type {{ name }} struct {
+{{ include "fields" }}
+}
+{{ include "derived" }}

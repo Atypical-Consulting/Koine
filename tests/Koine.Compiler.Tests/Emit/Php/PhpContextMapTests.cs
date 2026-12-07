@@ -110,7 +110,7 @@ public class PhpContextMapTests
     {
         var files = Emit(AclFixture);
         var content = FileContent(files, "src/Billing/Abstractions/LegacyToBillingTranslator.php");
-        return Verify(content);
+        return Snapshot.Match(content);
     }
 
     // -----------------------------------------------------------------------
@@ -143,6 +143,6 @@ public class PhpContextMapTests
     {
         var files = Emit(PubSubFixture);
         var content = FileContent(files, "src/Shipping/Abstractions/HandleOrderPlaced.php");
-        return Verify(content);
+        return Snapshot.Match(content);
     }
 }

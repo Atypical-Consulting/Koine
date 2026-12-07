@@ -646,7 +646,7 @@ public class DiagramGraphTests
     {
         var (model, _) = new KoineCompiler().Parse(new[] { new SourceFile("ordering.koi", Fixture) });
         var byFile = new DocsEmitter().EmitDiagrams(model!);
-        return Verify(RenderDescriptors(byFile)).UseDirectory("Snapshots");
+        return Snapshot.Match(RenderDescriptors(byFile), "Snapshots");
     }
 
     /// <summary>Stable, human-reviewable rendering of the descriptors for the Verify snapshot.</summary>
