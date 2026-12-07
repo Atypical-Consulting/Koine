@@ -1,0 +1,12 @@
+{{ include "helpers" }}
+// {{ identity }} is the identity of {{ root }}.
+type {{ identity }} string
+
+// {{ root }} is the root of the {{ name }} aggregate.{{ if doc }} {{ doc }}{{ end }}
+type {{ root }} struct {
+	ID {{ identity }} `json:"id"`
+{{ include "fields" }}
+}
+
+// TODO: the {{ name }} aggregate's commands, invariants and state transitions are behaviour, which a
+// template pack does not translate. Add them as methods on {{ root }}.

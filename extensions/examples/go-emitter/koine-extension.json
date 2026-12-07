@@ -1,0 +1,35 @@
+{
+  "$schema": "https://koine.dev/extensions/koine-extension.schema.json",
+  "id": "go-emitter",
+  "name": "Go emitter",
+  "version": "0.1.0",
+  "apiVersion": "0.1.0",
+  "description": "A worked example of a template-pack emit target: Go structs for every aggregate, entity, value object, event and enum, written as templates with no compiled code. Behaviour bodies are left as TODO placeholders.",
+  "author": "Koine",
+  "license": "MIT",
+  "tags": ["emitter", "go", "example"],
+  "contributes": {
+    "emitTargets": [
+      {
+        "target": "go",
+        "displayName": "Go",
+        "fileExtension": ".go",
+        "templates": "./templates/go",
+        "layout": {
+          "aggregate": "{{ context | snake }}/{{ name | snake }}.go",
+          "entity": "{{ context | snake }}/{{ name | snake }}.go",
+          "value-object": "{{ context | snake }}/{{ name | snake }}.go",
+          "event": "{{ context | snake }}/{{ name | snake }}_event.go",
+          "enum": "{{ context | snake }}/{{ name | snake }}.go"
+        },
+        "typeMap": {
+          "String": "string",
+          "Int": "int",
+          "Decimal": "float64",
+          "Bool": "bool",
+          "Instant": "time.Time"
+        }
+      }
+    ]
+  }
+}

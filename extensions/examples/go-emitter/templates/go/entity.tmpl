@@ -1,0 +1,9 @@
+{{ include "helpers" }}
+// {{ identity }} is the identity of {{ name }}.
+type {{ identity }} string
+
+// {{ name }} is an entity of the {{ context }} context, compared by identity.{{ if doc }} {{ doc }}{{ end }}
+type {{ name }} struct {
+	ID {{ identity }} `json:"id"`
+{{ include "fields" }}
+}
