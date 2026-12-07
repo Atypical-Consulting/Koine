@@ -1,7 +1,7 @@
 ---
 id: 0022
 title: Studio hosts coding agents over ACP on desktop, and drops the assistant on web
-status: accepted
+status: proposed
 date: 2026-08-10
 tags: [studio, ai, tauri, mcp, protocol]
 ---
@@ -138,7 +138,7 @@ retained `ai.ts` still serves completions — the failure mode is a narrowed pro
 
 ## Amendments
 
-**2026-12-07, accepted with #2229.** The decision stands. The text above was corrected where the
+**2026-12-07, amended with #2229 (status left `proposed` for the owner to decide).** The decision stands. The text above was corrected where the
 shipped implementation differs from what was planned:
 
 * **Item 3, `terminal/*`.** The first draft routed agent terminals onto the `pty_*` broker. That broker

@@ -1,7 +1,7 @@
 ---
 id: 0027
 title: ACP agent commands run only with host-side consent pinned to the exact launch
-status: accepted
+status: proposed
 date: 2026-12-07
 tags: [studio, ai, tauri, acp, security]
 links:
@@ -352,7 +352,7 @@ on the thread that drives the window.
 
 ## Amendments
 
-**2026-12-07, accepted with #2229.** Rules 1 to 3 shipped as written (#1970). Rule 4 and the
+**2026-12-07, amended with #2229 (status left `proposed` for the owner to decide).** Rules 1 to 3 shipped as written (#1970). Rule 4 and the
 secret-storage line in rule 2 were settled while implementing them, and the text above is updated to
 match:
 
