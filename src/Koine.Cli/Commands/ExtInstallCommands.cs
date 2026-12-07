@@ -17,10 +17,13 @@ internal class ExtRootSettings : CommandSettings
     [Description("The extensions folder. Defaults to $KOINE_EXTENSIONS_DIR, else ~/.koine/extensions.")]
     public string? Root { get; init; }
 
-    internal ExtensionInstaller Installer() => new(
+    internal ExtensionInstaller Installer() => new(ResolveRoot());
+
+    /// <summary><c>--root</c>, else <c>$KOINE_EXTENSIONS_DIR</c>, else <c>~/.koine/extensions</c>.</summary>
+    internal string ResolveRoot() =>
         Root
         ?? Environment.GetEnvironmentVariable("KOINE_EXTENSIONS_DIR")
-        ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".koine", "extensions"));
+        ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".koine", "extensions");
 }
 
 /// <summary>Flags for commands that take an extension id.</summary>

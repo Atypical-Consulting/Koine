@@ -101,6 +101,26 @@ public sealed class ExtCommandTests : IDisposable
         stdout.ShouldContain("read files: docs");
     }
 
+    [Fact]
+    public void TheRootDefaultsToTheEnvironmentThenToTheUserProfile()
+    {
+        string? saved = Environment.GetEnvironmentVariable("KOINE_EXTENSIONS_DIR");
+        try
+        {
+            Environment.SetEnvironmentVariable("KOINE_EXTENSIONS_DIR", null);
+            new Koine.Cli.Commands.ExtRootSettings().ResolveRoot().ShouldBe(
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".koine", "extensions"));
+
+            Environment.SetEnvironmentVariable("KOINE_EXTENSIONS_DIR", _work);
+            new Koine.Cli.Commands.ExtRootSettings().ResolveRoot().ShouldBe(_work);
+            new Koine.Cli.Commands.ExtRootSettings { Root = Root }.ResolveRoot().ShouldBe(Root); // --root wins
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("KOINE_EXTENSIONS_DIR", saved);
+        }
+    }
+
     // --- the registry index (issue #2237) ---------------------------------------------------------
 
     private const string Index = RemoteExtensionCatalogueTests.IndexUrl;
