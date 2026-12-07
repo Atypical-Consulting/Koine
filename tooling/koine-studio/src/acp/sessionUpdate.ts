@@ -9,7 +9,7 @@
 // (#2229). Session-scoped kinds (commands, modes) are {@link applyAgentUpdate}'s, not the turn's; any
 // other kind returns the turn unchanged — ignored, never half-rendered.
 import type { SessionUpdate, ToolCallContent, ToolCallUpdate } from '@agentclientprotocol/sdk';
-import type { ChatToolCall } from '@/ai/ai';
+import type { ChatMessage, ChatToolCall } from '@/ai/ai';
 import type { ChatAgentSession, ChatStreamingTurn } from '@/store/slices/chat';
 
 /** JSON for a raw tool input/output, '' when the agent sent none. */
@@ -89,4 +89,33 @@ export function applyAgentUpdate(agent: ChatAgentSession, update: SessionUpdate)
     return { ...agent, modes: { ...agent.modes, currentModeId: update.currentModeId } };
   }
   return agent;
+}
+
+/**
+ * The transcript a `session/load` replayed (#2229), oldest first: user chunks open (or extend) a user
+ * message, everything else builds the assistant reply through {@link applySessionUpdate}. Text only, as
+ * a reload renders — reasoning and tool cards are live-turn ephemera, and like a committed agent turn
+ * the reply offers no Apply. A reply with no text (tool calls only) is dropped.
+ */
+export function replayedMessages(updates: readonly SessionUpdate[]): ChatMessage[] {
+  const messages: ChatMessage[] = [];
+  const empty: ChatStreamingTurn = { text: '', toolCalls: [], turnId: 0 };
+  let reply = empty;
+  const flush = (): void => {
+    const content = reply.text.trimEnd();
+    if (content) messages.push({ role: 'assistant', content, offerApply: false });
+    reply = empty;
+  };
+  for (const update of updates) {
+    if (update.sessionUpdate !== 'user_message_chunk') {
+      reply = applySessionUpdate(reply, update);
+    } else if (update.content.type === 'text') {
+      flush();
+      const last = messages[messages.length - 1];
+      if (last?.role === 'user') last.content += update.content.text;
+      else messages.push({ role: 'user', content: update.content.text });
+    }
+  }
+  flush();
+  return messages;
 }

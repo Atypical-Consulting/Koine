@@ -135,6 +135,9 @@ export interface ChatSlice {
   hydrateChat(workspaceKey: string, messages: readonly ChatMessage[]): void;
   /** Append one turn immutably (new array identity, prior snapshot untouched). */
   appendChatMessage(msg: ChatMessage): void;
+  /** Replace everything before the trailing message — the just-sent user turn — with `history`: a
+   *  resumed agent session's replay (#2229). Works while streaming; the live turn is untouched. */
+  replaceChatHistory(history: readonly ChatMessage[]): void;
   /**
    * Commit a finished (or stop-mid-stream partial) turn ATOMICALLY (#1133): append `msg` — carrying
    * the live turn's settled `toolCalls`, if any — to `messages` AND clear `turn`, in ONE `set()`. This
@@ -299,6 +302,10 @@ export function createChatSlice(
     appendChatMessage: (msg) => {
       const chat = get().chat;
       set({ chat: { ...chat, messages: [...chat.messages, msg] } });
+    },
+    replaceChatHistory: (history) => {
+      const chat = get().chat;
+      set({ chat: { ...chat, messages: [...history, ...chat.messages.slice(-1)] } });
     },
     commitChatTurn: (msg) => {
       const chat = get().chat;

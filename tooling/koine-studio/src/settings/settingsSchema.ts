@@ -177,11 +177,20 @@ const LEAF_SCHEMAS: Record<FieldDef['runtimeKey'], LeafSchema> = {
         label: { type: 'string' },
         command: { type: 'string', minLength: 1 },
         args: { type: 'array', items: { type: 'string' } },
+        env: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['name', 'value'],
+            properties: { name: { type: 'string', minLength: 1 }, value: { type: 'string' } },
+          },
+        },
       },
     },
     title: 'Custom coding agents',
     description:
-      'Extra ACP agents for the desktop assistant: { id, label, command, args }. The first launch of each asks for your consent in a native dialog. No env here: secrets never go in settings.json.',
+      'Extra ACP agents for the desktop assistant: { id, label, command, args, env: [{ name, value }] }. The first launch of each asks for your consent in a native dialog. A value whose name looks like a credential (KEY, TOKEN, SECRET, PASS, …) is moved to the encrypted secret store on save and shown blank here; leave it blank to keep it, remove the row to delete it.',
   },
   mcpEnabled: { type: 'boolean', title: 'Enable MCP', description: 'Enable the local MCP server (desktop sidecar).' },
   mcpPort: {

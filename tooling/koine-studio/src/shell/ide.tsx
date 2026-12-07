@@ -28,6 +28,7 @@ import { createLifecycleBoot } from '@/shell/lifecycleBoot';
 import { createWorkspaceOpLock } from '@/shell/workspaceOpLock';
 import { createFormatActive } from '@/shell/formatActive';
 import { initTheme } from '@/settings/theme';
+import { warmAgentSecrets } from '@/acp/agentEnvSecrets';
 import {
   peekLegacyScratch,
   effectiveSettings,
@@ -192,6 +193,8 @@ export function init(hooks: IdeHooks = {}): () => void {
   // key out of localStorage). Fire-and-forget: nothing at boot needs the key synchronously — the
   // assistant reads it lazily per request, long after this resolves.
   void initSecrets();
+  // Same for custom agents' credential env values (ADR 0027), which toAgentSpec merges into the launch spec.
+  void warmAgentSecrets(loadSettings().acpCustomAgents);
 
   // Render the header mark from the shared builder (logo.ts) so the welcome, about, and header marks
   // all flow from one source and can't drift apart on the next tweak.

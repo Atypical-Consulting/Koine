@@ -400,3 +400,19 @@ export function saveChat(key: string, msgs: ChatMessage[]): void {
 export function clearChat(key: string): void {
   removeKey(CHAT_KEY_PREFIX + key);
 }
+
+// --- ACP session id (per workspace + agent launch, #2229) ---------------------
+// What lets a relaunched agent `session/load` the conversation it had instead of starting over. The key
+// is the caller's launch identity (acpChat: root + command + args — never env values, which may hold secrets).
+const ACP_SESSION_KEY_PREFIX = 'koine.studio.acpSession.';
+
+/** The ACP session id last opened for a launch, or null. */
+export function loadAcpSession(launch: string): string | null {
+  return readRaw(ACP_SESSION_KEY_PREFIX + launch);
+}
+
+/** Remember (or, with null, forget) a launch's ACP session id (best-effort). */
+export function saveAcpSession(launch: string, sessionId: string | null): void {
+  if (sessionId === null) removeKey(ACP_SESSION_KEY_PREFIX + launch);
+  else writeRaw(ACP_SESSION_KEY_PREFIX + launch, sessionId);
+}

@@ -12,10 +12,11 @@
 //   - The built-in package names are VERSION-PINNED. A floating name would let a pin approve whatever
 //     npm serves on the day; with a version, upgrading Studio changes the fingerprint and prompts again.
 //     `--yes` stops npx from prompting on stdin, which is the agent's JSON-RPC channel.
-//   - User entries carry no env. Secret env values belong in the encrypted secret store, never the
-//     plaintext settings blob, and that storage is not built yet — so custom entries are command + args
-//     only for now. The built-in seeds' env holds no secret.
+//   - Secret env values belong in the encrypted secret store, never the plaintext settings blob. A user
+//     entry's credential-named values are moved there on save (`agentEnvSecrets.ts`) and merged back
+//     only into the launch spec. The built-in seeds' env holds no secret.
 import type { AgentSpec } from '@/host/types';
+import { isCodeLoadingEnv, resolveAgentEnv } from '@/acp/agentEnvSecrets';
 
 export interface AgentEnvVar {
   name: string;
@@ -28,6 +29,8 @@ export interface CustomAgent {
   label: string;
   command: string;
   args: string[];
+  /** Credential-named values are blank here: the value lives in the encrypted secret store. */
+  env?: AgentEnvVar[];
 }
 
 /** One launchable registry row. */
@@ -74,11 +77,28 @@ export function coerceCustomAgents(v: unknown): CustomAgent[] {
   const isText = (x: unknown): x is string => typeof x === 'string' && x.trim().length > 0;
   return v.flatMap((e): CustomAgent[] => {
     if (typeof e !== 'object' || e === null) return [];
-    const { id, label, command, args } = e as Record<string, unknown>;
+    const { id, label, command, args, env } = e as Record<string, unknown>;
     if (!isText(id) || !isText(command)) return [];
     const argv = Array.isArray(args) ? args.filter((a): a is string => typeof a === 'string') : [];
-    return [{ id, label: isText(label) ? label : id, command, args: argv }];
+    const entry: CustomAgent = { id, label: isText(label) ? label : id, command, args: argv };
+    if (Array.isArray(env)) {
+      entry.env = env.flatMap((v): AgentEnvVar[] => {
+        const { name, value } = (v ?? {}) as Record<string, unknown>;
+        return isText(name) && typeof value === 'string' ? [{ name, value }] : [];
+      });
+    }
+    return [entry];
   });
+}
+
+/** Validate one entry offered by a registry import. Throws when it is malformed or sets a variable that
+ *  changes which code runs (ADR 0027 rules 3 and 5; hygiene only — the host flags these regardless). */
+export function importAgentEntry(v: unknown): CustomAgent {
+  const [entry] = coerceCustomAgents([v]);
+  if (!entry) throw new Error('Not an agent entry: an id and a command are required.');
+  const refused = (entry.env ?? []).filter((e) => isCodeLoadingEnv(e.name)).map((e) => e.name);
+  if (refused.length) throw new Error(`Refused agent "${entry.id}": it sets ${refused.join(', ')}, which changes the code it runs.`);
+  return entry;
 }
 
 /** The full registry: the built-in seeds, then the user's entries. A user id that repeats an earlier
@@ -87,7 +107,7 @@ export function agentRegistry(custom: readonly CustomAgent[]): AgentEntry[] {
   const out: AgentEntry[] = [...DEFAULT_AGENTS];
   for (const c of custom) {
     if (out.some((e) => e.id === c.id)) continue;
-    out.push({ ...c, args: [...c.args], env: [], source: 'user' });
+    out.push({ ...c, args: [...c.args], env: (c.env ?? []).map((e) => ({ ...e })), source: 'user' });
   }
   return out;
 }
@@ -102,7 +122,7 @@ export function toAgentSpec(entry: AgentEntry, cwd: string): AgentSpec {
   return {
     command: entry.command,
     args: [...entry.args],
-    env: entry.env.map((e) => ({ ...e })),
+    env: resolveAgentEnv(entry.id, entry.env),
     cwd,
     label: entry.label,
     source: entry.source,

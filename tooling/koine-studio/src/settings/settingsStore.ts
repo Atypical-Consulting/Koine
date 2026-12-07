@@ -15,6 +15,7 @@ import { readRaw, writeRaw } from '@/shell/storage';
 import { readJsonObject, patchJsonBlob, removeKey, SETTINGS_KEY } from './storage';
 import { getCachedApiKey } from './secrets';
 import { coerceCustomAgents, DEFAULT_AGENT_ID, type CustomAgent } from '@/acp/registry';
+import { stashAgentSecrets } from '@/acp/agentEnvSecrets';
 
 // --- settings model ----------------------------------------------------------
 
@@ -92,7 +93,7 @@ export interface Settings {
   /** The id of the ACP coding agent the desktop assistant launches (#1970) — a built-in seed or one of
    *  {@link acpCustomAgents}. Desktop-only: the web build hosts no agent. Never workspace-scoped (ADR 0027). */
   acpAgent: string;
-  /** User-added ACP agents (command + args; no env — secret values never live in this blob, ADR 0027). */
+  /** User-added ACP agents. A credential-named env value is blank here: it lives in the encrypted store (ADR 0027). */
   acpCustomAgents: CustomAgent[];
   /** Whether the local MCP server (desktop sidecar) is enabled. Opt-in: no background server unless on. */
   mcpEnabled: boolean;
@@ -378,12 +379,13 @@ export function loadSettings(): Settings {
 }
 
 /**
- * Persist a full settings object — minus the secret. aiApiKey is deliberately stripped so the
+ * Persist a full settings object — minus the secrets. aiApiKey is deliberately stripped so the
  * plaintext blob never carries it; the key is owned by saveApiKey()/the encrypted store instead.
+ * Custom agents' credential env values move to the encrypted store the same way (agentEnvSecrets.ts).
  */
 export function saveSettings(s: Settings): void {
   const { aiApiKey: _omit, ...persisted } = s;
-  writeRaw(SETTINGS_KEY, JSON.stringify(persisted));
+  writeRaw(SETTINGS_KEY, JSON.stringify({ ...persisted, acpCustomAgents: stashAgentSecrets(s.acpCustomAgents) }));
 }
 
 /** Merge a partial onto current settings, persist, and return the merged result. */

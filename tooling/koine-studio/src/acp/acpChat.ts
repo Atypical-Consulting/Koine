@@ -7,6 +7,12 @@
 // back mid-turn: a dead agent fails the turn in flight (the client errors every pending request) and
 // the NEXT prompt starts a fresh one.
 //
+// A relaunch RESUMES (#2229): the session id is remembered per launch (`sessions`), and when the agent
+// declares `loadSession` the next launch `session/load`s it — the agent's replay then replaces the
+// panel's local transcript (`onHistory`), so no turn shows twice. A load that fails opens a new session.
+// The handshake is bounded (`handshakeTimeoutMs`): an agent that never answers fails the turn instead
+// of spinning until Stop.
+//
 // Each turn gets its own staging session: the agent's `fs/write_text_file` calls land there through
 // `createFsBridge` and come back to the panel, which stages them into the change-set review. A write
 // arriving between turns is refused — there is no review for it to land in.
@@ -14,7 +20,9 @@ import type { SessionModeState, SessionUpdate } from '@agentclientprotocol/sdk';
 import { createAcpClient, type AcpClient, type AcpClientOptions } from '@/acp/client';
 import { createFsBridge, type FsBridge } from '@/acp/fsBridge';
 import { koineMcpServers } from '@/acp/mcpHandoff';
+import { replayedMessages } from '@/acp/sessionUpdate';
 import { createTerminalBridge } from '@/acp/terminalBridge';
+import type { ChatMessage } from '@/ai/ai';
 import type { WorkspaceFilesSnapshot } from '@/ai/aiPanel';
 import { createEditSession, type EditSession } from '@/ai/editSession';
 import type { AcpTransport, AgentSpec, AgentTerminalHost, McpEndpoint } from '@/host/types';
@@ -35,6 +43,19 @@ export interface AcpChatDeps {
   /** A session started (with the modes `session/new` declared, or null) or ended (null): whatever the
    *  previous session advertised no longer holds. */
   onSessionReset?: (modes: SessionModeState | null) => void;
+  /** Each launch's last session id, so a relaunch can resume it. Omitted, every launch starts afresh. */
+  sessions?: { load(launch: string): string | null; save(launch: string, sessionId: string | null): void };
+  /** How long `initialize` + `session/new|load` may take before the launch fails. Default 30s. */
+  handshakeTimeoutMs?: number;
+}
+
+/** The agent could not be started — spawn, consent, `initialize` or session open failed or timed out.
+ *  The message is the panel's error text, the host's own reason kept verbatim. */
+export class AgentStartError extends Error {
+  constructor(reason: string) {
+    super(`The agent could not start: ${reason}`);
+    this.name = 'AgentStartError';
+  }
 }
 
 export interface AcpTurnOptions {
@@ -47,6 +68,9 @@ export interface AcpTurnOptions {
   /** Ask the user about a `session/request_permission` (the panel's PermissionPrompt). Omitted, or
    *  outside a turn, a request is answered `cancelled` — never allowed on the user's behalf. */
   requestPermission?: AcpClientOptions['requestPermission'];
+  /** A resumed session's replayed transcript, oldest first — it REPLACES the locally kept one. Called
+   *  before the prompt is sent, and only when the replay held at least one message. */
+  onHistory?: (messages: ChatMessage[]) => void;
 }
 
 export interface AcpChat {
@@ -57,6 +81,8 @@ export interface AcpChat {
   setMode(modeId: string): Promise<void>;
   /** End the session and stop the agent; open permission prompts resolve `cancelled`. */
   close(): Promise<void>;
+  /** {@link close}, and forget the saved session — the conversation was cleared, so never resume it. */
+  clear(): Promise<void>;
 }
 
 export function createAcpChat(deps: AcpChatDeps): AcpChat {
@@ -75,7 +101,11 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
     await ending?.client.close();
   }
 
-  async function connect(spec: AgentSpec, signal: AbortSignal): Promise<AcpClient> {
+  /** What a saved session id is keyed by: workspace root + agent. Never env values — they may be secrets. */
+  const sessionKey = (spec: AgentSpec): string => JSON.stringify([spec.cwd, spec.command, spec.args ?? []]);
+
+  async function connect(spec: AgentSpec, turn: AcpTurnOptions): Promise<AcpClient> {
+    const { signal } = turn;
     const launch = JSON.stringify(spec);
     if (live && live.launch === launch && !live.dead) return live.client;
     await close();
@@ -109,20 +139,41 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
       if (signal.aborted) stop();
       else signal.addEventListener('abort', stop, { once: true });
     });
+    let stage = 'initialize';
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ms = deps.handshakeTimeoutMs ?? 30_000;
+    const timedOut = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`it did not answer ${stage} within ${ms / 1000}s`)), ms);
+    });
+    const key = sessionKey(spec);
+    const handshake = async () => {
+      const client = session.client;
+      await client.initialize(spec);
+      const mcpServers = await koineMcpServers(deps.mcpEndpoint, client.capabilities);
+      const saved = client.capabilities?.loadSession ? deps.sessions?.load(key) : null;
+      if (saved) {
+        stage = 'session/load';
+        try {
+          const history = replayedMessages(await client.loadSession({ sessionId: saved, cwd: spec.cwd, mcpServers }));
+          if (history.length) turn.onHistory?.(history);
+          return;
+        } catch {
+          // The agent no longer knows the session (or refused it): start a new one below.
+        }
+      }
+      stage = 'session/new';
+      deps.sessions?.save(key, await client.newSession({ cwd: spec.cwd, mcpServers }));
+    };
     try {
-      await Promise.race([
-        (async () => {
-          await session.client.initialize(spec);
-          const mcpServers = await koineMcpServers(deps.mcpEndpoint, session.client.capabilities);
-          await session.client.newSession({ cwd: spec.cwd, mcpServers });
-        })(),
-        stopped,
-      ]);
+      await Promise.race([handshake(), stopped, timedOut]);
     } catch (e) {
       // A refused consent, a missing command or a failed handshake leaves no half-open agent behind.
       await session.client.close().catch(() => {});
       deps.onSessionReset?.(null);
-      throw e;
+      if (signal.aborted) throw e;
+      throw new AgentStartError(e instanceof Error ? e.message : String(e));
+    } finally {
+      clearTimeout(timer);
     }
     live = session;
     return session.client;
@@ -132,7 +183,7 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
     async prompt(text, turn) {
       const spec = deps.agentSpec();
       if (!spec) throw new Error('Open a folder to start an agent session — the agent runs in it.');
-      const client = await connect(spec, turn.signal);
+      const client = await connect(spec, turn);
       const { snapshot } = turn;
       const session = createEditSession(snapshot.files, snapshot.displayPath);
       // The agent's root plus every root an open buffer lives under: what the fs bridge may address.
@@ -153,5 +204,10 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
       deps.onSessionUpdate?.({ sessionUpdate: 'current_mode_update', currentModeId: modeId });
     },
     close,
+    async clear() {
+      const spec = deps.agentSpec();
+      if (spec) deps.sessions?.save(sessionKey(spec), null);
+      await close();
+    },
   };
 }

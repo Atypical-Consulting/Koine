@@ -1,7 +1,7 @@
 // The Agent Client Protocol client core (#1970 Task 3, ADR 0022).
 //
 // Adapts Studio's callback-shaped {@link AcpTransport} onto the ACP SDK's `Stream` and exposes the
-// calls the assistant panel needs: `initialize`, `newSession`, `prompt`, `setMode`, `cancel`.
+// calls the assistant panel needs: `initialize`, `newSession`, `loadSession`, `prompt`, `setMode`, `cancel`.
 //
 // WHY NOT `ndJsonStream`. The SDK ships a helper that frames newline-delimited JSON over byte
 // streams — but our Rust broker ALREADY owns that framing (`acp.rs`: `write_line` appends the `\n`,
@@ -35,6 +35,7 @@ import type { AcpTransport, AgentSpec } from '@/host/types';
 
 type InitializeResponse = AgentRequestResponsesByMethod['initialize'];
 type NewSessionParams = AgentRequestParamsByMethod['session/new'];
+type LoadSessionParams = AgentRequestParamsByMethod['session/load'];
 /** The agent's negotiated capabilities — what the caller gates optional methods on. */
 export type AgentCapabilities = InitializeResponse['agentCapabilities'];
 
@@ -115,6 +116,12 @@ export interface AcpClient {
   initialize(spec: AgentSpec): Promise<InitializeResponse>;
   /** Open a session and remember its id. Returns the id. */
   newSession(params: NewSessionParams): Promise<string>;
+  /**
+   * Resume a previous session (`session/load`, #2229) — only when `initialize` declared `loadSession`.
+   * Resolves with the history the agent replayed before answering, in order; that replay is relayed to
+   * `onSessionUpdate` too, after `onSessionStart`, so session-scoped kinds land on the new session.
+   */
+  loadSession(params: LoadSessionParams): Promise<SessionUpdate[]>;
   /** Send a prompt turn; resolves with the agent's stop reason. */
   prompt(text: string, options?: AcpPromptOptions): Promise<string>;
   /** Switch the live session's mode (`session/set_mode`); refused unless `session/new` declared modes. */
@@ -190,6 +197,8 @@ export function createAcpClient(
   let modes: SessionModeState | null = null;
   let capabilities: AgentCapabilities | null = null;
   let connection: ClientConnection | null = null;
+  /** The `session/load` in flight: the replay it streams is collected here, not routed to a turn. */
+  let loading: { readonly sessionId: string; readonly replay: SessionUpdate[] } | null = null;
 
   const app = client({ name: options.clientName ?? 'koine-studio' });
 
@@ -198,6 +207,10 @@ export function createAcpClient(
     // `newSession` a late notification from the previous one would otherwise be appended to the
     // current turn's text.
     const update = params.update;
+    if (loading && params.sessionId === loading.sessionId) {
+      loading.replay.push(update);
+      return;
+    }
     if (params.sessionId === sessionId) options.onSessionUpdate?.(update);
     if (!active || params.sessionId !== active.sessionId) return;
     active.options.onUpdate?.(update);
@@ -400,6 +413,27 @@ export function createAcpClient(
       modes = response.modes ?? null;
       options.onSessionStart?.(modes);
       return response.sessionId;
+    },
+
+    async loadSession(params: LoadSessionParams): Promise<SessionUpdate[]> {
+      if (!capabilities?.loadSession) throw new Error('the agent does not support session/load (no loadSession capability)');
+      // Ends the previous session exactly as `newSession` does.
+      endSession();
+      sessionId = null;
+      modes = null;
+      const replay: SessionUpdate[] = [];
+      loading = { sessionId: params.sessionId, replay };
+      try {
+        const response = await requireConnection().agent.request('session/load', params);
+        sessionId = params.sessionId;
+        sessionCwd = params.cwd;
+        modes = response.modes ?? null;
+      } finally {
+        loading = null;
+      }
+      options.onSessionStart?.(modes);
+      for (const update of replay) options.onSessionUpdate?.(update);
+      return replay;
     },
 
     async setMode(modeId: string): Promise<void> {
