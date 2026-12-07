@@ -5344,4 +5344,61 @@ public class RustConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>Issue #2159: a use-case trait compiles and an implementor can be driven (no async runtime needed).</summary>
+    [Fact]
+    public void UseCase_trait_compiles_and_is_implementable()
+    {
+        const string source =
+            """
+            context Ordering {
+              service OrderingService {
+                usecase PlaceOrder(customer: String): Int
+                usecase CancelOrder(order: Int)
+              }
+            }
+            """;
+        var result = new KoineCompiler().Compile(source, new RustEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        const string integrationTest =
+            """
+            use koine_domain::ordering::*;
+            use std::future::Future;
+            use std::pin::pin;
+            use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
+
+            struct Svc;
+            impl OrderingService for Svc {
+                async fn place_order(&self, _customer: String) -> Result<i64, DomainError> {
+                    Ok(1)
+                }
+                async fn cancel_order(&self, _order: i64) -> Result<(), DomainError> {
+                    Ok(())
+                }
+            }
+
+            fn block_on<F: Future>(f: F) -> F::Output {
+                fn noop(_: *const ()) {}
+                fn clone(_: *const ()) -> RawWaker { RawWaker::new(std::ptr::null(), &VT) }
+                static VT: RawWakerVTable = RawWakerVTable::new(clone, noop, noop, noop);
+                let waker = unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VT)) };
+                let mut cx = Context::from_waker(&waker);
+                let mut f = pin!(f);
+                loop { if let Poll::Ready(v) = f.as_mut().poll(&mut cx) { return v; } }
+            }
+
+            #[test]
+            fn use_cases_run() {
+                let s = Svc;
+                assert!(block_on(s.place_order(String::new())).is_ok());
+                assert!(block_on(s.cancel_order(1)).is_ok());
+            }
+            """;
+
+        var r = TestSupport.RunRust(result.Files, integrationTest);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }

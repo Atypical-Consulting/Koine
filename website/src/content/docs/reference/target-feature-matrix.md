@@ -70,7 +70,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | ID | Feature | C# | TypeScript | Python | PHP | Rust | Java | Kotlin |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | [A01](#ev-a01) | Repository & Unit of Work contracts | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [A02](#ev-a02) | Application services / use cases | ✅ | ✅ | ✅ | ✅ | ❌ [#2159](https://github.com/Atypical-Consulting/Koine/issues/2159) | ✅ | ✅ |
+| [A02](#ev-a02) | Application services / use cases | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [A03](#ev-a03) | Read models + projection | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [A04](#ev-a04) | Queries + handler seam | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [A05](#ev-a05) | Policies | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -396,7 +396,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: `Promise<T>` per use case.
 - **Python** ✅: async Protocol.
 - **PHP** ✅: sync interface (idiomatic for PHP).
-- **Rust** ❌ [#2159](https://github.com/Atypical-Consulting/Koine/issues/2159): `ServiceDecl.UseCases` never emitted.
+- **Rust** ✅: `trait` with one `async fn` per use case returning `Result<T, DomainError>`; RustSnapshotTests.
 - **Java** ✅: `CompletableFuture` per use case.
 - **Kotlin** ✅: `suspend fun` use cases on the service interface (KotlinEmitter.Cqrs.cs); KotlinCqrsTests.
 

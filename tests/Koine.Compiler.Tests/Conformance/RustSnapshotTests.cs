@@ -1439,4 +1439,24 @@ public class RustSnapshotTests
 
         return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
+
+    private const string UseCaseFixture =
+        """
+        context Ordering {
+          service OrderingService {
+            /// Places a new order, returning its identity.
+            usecase PlaceOrder(customer: String): Int
+            usecase CancelOrder(order: Int)
+          }
+        }
+        """;
+
+    [Fact]
+    public Task Rust_usecase_emits_expected_rust()
+    {
+        var result = new KoineCompiler().Compile(UseCaseFixture, new RustEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
 }
