@@ -140,7 +140,7 @@ internal class BuildSettings : CommandSettings
             targetOptions = targetOptions with { ArchTest = true };
         }
 
-        if (!targetOptions.TryValidate(out error))
+        if (!targetOptions.TryValidate(resolvedTarget, out error))
         {
             return false;
         }
@@ -379,6 +379,11 @@ internal sealed class BuildCommand : Command<BuildSettings>
             return CliError.Runtime($"unsupported target '{r.Target}' (supported: {EmitterRegistry.SupportedList})");
         }
 
+        if (CSharpOnlyOptionsWarning(r.Target, r.Options) is { } ignored)
+        {
+            Console.Error.WriteLine(ignored);
+        }
+
         // A path may be a single .koi file or a directory of them (compiled as one model).
         if (!SourceLoader.TryReadSources(r.File, "file", out var sources, out var exitCode))
         {
@@ -454,6 +459,16 @@ internal sealed class BuildCommand : Command<BuildSettings>
         Console.WriteLine($"wrote {count} files to {r.OutDir}");
         return 0;
     }
+
+    /// <summary>
+    /// The C# layout options (<c>--layout</c>/<c>--emit-arch-test</c>, or <c>layout</c>/<c>archTest</c> in
+    /// the target's config block) mean nothing to another target; say so instead of ignoring them
+    /// silently (issue #2087). <c>null</c> for <c>csharp</c> or when neither is set.
+    /// </summary>
+    internal static string? CSharpOnlyOptionsWarning(string target, TargetOptions options) =>
+        (options.Layout is not null || options.ArchTest) && !string.Equals(target, "csharp", StringComparison.OrdinalIgnoreCase)
+            ? $"warning: layout/archTest (--layout, --emit-arch-test) apply to the csharp target only; ignored for target '{target}'"
+            : null;
 
     /// <summary>
     /// Writes through <see cref="OutputWriter.WriteOutputAtomic"/>, turning its refusal to replace a

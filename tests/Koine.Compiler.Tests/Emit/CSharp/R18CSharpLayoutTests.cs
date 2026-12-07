@@ -25,7 +25,7 @@ public class R18CSharpLayoutTests
 
         opts.Layout.ShouldBe("layerFirst");
         opts.ArchTest.ShouldBeTrue();
-        opts.TryValidate(out var error).ShouldBeTrue(error);
+        opts.TryValidate("csharp", out var error).ShouldBeTrue(error);
     }
 
     [Fact]
@@ -79,9 +79,29 @@ public class R18CSharpLayoutTests
     public void Config_arch_test_without_layer_first_is_a_hard_error()
     {
         var opts = KoineConfig.Parse("targets.csharp.archTest = true\n").OptionsFor("csharp");
-        opts.TryValidate(out var error).ShouldBeFalse();
+        opts.TryValidate("csharp", out var error).ShouldBeFalse();
         error.ShouldNotBeNull();
         error.ShouldContain("requires --layout layerFirst");
+    }
+
+    /// <summary>Issue #2087: layout/archTest are C#-only, so another target's block or flags never fail.</summary>
+    [Fact]
+    public void Layout_options_are_validated_for_the_csharp_target_only()
+    {
+        var ts = KoineConfig.Parse("targets.typescript.layout = x\ntargets.typescript.archTest = true\n").OptionsFor("typescript");
+        ts.TryValidate("typescript", out var error).ShouldBeTrue(error);
+
+        new BuildSettings { Path = "x.koi", Target = "python", Layout = "layerFirst", EmitArchTest = true }
+            .TryResolve(out var plan, out var e2).ShouldBeTrue(e2);
+        BuildCommand.CSharpOnlyOptionsWarning(plan.Target, plan.Options).ShouldNotBeNull().ShouldContain("'python'");
+    }
+
+    [Fact]
+    public void Csharp_target_raises_no_csharp_only_warning()
+    {
+        new BuildSettings { Path = "x.koi", Layout = "layerFirst" }.TryResolve(out var plan, out _).ShouldBeTrue();
+        BuildCommand.CSharpOnlyOptionsWarning(plan.Target, plan.Options).ShouldBeNull();
+        BuildCommand.CSharpOnlyOptionsWarning("python", TargetOptions.Empty).ShouldBeNull();
     }
 
     [Fact]

@@ -50,12 +50,14 @@ internal sealed record TargetOptions(
     /// (case-insensitive) — any other value (e.g. a typo like <c>sourcegen</c>) is a hard error so it
     /// cannot silently disarm an explicit opt-in; a present <c>layout</c> must be <c>filePerType</c> or
     /// <c>layerFirst</c> (case-insensitive), and <c>archTest</c> requires <c>layerFirst</c> (issue #1040).
+    /// <c>layout</c>/<c>archTest</c> are C#-only, so they are checked only when <paramref name="target"/>
+    /// is <c>csharp</c> (issue #2087): another target's block may carry its own value without failing.
     /// Returns <c>false</c> with a friendly
     /// <paramref name="error"/>. Every config-driven emitter entry point (<c>build</c>, <c>coverage</c>,
     /// the LSP <c>emitPreview</c>) runs this before constructing the C# emitter, so they all reject the
     /// same bad config identically rather than letting the emitter's last-resort guard throw.
     /// </summary>
-    public bool TryValidate(out string? error)
+    public bool TryValidate(string target, out string? error)
     {
         error = null;
         if (RegexMatchTimeoutMsText is { } raw && (RegexMatchTimeoutMs is not { } ms || ms <= 0))
@@ -70,6 +72,11 @@ internal sealed record TargetOptions(
         {
             error = $"regexMode must be 'inline' or 'sourceGenerated'; got '{mode}'";
             return false;
+        }
+
+        if (!string.Equals(target, "csharp", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
         }
 
         var isLayerFirst = string.Equals(Layout, "layerFirst", StringComparison.OrdinalIgnoreCase);
