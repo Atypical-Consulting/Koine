@@ -303,4 +303,19 @@ public class EmitterSnapshotTests
         return Verify(TestSupport.Render(result.Files))
             .UseDirectory("Snapshots");
     }
+
+    /// <summary>
+    /// Issue #1039 (W3): the golden shape of the opt-in SignalR realtime layer — the typed client
+    /// contract, the hub's per-aggregate join/leave and the broadcaster's group routing — for the
+    /// Application fixture. Only the realtime file is rendered, so the diff stays reviewable.
+    /// </summary>
+    [Fact]
+    public Task Realtime_layer()
+    {
+        var files = R18CSharpApplicationTests.Emit(R18CSharpRealtimeTests.RealtimeOn)
+            .Where(f => f.RelativePath.Contains("/Realtime/", StringComparison.Ordinal));
+
+        return Verify(TestSupport.Render(files))
+            .UseDirectory("Snapshots");
+    }
 }

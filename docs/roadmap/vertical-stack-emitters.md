@@ -14,7 +14,7 @@
 |---|---|---|---|---|
 | **W1** | Handler-shape options (make the Application layer adoptable) ✅ **Done** (#1036 landed `HandlerResult`/`NotFoundPolicy`; #1721 landed `PostCommitDispatch`) | M | — | the `QueueAppService` write path (282 LOC) |
 | **W2** | ASP.NET endpoint/DTO C# layer (`api`, opt-in) | L | after W1 | uniform GET/POST binding in `Endpoints.cs` (8 GET + 17 POST) + DTO half of `Contracts.cs` |
-| **W3** | SignalR/realtime C# layer (`realtime`, opt-in) | L | after W1 | the uniform push skeleton in `QueueHub.cs` + `QueueBroadcaster` (34 LOC) |
+| **W3** | SignalR/realtime C# layer (`realtime`, opt-in) ✅ **Done** (#1039 — `--layers realtime`, v1 convention) | L | after W1 | the uniform push skeleton in `QueueHub.cs` + `QueueBroadcaster` (34 LOC) |
 | **W4** | Land Mapperly mapping (finish a reserved feature) | M | — | the dispersed inline domain↔DTO projections |
 | **W5** | `Layout` = single-project layer folders (default) + opt-in assembly split + optional emitted reflection arch-test | M–L | — | single-project `layerFirst` tree + an arch-test; opt-in `Linelo.{Domain,Application,Infrastructure}` split |
 
@@ -132,6 +132,8 @@ Request/response **records** need not be re-derived — reuse the Application la
 **What it is.** An opt-in C# presentation layer that emits the mechanical realtime transport for the domain events the `csharp` target already produces. Koine emits an AsyncAPI **spec** (`asyncapi` target → `asyncapi.yaml`) from integration events, but no `Hub`/`IHubContext`/broadcaster C#. As with W2, a thin, uniform push layer that stays in lock-step with the events it broadcasts is a valid, valuable generation target.
 
 **Design.** New `CSharpLayer.Realtime` + `CSharpEmitter.Realtime.cs` emitting a `Hub` + typed client-contract + broadcaster, riding W1's `PostCommitDispatch` seam.
+
+✅ **v1 done (#1039).** `--layers realtime` (implies `application` and post-commit dispatch) emits `<Context>/Realtime/<Context>Realtime.cs` per context whose aggregate roots record domain events: `I<Context>RealtimeClient` (one method per domain event — the domain-event record is the payload), `<Context>Hub` (`Join<Aggregate>`/`Leave<Aggregate>`, group `"<Aggregate>:" + id`), and `<Context>RealtimeBroadcaster : IDomainEventDispatcher` routing each event to `Group("<Aggregate>:" + e.<Identity>.Value)` or `All` when the event carries no identity of its root. v1 broadcasts **domain** events (the dispatcher seam carries `IDomainEvent`); integration-event broadcast and `@broadcast(groupKey)` remain v2. The emitted hub is Roslyn-compiled in the test harness (the test project references `Microsoft.AspNetCore.App`).
 
 **Reuses cleanly from AsyncApi (AST-only):**
 - integration-event payload (`IntegrationEventDecl.Members`, `AsyncApiEmitter.Schemas.cs`) → a message DTO record
