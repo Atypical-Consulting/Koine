@@ -1,0 +1,9 @@
+{{ include "helpers" }}
+// {{ name }} is a value object of the {{ context }} context: immutable and compared by value.{{ if doc }} {{ doc }}{{ end }}
+type {{ name }} struct {
+{{ include "fields" }}
+}
+{{ include "derived" }}
+
+// TODO: enforce any invariants the model declares for {{ name }} in a constructor; a template pack
+// emits structure only and does not translate them.

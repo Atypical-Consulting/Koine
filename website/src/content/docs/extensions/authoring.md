@@ -1,6 +1,6 @@
 ---
 title: "Authoring a declarative extension"
-description: "The koine-extension.json manifest: what a declarative Koine extension can contribute, the rules it is validated against, and the KOI5001–KOI5013 diagnostics."
+description: "The koine-extension.json manifest: what a declarative Koine extension can contribute, the rules it is validated against, and the KOI5001–KOI5013 and KOI5050–KOI5052 diagnostics."
 ---
 
 :::note
@@ -135,6 +135,17 @@ A named option bundle over one of the existing diagram export formats: `svg`, `p
 Maps diagnostic codes to `none`, `hidden`, `info`, `warning` or `error`, the same values as the
 `[diagnostics]` section of `koine.config`.
 
+### `emitTargets`
+
+```json
+"emitTargets": [{ "target": "go", "displayName": "Go", "fileExtension": ".go", "templates": "./templates/go" }]
+```
+
+A new output language, written as a folder of templates instead of C#. Koine registers it like a
+built-in emit target, so `koine build --target go` emits through it. The view model,
+the template language, layout patterns and the safety rules are in
+[Template-pack emit targets](/Koine/extensions/template-pack-emitters/).
+
 ### Reserved: executable kinds
 
 `analyzers`, `emitters`, `panels`, `diagramRenderers` and `languageServers` are **reserved** for the
@@ -184,14 +195,15 @@ error, or if it finds no extension at all. These are the rules:
 | `KOI5003` | Every `path` (and a path-shaped `icon`) must resolve **inside** the extension folder. `..` traversal, absolute paths and symlinks that lead out are rejected, through the same [containment primitive](/Koine/extensions/path-containment/) the rest of Koine uses. |
 | `KOI5004` | A command's `runs` must name an existing command. |
 | `KOI5005` | A setting's `key` must be prefixed with `<id>.`. |
-| `KOI5006` | A `contributes` key must be one of the eight kinds above. A reserved executable kind is reported as reserved; any other key is reported by name as not a contribution kind. |
+| `KOI5006` | A `contributes` key must be one of the nine kinds above. A reserved executable kind is reported as reserved; any other key is reported by name as not a contribution kind. |
 | `KOI5007` | Two contributions of the same kind cannot share an `id` (or a setting `key`). |
 | `KOI5008` | A capability's `kind` must be one of the five kinds above. |
 | `KOI5009` | The folder must hold a readable `koine-extension.json` that parses, has every required field, has no property the schema does not list, and has no `null` array element. |
 | `KOI5010` | Values must obey the schema: no blank required strings, kebab-case contribution ids, a setting `type` and an export `format` from their lists, severity rules of the form `KOIxxxx` → `none`…`error`, and `args`/`options` that are objects. |
-| `KOI5011` | A contained `path` must name something: a file for themes and snippets, a folder holding a `template.json` for templates. |
+| `KOI5011` | A contained `path` must name something: a file for themes and snippets, a folder holding a `template.json` for templates, a folder for an emit target's `templates`. |
 | `KOI5012` | A capability must name what it reaches: its scope is present and non-empty, it carries no field that belongs to another kind, and no scope value is a wildcard. |
 | `KOI5013` | `apiVersion` must lie between the oldest extension API this Koine supports (`0.1.0`, never raised) and the newest. A newer one reports that the extension requires a newer Koine. |
+| `KOI5050`–`KOI5052` | Template-pack emit targets: a target that collides with another, a template that fails, a layout path outside the output directory. See [Template-pack emit targets](/Koine/extensions/template-pack-emitters/#diagnostics). |
 
 ## A complete example
 

@@ -1,0 +1,10 @@
+{{ for f in fields }}
+{{ if f.is_derived }}
+
+// {{ f.name | pascal }} is derived in the model. A template pack emits structure only, so the
+// expression is yours to write.
+func (v {{ name }}) {{ f.name | pascal }}() {{ f.type_name | type }} {
+	panic("TODO: derive {{ name }}.{{ f.name }}")
+}
+{{ end }}
+{{ end }}
