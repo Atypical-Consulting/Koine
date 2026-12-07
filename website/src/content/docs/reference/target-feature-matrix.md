@@ -33,7 +33,7 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | **Python** | 45 | 0 | 0 | 0 | 0 | 100% |
 | **PHP** | 37 | 0 | 0 | 8 | 0 | 82% |
 | **Rust** | 34 | 2 | 0 | 9 | 0 | 76% |
-| **Java** | 41 | 1 | 0 | 3 | 0 | 91% |
+| **Java** | 42 | 0 | 0 | 3 | 0 | 93% |
 | **Kotlin** | 37 | 0 | 0 | 8 | 0 | 82% |
 
 Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers every row. **Python** is complete: batch 3 added the application, API and realtime layers. **Java** covers the tactical core, CQRS, the dependency-light infrastructure layer and the layer-first layout, and misses the application, API and realtime layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core, including versioned aggregates, state-machine guards, specifications and domain services. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are module and shared-kernel sub-packages and a few silent drops.
@@ -83,7 +83,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 
 | ID | Feature | C# | TypeScript | Python | PHP | Rust | Java | Kotlin |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| [S01](#ev-s01) | Multi-context, `module`s & cross-context refs | ✅ | ✅ | ✅ | ✅ | 🟡 [#2165](https://github.com/Atypical-Consulting/Koine/issues/2165) | 🟡 [#2189](https://github.com/Atypical-Consulting/Koine/issues/2189) | ✅ |
+| [S01](#ev-s01) | Multi-context, `module`s & cross-context refs | ✅ | ✅ | ✅ | ✅ | 🟡 [#2165](https://github.com/Atypical-Consulting/Koine/issues/2165) | ✅ | ✅ |
 | [S02](#ev-s02) | Namespace / package remap | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [S03](#ev-s03) | Shared kernel (dedicated kernel namespace) | ✅ | ✅ | ✅ | ✅ | 🟡 [#2167](https://github.com/Atypical-Consulting/Koine/issues/2167) | ✅ | ✅ |
 | [S04](#ev-s04) | ACL translators | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -493,7 +493,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: module sub-packages.
 - **PHP** ✅: `module` types emit under `Koine\<Ctx>\<Module>\<Kind>` (PSR-4 path `src/<Ctx>/<Module>/<Kind>/`) with precise `use` imports; PhpParityBatch1Tests.
 - **Rust** 🟡 [#2165](https://github.com/Atypical-Consulting/Koine/issues/2165): module per context OK; `module` flattened (`ModulePath` never read).
-- **Java** 🟡 [#2189](https://github.com/Atypical-Consulting/Koine/issues/2189): package per context OK; `module` flattened into the context package.
+- **Java** ✅: `module` types emit into `<base>.<context>.<module>` packages (`RelocateToModule` in JavaEmitter.Support.cs) and every file of such a context star-imports its sibling packages; a foreign context qualifies a module type with its sub-package (`JavaTypeMapper.ModuleSuffix`); events stay in the context package (the sealed `DomainEvent` needs one package). Proven by `JavaParityBatch4Tests.Emitted_module_sub_packages_compile_and_run`.
 - **Kotlin** ✅: `module` types emit into `<base>.<context>.<module>` packages (`PackageOfDecl` in KotlinEmitter.Support.cs) and every file of such a context star-imports its sibling packages; events stay in the context package (the sealed `DomainEvent` needs one package). Proven by `KotlinConformanceTests.Emitted_kotlin_module_sub_packages_compile_and_run`.
 
 <a id="ev-s02"></a>
