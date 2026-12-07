@@ -308,7 +308,10 @@ public sealed partial class RustEmitter
         //     binding evaluated once (#1838) — a correctness rule, not a style one: Koine's `now`
         //     reads the clock, so a second rendering is a second reading, and the instant the event
         //     RECORDS would drift from the one the command RETURNS.
-        HoistedResult? candidate = ResultCandidate(cmd, translator, typeMapper);
+        // A parameter the model spells `__result` (or a synthetic events field) must not collide with it (#1857).
+        var hoistLocal = ResultHoist.LocalName(cmd.Parameters.SelectMany(p => new[] { p.Name, RustNaming.Field(p.Name) })
+            .Append(eventsField).Append(integrationEventsField));
+        HoistedResult? candidate = ResultCandidate(cmd, translator, typeMapper, hoistLocal);
 
         //     Rust streams its statements straight into `body`, so the event statements are BUILT
         //     here and WRITTEN below: the binding has to precede the first `push`, yet whether it is
@@ -342,7 +345,7 @@ public sealed partial class RustEmitter
         //     FIELD's type and the return's toward the DECLARED return type, and they routinely differ.
         if (hoistResult)
         {
-            body.Append(Indent).Append(Indent).Append("let ").Append(ResultHoist.LocalName).Append(" = ")
+            body.Append(Indent).Append(Indent).Append("let ").Append(candidate!.Value.Local).Append(" = ")
                 .Append(candidate!.Value.Inner).Append(";\n");
         }
 
@@ -405,7 +408,7 @@ public sealed partial class RustEmitter
     /// <c>Some(__result)</c> for an optional return, <c>Decimal::from(__result)</c> for a widened one.
     /// </param>
     /// <param name="IsCopy">Whether the bound value's type is <c>Copy</c> — see <see cref="Read"/>.</param>
-    private readonly record struct HoistedResult(string Inner, string Rendered, string HoistedReturn, bool IsCopy)
+    private readonly record struct HoistedResult(string Inner, string Rendered, string HoistedReturn, bool IsCopy, string Local)
     {
         /// <summary>
         /// How a substituted payload argument READS the local. The local is read two or three times (an
@@ -414,7 +417,7 @@ public sealed partial class RustEmitter
         /// <c>Ok(__result)</c>, which is textually last, takes it by value. A <c>Copy</c> value needs
         /// neither, and cloning one would be a gratuitous <c>clippy::clone_on_copy</c> in emitted code.
         /// </summary>
-        public string Read => IsCopy ? ResultHoist.LocalName : ResultHoist.LocalName + ".clone()";
+        public string Read => IsCopy ? Local : Local + ".clone()";
     }
 
     /// <summary>
@@ -425,7 +428,7 @@ public sealed partial class RustEmitter
     /// hoisted form get those coercions, over the same bare <see cref="HoistedResult.Inner"/> value.
     /// </summary>
     private static HoistedResult? ResultCandidate(
-        CommandDecl cmd, RustExpressionTranslator translator, RustTypeMapper typeMapper)
+        CommandDecl cmd, RustExpressionTranslator translator, RustTypeMapper typeMapper, string hoistLocal)
     {
         if (cmd.Body.OfType<ResultClause>().FirstOrDefault() is not { } result)
         {
@@ -458,8 +461,9 @@ public sealed partial class RustEmitter
         return new HoistedResult(
             inner,
             CoerceToReturn(inner),
-            CoerceToReturn(ResultHoist.LocalName),
-            bound is not null && typeMapper.IsCopy(bound, translator.Context));
+            CoerceToReturn(hoistLocal),
+            bound is not null && typeMapper.IsCopy(bound, translator.Context),
+            hoistLocal);
     }
 
     /// <summary>
