@@ -96,7 +96,7 @@ export function buildAssistantSection(
     function approvedItem(a: ApprovedAgent): HTMLLIElement {
         const li = document.createElement("li");
         const text = document.createElement("span");
-        text.textContent = `${a.label || "(unnamed)"} — ${a.program || "(unknown program)"} in ${a.root || "(unknown folder)"}`;
+        text.textContent = `${a.label || "(unnamed)"} — ${a.program || "(unknown program)"} in ${a.root || "(unknown folder)"} · ${a.fingerprint.slice(0, 8)}`;
         const revoke = document.createElement("button");
         revoke.type = "button";
         revoke.className = "koi-set-danger";
@@ -111,14 +111,18 @@ export function buildAssistantSection(
         li.append(text, revoke);
         return li;
     }
+    // Each refresh supersedes the previous one, so a slow, older listing can never repaint a revoked row.
+    let approvedGen = 0;
     async function refreshApproved(): Promise<void> {
         if (approvedRow.hidden || !approved?.listApprovedAgents) return;
+        const gen = ++approvedGen;
         let items: ApprovedAgent[];
         try {
             items = await approved.listApprovedAgents();
         } catch {
             items = [];
         }
+        if (gen !== approvedGen) return;
         if (items.length === 0) {
             const li = document.createElement("li");
             li.textContent = "None yet.";

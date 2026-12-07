@@ -11,15 +11,6 @@ import type { AcpClientOptions, PermissionRequest } from '@/acp/client';
 // or null when the client aborts it (turn cancelled, session ended, client closed) — the client then
 // answers the agent `cancelled` itself.
 
-type Option = PermissionRequest['options'][number];
-
-const KIND_LABEL: Record<Option['kind'], string> = {
-  allow_once: 'allow once',
-  allow_always: 'allow for this session',
-  reject_once: 'reject once',
-  reject_always: 'always reject',
-};
-
 export interface PermissionPromptProps {
   request: PermissionRequest;
   /** The user picked one of the agent's options (its id), or dismissed the prompt (null). */
@@ -43,7 +34,7 @@ export function PermissionPrompt({ request, onChoose }: PermissionPromptProps) {
             class={o.kind.startsWith('reject') ? 'koi-acp-permission-reject' : 'koi-acp-permission-allow'}
             onClick={() => onChoose(o.optionId)}
           >
-            {o.name} <span class="koi-acp-permission-option-kind">· {KIND_LABEL[o.kind]}</span>
+            {o.name} <span class="koi-acp-permission-option-kind">· {o.kind}</span>
           </button>
         ))}
         <button type="button" class="koi-acp-permission-dismiss" onClick={() => onChoose(null)}>
@@ -55,21 +46,24 @@ export function PermissionPrompt({ request, onChoose }: PermissionPromptProps) {
 }
 
 /** A `requestPermission` handler that shows {@link PermissionPrompt} in `host` until the user answers
- *  or the client aborts it, and always unmounts it afterwards. */
+ *  or the client aborts it, and always unmounts it afterwards. Each request gets its own slot, so an
+ *  agent's parallel tool calls each stay visible until answered. */
 export function permissionPromptHandler(host: HTMLElement): NonNullable<AcpClientOptions['requestPermission']> {
   return (request, signal) =>
     new Promise<string | null>((resolve) => {
-      const done = (choice: string | null) => {
-        signal.removeEventListener('abort', onAbort);
-        render(null, host);
-        resolve(choice);
-      };
-      const onAbort = () => done(null);
       if (signal.aborted) {
         resolve(null);
         return;
       }
+      const slot = host.appendChild(document.createElement('div'));
+      const done = (choice: string | null) => {
+        signal.removeEventListener('abort', onAbort);
+        render(null, slot);
+        slot.remove();
+        resolve(choice);
+      };
+      const onAbort = () => done(null);
       signal.addEventListener('abort', onAbort, { once: true });
-      render(<PermissionPrompt request={request} onChoose={done} />, host);
+      render(<PermissionPrompt request={request} onChoose={done} />, slot);
     });
 }

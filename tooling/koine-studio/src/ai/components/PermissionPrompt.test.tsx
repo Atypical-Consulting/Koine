@@ -44,6 +44,22 @@ describe('permissionPromptHandler', () => {
     expect(host.childElementCount).toBe(0);
   });
 
+  test('parallel requests each stay visible until answered', async () => {
+    const host = document.createElement('div');
+    const handler = permissionPromptHandler(host);
+    const first = handler(REQUEST, new AbortController().signal);
+    const second = handler(
+      { ...REQUEST, toolCall: { ...REQUEST.toolCall, toolCallId: 'tc-2' } },
+      new AbortController().signal,
+    );
+    expect(host.childElementCount).toBe(2);
+    fireEvent.click(host.lastElementChild!.querySelector<HTMLButtonElement>('.koi-acp-permission-reject')!);
+    await expect(second).resolves.toBe('r1');
+    expect(host.childElementCount).toBe(1);
+    fireEvent.click(host.querySelector<HTMLButtonElement>('.koi-acp-permission-allow')!);
+    await expect(first).resolves.toBe('a1');
+  });
+
   test('cancelling the turn while the prompt is open resolves it null and unmounts it', async () => {
     const host = document.createElement('div');
     const controller = new AbortController();

@@ -471,6 +471,44 @@ describe('createAcpClient — session/request_permission (ADR 0027 rule 4)', () 
     expect(asked).toEqual(['edit', 'execute', 'edit']);
   });
 
+  it('a request offering only per-call options is asked even after allow_always', async () => {
+    const asked: string[] = [];
+    const { t } = await sessionWith(async (req) => {
+      asked.push(req.toolCall.toolCallId);
+      return req.options.some((o) => o.optionId === 'always') ? 'always' : 'no';
+    });
+    await ask(t, 'execute');
+    const id = nextId++;
+    t.deliver({
+      id,
+      method: 'session/request_permission',
+      params: {
+        sessionId: 'sess-1',
+        toolCall: { toolCallId: 'rm', title: 'rm -rf build', kind: 'execute' },
+        options: OPTIONS.filter((o) => o.kind !== 'allow_always'),
+      },
+    });
+    expect(await replyFor(t, id)).toEqual({ outcome: { outcome: 'selected', optionId: 'no' } });
+    expect(asked).toHaveLength(2);
+  });
+
+  it('closing the client or the agent dying resolves an open prompt cancelled', async () => {
+    for (const end of ['close', 'exit'] as const) {
+      let signal: AbortSignal | undefined;
+      const { t, client } = await sessionWith((_req, s) => {
+        signal = s;
+        return new Promise<string | null>(() => {});
+      });
+      const id = request(t, 'edit');
+      await vi.waitFor(() => expect(signal).toBeDefined());
+      if (end === 'close') await client.close();
+      else t.die(1);
+      expect(signal?.aborted).toBe(true);
+      // After an exit the connection is gone, so the reply cannot be sent — but nothing is left pending.
+      if (end === 'close') expect(t.sent.find((m) => m.id === id)?.result ?? CANCELLED).toEqual(CANCELLED);
+    }
+  });
+
   it('a request for a session the client does not hold is cancelled without asking', async () => {
     let asked = false;
     const { t } = await sessionWith(async () => {

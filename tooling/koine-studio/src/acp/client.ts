@@ -79,7 +79,7 @@ export interface AcpClient {
  * `start(controller)`, which runs synchronously at construction — so the handler is attached before
  * anything can arrive, and the agent's very first message cannot be dropped.
  */
-function streamOver(transport: AcpTransport): Stream {
+function streamOver(transport: AcpTransport, onExit: () => void): Stream {
   let controller: ReadableStreamDefaultController<AnyMessage> | null = null;
   const readable = new ReadableStream<AnyMessage>({
     start(c) {
@@ -99,6 +99,7 @@ function streamOver(transport: AcpTransport): Stream {
         controller?.enqueue(message);
       });
       transport.onExit((code) => {
+        onExit(); // the session ended with the process: open permission prompts resolve `cancelled`
         // The child is gone. Error the readable so the SDK rejects every pending request: a dead
         // agent must surface as a failed turn, not as a promise that can no longer settle.
         try {
@@ -176,12 +177,10 @@ export function createAcpClient(
       outcome: { outcome: 'selected', optionId },
     });
     const kind = params.toolCall.kind ?? null;
-    if (kind && allowAlwaysKinds.has(kind)) {
-      const remembered =
-        params.options.find((o) => o.kind === 'allow_always') ??
-        params.options.find((o) => o.kind === 'allow_once');
-      if (remembered) return selected(remembered.optionId);
-    }
+    // Answered from memory only when the agent offers allow-always again: a request that asks for
+    // per-call consent (allow_once/reject only) is always shown to the user.
+    const remembered = params.options.find((o) => o.kind === 'allow_always');
+    if (kind && allowAlwaysKinds.has(kind) && remembered) return selected(remembered.optionId);
     const ask = options.requestPermission;
     if (!ask) return CANCELLED;
     const controller = new AbortController();
@@ -228,7 +227,7 @@ export function createAcpClient(
       // Wire the stream first (so the agent cannot out-run our reader), spawn second, and only then
       // publish `connection` — a spawn that fails must leave the client uninitialized rather than
       // holding a live-looking connection with no process behind it.
-      const stream = streamOver(transport);
+      const stream = streamOver(transport, () => abortPermissions(true));
       await transport.start(spec);
       const connected = app.connect(stream);
       connection = connected;
@@ -245,7 +244,10 @@ export function createAcpClient(
     },
 
     async newSession(params: NewSessionParams): Promise<string> {
-      abortPermissions(true); // the previous session's prompts and allow-always answers end with it
+      // The previous session ends here: its prompts resolve `cancelled`, its allow-always answers are
+      // forgotten, and no request from it is answered while `session/new` is in flight.
+      abortPermissions(true);
+      sessionId = null;
       const response = await requireConnection().agent.request('session/new', params);
       sessionId = response.sessionId;
       return response.sessionId;

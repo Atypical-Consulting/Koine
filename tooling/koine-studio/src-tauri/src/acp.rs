@@ -677,6 +677,7 @@ impl ConsentStore {
     /// Pin a launch after "Always allow". The record keeps only the keyed fingerprint and non-secret
     /// display fields — never an env value — so the Settings listing cannot leak one.
     fn pin(&self, record: ApprovedAgent) -> Result<(), String> {
+        let _guard = PIN_FILE_LOCK.lock().map_err(|e| e.to_string())?;
         let mut records = self.records();
         records.retain(|r| r.fingerprint != record.fingerprint);
         records.push(record);
@@ -687,6 +688,7 @@ impl ConsentStore {
     /// Remove one pin, so that launch prompts again. It can only remove: an unknown fingerprint
     /// changes nothing, and nothing here adds a record.
     fn revoke(&self, fingerprint: &str) -> Result<(), String> {
+        let _guard = PIN_FILE_LOCK.lock().map_err(|e| e.to_string())?;
         let mut records = self.records();
         let before = records.len();
         records.retain(|r| r.fingerprint != fingerprint);
@@ -696,6 +698,10 @@ impl ConsentStore {
         self.save(&records)
     }
 }
+
+/// Serializes the pin file's read-modify-write, so a revoke racing an "Always allow" cannot be
+/// undone by the pin writer's stale copy (both run on IPC/blocking threads).
+static PIN_FILE_LOCK: Mutex<()> = Mutex::new(());
 
 /// One approved launch, as the pin file stores it and as Settings lists it (ADR 0027 rule 2: a
 /// read-only listing and a delete-only revoke). The display fields are what the dialog showed; the
@@ -727,9 +733,10 @@ const CONSENT_DENY: &str = "Deny";
 const CONSENT_ONCE: &str = "Allow once";
 const CONSENT_ALWAYS: &str = "Always allow";
 
-/// The consent dialog's buttons. Deny takes the first slot, which every rfd backend makes the default
-/// (Return): NSAlert / CFUserNotification's default button, the TaskDialog's `nDefaultButton`, GTK's
-/// first button.
+/// The consent dialog's buttons. Deny takes the first slot, which macOS (NSAlert / CFUserNotification's
+/// default button) and Windows (the TaskDialog's `nDefaultButton: 0`) make the Return default. GTK
+/// sets no default response, so Return follows focus there — it still never lands on "Always allow"
+/// by default, and a closed dialog denies on every backend.
 fn consent_buttons() -> rfd::MessageButtons {
     rfd::MessageButtons::YesNoCancelCustom(
         CONSENT_DENY.into(),
@@ -761,13 +768,18 @@ fn consent_from_answer(answer: &rfd::MessageDialogResult) -> Consent {
 fn ask_consent(app: &AppHandle, spec: &AgentSpec, launch: &Launch) -> Consent {
     let message = consent_message(spec, launch);
     let (tx, rx) = std::sync::mpsc::channel();
+    let handle = app.clone();
     let opened = app.run_on_main_thread(move || {
-        let answer = rfd::AsyncMessageDialog::new()
+        let mut dialog = rfd::AsyncMessageDialog::new()
             .set_level(rfd::MessageLevel::Warning)
             .set_title("Allow this agent to run?")
             .set_description(message)
-            .set_buttons(consent_buttons())
-            .show();
+            .set_buttons(consent_buttons());
+        // Parented to Studio's window so it cannot open behind it and leave the launch waiting unseen.
+        if let Some(window) = handle.webview_windows().into_values().next() {
+            dialog = dialog.set_parent(&window);
+        }
+        let answer = dialog.show();
         std::thread::spawn(move || {
             let _ = tx.send(tauri::async_runtime::block_on(answer));
         });
@@ -1617,6 +1629,14 @@ mod tests {
             (start..after_start).contains(&writer),
             "the pin writer lives in start_agent, after the dialog"
         );
+        // The listing and revoke are the only approval commands, and the app registers both.
+        const LIB: &str = include_str!("lib.rs");
+        for cmd in ["acp::acp_approved_list", "acp::acp_revoke"] {
+            assert!(
+                LIB.contains(cmd),
+                "{cmd} is registered in generate_handler!"
+            );
+        }
     }
 
     /// ADR 0027 rule 3 brings this file under the ADR 0021 accounting: the one `cwd` that reaches a
