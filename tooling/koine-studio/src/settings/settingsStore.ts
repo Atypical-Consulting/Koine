@@ -14,6 +14,7 @@ import { DEFAULT_BINDINGS, type BindingId } from '@/editor/keybindings';
 import { readRaw, writeRaw } from '@/shell/storage';
 import { readJsonObject, patchJsonBlob, removeKey, SETTINGS_KEY } from './storage';
 import { getCachedApiKey } from './secrets';
+import { coerceCustomAgents, DEFAULT_AGENT_ID, type CustomAgent } from '@/acp/registry';
 
 // --- settings model ----------------------------------------------------------
 
@@ -88,6 +89,11 @@ export interface Settings {
   aiConstrainGrammar: boolean;
   /** Assistant sampling temperature (0..2). Lower is more deterministic; default 0.2 keeps codegen steady. */
   aiTemperature: number;
+  /** The id of the ACP coding agent the desktop assistant launches (#1970) — a built-in seed or one of
+   *  {@link acpCustomAgents}. Desktop-only: the web build hosts no agent. Never workspace-scoped (ADR 0027). */
+  acpAgent: string;
+  /** User-added ACP agents (command + args; no env — secret values never live in this blob, ADR 0027). */
+  acpCustomAgents: CustomAgent[];
   /** Whether the local MCP server (desktop sidecar) is enabled. Opt-in: no background server unless on. */
   mcpEnabled: boolean;
   /** Fixed loopback port the desktop MCP sidecar binds. `0` lets the OS assign one; the default 56463 keeps
@@ -145,6 +151,8 @@ export const DEFAULT_SETTINGS: Settings = {
   aiInlineCompletions: false,
   aiConstrainGrammar: true,
   aiTemperature: 0.2,
+  acpAgent: DEFAULT_AGENT_ID,
+  acpCustomAgents: [],
   mcpEnabled: false,
   mcpPort: 56463,
   mcpClient: 'lm-studio',
@@ -352,6 +360,8 @@ export function loadSettings(): Settings {
           ? parsed.aiConstrainGrammar
           : DEFAULT_SETTINGS.aiConstrainGrammar,
       aiTemperature: coerceTemperature(parsed.aiTemperature),
+      acpAgent: typeof parsed.acpAgent === 'string' && parsed.acpAgent.length > 0 ? parsed.acpAgent : DEFAULT_SETTINGS.acpAgent,
+      acpCustomAgents: coerceCustomAgents(parsed.acpCustomAgents),
       mcpEnabled: typeof parsed.mcpEnabled === 'boolean' ? parsed.mcpEnabled : DEFAULT_SETTINGS.mcpEnabled,
       mcpPort: coerceMcpPort(parsed.mcpPort),
       mcpClient: coerceMcpClient(parsed.mcpClient),
