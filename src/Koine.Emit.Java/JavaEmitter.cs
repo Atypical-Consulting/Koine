@@ -212,6 +212,11 @@ public sealed partial class JavaEmitter : IEmitter
                     "@TIMEOUT_MS@", _options.RegexMatchTimeoutMs.ToString(System.Globalization.CultureInfo.InvariantCulture)) + "\n"));
         }
 
+        if (_options.LayerFirst)
+        {
+            ImportClashingDomainTypes(files);
+        }
+
         // Reference-only (#2194): stub every body FIRST, since the stub changes line numbers, then map them.
         if (_options.ReferenceOnly)
         {

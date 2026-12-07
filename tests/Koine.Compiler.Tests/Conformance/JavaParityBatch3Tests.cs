@@ -237,4 +237,34 @@ public class JavaParityBatch3Tests
             r.Ok.ShouldBeTrue($"{Path.GetFileName(folder)}:\n" + string.Join("\n", r.Errors));
         }
     }
+
+    /// <summary>A domain type sharing a simple name with a <c>java.lang</c> class must not make the infrastructure files' bare references ambiguous.</summary>
+    [Fact]
+    public void Layer_first_infrastructure_resolves_a_domain_type_named_like_a_java_lang_class()
+    {
+        const string model = """
+            context Jobs {
+              aggregate Process root Process {
+                repository { operations: getById, add, update }
+                entity Process identified by ProcessId {
+                  title: String
+                }
+              }
+            }
+            """;
+        var result = new KoineCompiler().Compile(model, LayerFirst());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+        var repo = result.Files.Single(f => f.RelativePath == "koine/generated/infrastructure/jobs/InMemoryProcessRepository.java");
+        repo.Contents.ShouldContain("import koine.generated.domain.jobs.Process;");
+        Compiles(result.Files);
+    }
+
+    /// <summary>Only a leading-underscore variant of <c>version</c> collides with the generated token.</summary>
+    [Fact]
+    public void Versioned_root_does_not_reject_a_look_alike_member_name()
+    {
+        var result = new KoineCompiler().Compile(
+            "context Sales { aggregate Loan root Loan versioned { entity Loan identified by LoanId { ver_sion: Int } } }", new JavaEmitter());
+        result.Diagnostics.ShouldNotContain(d => d.Code == DiagnosticCodes.ReservedVersionMember);
+    }
 }

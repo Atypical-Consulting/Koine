@@ -22,7 +22,8 @@ public sealed partial class JavaEmitter
     /// constructor body becomes <c>throw new UnsupportedOperationException("reference-only")</c> — the Java
     /// counterpart of C#'s <c>throw null</c> stubs. The result still compiles, so a consumer can build
     /// against the contract without the implementation. Abstract/interface members have no body and are
-    /// untouched; the shared <c>koine.runtime</c> files keep their real bodies.
+    /// untouched; the shared <c>koine.runtime</c> files keep their real bodies. The output is for compiling
+    /// against, not running: like C#'s stubs, a stubbed enum constructor makes the enum fail to initialize.
     /// </summary>
     private static void StubAllBodies(List<EmittedFile> files)
     {

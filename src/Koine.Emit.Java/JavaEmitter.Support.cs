@@ -63,7 +63,13 @@ public sealed partial class JavaEmitter
 
         var segment = layer == JavaLayer.Infrastructure ? "infrastructure" : "domain";
         var cut = package.LastIndexOf('.');
-        if (context.EndsWith(KernelSuffix, StringComparison.Ordinal) && cut > 0)
+        if (!_options.PackageMap.ContainsKey(context.ToLowerInvariant())
+            && package.StartsWith(_options.BasePackage + ".", StringComparison.Ordinal))
+        {
+            // Not remapped: the layer always follows the base package, whatever the context segment looks like.
+            cut = _options.BasePackage.Length;
+        }
+        else if (context.EndsWith(KernelSuffix, StringComparison.Ordinal) && cut > 0)
         {
             // `<base>.lo__hi.kernel`: the layer goes before the `lo__hi` pair segment.
             cut = package.LastIndexOf('.', cut - 1);
@@ -82,6 +88,68 @@ public sealed partial class JavaEmitter
                 : $"{_options.BasePackage}.{JavaNaming.Package(context)}";
 
     private const string KernelSuffix = ".Kernel";
+
+    // java.lang types a domain type could share a simple name with. An infrastructure file imports its
+    // domain package on demand, and two on-demand imports of one simple name are ambiguous, so a clash
+    // gets a single-type import (which shadows java.lang) next to the wildcard.
+    private static readonly HashSet<string> JavaLangNames = new(StringComparer.Ordinal)
+    {
+        "Appendable", "AutoCloseable", "Boolean", "Byte", "CharSequence", "Character", "Class", "ClassLoader",
+        "Cloneable", "Comparable", "Double", "Enum", "Error", "Exception", "Float", "Integer", "Iterable", "Long",
+        "Math", "Module", "Number", "Object", "Package", "Process", "ProcessBuilder", "Readable", "Record",
+        "Runnable", "Runtime", "RuntimeException", "Short", "StackWalker", "StrictMath", "String", "StringBuffer",
+        "StringBuilder", "System", "Thread", "ThreadLocal", "Throwable", "Void", "Override", "Deprecated",
+    };
+
+    private void ImportClashingDomainTypes(List<EmittedFile> files)
+    {
+        var domainByPackage = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var file in files)
+        {
+            if (!file.RelativePath.EndsWith(".java", StringComparison.Ordinal) || IsRuntimeFile(file.RelativePath)
+                || PackageLine.Match(file.Contents) is not { Success: true } pkg)
+            {
+                continue;
+            }
+
+            var stem = file.RelativePath[(file.RelativePath.LastIndexOf('/') + 1)..^".java".Length];
+            if (JavaLangNames.Contains(stem))
+            {
+                if (!domainByPackage.TryGetValue(pkg.Groups[1].Value, out var names))
+                {
+                    domainByPackage[pkg.Groups[1].Value] = names = new List<string>();
+                }
+
+                names.Add(stem);
+            }
+        }
+
+        if (domainByPackage.Count == 0)
+        {
+            return;
+        }
+
+        for (var i = 0; i < files.Count; i++)
+        {
+            var import = ImportLine.Match(files[i].Contents);
+            if (!import.Success || !domainByPackage.TryGetValue(import.Groups[1].Value, out var clashes))
+            {
+                continue;
+            }
+
+            var own = files[i].RelativePath[(files[i].RelativePath.LastIndexOf('/') + 1)..^".java".Length];
+            var extra = string.Concat(clashes.Where(c => c != own).OrderBy(c => c, StringComparer.Ordinal)
+                .Select(c => "import " + import.Groups[1].Value + "." + c + ";\n"));
+            if (extra.Length > 0)
+            {
+                var at = import.Index + import.Length;
+                files[i] = files[i] with { Contents = files[i].Contents.Insert(at + 1, extra) };
+            }
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ImportLine =
+        new(@"^import ([\w.]+)\.\*;$", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
     /// Moves the files appended since <paramref name="start"/> (one shared-kernel value object or enum, R14.2)
