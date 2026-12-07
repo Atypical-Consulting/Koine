@@ -31,7 +31,7 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
 | **TypeScript** | 44 | 0 | 0 | 1 | 0 | 98% |
 | **Python** | 42 | 0 | 0 | 3 | 0 | 93% |
-| **PHP** | 34 | 2 | 0 | 9 | 0 | 76% |
+| **PHP** | 37 | 0 | 0 | 8 | 0 | 82% |
 | **Rust** | 30 | 2 | 0 | 13 | 0 | 67% |
 | **Java** | 35 | 3 | 0 | 7 | 0 | 78% |
 | **Kotlin** | 31 | 4 | 0 | 10 | 0 | 69% |
@@ -53,10 +53,10 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T09](#ev-t09) | Entities (identity equality) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T10](#ev-t10) | Identity strategies (Guid / natural / sequence / declared) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T11](#ev-t11) | Aggregates (root marker, nested types) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T12](#ev-t12) | Optimistic concurrency (`versioned`) | ✅ | ✅ | ✅ | 🟡 [#2129](https://github.com/Atypical-Consulting/Koine/issues/2129) | ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151) | ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180) | ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200) |
+| [T12](#ev-t12) | Optimistic concurrency (`versioned`) | ✅ | ✅ | ✅ | ✅ | ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151) | ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180) | ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200) |
 | [T13](#ev-t13) | Commands (`requires`, `->`, `result`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T14](#ev-t14) | Domain events + `emit` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T15](#ev-t15) | State machines (transition guards) | ✅ | ✅ | ✅ | ❌ [#2130](https://github.com/Atypical-Consulting/Koine/issues/2130) | ❌ [#2152](https://github.com/Atypical-Consulting/Koine/issues/2152) | ✅ | ✅ |
+| [T15](#ev-t15) | State machines (transition guards) | ✅ | ✅ | ✅ | ✅ | ❌ [#2152](https://github.com/Atypical-Consulting/Koine/issues/2152) | ✅ | ✅ |
 | [T16](#ev-t16) | Factories (factory-only construction) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T17](#ev-t17) | Specifications | ✅ | ✅ | ✅ | ✅ | ❌ [#2154](https://github.com/Atypical-Consulting/Koine/issues/2154) | ❌ [#2183](https://github.com/Atypical-Consulting/Koine/issues/2183) | ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203) |
 | [T18](#ev-t18) | Domain services (pure + seam) | ✅ | ✅ | ✅ | ✅ | ❌ [#2155](https://github.com/Atypical-Consulting/Koine/issues/2155) | ✅ | ✅ |
@@ -106,7 +106,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | [Q01](#ev-q01) | Snapshot coverage | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Q02](#ev-q02) | Real-toolchain conformance | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2195](https://github.com/Atypical-Consulting/Koine/issues/2195) | 🟡 [#2218](https://github.com/Atypical-Consulting/Koine/issues/2218) |
-| [Q03](#ev-q03) | Template coverage | ✅ | ✅ | ✅ | 🟡 [#2146](https://github.com/Atypical-Consulting/Koine/issues/2146) | ✅ | ✅ | ✅ |
+| [Q03](#ev-q03) | Template coverage | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ## Evidence by row
 
@@ -251,7 +251,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **C#**: `CSharpEmitter.Entities.cs :: EmitEntity (isVersioned); CSharpEmitter.Runtime.cs :: EmitConcurrencyConflictException`; proven by `R11IdentityRepositoryTests.Versioned_aggregate_and_its_repository_compile`.
 - **TypeScript** ✅: root `version` + `advanceVersion()`, `ConcurrencyConflictError` in the infrastructure runtime, and a repository `update`/`remove` that rejects a stale `expectedVersion` (by default the version that repository loaded, so a stale write is caught implicitly as EF's concurrency token does in C#); `TypeScriptParityBatch2Tests.Versioned_aggregate_rejects_a_stale_write_at_runtime`, `Versioned_repository_catches_a_stale_write_without_an_explicit_expected_version`.
 - **Python** ✅: `version` + `ConcurrencyConflictError`; Versioned_aggregate_and_repository_typecheck_under_strict.
-- **PHP** 🟡 [#2129](https://github.com/Atypical-Consulting/Koine/issues/2129): only a repository docblock; `ConcurrencyConflictException` exists in PhpRuntime but nothing uses it, no `version` on the root.
+- **PHP** ✅: `PhpEmitter.Entities.cs :: WriteAssertVersion`; a versioned root carries `version` and `assertVersion()` (throws `ConcurrencyConflictException`); `PhpParityBatch2Tests.Versioned_root_carries_a_version_and_a_concurrency_check`.
 - **Rust** ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151): `IsVersioned` never read: silently dropped.
 - **Java** ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180): `IsVersioned` never read: silently dropped (pizzeria and library use `versioned`).
 - **Kotlin** ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200): `IsVersioned` never read: silently dropped.
@@ -287,7 +287,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **C#**: `CSharpEmitter.cs :: BuildStateMachineConditions, WriteStateMachineGuard`; proven by `R7StateMachineTests.Illegal_transition_throws`.
 - **TypeScript** ✅: `BuildStateMachineConditions` port in `WriteCommand`; `TypeScriptParityBatch2Tests.Illegal_transition_throws_at_runtime`.
 - **Python** ✅: BuildStateMachineConditions / WriteStateMachineGuard (C# port).
-- **PHP** ❌ [#2130](https://github.com/Atypical-Consulting/Koine/issues/2130): no `States` handling: illegal transitions silently allowed.
+- **PHP** ✅: `PhpEmitter.Behaviors.cs :: BuildStateMachineConditions, WriteStateMachineGuard` (C# port); `PhpParityBatch2Tests.State_machine_rejects_illegal_transitions_and_honours_guards_at_runtime`.
 - **Rust** ❌ [#2152](https://github.com/Atypical-Consulting/Koine/issues/2152): `EntityDecl.States` never read: illegal transitions silently allowed.
 - **Java** ✅: JavaEmitter.Behaviors.cs WriteTransitionGuard; Java_state_machine_fixture snapshot.
 - **Kotlin** ✅: `WriteTransitionGuard` (KotlinEmitter.Behaviors.cs); `Harness_accepts_state_machine_guards`, KotlinBehaviorsTests.
@@ -647,7 +647,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **C#**: TemplatesValidationTests.Template_emits_csharp_that_compiles (theory over every template) (every template, Roslyn).
 - **TypeScript** ✅: `TypeScriptParityBatch1Tests.Template_emits_typescript_that_typechecks` runs `tsc --strict` over every template folder (theory over `TemplatesValidationTests.TemplateFolders`).
 - **Python** ✅: every template is emitted and type-checked with `mypy --strict`; Template_emits_python_that_typechecks.
-- **PHP** 🟡 [#2146](https://github.com/Atypical-Consulting/Koine/issues/2146): only `starters/ordering` is phpstan-checked; pizzeria checked for layout only.
+- **PHP** ✅: `PhpConformanceTests.Template_emits_php_that_typechecks` runs `php -l` + `phpstan --level max` over every template folder (theory over `TemplatesValidationTests.TemplateFolders`).
 - **Rust** ✅: every template is cargo-checked (starters, pizzeria, ticketing); RustSnapshotTests.Rust_ticketing_template_compiles.
 - **Java** ✅: JavaConformanceTests.Template_emits_java_that_compiles over every template.
 - **Kotlin** ✅: `Template_emits_kotlin_that_compiles` is a theory over every template folder (KotlinConformanceTests).
