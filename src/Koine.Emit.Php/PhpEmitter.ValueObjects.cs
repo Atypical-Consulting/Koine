@@ -185,6 +185,23 @@ public sealed partial class PhpEmitter
         // within each group (stable sort), matching the C# emitter.
         var ordered = OrderCtorParams(fields).ToList();
 
+        // A `Set` field cannot be a promoted readonly property: its de-duplication (#2127) is an
+        // assignment in the constructor body, which PHP forbids on an already-initialised readonly
+        // property. Declare it explicitly instead; every other field stays promoted.
+        var setFields = ordered.Where(m => m.Type.Name == ModelIndex.SetTypeName).ToList();
+        foreach (Member m in setFields)
+        {
+            var setProp = PhpNaming.EscapeIdentifier(PhpNaming.PropertyName(m.Name));
+            var doc = typeMapper.DocType(m.Type, translator.Context);
+            if (doc is not null)
+            {
+                sb.Append(Indent).Append("/** @var ").Append(doc).Append(" */\n");
+            }
+
+            sb.Append(Indent).Append("public readonly ").Append(typeMapper.Map(m.Type, translator.Context))
+                .Append(" $").Append(setProp).Append(";\n\n");
+        }
+
         // PHPDoc refines a promoted property whose native hint loses type info: a generic `Range<T>`
         // (e.g. `@param Range<\DateTimeImmutable> $window`) or a bare collection `array`. On a promoted
         // constructor parameter the `@param` types both the parameter and the property for phpstan.
@@ -201,7 +218,8 @@ public sealed partial class PhpEmitter
             Member m = ordered[i];
             var propName = PhpNaming.EscapeIdentifier(PhpNaming.PropertyName(m.Name));
             var typeName = typeMapper.Map(m.Type, translator.Context);
-            sb.Append(Indent).Append(Indent).Append("public readonly ").Append(typeName).Append(" $").Append(propName);
+            var promoted = m.Type.Name != ModelIndex.SetTypeName;
+            sb.Append(Indent).Append(Indent).Append(promoted ? "public readonly " : "").Append(typeName).Append(" $").Append(propName);
             // Default value for constant-initializer fields (not derived, but has an initializer).
             // A Decimal default is folded first (FoldDecimalConstantDefault, issue #971) so a
             // computed value never reaches this PHP constant-required position as a method-call
@@ -223,6 +241,15 @@ public sealed partial class PhpEmitter
 
         sb.Append(Indent).Append(") {\n");
 
+        // `Set` semantics (#2127): drop duplicates (loose `==` under SORT_REGULAR, so value-object
+        // elements compare by content) and re-index to keep the `list<T>` shape.
+        foreach (Member m in setFields)
+        {
+            var setProp = PhpNaming.EscapeIdentifier(PhpNaming.PropertyName(m.Name));
+            sb.Append(Indent).Append(Indent).Append("$this->").Append(setProp).Append(" = ")
+                .Append(SetDedupe(setProp, m.Type.IsOptional)).Append(";\n");
+        }
+
         // Invariant checks inside the constructor body.
         foreach (Invariant inv in invariants)
         {
@@ -231,6 +258,12 @@ public sealed partial class PhpEmitter
 
         sb.Append(Indent).Append("}\n");
     }
+
+    /// <summary>The de-duplicating assignment RHS for a <c>Set</c> parameter (#2127).</summary>
+    internal static string SetDedupe(string param, bool optional) =>
+        optional
+            ? $"${param} === null ? null : array_values(array_unique(${param}, SORT_REGULAR))"
+            : $"array_values(array_unique(${param}, SORT_REGULAR))";
 
     // -------------------------------------------------------------------------
     // Computed Decimal constant defaults (issue #971)

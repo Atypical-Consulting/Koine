@@ -273,7 +273,8 @@ public sealed partial class PhpEmitter
         foreach (Member m in fields)
         {
             var propName = PhpNaming.EscapeIdentifier(PhpNaming.PropertyName(m.Name));
-            sb.Append(Indent).Append(Indent).Append("$this->").Append(propName).Append(" = $").Append(propName).Append(";\n");
+            var rhs = m.Type.Name == ModelIndex.SetTypeName ? SetDedupe(propName, m.Type.IsOptional) : "$" + propName;
+            sb.Append(Indent).Append(Indent).Append("$this->").Append(propName).Append(" = ").Append(rhs).Append(";\n");
         }
 
         // Invariant checks.
