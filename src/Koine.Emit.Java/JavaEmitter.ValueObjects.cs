@@ -42,11 +42,11 @@ public sealed partial class JavaEmitter
             memberReceiver: "this", membersAsAccessors: true);
 
         var sb = new StringBuilder();
-        WriteJavadoc(sb, vo.Doc, string.Empty);
+        WriteJavadoc(sb, vo.Doc, string.Empty, vo.Deprecated);
 
         var components = string.Join(
             ", ",
-            stored.Select(m => typeMapper.Map(m.Type) + " " + JavaNaming.Member(m.Name)));
+            stored.Select(m => ComponentDecl(m, typeMapper)));
         sb.Append("public record ").Append(name).Append('(').Append(components).Append(") {\n");
 
         WriteCompactConstructor(sb, name, vo, stored, translator);
@@ -65,7 +65,7 @@ public sealed partial class JavaEmitter
 
         // Demand-driven arithmetic methods — Java reference types carry no operators, so a value object
         // combined/scaled by the model gets `plus`/`minus`/`times`/`dividedBy` the translator lowers to.
-        WriteValueObjectOperators(sb, emit, name, vo, stored);
+        WriteValueObjectOperators(sb, emit, context, name, vo, stored);
 
         sb.Append("}\n");
         return TypeFile(context, name, sb.ToString());
@@ -80,8 +80,12 @@ public sealed partial class JavaEmitter
     /// <see cref="OperatorNeedsAnalyzer"/>), so a value object never carries a method no one invokes.
     /// </summary>
     private static void WriteValueObjectOperators(
-        StringBuilder sb, JavaEmitContext emit, string name, ValueObjectDecl vo, IReadOnlyList<Member> stored)
+        StringBuilder sb, JavaEmitContext emit, string context, string name, ValueObjectDecl vo, IReadOnlyList<Member> stored)
     {
+        // A quantity (R9.2) combines only like units: the guard compares its (non-optional enum) unit member.
+        var unit = vo.IsQuantity
+            ? stored.FirstOrDefault(m => !m.Type.IsOptional && emit.Index.Classify(context, m.Type.Name) == TypeKind.Enum)
+            : null;
         // This value object's full operator demand, resolved once from the analyzer's single-pass model
         // (#1126): the `sum`-fold/`NeedsAdd` union, the plain binary `+`/`-` ops, and the scalar
         // multiply/divide factors. `null` = this VO needs no generated arithmetic (absent from the unified
@@ -92,13 +96,13 @@ public sealed partial class JavaEmitter
         // `plus`: a `sum` fold over this value object, or a plain binary `+` (the analyzer precombines both).
         if (needs?.NeedsAdd ?? false)
         {
-            WriteAdditiveMethod(sb, name, stored, "plus", "+");
+            WriteAdditiveMethod(sb, name, stored, "plus", "+", unit);
         }
 
         // `minus`: a plain binary `-`.
         if (needs?.BinaryOps.Contains(BinaryOp.Sub) ?? false)
         {
-            WriteAdditiveMethod(sb, name, stored, "minus", "-");
+            WriteAdditiveMethod(sb, name, stored, "minus", "-", unit);
         }
 
         // `times`/`dividedBy`: scalar scaling — one overload per scalar type the model uses.
@@ -119,12 +123,22 @@ public sealed partial class JavaEmitter
     /// <c>long</c>) and whose non-numeric components are carried from <c>this</c>.
     /// </summary>
     private static void WriteAdditiveMethod(
-        StringBuilder sb, string name, IReadOnlyList<Member> stored, string method, string op)
+        StringBuilder sb, string name, IReadOnlyList<Member> stored, string method, string op, Member? unit = null)
     {
         sb.Append('\n');
         WriteJavadoc(sb, "Combines this " + name + " with another, component-wise.", Indent);
         sb.Append(Indent).Append("public ").Append(name).Append(' ').Append(method)
           .Append('(').Append(name).Append(" other) {\n");
+        if (unit is not null)
+        {
+            var u = JavaNaming.Member(unit.Name);
+            sb.Append(Indent).Append(Indent).Append("if (!this.").Append(u).Append("().equals(other.").Append(u).Append("())) {\n");
+            sb.Append(Indent).Append(Indent).Append(Indent).Append("throw new koine.runtime.DomainException(\"")
+              .Append(name).Append(": cannot ").Append(op == "+" ? "add" : "subtract")
+              .Append(" quantities of different units\");\n");
+            sb.Append(Indent).Append(Indent).Append("}\n");
+        }
+
         sb.Append(Indent).Append(Indent).Append("return new ").Append(name).Append('(')
           .Append(string.Join(", ", stored.Select(m => AdditiveComponent(m, op)))).Append(");\n");
         sb.Append(Indent).Append("}\n");
@@ -384,7 +398,7 @@ public sealed partial class JavaEmitter
     private static void WriteDerivedAccessor(
         StringBuilder sb, Member m, JavaTypeMapper typeMapper, JavaExpressionTranslator translator)
     {
-        WriteJavadoc(sb, m.Doc, Indent);
+        WriteJavadoc(sb, m.Doc, Indent, m.Deprecated);
         // Reconciled against the member's OWN declared type (#1888) through the same
         // ReconcileAgainstDeclared every sibling call site in this family uses — including the
         // DEFAULT-initializer half of the very `MemberAnalysis.IsDerived` split that routes a member here

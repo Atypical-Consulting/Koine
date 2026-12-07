@@ -70,15 +70,14 @@ public class JavaEventsRepositoryTests
     }
 
     [Fact]
-    public void An_integration_event_emits_a_record_implementing_DomainEvent()
+    public void An_integration_event_emits_a_record_implementing_IntegrationEvent()
     {
         var exported = EmitTypeFile(OrderingWithEvents, "OrderExported.java");
 
-        // A cross-boundary integration event is a record too, and (like a domain event) a DomainEvent —
-        // so an entity that raises it can record it in its List<DomainEvent>. Its scalar fields map to
-        // fully-qualified stdlib types.
+        // A cross-boundary integration event is a record too, but implements the runtime IntegrationEvent
+        // marker (#2187), not the sealed DomainEvent. Its scalar fields map to fully-qualified stdlib types.
         exported.ShouldContain(
-            "public record OrderExported(OrderId orderId, java.math.BigDecimal total, java.time.Instant exportedAt) implements DomainEvent {}");
+            "public record OrderExported(OrderId orderId, java.math.BigDecimal total, java.time.Instant exportedAt) implements koine.runtime.IntegrationEvent {}");
     }
 
     [Fact]
@@ -87,9 +86,10 @@ public class JavaEventsRepositoryTests
         var domainEvent = EmitTypeFile(OrderingWithEvents, "DomainEvent.java");
 
         // The closed sum the recorded-events list is typed on: a sealed interface whose `permits` names
-        // every event of the context (the top-level integration event AND the aggregate-nested domain
-        // event), each of which `implements DomainEvent`. Ordinal-sorted for determinism.
-        domainEvent.ShouldContain("public sealed interface DomainEvent permits OrderExported, OrderPlaced {}");
+        // every domain event of the context (the aggregate-nested one; the top-level integration event
+        // implements IntegrationEvent instead, #2187), each of which `implements DomainEvent`.
+        domainEvent.ShouldContain("public sealed interface DomainEvent permits OrderPlaced {}");
+        domainEvent.ShouldNotContain("OrderExported");
         domainEvent.ShouldContain("package koine.generated.ordering;");
     }
 
@@ -137,9 +137,9 @@ public class JavaEventsRepositoryTests
         // the entity class — never a standalone record and never a DomainEvent. Only the EVENT it raises
         // is a record.
         var order = files.Single(f => f.RelativePath.EndsWith("Order.java", StringComparison.Ordinal)).Contents;
-        order.ShouldContain("public final class Order {");
+        order.ShouldContain("public final class Order implements koine.runtime.AggregateRoot<OrderId> {");
         order.ShouldContain("public void place() {");
-        order.ShouldNotContain("class Order implements");
+        order.ShouldNotContain("implements DomainEvent");
 
         // No file materializes the command itself as a record/type.
         files.ShouldNotContain(f => f.RelativePath.EndsWith("Place.java", StringComparison.Ordinal));

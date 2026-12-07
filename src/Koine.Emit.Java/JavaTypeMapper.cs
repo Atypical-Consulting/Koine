@@ -106,6 +106,15 @@ internal sealed class JavaTypeMapper
             return pascal;
         }
 
+        // A shared-kernel value object / enum lives in the dedicated kernel package (R14.2), for the owning
+        // context too: it is never in the context's own package.
+        if (_index.IsSharedKernelType(type.Name)
+            && _index.KernelOwnerOfType(type.Name) is { } kernelOwner
+            && _index.Classify(kernelOwner, type.Name) is TypeKind.Value or TypeKind.Enum)
+        {
+            return _packageFor(_index.KernelNamespaceOfType(type.Name)!) + "." + pascal;
+        }
+
         var ownerPackage = _packageFor(owner);
         return string.Equals(ownerPackage, _packageFor(_context), StringComparison.Ordinal)
             ? pascal
