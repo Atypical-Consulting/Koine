@@ -7,7 +7,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { appDataDir, documentDir, join } from '@tauri-apps/api/path';
-import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
+import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import type {
   AcpTransport,
@@ -236,6 +236,7 @@ class TauriTerminalTransport implements TerminalTransport {
  */
 class TauriCollabTransport implements CollabTransport {
   private updateCb?: (update: Uint8Array) => void;
+  private restartCb?: (frame: Uint8Array) => void;
   private presenceCb?: (presence: CollabPresence) => void;
   private joinCb?: (peer: CollabParticipant) => void;
   private leaveCb?: (participantId: string) => void;
@@ -243,6 +244,10 @@ class TauriCollabTransport implements CollabTransport {
 
   onUpdate(cb: (update: Uint8Array) => void): void {
     this.updateCb = cb;
+  }
+
+  onRestart(cb: (frame: Uint8Array) => void): void {
+    this.restartCb = cb;
   }
 
   onPresence(cb: (presence: CollabPresence) => void): void {
@@ -264,6 +269,7 @@ class TauriCollabTransport implements CollabTransport {
     await this.detach();
     this.unlisten.push(
       await listen<number[]>('collab://update', (e) => this.updateCb?.(Uint8Array.from(e.payload ?? []))),
+      await listen<number[]>('collab://restart', (e) => this.restartCb?.(Uint8Array.from(e.payload ?? []))),
       await listen<CollabPresence>('collab://presence', (e) => this.presenceCb?.(e.payload)),
       await listen<CollabParticipant>('collab://peer-join', (e) => this.joinCb?.(e.payload)),
       await listen<string>('collab://peer-leave', (e) => this.leaveCb?.(e.payload)),
@@ -289,6 +295,11 @@ class TauriCollabTransport implements CollabTransport {
   send(update: Uint8Array): Promise<void> {
     // `Array.from` because Tauri IPC carries JSON, not binary — the Rust side reads it back as Vec<u8>.
     return invoke('collab_send', { update: Array.from(update) });
+  }
+
+  sendRestart(frame: Uint8Array): Promise<void> {
+    // Same JSON-array encoding as `send`; the broker drops it unless this window is the authority.
+    return invoke('collab_send_restart', { frame: Array.from(frame) });
   }
 
   sendPresence(presence: CollabPresence): Promise<void> {
@@ -458,15 +469,18 @@ export class TauriPlatform implements Platform {
     return revealItemInDir(path);
   }
 
+  // The host only operates inside folders it saw the user pick (#2058). On the first launch after that
+  // registry shipped it adopts the folders already in Recents, once, so they keep opening; the host
+  // ignores the call on every later launch.
+  async adoptRecentFolders(paths: string[]): Promise<void> {
+    await invoke('adopt_recent_folders', { paths });
+  }
+
   async pickFolder(title: string): Promise<string | null> {
-    // openDialog resolves to `any` here, and `Array.isArray()` on an `any` narrows to `any[]` — so
-    // without pinning the type at the seam, `picked[0]` is an `any` leaking straight out of this
-    // method. The plugin types `{ directory: true }` without `multiple` as `string | null`; the array
-    // branch below stays as a tolerance for a host that hands one back anyway. It must be an
-    // assertion, not an annotation: a declared type on an `any` initializer is checked but does not
-    // become the variable's flow type.
-    const picked = (await openDialog({ directory: true, title })) as string | string[] | null;
-    return Array.isArray(picked) ? picked[0] ?? null : picked;
+    // The HOST opens the native dialog and registers the picked folder as an opened workspace root
+    // (#2058): every workspace command refuses a folder the host never saw the user pick, so the pick
+    // has to happen host-side rather than be reported back by the webview.
+    return invoke<string | null>('pick_folder', { title });
   }
 
   // Browser-first: desktop keeps "Open folder…". A ~/koine-style root here is a follow-up.

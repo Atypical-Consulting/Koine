@@ -3,6 +3,16 @@
 // Pure + DOM-free so every piece is unit-tested; the only impure seam is the injected `fetchFn`.
 
 import type { McpClientId } from '@/settings/persistence';
+import { withContributions, type McpServerDef } from '@/extensions/contributions';
+
+/** Koine's own MCP server, as a client spawns it over stdio. */
+const KOINE_MCP_SERVER: McpServerDef = { id: 'koine', label: 'Koine', command: 'koine-mcp', args: [] };
+
+/**
+ * The MCP servers Studio knows how to launch: Koine's own, then any enabled extension's
+ * `mcpServers` contributions (issue #1937). Stage 0 installs none, so this is Koine's alone.
+ */
+export const MCP_SERVERS: readonly McpServerDef[] = withContributions('mcpServers', [KOINE_MCP_SERVER]);
 
 /** The `mcp.json` entry pointing a client at Koine's HTTP MCP endpoint, pretty-printed (2-space). */
 export function mcpHttpSnippet(url: string): string {
@@ -14,7 +24,7 @@ export const mcpJsonSnippet = mcpHttpSnippet;
 
 /** The stdio recipe — for clients that spawn the server (Claude Desktop). Port-independent. */
 export function mcpStdioSnippet(): string {
-  return JSON.stringify({ mcpServers: { koine: { command: 'koine-mcp' } } }, null, 2);
+  return JSON.stringify({ mcpServers: { koine: { command: KOINE_MCP_SERVER.command } } }, null, 2);
 }
 
 /** One MCP client's setup recipe. The UI is data-driven off this table — a new client is one entry. */
