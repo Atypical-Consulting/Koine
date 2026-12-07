@@ -265,6 +265,59 @@ public class KotlinConformanceTests
         output.ShouldContain("BOUNDED");
     }
 
+    /// <summary>
+    /// Module sub-packages (#2208): module types compile and run from their own package, unqualified same-context
+    /// references (enums, ids, entities) resolve across the module boundary, and a foreign context reaches a
+    /// module type through its sub-package.
+    /// </summary>
+    [Fact]
+    public void Emitted_kotlin_module_sub_packages_compile_and_run()
+    {
+        string output = RunDriver(KotlinParityBatch2Tests.ModuleSource, """
+            import koine.generated.kitchen.*
+            import koine.generated.kitchen.line.*
+
+            fun main() {
+                val cook = Cook(CookId.generate())
+                cook.move(Station.Fry)
+                println("COOK ${cook.station}")
+                val chef = Chef(ChefId.generate(), Order(Station.Grill, "well done"))
+                println("CHEF ${chef.heat} ${chef.favourite.note}")
+                val slip = koine.generated.service.Slip(Order(Station.Fry, "x"))
+                println("SLIP ${slip.order.station}")
+            }
+            """);
+
+        output.ShouldContain("COOK Fry");
+        output.ShouldContain("CHEF High well done");
+        output.ShouldContain("SLIP Fry");
+    }
+
+    /// <summary>
+    /// The shared-kernel package (#2210): the kernel enum is emitted once into its dedicated package, both
+    /// contexts reach it, and the entity default / command assignment compile and run.
+    /// </summary>
+    [Fact]
+    public void Emitted_kotlin_shared_kernel_package_is_shared_by_both_contexts()
+    {
+        string output = RunDriver(KotlinParityBatch2Tests.KernelFixture, """
+            import koine.generated.menu__ordering.kernel.Currency
+            import koine.generated.ordering.*
+
+            fun main() {
+                val order = Order(OrderId.generate())
+                println("DEFAULT ${order.currency}")
+                order.settle(Currency.USD)
+                println("SETTLED ${order.currency}")
+                println("PRICE ${koine.generated.menu.Price(java.math.BigDecimal.ONE, Currency.EUR).currency}")
+            }
+            """);
+
+        output.ShouldContain("DEFAULT EUR");
+        output.ShouldContain("SETTLED USD");
+        output.ShouldContain("PRICE EUR");
+    }
+
     /// <summary>A representative model must emit Kotlin that <c>kotlinc</c> accepts (skipped if no toolchain).</summary>
     [Fact]
     public void Harness_accepts_the_billing_tactical_core()

@@ -31,7 +31,7 @@ public sealed partial class KotlinEmitter
         var stored = vo.Members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).ToList();
         var derived = vo.Members.Where(m => MemberAnalysis.IsDerived(m, memberNames)).ToList();
 
-        var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
+        var typeMapper = NewTypeMapper(emit.Index, context);
         var translator = new KotlinExpressionTranslator(
             emit.Index, vo.Members, typeMapper, context, memberReceiver: "this", emit.EnumMemberToType, ownerType: vo.Name);
 
@@ -60,7 +60,7 @@ public sealed partial class KotlinEmitter
         if (!hasBody)
         {
             sb.Append('\n');
-            return TypeFile(context, name, sb.ToString());
+            return TypeFile(emit, context, name, sb.ToString(), vo);
         }
 
         sb.Append(" {\n");
@@ -99,7 +99,7 @@ public sealed partial class KotlinEmitter
         WriteValueObjectOperators(sb, emit, name, vo, stored, wroteBody);
 
         sb.Append("}\n");
-        return TypeFile(context, name, sb.ToString());
+        return TypeFile(emit, context, name, sb.ToString(), vo);
     }
 
     /// <summary>
@@ -203,7 +203,7 @@ public sealed partial class KotlinEmitter
         WriteValueObjectStructuralMembers(sb, name, stored, typeMapper, ref wroteBody);
 
         sb.Append("}\n");
-        return TypeFile(context, name, sb.ToString());
+        return TypeFile(emit, context, name, sb.ToString(), vo);
     }
 
     /// <summary>
@@ -597,7 +597,7 @@ public sealed partial class KotlinEmitter
             sb.Append('\n');
         }
 
-        return TypeFile(context, idName, sb.ToString());
+        return TypeFile(emit, context, idName, sb.ToString(), entity);
     }
 
     /// <summary>The Kotlin backing type and kind of an entity's generated identity (per its <see cref="IdentityStrategy"/>).</summary>

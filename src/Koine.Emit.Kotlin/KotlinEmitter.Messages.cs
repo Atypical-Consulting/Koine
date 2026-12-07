@@ -40,7 +40,7 @@ public sealed partial class KotlinEmitter
     private EmittedFile EmitEvent(KotlinEmitContext emit, string context, string name, IReadOnlyList<Member> members)
     {
         var typeName = KotlinNaming.ToTypeName(name);
-        var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
+        var typeMapper = NewTypeMapper(emit.Index, context);
 
         // A derived member is a computed get-only property, never a stored component (#1899) -- a stored
         // snapshot could go stale against its inputs and breaks the positional construction by the entity slice.
@@ -69,7 +69,7 @@ public sealed partial class KotlinEmitter
         if (derived.Count == 0)
         {
             sb.Append('\n');
-            return TypeFile(context, typeName, sb.ToString());
+            return TypeFile(emit, context, typeName, sb.ToString());
         }
 
         sb.Append(" {\n");
@@ -86,7 +86,7 @@ public sealed partial class KotlinEmitter
         }
 
         sb.Append("}\n");
-        return TypeFile(context, typeName, sb.ToString());
+        return TypeFile(emit, context, typeName, sb.ToString());
     }
 
     // ----------------------------------------------------------------------
@@ -101,7 +101,7 @@ public sealed partial class KotlinEmitter
     /// </summary>
     private void EmitContextExtras(KotlinEmitContext emit, List<EmittedFile> files, ContextNode ctx)
     {
-        if (EmitDomainEventInterface(ctx) is { } domainEvent)
+        if (EmitDomainEventInterface(emit, ctx) is { } domainEvent)
         {
             files.Add(domainEvent);
         }
@@ -118,7 +118,7 @@ public sealed partial class KotlinEmitter
     /// Returns <c>null</c> (no empty interface) when the context declares no events. Kotlin infers the permitted
     /// implementers from the shared package, so no explicit <c>permits</c> clause is written.
     /// </summary>
-    private EmittedFile? EmitDomainEventInterface(ContextNode ctx)
+    private EmittedFile? EmitDomainEventInterface(KotlinEmitContext emit, ContextNode ctx)
     {
         var hasEvents = ctx.AllTypeDecls().Any(t => t is EventDecl or IntegrationEventDecl);
         if (!hasEvents)
@@ -129,7 +129,7 @@ public sealed partial class KotlinEmitter
         var sb = new StringBuilder();
         WriteKdoc(sb, "Every domain event this context can raise — a sealed sum a recorded-events list can hold.", string.Empty);
         sb.Append("sealed interface DomainEvent\n");
-        return TypeFile(ctx.Name, "DomainEvent", sb.ToString());
+        return TypeFile(emit, ctx.Name, "DomainEvent", sb.ToString());
     }
 
     /// <summary>
@@ -148,7 +148,7 @@ public sealed partial class KotlinEmitter
         WriteKdoc(sb, "A strongly-typed identity value referenced by this context but owned elsewhere.", string.Empty);
         sb.Append("@JvmInline\n");
         sb.Append("value class ").Append(typeName).Append("(val value: ").Append(kotlinType).Append(")\n");
-        return TypeFile(context, typeName, sb.ToString());
+        return TypeFile(emit, context, typeName, sb.ToString());
     }
 
     /// <summary>The Kotlin backing type of an unowned identity: the owning entity's backing when the model declares one, else a <c>java.util.UUID</c> brand.</summary>
@@ -249,7 +249,7 @@ public sealed partial class KotlinEmitter
             return null;
         }
 
-        var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
+        var typeMapper = NewTypeMapper(emit.Index, context);
         var rootName = KotlinNaming.ToTypeName(root.Name);
         var idType = KotlinNaming.ToTypeName(root.IdentityName);
         var iface = rootName + "Repository";
@@ -315,6 +315,6 @@ public sealed partial class KotlinEmitter
         }
 
         sb.Append("}\n");
-        return TypeFile(context, iface, sb.ToString());
+        return TypeFile(emit, context, iface, sb.ToString(), root);
     }
 }

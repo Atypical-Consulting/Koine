@@ -52,7 +52,7 @@ public sealed partial class KotlinEmitter
     {
         var name = KotlinNaming.ToTypeName(entity.Name);
         var idType = KotlinNaming.ToTypeName(entity.IdentityName);
-        var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
+        var typeMapper = NewTypeMapper(emit.Index, context);
 
         var memberNames = new HashSet<string>(entity.Members.Select(m => m.Name), StringComparer.Ordinal);
         var stored = entity.Members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).ToList();
@@ -195,7 +195,7 @@ public sealed partial class KotlinEmitter
         }
 
         sb.Append("}\n");
-        return TypeFile(context, name, sb.ToString());
+        return TypeFile(emit, context, name, sb.ToString(), entity);
     }
 
     /// <summary>

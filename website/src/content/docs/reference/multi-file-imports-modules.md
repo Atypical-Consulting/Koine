@@ -312,6 +312,14 @@ types into the `Shipping.Fulfillment` namespace and writes them to
 `<out>/Shipping/Fulfillment/`. Nested modules extend the namespace path one segment per
 nesting level.
 
+The Kotlin target does the same with packages: a module type lands in
+`<base>.<context>.<module>` (for example `koine.generated.shipping.fulfillment`), every file of a
+context star-imports its sibling packages so unqualified same-context references keep resolving,
+and a foreign context reaches the type through the qualified sub-package. Domain events are the
+one exception: they stay in the context package, because the per-context `sealed interface
+DomainEvent` they implement must share a package in Kotlin. A shared-kernel type emits once into
+its own `<base>.<a>__<b>.kernel` package.
+
 ### 16.4.4 Aggregate inside a module — namespace split
 
 This is the one nuance worth memorizing. When you put an aggregate **inside** a module,

@@ -106,4 +106,77 @@ public class KotlinParityBatch2Tests
         var without = new KoineCompiler().Compile("context Shop { value Money { amount: Decimal } }", new KotlinEmitter());
         without.Files.ShouldNotContain(f => f.RelativePath.Contains("KoineRegex"));
     }
+
+
+    private const string ModuleModel = """
+        context Kitchen {
+          enum Heat { Low, High }
+          value Ticket { heat: Heat }
+          module Line {
+            enum Station { Grill, Fry }
+            value Order { station: Station  note: String }
+            entity Cook identified by CookId {
+              station: Station = Grill
+              command move(to: Station) { station -> to }
+            }
+          }
+          entity Chef identified by ChefId { favourite: Order  heat: Heat = High }
+        }
+        context Service {
+          import Kitchen.{ Order }
+          value Slip { order: Order }
+        }
+        """;
+
+    internal static string ModuleSource => ModuleModel;
+
+    [Fact]
+    public Task Kotlin_module_types_emit_into_sub_packages()
+    {
+        var result = new KoineCompiler().Compile(ModuleModel, new KotlinEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var order = result.Files.Single(f => f.RelativePath == "koine/generated/kitchen/line/Order.kt").Contents;
+        order.ShouldContain("package koine.generated.kitchen.line");
+        order.ShouldContain("import koine.generated.kitchen.*");
+        result.Files.ShouldContain(f => f.RelativePath == "koine/generated/kitchen/line/Cook.kt");
+        result.Files.ShouldContain(f => f.RelativePath == "koine/generated/kitchen/Ticket.kt");
+
+        // A foreign context qualifies the module type with its sub-package.
+        result.Files.Single(f => f.RelativePath == "koine/generated/service/Slip.kt").Contents
+            .ShouldContain("val order: koine.generated.kitchen.line.Order");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
+
+    internal const string KernelFixture = """
+        context Menu {
+          enum Currency { EUR, USD }
+          value Price { amount: Decimal  currency: Currency }
+        }
+        context Ordering {
+          enum Currency { EUR, USD }
+          entity Order identified by OrderId {
+            currency: Currency = EUR
+            command settle(c: Currency) { currency -> c }
+          }
+        }
+        contextmap { Menu <-> Ordering : shared-kernel { Currency } }
+        """;
+
+    [Fact]
+    public Task Kotlin_shared_kernel_types_emit_into_a_kernel_package()
+    {
+        var result = new KoineCompiler().Compile(KernelFixture, new KotlinEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        result.Files.Single(f => f.RelativePath == "koine/generated/menu__ordering/kernel/Currency.kt").Contents
+            .ShouldContain("package koine.generated.menu__ordering.kernel");
+        // Emitted once, by the owning context only.
+        result.Files.Count(f => f.RelativePath.EndsWith("/Currency.kt", StringComparison.Ordinal)).ShouldBe(1);
+        result.Files.Single(f => f.RelativePath == "koine/generated/ordering/Order.kt").Contents
+            .ShouldContain("var currency: koine.generated.menu__ordering.kernel.Currency");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
 }

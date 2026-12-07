@@ -664,7 +664,8 @@ internal sealed class KotlinExpressionTranslator
         // same-named enum in another context must not shadow this one's own declaration (#1625).
         if (_index.Classify(_resolver.Context, name) == TypeKind.Enum)
         {
-            sb.Append(KotlinNaming.ToTypeName(name));
+            // Through the mapper so a shared-kernel enum is package-qualified (a bare name would not resolve).
+            sb.Append(_typeMapper.QualifyTypeName(name));
             return;
         }
 

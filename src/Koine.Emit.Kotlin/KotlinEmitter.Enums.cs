@@ -27,7 +27,7 @@ public sealed partial class KotlinEmitter
     private EmittedFile EmitEnum(KotlinEmitContext emit, string context, EnumDecl @enum)
     {
         var name = KotlinNaming.ToTypeName(@enum.Name);
-        var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
+        var typeMapper = NewTypeMapper(emit.Index, context);
 
         var sb = new StringBuilder();
         WriteKdoc(sb, @enum.Doc, string.Empty);
@@ -47,7 +47,7 @@ public sealed partial class KotlinEmitter
         WriteKeyLookups(sb, name);
         sb.Append("}\n");
 
-        return TypeFile(context, name, sb.ToString());
+        return TypeFile(emit, context, name, sb.ToString(), @enum);
     }
 
     /// <summary>

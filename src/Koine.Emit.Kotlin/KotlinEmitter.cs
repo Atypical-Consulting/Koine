@@ -74,7 +74,8 @@ public sealed partial class KotlinEmitter : IEmitter
             // (#1126) exposes every per-VO signal off a single analyzer entry.
             OperatorNeedsAnalyzer.BuildValueObjectOperatorNeeds(model, index),
             BuildEnumMemberMap(model),
-            VersionedRootsOf(model));
+            VersionedRootsOf(model),
+            ContextPackagesOf(model, index));
 
         var files = new List<EmittedFile>
         {
@@ -105,6 +106,12 @@ public sealed partial class KotlinEmitter : IEmitter
         {
             foreach (TypeDecl type in ctx.Types)
             {
+                // A shared-kernel type (R14.2) is emitted once, by its owning context, into the kernel package.
+                if (index.IsSharedKernelType(type.Name) && index.KernelOwnerOfType(type.Name) != ctx.Name)
+                {
+                    continue;
+                }
+
                 EmitType(emit, files, ctx.Name, type);
             }
 

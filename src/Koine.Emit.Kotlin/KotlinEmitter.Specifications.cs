@@ -30,7 +30,7 @@ public sealed partial class KotlinEmitter
     /// </summary>
     private EmittedFile EmitSpecifications(KotlinEmitContext emit, string context, IReadOnlyList<SpecDecl> specs)
     {
-        var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
+        var typeMapper = NewTypeMapper(emit.Index, context);
         var sb = new StringBuilder();
         var first = true;
         foreach (SpecDecl spec in specs)
@@ -50,6 +50,6 @@ public sealed partial class KotlinEmitter
               .Append(Indent).Append(translator.Translate(spec.Condition, KotlinExpressionTranslator.NameMode.Property)).Append('\n');
         }
 
-        return TypeFile(context, KotlinNaming.ToTypeName(context) + "Specifications", sb.ToString());
+        return TypeFile(emit, context, KotlinNaming.ToTypeName(context) + "Specifications", sb.ToString());
     }
 }
