@@ -186,6 +186,9 @@ internal enum RegexMode
 /// (the default, byte-identical) or <see cref="CSharpLayout.LayerFirst"/>. <see cref="EmitArchTest"/>
 /// additionally emits a layer-boundary architecture test; it is only meaningful (and only accepted by
 /// the CLI) with <see cref="CSharpLayout.LayerFirst"/>.</para>
+/// <para><see cref="RealtimeBroadcastAll"/> (issue #2084) lets the realtime layer send an event that carries
+/// no identity of its aggregate root to every client (<c>Clients.All</c>); off by default, such an event is
+/// not broadcast.</para>
 /// </remarks>
 internal sealed record CSharpEmitterOptions(
     IReadOnlyDictionary<string, string> NamespaceMap,
@@ -201,7 +204,8 @@ internal sealed record CSharpEmitterOptions(
     CSharpNotFound NotFound = CSharpNotFound.Throw,
     bool DispatchEvents = false,
     CSharpLayout Layout = CSharpLayout.FilePerType,
-    bool EmitArchTest = false)
+    bool EmitArchTest = false,
+    bool RealtimeBroadcastAll = false)
 {
     public static readonly CSharpEmitterOptions Empty =
         new(new Dictionary<string, string>(StringComparer.Ordinal));

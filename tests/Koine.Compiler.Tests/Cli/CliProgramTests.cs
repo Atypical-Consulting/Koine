@@ -473,4 +473,76 @@ public class CliProgramTests
         }
         finally { Directory.Delete(dir, recursive: true); }
     }
+
+    /// <summary>Issue #2087: build refuses to replace a hand-written --out folder until --force-overwrite.</summary>
+    [Fact]
+    public void Build_refuses_an_unrecorded_out_folder_until_force_overwrite()
+    {
+        var (src, dir) = TempModel(Program.ScaffoldModel);
+        try
+        {
+            var outDir = Path.Combine(dir, "generated");
+            var docsDir = Path.Combine(dir, "docs");
+            var mine = Path.Combine(outDir, "Domain", "Mine.cs");
+            Directory.CreateDirectory(Path.GetDirectoryName(mine)!);
+            File.WriteAllText(mine, "// hand-written");
+
+            var (code, _, stderr) = Run("build", src, "--out", outDir, "--docs", docsDir, "--layout", "layerFirst");
+
+            code.ShouldBe(1);
+            stderr.ShouldContain("refusing to replace 'Domain/'");
+            stderr.ShouldContain("--force-overwrite");
+            File.ReadAllText(mine).ShouldBe("// hand-written");
+            Directory.Exists(docsDir).ShouldBeFalse(); // --out is checked before --docs writes anything
+
+            var (forced, _, forcedErr) = Run("build", src, "--out", outDir, "--layout", "layerFirst", "--force-overwrite");
+
+            forced.ShouldBe(0, forcedErr);
+            File.Exists(mine).ShouldBeFalse();
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    /// <summary>Issue #2087: a layerFirst name clash stops the build with its location, not CS0101.</summary>
+    [Fact]
+    public void Build_reports_a_layer_first_name_clash()
+    {
+        var (src, dir) = TempModel("""
+            context Billing {
+              value Application { name: String }
+              aggregate Invoice root Invoice {
+                repository { operations: getById, add, update }
+                entity Invoice identified by InvoiceId {
+                  paid: Bool = false
+                  command pay { paid -> true }
+                }
+              }
+            }
+            """);
+        try
+        {
+            var (code, _, stderr) = Run("build", src, "--out", Path.Combine(dir, "generated"),
+                "--layout", "layerFirst", "--layers", "domain,application");
+
+            code.ShouldBe(1);
+            stderr.ShouldContain("declares type 'Application', which clashes with the layerFirst namespace 'Billing.Application'");
+            Directory.Exists(Path.Combine(dir, "generated")).ShouldBeFalse();
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    /// <summary>Issue #2087: C#-only layout flags warn on another target instead of being ignored.</summary>
+    [Fact]
+    public void Build_warns_when_layout_flags_reach_a_non_csharp_target()
+    {
+        var (src, dir) = TempModel(Program.ScaffoldModel);
+        try
+        {
+            var (code, _, stderr) = Run("build", src, "--target", "typescript", "--layout", "layerFirst");
+
+            code.ShouldBe(0, stderr);
+            stderr.ShouldContain("apply to the csharp target only; ignored for target 'typescript'");
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
 }

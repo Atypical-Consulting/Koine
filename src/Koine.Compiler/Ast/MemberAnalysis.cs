@@ -136,23 +136,23 @@ public static class MemberAnalysis
             case LiteralExpr:
                 return true;
             case IdentifierExpr id:
-            {
-                if (derivedBody(id.Name) is not { } body)
                 {
-                    return true;
-                }
+                    if (derivedBody(id.Name) is not { } body)
+                    {
+                        return true;
+                    }
 
-                // `visiting` is the current derivation path (cycle guard), not a visited set: a diamond
-                // reaches the same member twice and must be judged both times.
-                if (!visiting.Add(id.Name))
-                {
-                    return false;
-                }
+                    // `visiting` is the current derivation path (cycle guard), not a visited set: a diamond
+                    // reaches the same member twice and must be judged both times.
+                    if (!visiting.Add(id.Name))
+                    {
+                        return false;
+                    }
 
-                var ok = IsFaultFree(body, derivedBody, visiting);
-                visiting.Remove(id.Name);
-                return ok;
-            }
+                    var ok = IsFaultFree(body, derivedBody, visiting);
+                    visiting.Remove(id.Name);
+                    return ok;
+                }
             case UnaryExpr u:
                 return IsFaultFree(u.Operand, derivedBody, visiting);
             case BinaryExpr b:

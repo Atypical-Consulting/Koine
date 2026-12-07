@@ -139,7 +139,7 @@ public class TypeScriptRefOnlyTests
 
         gated.ShouldContain("export class Money extends ValueObject {");
         gated.ShouldContain("export class Weight extends ValueObject {");
-        gated.ShouldContain("export class Basket {");
+        gated.ShouldContain("export class Basket implements AggregateRoot<BasketId> {");
         foreach (var signature in DualBranchSignatures)
         {
             gated.ShouldContain(signature);
