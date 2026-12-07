@@ -2058,3 +2058,6 @@ static Koine.Compiler.Extensions.KoineExtensionApi.IsSupported(System.Version! a
 static Koine.Compiler.Extensions.KoineExtensionApi.ParseApiVersion(string! apiVersion) -> System.Version?
 static readonly Koine.Compiler.Extensions.KoineExtensionApi.MaxVersion -> System.Version!
 static readonly Koine.Compiler.Extensions.KoineExtensionApi.MinVersion -> System.Version!
+Koine.Compiler.Extensions.KoineExtensionLoadContext
+Koine.Compiler.Extensions.KoineExtensionLoadContext.Dispose() -> void
+Koine.Compiler.Extensions.KoineExtensionLoadContext.KoineExtensionLoadContext(string! extensionFolder, string? mainAssemblyPath = null) -> void
