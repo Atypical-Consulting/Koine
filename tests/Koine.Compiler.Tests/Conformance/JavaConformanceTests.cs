@@ -3323,4 +3323,104 @@ public class JavaConformanceTests
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
         r.Output.ShouldContain("regex ok");
     }
+
+    /// <summary>Issue #2254 (b) — a failed store write must not leave the aggregate's version bumped.</summary>
+    [Fact]
+    public void Versioned_update_does_not_advance_the_version_when_the_write_fails()
+    {
+        const string model = """
+            context Lending {
+              aggregate Lending root Loan versioned {
+                repository { operations: getById, add, update }
+                entity Loan identified by LoanId {
+                  title: String
+                }
+              }
+            }
+            """;
+        const string driver = """
+            import koine.generated.lending.*;
+            import koine.runtime.AggregateStore;
+            import koine.runtime.InMemoryStore;
+
+            public class Driver {
+                public static void main(String[] args) {
+                    InMemoryStore<LoanId, Loan> inner = new InMemoryStore<>(Loan::id);
+                    AggregateStore<LoanId, Loan> failing = new AggregateStore<>() {
+                        public java.util.Optional<Loan> get(LoanId id) { return inner.get(id); }
+                        public void add(Loan a) { inner.add(a); }
+                        public void update(Loan a) { throw new IllegalStateException("disk full"); }
+                        public void remove(LoanId id) { inner.remove(id); }
+                        public java.util.List<Loan> all() { return inner.all(); }
+                    };
+                    InMemoryLoanRepository repo = new InMemoryLoanRepository(failing);
+                    Loan loan = new Loan(LoanId.generate(), "Dune");
+                    repo.add(loan);
+                    try { repo.update(loan, 0); throw new IllegalArgumentException("expected the write to fail"); }
+                    catch (IllegalStateException e) { if (!e.getMessage().equals("disk full")) throw e; }
+                    if (loan.version() != 0) throw new IllegalArgumentException("version advanced on a failed write: " + loan.version());
+                    System.out.println("rollback ok");
+                }
+            }
+            """;
+        var result = new KoineCompiler().Compile(
+            model, new JavaEmitterProvider().Create(EmitterOptions.Empty with { Layers = "domain,infrastructure" }));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.RunJava(result.Files, driver);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+        r.Output.ShouldContain("rollback ok");
+    }
+
+    /// <summary>Issue #2254 (c) — a huge per-call timeout is clamped instead of overflowing into an instant deadline.</summary>
+    [Fact]
+    public void Regex_timeout_does_not_overflow_for_a_huge_value()
+    {
+        const string model = """
+            context Shop {
+              value Code {
+                raw: String
+                invariant raw matches /^[A-Z]{3}$/ "bad code"
+              }
+            }
+            """;
+        const string driver = """
+            import koine.runtime.KoineRegex;
+
+            public class Driver {
+                public static void main(String[] args) {
+                    if (!KoineRegex.matches("^[A-Z]{3}$", "ABC", Long.MAX_VALUE)) throw new IllegalStateException("max");
+                    if (!KoineRegex.matches("^[A-Z]{3}$", "ABC", Long.MAX_VALUE / 1_000_000L + 1)) throw new IllegalStateException("wrap");
+                    System.out.println("clamp ok");
+                }
+            }
+            """;
+        var result = new KoineCompiler().Compile(model, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.RunJava(result.Files, driver);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+        r.Output.ShouldContain("clamp ok");
+    }
+
+    /// <summary>Issue #2254 (a) — a separator-variant of <c>version</c> collides with the generated token and is rejected.</summary>
+    [Fact]
+    public void Versioned_root_rejects_an_underscore_variant_of_the_version_member()
+    {
+        const string model = """
+            context Lending {
+              aggregate Lending root Loan versioned {
+                entity Loan identified by LoanId {
+                  _version: Int
+                }
+              }
+            }
+            """;
+        var result = new KoineCompiler().Compile(model, new JavaEmitter());
+        result.Diagnostics.ShouldContain(d => d.Code == DiagnosticCodes.ReservedVersionMember);
+    }
 }
