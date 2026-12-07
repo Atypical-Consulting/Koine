@@ -127,4 +127,4 @@ jobs:
 
       - name: Build the static site (astro build smoke)
         working-directory: ./website
-        run: npm run build:check
+        run: ../scripts/ci/retry-antlr.sh npm run build:check
