@@ -239,6 +239,17 @@ describe('commandWiring', () => {
       vi.unstubAllEnvs();
     });
 
+    it('omits the assistant commands from the web build (#1970)', () => {
+      vi.stubGlobal('__KOINE_WEB__', true);
+      const wiring = createCommandWiring(makeDeps());
+      dispose = wiring.dispose;
+      const ids = wiring.getCommands().map((c) => c.id);
+      expect(ids).not.toContain('view-assistant');
+      expect(ids).not.toContain('assistant-explain');
+      expect(ids).toContain('view-review');
+      vi.unstubAllGlobals();
+    });
+
     it('registers the full static catalog in palette order (every command id, after boot)', () => {
       // canSaveProjects + DEV + canStopCompile all on, no open buffers ⇒ getCommands() is exactly the
       // static catalog. Locks the entry set AND order against drift through the registry migration (#758).

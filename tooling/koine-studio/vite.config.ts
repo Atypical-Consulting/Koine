@@ -191,7 +191,14 @@ export default defineConfig(({ mode }) => {
     // Expose the app version to the browser backend's About dialog (the desktop backend reads it
     // from the Tauri `app_version` command instead). Sourced from Directory.Build.props — see
     // resolveAppVersion above — so the browser chip always matches the Koine release.
-    define: { __APP_VERSION__: JSON.stringify(appVersion) },
+    //
+    // `__KOINE_WEB__` (#1970, ADR 0022) is true only for `--mode web`. It is a compile-time constant on
+    // purpose: the web build ships NO assistant, and code behind `__KOINE_WEB__` folds away — the
+    // assistant's LLM SDKs must be absent from the web bundle, not merely unreachable from the UI.
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion),
+      __KOINE_WEB__: JSON.stringify(web),
+    },
 
     // Pre-bundle the diagram tab's heavy, lazily-imported engines at server startup. They are only
     // `import()`-ed the first time a diagram renders (maxGraph for the domain canvas — see
