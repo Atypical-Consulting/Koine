@@ -39,7 +39,6 @@ public class TypeScriptServicesSnapshotTests
         var result = new KoineCompiler().Compile(Fixture, new TypeScriptEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 }

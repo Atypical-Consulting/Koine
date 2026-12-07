@@ -56,9 +56,9 @@ layers in order: grammar (`.g4`) → builder visitor (`Parsing/`) → semantic m
 
 - Tests live in `tests/Koine.Compiler.Tests/`, named per release (`R1…Tests.cs` … `R17…Tests.cs`) plus
   focused suites. New features need a new `R##…Tests.cs` with **snapshot + Roslyn-compile coverage**.
-- Snapshots are [Verify](https://github.com/VerifyTests/Verify) `.verified.txt` files. When you change
+- Snapshots are `.verified.txt` files compared by the in-house `Snapshot.Match` helper. When you change
   emitter output, review the `.received.txt` diff — *that diff is the review of the generated code* — and
-  accept it deliberately. Don't blindly overwrite.
+  accept it deliberately by re-running with `KOINE_ACCEPT_SNAPSHOTS=1`. Don't blindly overwrite.
 - This project's tests use plain **xUnit asserts** (not Shouldly) — match the surrounding file.
 
 ## Commit & PR conventions
