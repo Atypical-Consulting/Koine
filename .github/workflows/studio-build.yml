@@ -162,6 +162,8 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          components: clippy
 
       - name: Cache Cargo build
         id: cargo-cache
@@ -207,6 +209,17 @@ jobs:
           fi
           cargo build --locked
           cargo test --locked
+
+      # Keep the Rust host clippy-clean (#1824): it carries security-relevant code (the collab broker
+      # and its Noise transport, ADR 0016/0017; the opened-roots registry, ADR 0026), and without a gate
+      # the warning count only drifts up. Blocking on the CI call only — never on a release build, so a
+      # stable-toolchain bump that adds a lint cannot hold a release hostage. This workflow is not a
+      # required status check, so such a drift shows as a red CI run to fix, not a merge freeze.
+      - name: Lint Rust host (clippy)
+        if: ${{ !inputs.bundle && !inputs.publish }}
+        working-directory: tooling/koine-studio/src-tauri
+        shell: bash
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Install npm dependencies (workspace root)
         timeout-minutes: 10

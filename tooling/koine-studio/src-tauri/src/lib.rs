@@ -182,6 +182,7 @@ fn read_frame<R: BufRead>(r: &mut R) -> io::Result<Option<String>> {
 /// Pure so the policy is testable without spawning a real process:
 /// - never restart during an intentional shutdown,
 /// - otherwise restart while attempts already made is below the retry budget.
+///
 /// `attempts_made` is the number of relaunches already tried this supervision
 /// session (0 on the first unexpected exit).
 fn should_restart(shutting_down: bool, attempts_made: u32, max_retries: u32) -> bool {
@@ -835,17 +836,19 @@ fn list_koi_files(dir: String) -> Result<Vec<KoiFile>, String> {
     Ok(out)
 }
 
-/// Read a file's contents as UTF-8 text. Errors are surfaced as strings.
+/// Read a file's contents as UTF-8 text. `path` must lie under an opened root or be a path the user
+/// just picked in the host's save dialog (#2076). Errors are surfaced as strings.
 #[tauri::command]
 fn read_text_file(path: String) -> Result<String, String> {
-    std::fs::read_to_string(&path).map_err(|e| format!("failed to read {path}: {e}"))
+    let target = roots::resolve_file_arg(&path)?;
+    std::fs::read_to_string(target).map_err(|e| format!("failed to read {path}: {e}"))
 }
 
-/// Write `contents` to `path`, replacing any existing file. Errors as strings.
+/// Write `contents` to `path`, replacing any existing file. Same path gate as [`read_text_file`].
 #[tauri::command]
 fn write_text_file(path: String, contents: String) -> Result<(), String> {
-    roots::refuse_store_write(&path)?;
-    std::fs::write(&path, contents).map_err(|e| format!("failed to write {path}: {e}"))
+    let target = roots::resolve_file_arg(&path)?;
+    std::fs::write(target, contents).map_err(|e| format!("failed to write {path}: {e}"))
 }
 
 /// Run `git -C <dir> <args...>` and return its stdout, for the inspector's per-element change
@@ -1451,8 +1454,8 @@ fn clone_dest_name(url: &str, dir_name: Option<&str>) -> Result<String, String> 
         Some(name) => name.to_string(),
         None => {
             let last = url
-                .trim_end_matches(|c: char| c == '/' || c == '\\')
-                .rsplit(|c: char| c == '/' || c == '\\' || c == ':')
+                .trim_end_matches(['/', '\\'])
+                .rsplit(['/', '\\', ':'])
                 .next()
                 .unwrap_or("");
             last.strip_suffix(".git").unwrap_or(last).to_string()
@@ -2006,12 +2009,47 @@ fn adopt_recent_folders(paths: Vec<String>) {
     roots::adopt_recent(&paths);
 }
 
-/// Write raw bytes to `path`, replacing any existing file. Used to save a generated-project zip
-/// picked via the dialog plugin; `write_text_file` can't carry binary. Errors as strings.
+/// Open the NATIVE save dialog and record the path the user picks as a one-shot grant for the
+/// raw-path sinks (#2076) — so an export can land outside every opened root only because the user
+/// chose that destination. `extensions` empty means no type filter. `None` when the user cancels.
+#[tauri::command]
+async fn pick_save_path(
+    app: AppHandle,
+    title: String,
+    default_name: String,
+    filter_name: String,
+    extensions: Vec<String>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title(title)
+        .set_file_name(default_name);
+    if !extensions.is_empty() {
+        let exts: Vec<&str> = extensions.iter().map(String::as_str).collect();
+        dialog = dialog.add_filter(filter_name, &exts);
+    }
+    let Some(picked) = dialog.blocking_save_file() else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    // The webview sends the path back as a JS string, so a lossy spelling could never match its grant.
+    let spelled = path
+        .to_str()
+        .ok_or_else(|| format!("cannot save to {}: not valid UTF-8", path.display()))?
+        .to_owned();
+    roots::grant_save_target(path);
+    Ok(Some(spelled))
+}
+
+/// Write raw bytes to `path`, replacing any existing file. Used to save a generated-project zip or a
+/// diagram export to the path `pick_save_path` granted; `write_text_file` can't carry binary. Same
+/// path gate as [`read_text_file`].
 #[tauri::command]
 fn write_bytes(path: String, contents: Vec<u8>) -> Result<(), String> {
-    roots::refuse_store_write(&path)?;
-    std::fs::write(&path, contents).map_err(|e| format!("failed to write {path}: {e}"))
+    let target = roots::resolve_file_arg(&path)?;
+    std::fs::write(target, contents).map_err(|e| format!("failed to write {path}: {e}"))
 }
 
 // --- macOS Dock icon --------------------------------------------------------
@@ -2866,6 +2904,7 @@ pub fn run() {
             collab_leave,
             app_version,
             pick_folder,
+            pick_save_path,
             adopt_recent_folders,
             list_koi_files,
             read_text_file,
@@ -2988,6 +3027,25 @@ mod tests {
         );
         refused(run_git(&forged, &["status"]).map(|_| ()));
     }
+
+    #[test]
+    fn raw_path_sinks_refuse_a_path_outside_every_opened_root() {
+        // The temp dir's PARENT is outside the test registry's only root (#2076). The gate refuses
+        // before any I/O, so nothing is written there.
+        let outside = std::env::temp_dir()
+            .parent()
+            .expect("temp dir has a parent")
+            .join("koine-2076-refused.koi")
+            .to_string_lossy()
+            .into_owned();
+        let refused = |r: Result<(), String>| {
+            let e = r.expect_err("a path outside every opened root must be refused");
+            assert!(e.contains("not under an opened workspace folder"), "{e}");
+        };
+        refused(read_text_file(outside.clone()).map(|_| ()));
+        refused(write_text_file(outside.clone(), String::new()));
+        refused(write_bytes(outside, vec![1]));
+    }
     use std::path::PathBuf;
 
     #[test]
@@ -3007,10 +3065,10 @@ mod tests {
     #[test]
     fn round_trip_utf8_byte_length() {
         let payload = "{\"msg\":\"caf\u{00e9} \u{2603}\"}"; // é + snowman
-        assert!(payload.as_bytes().len() > payload.chars().count());
+        assert!(payload.len() > payload.chars().count());
         let mut buf = Vec::new();
         write_frame(&mut buf, payload).unwrap();
-        let header = format!("Content-Length: {}\r\n\r\n", payload.as_bytes().len());
+        let header = format!("Content-Length: {}\r\n\r\n", payload.len());
         assert!(String::from_utf8(buf.clone()).unwrap().starts_with(&header));
         let mut cur = Cursor::new(buf);
         assert_eq!(read_frame(&mut cur).unwrap().as_deref(), Some(payload));
