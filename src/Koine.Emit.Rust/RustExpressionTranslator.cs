@@ -1370,9 +1370,16 @@ internal sealed class RustExpressionTranslator
             case "max":
                 sb.Append("crate::koine_runtime::koine_max(").Append(MapProjection(call, t)).Append(')');
                 return;
-            default:
-                sb.Append("/* unsupported call '").Append(call.Method).Append("' */ false");
+            case "distinctBy":
+                // True when every projected key is distinct: `HashSet::insert` returns false on a repeat.
+                // The block keeps the `seen` set local, so it composes as a sub-expression.
+                sb.Append("{ let mut seen = std::collections::HashSet::new(); ")
+                  .Append(MapProjection(call, t)).Append(".all(|k| seen.insert(k)) }");
                 return;
+            default:
+                // Every call op BuiltinOps admits is handled above; fail loudly rather than emit a
+                // silently-wrong `false` for a gap (#2156).
+                throw new NotSupportedException($"Rust emitter has no lowering for call '{call.Method}'.");
         }
     }
 

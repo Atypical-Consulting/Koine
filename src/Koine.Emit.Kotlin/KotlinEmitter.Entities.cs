@@ -261,13 +261,27 @@ public sealed partial class KotlinEmitter
         WriteKdoc(sb, cmd.Doc, Indent);
         sb.Append(Indent).Append("fun ").Append(method).Append('(').Append(paramList).Append(')').Append(returnType).Append(" {\n");
 
-        foreach (RequiresClause req in cmd.Body.OfType<RequiresClause>())
+        var requires = cmd.Body.OfType<RequiresClause>().ToList();
+        foreach (RequiresClause req in requires)
         {
             WritePrecondition(sb, req, translator);
         }
 
+        // The preconditions in their positive rendered form, so a state-machine guard that would merely
+        // restate one of them is suppressed (KotlinEmitter.Behaviors.cs). Only an entity with a `states`
+        // block can produce such a guard, so any other entity skips the re-translation.
+        ISet<string> requiresConds = entity.States.Count == 0
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(
+                requires.Select(r => StripOuterParens(
+                    translator.Translate(r.Condition, KotlinExpressionTranslator.NameMode.Property))),
+                StringComparer.Ordinal);
+
+        // Each transition is preceded by its state-machine reachability guard (R7) when the field is
+        // governed by a `states` block and the target is a literal state.
         foreach (Transition t in cmd.Body.OfType<Transition>())
         {
+            WriteTransitionGuard(sb, emit, entity, cmd, t, translator, requiresConds);
             WriteTransition(sb, emit, entity, t, translator, Indent + Indent);
         }
 

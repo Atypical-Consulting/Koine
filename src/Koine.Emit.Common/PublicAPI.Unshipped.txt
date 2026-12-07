@@ -91,3 +91,117 @@ static Koine.Compiler.RouteTokenBinding.operator !=(Koine.Compiler.RouteTokenBin
 static Koine.Compiler.RouteTokenBinding.operator ==(Koine.Compiler.RouteTokenBinding left, Koine.Compiler.RouteTokenBinding right) -> bool
 ~override Koine.Compiler.RouteTokenBinding.Equals(object obj) -> bool
 ~override Koine.Compiler.RouteTokenBinding.ToString() -> string
+Koine.Compiler.TemplateContext
+Koine.Compiler.TemplateContext.<Clone>$() -> Koine.Compiler.TemplateContext!
+Koine.Compiler.TemplateContext.Aggregates.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateType!>!
+Koine.Compiler.TemplateContext.Aggregates.init -> void
+Koine.Compiler.TemplateContext.Deconstruct(out string! Name, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateType!>! Aggregates, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateType!>! Entities, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateType!>! ValueObjects, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateType!>! Events, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateType!>! Enums) -> void
+Koine.Compiler.TemplateContext.Entities.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateType!>!
+Koine.Compiler.TemplateContext.Entities.init -> void
+Koine.Compiler.TemplateContext.Enums.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateType!>!
+Koine.Compiler.TemplateContext.Enums.init -> void
+Koine.Compiler.TemplateContext.Equals(Koine.Compiler.TemplateContext? other) -> bool
+Koine.Compiler.TemplateContext.Events.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateType!>!
+Koine.Compiler.TemplateContext.Events.init -> void
+Koine.Compiler.TemplateContext.Name.get -> string!
+Koine.Compiler.TemplateContext.Name.init -> void
+Koine.Compiler.TemplateContext.TemplateContext(string! Name, System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateType!>! Aggregates, System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateType!>! Entities, System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateType!>! ValueObjects, System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateType!>! Events, System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateType!>! Enums) -> void
+Koine.Compiler.TemplateContext.ValueObjects.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateType!>!
+Koine.Compiler.TemplateContext.ValueObjects.init -> void
+Koine.Compiler.TemplateDomainModel
+Koine.Compiler.TemplateDomainModel.<Clone>$() -> Koine.Compiler.TemplateDomainModel!
+Koine.Compiler.TemplateDomainModel.Contexts.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateContext!>!
+Koine.Compiler.TemplateDomainModel.Contexts.init -> void
+Koine.Compiler.TemplateDomainModel.Deconstruct(out System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateContext!>! Contexts) -> void
+Koine.Compiler.TemplateDomainModel.Equals(Koine.Compiler.TemplateDomainModel? other) -> bool
+Koine.Compiler.TemplateDomainModel.TemplateDomainModel(System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateContext!>! Contexts) -> void
+Koine.Compiler.TemplateField
+Koine.Compiler.TemplateField.<Clone>$() -> Koine.Compiler.TemplateField!
+Koine.Compiler.TemplateField.Deconstruct(out string! Name, out string! TypeName, out bool IsOptional, out bool IsCollection, out string? Doc) -> void
+Koine.Compiler.TemplateField.Doc.get -> string?
+Koine.Compiler.TemplateField.Doc.init -> void
+Koine.Compiler.TemplateField.Equals(Koine.Compiler.TemplateField? other) -> bool
+Koine.Compiler.TemplateField.IsCollection.get -> bool
+Koine.Compiler.TemplateField.IsCollection.init -> void
+Koine.Compiler.TemplateField.IsDerived.get -> bool
+Koine.Compiler.TemplateField.IsDerived.init -> void
+Koine.Compiler.TemplateField.IsOptional.get -> bool
+Koine.Compiler.TemplateField.IsOptional.init -> void
+Koine.Compiler.TemplateField.Name.get -> string!
+Koine.Compiler.TemplateField.Name.init -> void
+Koine.Compiler.TemplateField.TemplateField(string! Name, string! TypeName, bool IsOptional, bool IsCollection, string? Doc) -> void
+Koine.Compiler.TemplateField.TypeName.get -> string!
+Koine.Compiler.TemplateField.TypeName.init -> void
+Koine.Compiler.TemplateType
+Koine.Compiler.TemplateType.<Clone>$() -> Koine.Compiler.TemplateType!
+Koine.Compiler.TemplateType.Deconstruct(out string! Name, out string! Kind, out string? Doc, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateField!>! Fields) -> void
+Koine.Compiler.TemplateType.Doc.get -> string?
+Koine.Compiler.TemplateType.Doc.init -> void
+Koine.Compiler.TemplateType.Equals(Koine.Compiler.TemplateType? other) -> bool
+Koine.Compiler.TemplateType.Fields.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateField!>!
+Koine.Compiler.TemplateType.Fields.init -> void
+Koine.Compiler.TemplateType.Identity.get -> string?
+Koine.Compiler.TemplateType.Identity.init -> void
+Koine.Compiler.TemplateType.Kind.get -> string!
+Koine.Compiler.TemplateType.Kind.init -> void
+Koine.Compiler.TemplateType.Name.get -> string!
+Koine.Compiler.TemplateType.Name.init -> void
+Koine.Compiler.TemplateType.Root.get -> string?
+Koine.Compiler.TemplateType.Root.init -> void
+Koine.Compiler.TemplateType.TemplateType(string! Name, string! Kind, string? Doc, System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplateField!>! Fields) -> void
+Koine.Compiler.TemplateType.Values.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Koine.Compiler.TemplateType.Values.init -> void
+override Koine.Compiler.TemplateContext.Equals(object? obj) -> bool
+override Koine.Compiler.TemplateContext.GetHashCode() -> int
+override Koine.Compiler.TemplateContext.ToString() -> string!
+override Koine.Compiler.TemplateDomainModel.Equals(object? obj) -> bool
+override Koine.Compiler.TemplateDomainModel.GetHashCode() -> int
+override Koine.Compiler.TemplateDomainModel.ToString() -> string!
+override Koine.Compiler.TemplateField.Equals(object? obj) -> bool
+override Koine.Compiler.TemplateField.GetHashCode() -> int
+override Koine.Compiler.TemplateField.ToString() -> string!
+override Koine.Compiler.TemplateType.Equals(object? obj) -> bool
+override Koine.Compiler.TemplateType.GetHashCode() -> int
+override Koine.Compiler.TemplateType.ToString() -> string!
+static Koine.Compiler.TemplateContext.operator !=(Koine.Compiler.TemplateContext? left, Koine.Compiler.TemplateContext? right) -> bool
+static Koine.Compiler.TemplateContext.operator ==(Koine.Compiler.TemplateContext? left, Koine.Compiler.TemplateContext? right) -> bool
+static Koine.Compiler.TemplateDomainModel.Project(Koine.Compiler.Ast.SemanticModel! semantic) -> Koine.Compiler.TemplateDomainModel!
+static Koine.Compiler.TemplateDomainModel.operator !=(Koine.Compiler.TemplateDomainModel? left, Koine.Compiler.TemplateDomainModel? right) -> bool
+static Koine.Compiler.TemplateDomainModel.operator ==(Koine.Compiler.TemplateDomainModel? left, Koine.Compiler.TemplateDomainModel? right) -> bool
+static Koine.Compiler.TemplateField.operator !=(Koine.Compiler.TemplateField? left, Koine.Compiler.TemplateField? right) -> bool
+static Koine.Compiler.TemplateField.operator ==(Koine.Compiler.TemplateField? left, Koine.Compiler.TemplateField? right) -> bool
+static Koine.Compiler.TemplateType.operator !=(Koine.Compiler.TemplateType? left, Koine.Compiler.TemplateType? right) -> bool
+static Koine.Compiler.TemplateType.operator ==(Koine.Compiler.TemplateType? left, Koine.Compiler.TemplateType? right) -> bool
+Koine.Compiler.TemplateRenderOptions
+Koine.Compiler.TemplateRenderOptions.<Clone>$() -> Koine.Compiler.TemplateRenderOptions!
+Koine.Compiler.TemplateRenderOptions.Equals(Koine.Compiler.TemplateRenderOptions? other) -> bool
+Koine.Compiler.TemplateRenderOptions.Partials.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Koine.Compiler.TemplateRenderOptions.Partials.init -> void
+Koine.Compiler.TemplateRenderOptions.TemplateName.get -> string!
+Koine.Compiler.TemplateRenderOptions.TemplateName.init -> void
+Koine.Compiler.TemplateRenderOptions.TemplateRenderOptions() -> void
+Koine.Compiler.TemplateRenderOptions.TypeMap.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Koine.Compiler.TemplateRenderOptions.TypeMap.init -> void
+Koine.Compiler.TemplateRenderer
+override Koine.Compiler.TemplateRenderOptions.Equals(object? obj) -> bool
+override Koine.Compiler.TemplateRenderOptions.GetHashCode() -> int
+override Koine.Compiler.TemplateRenderOptions.ToString() -> string!
+static Koine.Compiler.TemplateRenderOptions.operator !=(Koine.Compiler.TemplateRenderOptions? left, Koine.Compiler.TemplateRenderOptions? right) -> bool
+static Koine.Compiler.TemplateRenderOptions.operator ==(Koine.Compiler.TemplateRenderOptions? left, Koine.Compiler.TemplateRenderOptions? right) -> bool
+static Koine.Compiler.TemplateRenderer.Filters.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Koine.Compiler.TemplateRenderer.Render(string! template, object! viewModel, Koine.Compiler.TemplateRenderOptions! options, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>! diagnostics) -> string!
+static Koine.Compiler.TemplateRenderer.Render(string! template, object! viewModel, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>! diagnostics) -> string!
+static readonly Koine.Compiler.TemplateRenderOptions.Default -> Koine.Compiler.TemplateRenderOptions!
+Koine.Compiler.TemplatePackEmitter
+Koine.Compiler.TemplatePackEmitter.CacheDiscriminator.get -> string!
+Koine.Compiler.TemplatePackEmitter.Emit(Koine.Compiler.Ast.KoineModel! model) -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Emit.EmittedFile!>!
+Koine.Compiler.TemplatePackEmitter.Emit(Koine.Compiler.Ast.KoineModel! model, Koine.Compiler.Ast.SemanticModel? semantic) -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Emit.EmittedFile!>!
+Koine.Compiler.TemplatePackEmitter.EmitDiagnostics.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>!
+Koine.Compiler.TemplatePackEmitter.TargetName.get -> string!
+Koine.Compiler.TemplatePackEmitterProvider
+Koine.Compiler.TemplatePackEmitterProvider.Create(Koine.Compiler.Emit.EmitterOptions! options) -> Koine.Compiler.Emit.IEmitter!
+Koine.Compiler.TemplatePackEmitterProvider.DisplayName.get -> string!
+Koine.Compiler.TemplatePackEmitterProvider.FileExtension.get -> string!
+Koine.Compiler.TemplatePackEmitterProvider.IsEmitTarget.get -> bool
+Koine.Compiler.TemplatePackEmitterProvider.Target.get -> string!
+static Koine.Compiler.TemplatePackEmitterProvider.FromExtensions(System.Collections.Generic.IEnumerable<Koine.Compiler.Extensions.LoadedExtension!>! extensions, System.Collections.Generic.IEnumerable<string!>! reservedTargets, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>! diagnostics) -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplatePackEmitterProvider!>!

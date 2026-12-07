@@ -32,8 +32,8 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 | **TypeScript** | 32 | 7 | 0 | 6 | 0 | 71% |
 | **Python** | 39 | 0 | 0 | 6 | 0 | 87% |
 | **PHP** | 25 | 11 | 0 | 9 | 0 | 56% |
-| **Rust** | 16 | 13 | 0 | 16 | 0 | 36% |
-| **Java** | 26 | 12 | 0 | 7 | 0 | 58% |
+| **Rust** | 17 | 12 | 0 | 16 | 0 | 38% |
+| **Java** | 27 | 11 | 0 | 7 | 0 | 60% |
 | **Kotlin** | 13 | 14 | 8 | 10 | 0 | 29% |
 
 Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript**, **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core only: services, policies, subscribers and ACL are dropped. **Kotlin** covers the tactical core, and its strategic/CQRS layer is in review in [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065).
@@ -61,7 +61,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T17](#ev-t17) | Specifications | ✅ | 🟡 [#2104](https://github.com/Atypical-Consulting/Koine/issues/2104) | ❌ [#2113](https://github.com/Atypical-Consulting/Koine/issues/2113) | 🟡 [#2132](https://github.com/Atypical-Consulting/Koine/issues/2132) | ❌ [#2154](https://github.com/Atypical-Consulting/Koine/issues/2154) | ❌ [#2183](https://github.com/Atypical-Consulting/Koine/issues/2183) | ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203) |
 | [T18](#ev-t18) | Domain services (pure + seam) | ✅ | ✅ | ✅ | ✅ | ❌ [#2155](https://github.com/Atypical-Consulting/Koine/issues/2155) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [T19](#ev-t19) | Expressions core (arithmetic, strings, `if`, `now`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T20](#ev-t20) | Collection ops + lambdas | ✅ | ✅ | ✅ | ✅ | 🟡 [#2156](https://github.com/Atypical-Consulting/Koine/issues/2156) | 🟡 [#2184](https://github.com/Atypical-Consulting/Koine/issues/2184) | ✅ |
+| [T20](#ev-t20) | Collection ops + lambdas | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T21](#ev-t21) | Optional narrowing (`??`, `isPresent`, guards) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T22](#ev-t22) | Doc comments & `@deprecated` | ✅ | 🟡 [#2105](https://github.com/Atypical-Consulting/Koine/issues/2105) | ✅ | 🟡 [#2133](https://github.com/Atypical-Consulting/Koine/issues/2133) | 🟡 [#2157](https://github.com/Atypical-Consulting/Koine/issues/2157) | 🟡 [#2185](https://github.com/Atypical-Consulting/Koine/issues/2185) | 🟡 [#2204](https://github.com/Atypical-Consulting/Koine/issues/2204) |
 
@@ -348,8 +348,8 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: TypeScriptCollectionOpsTests.
 - **Python** ✅: DistinctBy_over_entity_selector_dedupes_by_id_at_runtime.
 - **PHP** ✅: DistinctBy_* phpstan facts.
-- **Rust** 🟡 [#2156](https://github.com/Atypical-Consulting/Koine/issues/2156): `distinctBy` has no case and falls through to `/* unsupported call */ false`: compiles, always false.
-- **Java** 🟡 [#2184](https://github.com/Atypical-Consulting/Koine/issues/2184): `distinctBy` has no case and falls through to `/* unsupported call */ false`: pizzeria's `lines.distinctBy(...)` invariant passes javac but always throws.
+- **Rust** ✅: `distinctBy` lowers to a `HashSet` of projected keys; RustConformanceTests.DistinctBy_invariant_accepts_distinct_and_rejects_duplicate_at_runtime (cargo test).
+- **Java** ✅: `distinctBy` lowers to `.map(..).distinct().count() == size()`; JavaConformanceTests.DistinctBy_invariant_accepts_distinct_and_rejects_duplicate_at_runtime (javac + java).
 - **Kotlin** ✅: stdlib `distinctBy`.
 
 <a id="ev-t21"></a>

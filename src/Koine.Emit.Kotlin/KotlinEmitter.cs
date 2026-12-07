@@ -76,9 +76,16 @@ public sealed partial class KotlinEmitter : IEmitter
             new(KotlinRuntime.FileName, KotlinRuntime.Source + "\n"),
         };
 
-        // Phase 1 tactical core — value objects, generated IDs, smart enums, entities, aggregates, events,
-        // and repositories — is emitted one top-level type per file by the split partials, dispatched from
-        // EmitType. The construct cases are wired incrementally per task (VOs + generated IDs first).
+        // The generic QueryHandler<Q, R> seam each emitted `<Query>Handler` specializes — gated on the model
+        // actually declaring a query, so a query-free model's output stays byte-identical to Phase 1's.
+        if (HasQueries(model))
+        {
+            files.Add(new EmittedFile(KotlinRuntime.QueryHandlerFileName, KotlinRuntime.QueryHandlerSource + "\n"));
+        }
+
+        // The tactical core and the read side (read models, queries) are emitted one top-level type per file
+        // by the split partials, dispatched from EmitType. The strategic constructs that live outside `Types`
+        // (services, policies, subscriptions) follow per context, mirroring JavaEmitter.Emit's order.
         foreach (ContextNode ctx in model.Contexts)
         {
             foreach (TypeDecl type in ctx.Types)
@@ -86,18 +93,43 @@ public sealed partial class KotlinEmitter : IEmitter
                 EmitType(emit, files, ctx.Name, type);
             }
 
+            // A `service` lives on ContextNode.Services: one interface carrying its operations and use cases.
+            foreach (ServiceDecl svc in ctx.Services)
+            {
+                if (EmitService(emit, ctx.Name, svc) is { } service)
+                {
+                    files.Add(service);
+                }
+            }
+
+            // Policies (R10.3) live on ContextNode.Policies: each emits a reactor `fun interface` seam.
+            foreach (PolicyDecl policy in ctx.Policies)
+            {
+                files.Add(EmitPolicy(emit, ctx.Name, policy));
+            }
+
+            // Integration-event subscriptions (R14.3) emit a `Handle<Event>` seam into the SUBSCRIBING context.
+            foreach (SubscribeDecl sub in ctx.Subscribes)
+            {
+                files.Add(EmitIntegrationEventHandler(emit, ctx.Name, sub));
+            }
+
             EmitContextExtras(emit, files, ctx);
         }
+
+        // Anti-corruption-layer translator seams (R14.2): one interface per ACL relation carrying a mapping
+        // block, in the DOWNSTREAM context. Model-wide, since the relations live on the context map.
+        EmitAclTranslators(emit, model, files);
 
         return files;
     }
 
     /// <summary>
     /// Dispatches one top-level declaration to its construct emitter, appending one <see cref="EmittedFile"/>
-    /// per top-level Kotlin type. Mirrors the Java backend's <c>EmitType</c> switch; cases are wired
-    /// incrementally as the split partials land. An aggregate recurses into its nested types; each entity
-    /// contributes its generated identity <c>value class</c> (the entity class body itself is the entity
-    /// task). The Phase-2 application/CQRS kinds (read models, queries) fall through the <c>default</c>.
+    /// per top-level Kotlin type. Mirrors the Java backend's <c>EmitType</c> switch. An aggregate recurses into
+    /// its nested types; each entity contributes its generated identity <c>value class</c>. The Phase-2
+    /// read side (<c>KotlinEmitter.Cqrs.cs</c>): a read model emits its data class + companion projection; a
+    /// query emits its criteria type AND its named <c>&lt;Q&gt;Handler</c> seam.
     /// </summary>
     private void EmitType(KotlinEmitContext emit, List<EmittedFile> files, string context, TypeDecl type)
     {
@@ -120,6 +152,13 @@ public sealed partial class KotlinEmitter : IEmitter
                 break;
             case IntegrationEventDecl iev:
                 files.Add(EmitEvent(emit, context, iev.Name, iev.Members));
+                break;
+            case ReadModelDecl rm:
+                files.Add(EmitReadModel(emit, context, rm));
+                break;
+            case QueryDecl q:
+                files.Add(EmitQuery(emit, context, q));
+                files.Add(EmitQueryHandler(emit, context, q));
                 break;
             default:
                 break;
