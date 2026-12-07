@@ -437,6 +437,80 @@ public class PythonParityBatch3Tests
             """);
     }
 
+    // ---- #2263 versioned command handlers persist through update -------------------------------
+
+    private const string VersionedCommandFixture = """
+        context Shop {
+          aggregate Cart root Cart versioned {
+            repository { operations: getById, add, update }
+            entity Cart identified by CartId {
+              owner: String
+              command rename(name: String) { owner -> name }
+            }
+          }
+          aggregate Note root Note {
+            repository { operations: getById, add, update }
+            entity Note identified by NoteId {
+              text: String
+              command edit(body: String) { text -> body }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public Task A_versioned_command_handler_persists_through_update()
+    {
+        var files = Emit(VersionedCommandFixture, "domain,application");
+        var handlers = Render(files, "shop/application/handlers.py");
+        handlers.ShouldContain("await self._uow.carts.update(aggregate)");
+        handlers.ShouldNotContain("notes.update");
+        return Snapshot.Match(handlers, "Snapshots");
+    }
+
+    [Fact]
+    public void A_stale_command_handler_is_rejected_at_runtime()
+    {
+        var files = Emit(VersionedCommandFixture, "domain,application,infrastructure");
+        TypeChecks(files);
+        Runs(files, """
+            import asyncio
+
+            from koine_runtime import ConcurrencyConflictError
+            from shop.application.handlers import CartRenameHandler, CartRenameRequest
+            from shop.cart import Cart
+            from shop.infrastructure.unit_of_work import UnitOfWork
+            from shop.value_objects.cart_id import CartId
+
+
+            async def main() -> None:
+                first, second = UnitOfWork(), UnitOfWork()
+                second.carts = type(second.carts)(first.carts._store)  # type: ignore[attr-defined]
+                cart = Cart(CartId.new(), "me")
+                await first.carts.save(cart)
+                stale = CartRenameHandler(first)
+                fresh = CartRenameHandler(second)
+                request = CartRenameRequest(cart.id, "you")
+                original_get = first.carts.get
+
+                async def racing_get(id: CartId) -> Cart | None:
+                    loaded = await original_get(id)
+                    await fresh.handle(request)  # another writer commits between this load and the update
+                    return loaded
+
+                first.carts.get = racing_get  # type: ignore[method-assign]
+                try:
+                    await stale.handle(request)
+                except ConcurrencyConflictError:
+                    pass
+                else:
+                    raise SystemExit("a stale command handler must not overwrite a newer version")
+
+
+            asyncio.run(main())
+            """);
+    }
+
     // ---- #2256 request-name collisions -------------------------------------------------------------
 
     private const string CollisionFixture = """
@@ -662,7 +736,8 @@ public class PythonParityBatch3Tests
 
             from koine_application import NotFoundError
             from sales.api.router import create_sales_router
-            from sales.application.handlers import OrderOpenRequest, OrderSubmitRequest, create_sales_handlers
+            from sales.api.router import OrderSubmitBody
+            from sales.application.handlers import OrderOpenRequest, create_sales_handlers
             from sales.infrastructure.unit_of_work import UnitOfWork
             from sales.value_objects.order_id import OrderId
 
@@ -678,16 +753,16 @@ public class PythonParityBatch3Tests
 
                 open_order = router.routes[("POST", "/order/open")][0]
                 order = await open_order(OrderOpenRequest(5))
-                # The id comes from the path, not the body: a request naming another aggregate still hits this order.
-                await submit(OrderSubmitRequest(OrderId.new()), order.id.value)
+                # The id comes from the path alone: the body model has no id, so a URL-only call works.
+                await submit(order.id.value)
                 summary = await router.routes[("GET", "/order-by-id")][0](order.id)
                 assert summary.total == 5, summary
                 try:
-                    await submit(OrderSubmitRequest(order.id), OrderId.new().value)
+                    await submit(OrderId.new().value, OrderSubmitBody())
                 except NotFoundError:
                     pass
                 else:
-                    raise SystemExit("the path id must win over the body id")
+                    raise SystemExit("the path id must decide which order is hit")
 
 
             asyncio.run(main())
