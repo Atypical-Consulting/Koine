@@ -150,6 +150,10 @@ public sealed partial class TypeScriptEmitter : IEmitter
         {
             runtimeSource += "\n" + TsRuntime.QueryHandlerSource;   // #2106: the generic handler seam
         }
+        if (_options.EmitsApplication && model.Contexts.Any(c => c.Types.OfType<AggregateDecl>().Any(a => a.RootEntity() is not null)))
+        {
+            runtimeSource += "\n" + TsRuntime.ApplicationSource;   // #2107: the dispatcher + not-found seams
+        }
         files.Add(new EmittedFile(TsRuntime.FileName, runtimeSource + "\n"));
 
         // A tsconfig so the emitted tree type-checks AS SHIPPED: the runtime and enums use
@@ -261,6 +265,15 @@ public sealed partial class TypeScriptEmitter : IEmitter
         if (_options.EmitsInfrastructure)
         {
             EmitInfrastructure(emit, model, files, typeMapper);
+        }
+
+        // 4a. Application layer (gated, #2107): handlers, validators and a wiring function per context.
+        if (_options.EmitsApplication)
+        {
+            foreach (ContextNode ctx in model.Contexts)
+            {
+                EmitApplicationLayer(emit, files, ctx, typeMapper);
+            }
         }
 
         // 4b. Layer-boundary arch rule (#2111): only under the layer-first layout, mirroring the C# arch test.

@@ -16,6 +16,9 @@ internal enum TsLayer
 
     /// <summary>The opt-in, dependency-light infrastructure realization of the domain contracts (issue #241).</summary>
     Infrastructure,
+
+    /// <summary>The opt-in application layer: command/factory/query handlers, validators and a wiring function (#2107).</summary>
+    Application,
 }
 
 /// <summary>
@@ -80,6 +83,9 @@ internal sealed record TsEmitterOptions
     /// historical emitter.
     /// </summary>
     public bool EmitsInfrastructure => Layers is not null && Layers.Contains(TsLayer.Infrastructure);
+
+    /// <summary>True when the opt-in Application layer (#2107) is requested.</summary>
+    public bool EmitsApplication => Layers is not null && Layers.Contains(TsLayer.Application);
 
     /// <summary>
     /// Opt-in layer-first layout (#2111, ADR 0029): files go under <c>domain/</c> or <c>infrastructure/</c>

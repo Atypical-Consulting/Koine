@@ -29,7 +29,7 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | Target | ✅ | 🟡 partial | 🟡 in progress | ❌ | n/a | ✅ share |
 |---|---:|---:|---:|---:|---:|---:|
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
-| **TypeScript** | 42 | 0 | 0 | 3 | 0 | 93% |
+| **TypeScript** | 43 | 0 | 0 | 2 | 0 | 96% |
 | **Python** | 39 | 0 | 0 | 6 | 0 | 87% |
 | **PHP** | 34 | 2 | 0 | 9 | 0 | 76% |
 | **Rust** | 24 | 5 | 0 | 16 | 0 | 53% |
@@ -77,7 +77,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [A06](#ev-a06) | Integration events (+ marker) | ✅ | ✅ | ✅ | ✅ | 🟡 [#2162](https://github.com/Atypical-Consulting/Koine/issues/2162) | ✅ | ✅ |
 | [A07](#ev-a07) | Publish clause (`IntegrationEvents`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [A08](#ev-a08) | Subscribers (`IHandle<Event>`) | ✅ | ✅ | ✅ | ✅ | ❌ [#2163](https://github.com/Atypical-Consulting/Koine/issues/2163) | ✅ | ✅ |
-| [A09](#ev-a09) | Concrete application layer (`--layers application`) | ✅ | ❌ [#2107](https://github.com/Atypical-Consulting/Koine/issues/2107) | ❌ [#2119](https://github.com/Atypical-Consulting/Koine/issues/2119) | ❌ [#2136](https://github.com/Atypical-Consulting/Koine/issues/2136) | ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164) | ❌ [#2188](https://github.com/Atypical-Consulting/Koine/issues/2188) | ❌ [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207) |
+| [A09](#ev-a09) | Concrete application layer (`--layers application`) | ✅ | ✅ | ❌ [#2119](https://github.com/Atypical-Consulting/Koine/issues/2119) | ❌ [#2136](https://github.com/Atypical-Consulting/Koine/issues/2136) | ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164) | ❌ [#2188](https://github.com/Atypical-Consulting/Koine/issues/2188) | ❌ [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207) |
 
 ## Strategic
 
@@ -477,7 +477,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **A09 · Concrete application layer (`--layers application`)**
 
 - **C#**: `CSharpEmitter.Application.cs :: EmitApplicationLayer, EmitCommandHandler, EmitFactoryHandler, EmitQueryHandler, EmitValidator, EmitDiExtension, WriteDispatchEvents`; proven by `R18CSharpApplicationTests.Application_layer_output_roslyn_compiles`.
-- **TypeScript** ❌ [#2107](https://github.com/Atypical-Consulting/Koine/issues/2107): `TsLayer` is {Domain, Infrastructure}; `application` accepted and ignored by ParseLayers.
+- **TypeScript** ✅: `TypeScriptEmitter.Application.cs` EmitApplicationLayer: per-command/factory request + validator + handler (load or create, invoke, save, commit, then dispatch through the runtime `DomainEventDispatcher` seam), concrete query handlers, `I<Service>` implementations and a `register<Context>Application()` wiring function; `TypeScriptParityBatch3Tests.Command_dispatched_through_the_application_handler_mutates_state_and_raises_events`.
 - **Python** ❌ [#2119](https://github.com/Atypical-Consulting/Koine/issues/2119): `PythonLayer` is {Domain, Infrastructure}; `application` silently ignored.
 - **PHP** ❌ [#2136](https://github.com/Atypical-Consulting/Koine/issues/2136): no layers at all; `--layers` ignored.
 - **Rust** ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164): no layers; `--layers` ignored.
