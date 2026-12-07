@@ -111,6 +111,61 @@ public sealed partial class KotlinEmitter
         {
             files.Add(EmitUnownedId(emit, ctx.Name, idName));
         }
+
+        if (EmitUnitOfWork(ctx) is { } unitOfWork)
+        {
+            files.Add(unitOfWork);
+        }
+    }
+
+    /// <summary>
+    /// Emits the context's <c>UnitOfWork</c> interface (R12.1): one repository property per aggregate whose root
+    /// is an entity, an <c>enqueue</c> outbox seam when the context publishes integration events, and
+    /// <c>saveChanges()</c>. Returns <c>null</c> for a context with no such aggregate (nothing to expose).
+    /// </summary>
+    private EmittedFile? EmitUnitOfWork(ContextNode ctx)
+    {
+        var roots = ctx.Types.OfType<AggregateDecl>().Select(a => a.RootEntity()).OfType<EntityDecl>().ToList();
+        if (roots.Count == 0)
+        {
+            return null;
+        }
+
+        var sb = new StringBuilder();
+        WriteKdoc(sb, "Transactional boundary over this context's aggregate repositories.", string.Empty);
+        sb.Append("interface UnitOfWork {\n");
+        foreach (EntityDecl root in roots)
+        {
+            sb.Append(Indent).Append("val ").Append(KotlinNaming.ToMemberName(Pluralize(root.Name))).Append(": ")
+              .Append(KotlinNaming.ToTypeName(root.Name)).Append("Repository\n");
+        }
+
+        sb.Append('\n');
+        if (ctx.Publishes.Count > 0)
+        {
+            WriteKdoc(sb, "Hands a published integration event to the outbox before the commit.", Indent);
+            sb.Append(Indent).Append("fun enqueue(integrationEvent: koine.runtime.IntegrationEvent)\n\n");
+        }
+
+        WriteKdoc(sb, "Commits the work; returns the number of aggregates persisted.", Indent);
+        sb.Append(Indent).Append("fun saveChanges(): Int\n");
+        sb.Append("}\n");
+        return TypeFile(ctx.Name, "UnitOfWork", sb.ToString());
+    }
+
+    /// <summary>A small English pluralizer for repository property names (Order -&gt; Orders, Category -&gt; Categories).</summary>
+    private static string Pluralize(string name)
+    {
+        if (name.EndsWith("s", StringComparison.Ordinal) || name.EndsWith("x", StringComparison.Ordinal)
+            || name.EndsWith("z", StringComparison.Ordinal) || name.EndsWith("ch", StringComparison.Ordinal)
+            || name.EndsWith("sh", StringComparison.Ordinal))
+        {
+            return name + "es";
+        }
+
+        return name.Length >= 2 && char.ToLowerInvariant(name[^1]) == 'y' && "aeiou".IndexOf(char.ToLowerInvariant(name[^2])) < 0
+            ? name[..^1] + "ies"
+            : name + "s";
     }
 
     /// <summary>

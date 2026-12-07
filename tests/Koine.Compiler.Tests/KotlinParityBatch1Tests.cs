@@ -108,4 +108,15 @@ public class KotlinParityBatch1Tests
         var vo = Src(Emit("context C { @deprecated(\"use Money\") value OldMoney { amount: Decimal } }"), "OldMoney.kt");
         vo.ShouldContain("@Deprecated(\"use Money\")\ndata class OldMoney(");
     }
+
+    [Fact]
+    public void Context_with_an_aggregate_emits_a_UnitOfWork_contract()
+    {
+        var uow = Src(Emit(Fixture), "UnitOfWork.kt");
+        uow.ShouldContain("interface UnitOfWork {");
+        uow.ShouldContain("val orders: OrderRepository");
+        uow.ShouldContain("fun enqueue(integrationEvent: koine.runtime.IntegrationEvent)");
+        uow.ShouldContain("fun saveChanges(): Int");
+        Emit("context C { enum S { A B } }").ShouldNotContain(f => f.RelativePath.EndsWith("UnitOfWork.kt", StringComparison.Ordinal));
+    }
 }
