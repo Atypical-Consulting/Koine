@@ -57,6 +57,11 @@ public sealed partial class JavaEmitter : IEmitter
                 GetType().FullName,
                 "base=" + _options.BasePackage,
                 "layers=" + layers,
+                "layerFirst=" + _options.LayerFirst,
+                "archTest=" + _options.EmitArchTest,
+                "refOnly=" + _options.ReferenceOnly,
+                "sourceMaps=" + _options.EmitSourceMaps,
+                "regexMs=" + _options.RegexMatchTimeoutMs,
                 "packages=" + map);
         }
     }
@@ -207,6 +212,23 @@ public sealed partial class JavaEmitter : IEmitter
                     "@TIMEOUT_MS@", _options.RegexMatchTimeoutMs.ToString(System.Globalization.CultureInfo.InvariantCulture)) + "\n"));
         }
 
+        // Reference-only (#2194): stub every body FIRST, since the stub changes line numbers, then map them.
+        if (_options.ReferenceOnly)
+        {
+            StubAllBodies(files);
+        }
+
+        if (_options.EmitSourceMaps && emit.SourceMaps.Count > 0)
+        {
+            AttachSourceMaps(files, emit.SourceMaps);
+        }
+
+        // The opt-in layer-boundary test (#2193): layer-first layout + arch test only.
+        if (_options.LayerFirst && _options.EmitArchTest && EmitArchTest(model, files) is { } archTest)
+        {
+            files.Add(archTest);
+        }
+
         return files;
     }
 
@@ -220,6 +242,23 @@ public sealed partial class JavaEmitter : IEmitter
     /// <c>EmitAggregate</c>, not dispatched here.
     /// </summary>
     private void EmitType(JavaEmitContext emit, List<EmittedFile> files, string context, TypeDecl type)
+    {
+        var firstNew = files.Count;
+        EmitTypeCore(emit, files, context, type);
+        if (_options.EmitSourceMaps && !type.Span.IsNone)
+        {
+            for (var i = firstNew; i < files.Count; i++)
+            {
+                // An aggregate recurses into EmitType for its members: the innermost span wins.
+                if (!emit.SourceMaps.Any(m => m.Index == i))
+                {
+                    emit.SourceMaps.Add((i, type.Span, context));
+                }
+            }
+        }
+    }
+
+    private void EmitTypeCore(JavaEmitContext emit, List<EmittedFile> files, string context, TypeDecl type)
     {
         switch (type)
         {

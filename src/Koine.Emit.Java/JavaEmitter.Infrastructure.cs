@@ -176,7 +176,7 @@ public sealed partial class JavaEmitter
         }
 
         sb.Append("}\n");
-        return TypeFile(context, className, sb.ToString());
+        return TypeFile(context, className, sb.ToString(), JavaLayer.Infrastructure);
     }
 
     /// <summary>
@@ -287,7 +287,7 @@ public sealed partial class JavaEmitter
         sb.Append(Indent).Append("}\n");
 
         sb.Append("}\n");
-        return TypeFile(context, className, sb.ToString());
+        return TypeFile(context, className, sb.ToString(), JavaLayer.Infrastructure);
     }
 
     /// <summary>
@@ -373,7 +373,7 @@ public sealed partial class JavaEmitter
         sb.Append(Indent).Append("}\n");
 
         sb.Append("}\n");
-        return TypeFile(context, className, sb.ToString());
+        return TypeFile(context, className, sb.ToString(), JavaLayer.Infrastructure);
     }
 
     /// <summary>Writes the <c>@Override</c> annotation at member indentation.</summary>
