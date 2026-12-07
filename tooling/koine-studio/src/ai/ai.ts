@@ -24,6 +24,9 @@ import type { EditSession } from '@/ai/editSession';
 export interface ChatToolCall {
   /** The per-turn call id from ai.ts's ToolCallStart/End (1, 2, …) — the card correlation key. */
   readonly id: number;
+  /** The ACP agent's own `toolCallId` (#2123), when an agent session opened this card: what a
+   *  `tool_call_update` finds its card by. Absent on the legacy tool loop's cards. */
+  readonly acpId?: string;
   readonly name: string;
   /** The raw argsJson the model produced (pretty-printed at render time, like the card's dataset.args). */
   readonly args: string;

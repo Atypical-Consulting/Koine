@@ -47,6 +47,9 @@ export interface ChangeSetFileState {
 export interface ChatStreamingTurn {
   /** The streamed text so far. Reset when a tool call starts — that text was a "thinking" preamble. */
   readonly text: string;
+  /** An ACP agent's streamed reasoning (`agent_thought_chunk`, #2123) — a channel of its own, rendered
+   *  apart from the reply and never committed. Absent until the first thought arrives. */
+  readonly thought?: string;
   readonly toolCalls: readonly ChatToolCall[];
   /**
    * A stable per-turn id (#1286), assigned by `startChatTurn` from the slice's monotonic
@@ -137,6 +140,9 @@ export interface ChatSlice {
   abortChatTurn(opts: { rollbackUserTurn: boolean }): void;
   /** Accumulate a streamed text delta onto the live turn; no-op when no turn is streaming. */
   appendStreamingText(delta: string): void;
+  /** Replace the live turn with `fn(turn)` — the ACP session-update reducer's entry (#2123); no-op
+   *  when no turn is streaming. */
+  updateChatTurn(fn: (turn: ChatStreamingTurn) => ChatStreamingTurn): void;
   /**
    * Open a pending tool-call card on the live turn. Also clears the accumulated text — anything
    * streamed before a tool call was a "thinking" preamble, and the imperative panel cleared it so
@@ -301,6 +307,11 @@ export function createChatSlice(
       const chat = get().chat;
       if (!chat.turn) return;
       set({ chat: { ...chat, turn: { ...chat.turn, text: chat.turn.text + delta } } });
+    },
+    updateChatTurn: (fn) => {
+      const chat = get().chat;
+      if (!chat.turn) return;
+      set({ chat: { ...chat, turn: fn(chat.turn) } });
     },
     startToolCall: (call) => {
       const chat = get().chat;
