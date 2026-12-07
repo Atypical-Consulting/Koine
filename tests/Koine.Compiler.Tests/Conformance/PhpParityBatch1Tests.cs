@@ -112,4 +112,29 @@ public class PhpParityBatch1Tests
             """);
         TypeChecks(files);
     }
+
+    // #2132
+    [Fact]
+    public async Task Spec_call_inside_an_expression_calls_the_context_specifications_class()
+    {
+        var files = Emit("""
+            context Sales {
+              value Order { lineCount: Int  total: Int }
+              spec IsLarge on Order = lineCount > 10 || total > 1000
+              service OrderRouting {
+                operation prio(o: Order): Bool = o.IsLarge()
+              }
+            }
+            """);
+        var text = Render(files);
+        text.ShouldNotContain("unsupported call");
+        text.ShouldContain("SalesSpecifications::isLarge($o)");
+        await Snapshot.Match(text, "Snapshots");
+        RunDriver(files, """
+            $svc = new Koine\Sales\Services\OrderRouting();
+            if ($svc->prio(new Koine\Sales\ValueObjects\Order(20, 1)) !== true) { fwrite(STDERR, "large not detected\n"); exit(1); }
+            if ($svc->prio(new Koine\Sales\ValueObjects\Order(1, 1)) !== false) { fwrite(STDERR, "small flagged\n"); exit(1); }
+            """);
+        TypeChecks(files);
+    }
 }

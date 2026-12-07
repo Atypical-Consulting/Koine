@@ -400,6 +400,12 @@ public sealed partial class PhpEmitter
                 }
             }
 
+            // The per-context `<Ctx>Specifications` class (#2132), referenced by spec calls in expressions.
+            if (ctx.Specs.Count > 0 || ctx.Types.OfType<AggregateDecl>().Any(a => a.Specs.Count > 0))
+            {
+                Add(ctx.Name, KindFolder.Specifications, PhpNaming.ToPascalCase(ctx.Name) + "Specifications");
+            }
+
             // Aggregate repository interfaces (named <Root>Repository).
             foreach (AggregateDecl agg in ctx.Types.OfType<AggregateDecl>())
             {
