@@ -1,4 +1,4 @@
-// The browser host's `CollabTransport` (issue #1810, ADR 0026): a co-editing session carried over the
+// The browser host's `CollabTransport` (issue #1810, ADR 0028): a co-editing session carried over the
 // tab's native `WebSocket` to a relay — `koine collab-relay`, or anything speaking the same dialect.
 //
 // A sandboxed tab cannot open the TCP socket the desktop broker speaks (ADR 0016), so this is the
@@ -145,8 +145,12 @@ export class WebSocketCollabTransport implements CollabTransport {
   private joinCb?: (peer: CollabParticipant) => void;
   private leaveCb?: (participantId: string) => void;
 
+  /**
+   * @param relayUrl read on every `start`, so a relay edited in Settings is the one the next session (or
+   *   reconnect) dials, while a live session keeps the socket it already has.
+   */
   constructor(
-    private readonly relayUrl: string,
+    private readonly relayUrl: () => string,
     private readonly openSocket: OpenSocket = (url) => new WebSocket(url),
   ) {}
 
@@ -177,7 +181,7 @@ export class WebSocketCollabTransport implements CollabTransport {
     let url: URL | null;
     let hello: Record<string, unknown>;
     if (request.mode === 'create') {
-      url = parseWebSocketRelayUrl(this.relayUrl);
+      url = parseWebSocketRelayUrl(this.relayUrl());
       if (!url) throw new Error('The collaboration relay must be a wss:// URL (ws:// only on this machine).');
       hello = { type: 'create', identity: request.identity };
     } else {

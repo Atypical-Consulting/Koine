@@ -27,10 +27,11 @@ public sealed class CollabRelayHostTests : IAsyncDisposable
     {
     }
 
-    private CollabRelayHostTests(CollabRelay relay)
+    private CollabRelayHostTests(CollabRelay relay, string[]? allowedHosts = null, string[]? allowedOrigins = null)
     {
         _host = new HostBuilder()
-            .ConfigureWebHost(w => w.UseTestServer().Configure(app => CollabRelayHost.Map(app, relay, loopbackOnly: true)))
+            .ConfigureWebHost(w => w.UseTestServer().Configure(app =>
+                CollabRelayHost.Map(app, relay, loopbackOnly: true, allowedHosts, allowedOrigins)))
             .Build();
         _host.Start();
         _ct = new CancellationTokenSource(TimeSpan.FromSeconds(30)).Token;
@@ -42,8 +43,16 @@ public sealed class CollabRelayHostTests : IAsyncDisposable
         _host.Dispose();
     }
 
-    private Task<WebSocket> ConnectAsync() =>
-        _host.GetTestServer().CreateWebSocketClient().ConnectAsync(new Uri("ws://localhost/collab"), _ct);
+    private Task<WebSocket> ConnectAsync(string host = "localhost", string? origin = null)
+    {
+        var client = _host.GetTestServer().CreateWebSocketClient();
+        if (origin is not null)
+        {
+            client.ConfigureRequest = r => r.Headers.Origin = origin;
+        }
+
+        return client.ConnectAsync(new Uri($"ws://{host}/collab"), _ct);
+    }
 
     private Task SendAsync(WebSocket ws, string json) =>
         ws.SendAsync(Encoding.UTF8.GetBytes(json), WebSocketMessageType.Text, true, _ct);
@@ -208,4 +217,48 @@ public sealed class CollabRelayHostTests : IAsyncDisposable
     [Fact]
     public async Task A_non_loopback_bind_without_a_certificate_is_refused() =>
         (await CollabRelayHost.RunAsync("0.0.0.0", 0, null, null)).ShouldBe(1);
+
+    [Fact]
+    public async Task A_forged_non_loopback_Host_is_forbidden_unless_allowed()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/collab");
+        request.Headers.Host = "evil.example";
+        (await _host.GetTestServer().CreateClient().SendAsync(request, _ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        await using var proxied = new CollabRelayHostTests(new CollabRelay(), allowedHosts: ["relay.example"]);
+        var ws = await proxied.ConnectAsync(host: "relay.example");
+        await proxied.SendAsync(ws, $$"""{"type":"create","identity":{{Ada}}}""");
+        await proxied.ExpectAsync(ws, "admitted");
+    }
+
+    [Fact]
+    public async Task A_page_from_another_origin_cannot_open_a_socket_unless_allowed()
+    {
+        await Should.ThrowAsync<Exception>(() => ConnectAsync(origin: "https://evil.example"));
+        (await ConnectAsync(origin: "http://127.0.0.1:5173")).State.ShouldBe(WebSocketState.Open);
+
+        await using var hosted = new CollabRelayHostTests(new CollabRelay(), allowedOrigins: ["https://studio.example"]);
+        (await hosted.ConnectAsync(origin: "https://studio.example")).State.ShouldBe(WebSocketState.Open);
+    }
+
+    [Fact]
+    public async Task A_connection_past_the_cap_is_closed_with_a_policy_violation()
+    {
+        await using var small = new CollabRelayHostTests(new CollabRelay(maxConnections: 2));
+        await small.ConnectAsync();
+        await small.ConnectAsync();
+
+        var extra = await small.ConnectAsync();
+
+        (await small.ReceiveAsync(extra)).ShouldBeNull();
+        extra.CloseStatus.ShouldBe(WebSocketCloseStatus.PolicyViolation);
+    }
+
+    [Theory]
+    [InlineData("localhost", "127.0.0.1")]
+    [InlineData("::1", "[::1]")]
+    [InlineData("[::1]", "[::1]")]
+    [InlineData("127.0.0.1", "127.0.0.1")]
+    public void The_bind_host_is_shaped_for_Kestrel(string host, string expected) =>
+        CollabRelayHost.BindHost(host).ShouldBe(expected);
 }

@@ -106,6 +106,7 @@ public class CliProgramTests
     [InlineData("init")]
     [InlineData("watch")]
     [InlineData("mcp")]
+    [InlineData("collab-relay")]
     public void Per_command_help_exits_zero_with_a_focused_usage_block(string command)
     {
         var (code, stdout, _) = Run(command, "--help");
@@ -114,6 +115,16 @@ public class CliProgramTests
         stdout.ShouldContain($"koine {command}");
         stdout.ShouldContain("USAGE:");
         stdout.ShouldContain("EXAMPLES:");
+    }
+
+    [Fact]
+    public void Collab_relay_refuses_a_network_bind_without_a_certificate()
+    {
+        // Issue #1810: the --host flag reaches the relay, which will not serve plaintext off loopback.
+        var (code, _, stderr) = Run("collab-relay", "--host", "0.0.0.0");
+
+        code.ShouldBe(1);
+        stderr.ShouldContain("--cert");
     }
 
     [Fact]

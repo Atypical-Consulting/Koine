@@ -1,4 +1,4 @@
-// The pure session broker behind `koine collab-relay` (issue #1810, ADR 0026).
+// The pure session broker behind `koine collab-relay` (issue #1810, ADR 0028).
 //
 // A line-for-line port of the `Broker` in `tooling/koine-studio/src-tauri/src/collab.rs`, whose
 // behaviour is in turn pinned by the TypeScript reference broker (`src/host/collabTransport.ts`). It
@@ -187,10 +187,6 @@ internal sealed class CollabRelayBroker
         _sessions.Remove(session);
         return new Departure(deliveries, true, session.Members.Select(m => m.Id).ToList());
     }
-
-    /// <summary>Members currently in the session <paramref name="secret"/> names (0 when there is none).</summary>
-    public int MemberCount(string secret) =>
-        _sessions.FirstOrDefault(s => CollabFrames.SecretsMatch(secret, s.Secret))?.Members.Count ?? 0;
 
     private Session? FindMemberSession(long member) =>
         _sessions.FirstOrDefault(s => s.Members.Any(m => m.Id == member));

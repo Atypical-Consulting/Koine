@@ -6,7 +6,7 @@ using Spectre.Console.Cli;
 namespace Koine.Cli.Commands;
 
 /// <summary>
-/// <c>koine collab-relay</c> (issue #1810, ADR 0026): runs the WebSocket relay a Koine Studio browser tab
+/// <c>koine collab-relay</c> (issue #1810, ADR 0028): runs the WebSocket relay a Koine Studio browser tab
 /// dials to create or join a live co-editing session. Set Studio's <c>collab.relayUrl</c> to the printed
 /// <c>ws(s)://…/collab</c> URL. Loopback by default; a network-reachable bind requires <c>--cert</c> so the
 /// relay serves <c>wss://</c>, or keep it on loopback behind a TLS-terminating proxy.
@@ -30,11 +30,20 @@ internal sealed class CollabRelayCommand : AsyncCommand<CollabRelayCommand.Setti
         [CommandOption("--cert-password <PASSWORD>")]
         [Description("Password for the --cert file, if it has one.")]
         public string? CertPassword { get; init; }
+
+        [CommandOption("--allowed-host <HOST>")]
+        [Description("Public host name a TLS-terminating proxy forwards (loopback bind only; repeatable).")]
+        public string[] AllowedHosts { get; init; } = [];
+
+        [CommandOption("--allowed-origin <ORIGIN>")]
+        [Description("Web origin Studio is served from, e.g. https://studio.example (loopback bind only; repeatable).")]
+        public string[] AllowedOrigins { get; init; } = [];
     }
 
     public override Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         var host = string.IsNullOrWhiteSpace(settings.Host) ? HttpHost.DefaultHost : settings.Host;
-        return CollabRelayHost.RunAsync(host, settings.Port, settings.Cert, settings.CertPassword);
+        return CollabRelayHost.RunAsync(
+            host, settings.Port, settings.Cert, settings.CertPassword, settings.AllowedHosts, settings.AllowedOrigins);
     }
 }

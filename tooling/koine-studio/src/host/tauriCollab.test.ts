@@ -31,6 +31,7 @@ vi.mock('@/settings/persistence', async (importOriginal) => {
 import { TauriPlatform } from '@/host/tauri';
 import { BrowserPlatform } from '@/host/browser';
 import { WebSocketCollabTransport } from '@/host/browser/webSocketCollab';
+import { loadSettings, saveSettings } from '@/settings/persistence';
 
 const ADA: CollabParticipant = { id: 'ada', displayName: 'Ada', color: '#e8637c' };
 const GRACE: CollabParticipant = { id: 'grace', displayName: 'Grace', color: '#54b8a0' };
@@ -140,6 +141,16 @@ describe('Platform.canCollaborate once the broker has shipped (#481 Task 5)', ()
   ])('stays false in a browser tab with %s as the relay', (_, collabRelayUrl) => {
     settingsOverride.current = { collabRelayUrl };
     const browser: Platform = new BrowserPlatform();
+    expect(browser.canCollaborate).toBe(false);
+    expect(browser.createCollabTransport).toBeUndefined();
+  });
+
+  it('reads the relay from persisted settings, live', () => {
+    settingsOverride.current = {};
+    const browser: Platform = new BrowserPlatform();
+    saveSettings({ ...loadSettings(), collabRelayUrl: 'wss://relay.example/collab' });
+    expect(browser.canCollaborate).toBe(true);
+    saveSettings({ ...loadSettings(), collabRelayUrl: '' });
     expect(browser.canCollaborate).toBe(false);
     expect(browser.createCollabTransport).toBeUndefined();
   });

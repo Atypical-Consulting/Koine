@@ -47,7 +47,8 @@ class FakeSocket {
 
 function harness() {
   const sockets: FakeSocket[] = [];
-  const transport = new WebSocketCollabTransport(RELAY, (url) => {
+  let relay = RELAY;
+  const transport = new WebSocketCollabTransport(() => relay, (url) => {
     const s = new FakeSocket(url);
     sockets.push(s);
     return s as unknown as WebSocket;
@@ -65,7 +66,10 @@ function harness() {
   transport.onPeerJoin((p) => got.joins.push(p.id));
   transport.onPeerLeave((id) => got.leaves.push(id));
   const last = (): FakeSocket => sockets[sockets.length - 1];
-  return { transport, sockets, got, last };
+  const setRelay = (url: string): void => {
+    relay = url;
+  };
+  return { transport, sockets, got, last, setRelay };
 }
 
 /** Start a session and answer it as the relay would. */
@@ -132,14 +136,40 @@ describe('WebSocketCollabTransport', () => {
     h.last().push({ type: 'rejected', reason: 'unknown or expired collaboration session token' });
 
     await expect(started).rejects.toThrow('unknown or expired collaboration session token');
-    await expect(h.transport.start({ mode: 'join', token: 'garbage', identity: BOB })).rejects.not.toThrow(SECRET);
+    // A token that carries the secret but is refused must not echo it back.
+    await expect(
+      h.transport.start({ mode: 'join', token: `ws://example.com/collab#${SECRET}`, identity: BOB }),
+    ).rejects.not.toThrow(SECRET);
   });
 
   it('rejects a create whose relay URL is not a WebSocket relay', async () => {
-    const t = new WebSocketCollabTransport('host:4321/key', () => {
+    const t = new WebSocketCollabTransport(() => 'host:4321/key', () => {
       throw new Error('must not dial');
     });
     await expect(t.start({ mode: 'create', identity: ADA })).rejects.toThrow(/wss:\/\//);
+  });
+
+  it('rejects when the relay hangs up before admitting', async () => {
+    const h = harness();
+    const started = h.transport.start({ mode: 'create', identity: ADA });
+    h.last().drop();
+    await expect(started).rejects.toThrow(/Could not reach the collaboration relay at relay\.example/);
+  });
+
+  it('rejects a create admitted without a valid secret', async () => {
+    const h = harness();
+    const started = h.transport.start({ mode: 'create', identity: ADA });
+    h.last().open();
+    h.last().push({ type: 'admitted', sessionId: 's', authority: true, self: ADA });
+    await expect(started).rejects.toThrow(/without a token/);
+  });
+
+  it('dials the relay configured at start time, not at construction', async () => {
+    const h = harness();
+    h.setRelay('wss://other.example/collab');
+    const { info, socket } = await admit(h, 'create', true);
+    expect(socket.url).toBe('wss://other.example/collab');
+    expect(info.token).toBe(`wss://other.example/collab#${SECRET}`);
   });
 
   it('times out an admission that never comes', async () => {
@@ -202,9 +232,14 @@ describe('WebSocketCollabTransport', () => {
   it('sends base64 updates and presence, and a restart only as the authority', async () => {
     const joiner = harness();
     const { socket: joinSocket } = await admit(joiner, 'join', false);
+    const presence = { participantId: 'bob', displayName: 'Bob', color: 'teal', cursor: 2, selection: [{ from: 0, to: 2 }] };
     await joiner.transport.send(Uint8Array.of(1, 2, 3));
     await joiner.transport.sendRestart(Uint8Array.of(9));
-    expect(joinSocket.sent.slice(1)).toEqual([{ type: 'update', update: 'AQID' }]);
+    await joiner.transport.sendPresence(presence);
+    expect(joinSocket.sent.slice(1)).toEqual([
+      { type: 'update', update: 'AQID' },
+      { type: 'presence', presence },
+    ]);
 
     const creator = harness();
     const { socket } = await admit(creator, 'create', true);

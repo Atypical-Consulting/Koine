@@ -159,6 +159,17 @@ public class CollabRelayBrokerTests
     }
 
     [Fact]
+    public void Null_and_inverted_selection_ranges_are_dropped_before_fan_out()
+    {
+        var (broker, creator) = WithSession();
+        broker.Join(creator.Secret, P("bob"), out var bob);
+
+        var deliveries = broker.Presence(bob!.Member, new Presence("bob", "Name bob", "teal", 0, [null!, new CollabRange(9, 1), new CollabRange(2, 3)]));
+
+        ((ServerFrame.PresenceFrame)deliveries.Single().Frame).Presence.Selection.ShouldBe([new CollabRange(2, 3)]);
+    }
+
+    [Fact]
     public void A_joiner_leaving_notifies_the_rest_and_keeps_the_session()
     {
         var (broker, creator) = WithSession();
@@ -168,7 +179,8 @@ public class CollabRelayBrokerTests
 
         departure.SessionClosed.ShouldBeFalse();
         departure.Deliveries.ShouldBe([new Delivery(creator.Member, new ServerFrame.PeerLeaveFrame("bob"))]);
-        broker.MemberCount(creator.Secret).ShouldBe(1);
+        broker.Join(creator.Secret, P("cy"), out var cy).ShouldBeNull();
+        cy!.Deliveries.Count(d => d.Member == cy.Member).ShouldBe(1); // only Ada is replayed: Bob is gone
     }
 
     [Fact]

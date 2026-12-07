@@ -428,12 +428,15 @@ live co-editing session itself, so it needs something to dial: start the relay, 
 
 ```bash
 koine collab-relay                         # loopback only: prints [koine-collab-relay] ws://127.0.0.1:<port>/collab
-koine collab-relay --port 7420             # a fixed port (put a TLS-terminating proxy in front to share it)
+koine collab-relay --port 7420 --allowed-host relay.example --allowed-origin https://studio.example
+                                           # behind a TLS-terminating proxy that serves wss://relay.example
 koine collab-relay --host 0.0.0.0 --port 443 --cert relay.pfx --cert-password …   # serve wss:// directly
 ```
 
 A relay reachable from the network must speak `wss://`: binding a non-loopback address without `--cert`
-is refused. The relay reads every session it carries in the clear (models, names, cursors), so run it
+is refused. A loopback relay only answers loopback hosts and pages, which keeps other websites you visit
+from opening sockets on it; behind a proxy, name the public host with `--allowed-host` and the page Studio
+is served from with `--allowed-origin`. The relay reads every session it carries in the clear (models, names, cursors), so run it
 somewhere you trust; anyone holding a session token can edit that model. The design and its threat model
 are in [ADR 0028](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0028-browser-collaboration-over-a-websocket-relay-hosted-by-the-koine-cli.md).
 

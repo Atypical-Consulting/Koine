@@ -54,11 +54,15 @@ We will:
   display name refused; identities and colour syntax validated; presence clamped and re-stamped from
   the admitted identity; fan-out never echoes the sender; `restart` fanned out only from the authority;
   the session ends when the authority leaves. The same limits apply (8 MiB message, 16 members, 8
-  sessions, plus 128 connections and a 10 s handshake deadline), and each peer has a bounded outbound
-  queue that disconnects it on overflow (ADR 0018).
+  sessions, plus 128 connections and a 10 s handshake deadline), and each peer has an outbound queue
+  bounded by size (4 MiB, a frame always admitted to an empty queue) with a 10 s send deadline that
+  disconnects it on overflow or stall (ADR 0018).
 * **Be loopback-first and never plaintext on a network.** A loopback bind serves `ws://` (local use, or
-  behind a TLS-terminating proxy on the same machine) with a loopback Host-header guard against DNS
-  rebinding. A non-loopback bind without `--cert` is refused; with one, Kestrel serves `wss://`.
+  behind a TLS-terminating proxy on the same machine) with a Host guard against DNS rebinding and an
+  Origin guard against a drive-by page opening sockets (CORS does not cover WebSockets): only loopback
+  hosts and pages pass, plus what `--allowed-host` (a proxy's public name) and `--allowed-origin` (the
+  page Studio is served from) add. A non-loopback bind without `--cert` is refused; with one, Kestrel
+  serves `wss://`.
 * **Use the URL fragment for the secret.** The relay mints a 128-bit CSPRNG secret on `create` and
   returns it only to the creator; the join token is `<relay url>#<secret>`. A fragment is never sent in
   an HTTP request, so the secret appears in no request line, proxy log or `Referer` — it travels only
@@ -89,7 +93,8 @@ A stranger without the secret, who cannot join, and cannot learn the secret from
 or compromised relay forging document authority or injecting oversized or CSS-escaping identities (the
 client re-asserts and validates). A token holder impersonating another participant (duplicate refusal,
 re-stamping). Cross-site WebSocket hijacking, because no ambient credential exists — no cookie is ever
-consulted; the secret is the only key. DNS rebinding against a loopback relay (the Host guard).
+consulted; the secret is the only key. DNS rebinding and drive-by pages against a loopback relay (the
+Host and Origin guards).
 
 **What this does NOT protect against, stated plainly:**
 

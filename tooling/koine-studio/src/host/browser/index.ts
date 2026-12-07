@@ -48,7 +48,7 @@ export class BrowserPlatform implements Platform {
   readonly canHostAgents = false;
 
   // A tab can neither listen as a server nor open the TCP socket the desktop broker speaks, so it
-  // collaborates only through a WebSocket relay (`koine collab-relay`, #1810, ADR 0026): true iff
+  // collaborates only through a WebSocket relay (`koine collab-relay`, #1810, ADR 0028): true iff
   // `collab.relayUrl` is a `wss://` URL (or `ws://` to this machine). Read live, so editing the setting
   // takes effect without a reload; `createCollabTransport` exists iff this is true (the Platform
   // convention), and otherwise the gate renders its placeholder (src/collab/CollabGate.tsx).
@@ -57,8 +57,9 @@ export class BrowserPlatform implements Platform {
   }
 
   get createCollabTransport(): (() => CollabTransport) | undefined {
-    const relayUrl = loadSettings().collabRelayUrl;
-    return parseWebSocketRelayUrl(relayUrl) ? () => new WebSocketCollabTransport(relayUrl) : undefined;
+    return this.canCollaborate
+      ? () => new WebSocketCollabTransport(() => loadSettings().collabRelayUrl)
+      : undefined;
   }
   // Executed mode (#236) emits, compiles and RUNS the model's code in a sandbox child process (ADR
   // 0011) — a tab has none to spawn, so the in-process WASM backend can only interpret. The panel hides

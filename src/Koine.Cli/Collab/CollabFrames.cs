@@ -1,4 +1,4 @@
-// The WebSocket dialect of Koine Studio's collaboration wire (issue #1810, ADR 0026).
+// The WebSocket dialect of Koine Studio's collaboration wire (issue #1810, ADR 0028).
 //
 // The vocabulary is the one `tooling/koine-studio/src-tauri/src/collab.rs` speaks over TCP — the same
 // `type` tags and camelCase fields, so a frame reads the same on either transport — with ONE deliberate
@@ -127,14 +127,8 @@ internal static class CollabFrames
     /// <summary>Serialize a relay frame to its JSON text.</summary>
     public static string Serialize(ServerFrame frame) => JsonSerializer.Serialize(frame, Options);
 
-    /// <summary>Serialize a client frame (used by tests and any C# client).</summary>
-    public static string Serialize(ClientFrame frame) => JsonSerializer.Serialize(frame, Options);
-
     /// <summary>Parse one client message; <c>null</c> for anything malformed or of an unknown type.</summary>
     public static ClientFrame? TryParseClient(string json) => TryParse<ClientFrame>(json);
-
-    /// <summary>Parse one relay message; <c>null</c> for anything malformed or of an unknown type.</summary>
-    public static ServerFrame? TryParseServer(string json) => TryParse<ServerFrame>(json);
 
     private static T? TryParse<T>(string json)
         where T : class
@@ -184,7 +178,8 @@ internal static class CollabFrames
             identity.DisplayName,
             identity.Color,
             presence.Cursor,
-            (presence.Selection ?? []).Take(CollabLimits.MaxSelectionRanges).ToArray());
+            // Collection elements escape RespectNullableAnnotations, so a null or inverted range is dropped here.
+            (presence.Selection ?? []).Where(r => r is not null && r.From <= r.To).Take(CollabLimits.MaxSelectionRanges).ToArray());
 
     /// <summary>128 bits from the OS CSPRNG, lowercase hex — the one credential guarding edit access.</summary>
     public static string NewSecret() =>

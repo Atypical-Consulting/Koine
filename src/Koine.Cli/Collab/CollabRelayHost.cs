@@ -1,4 +1,4 @@
-// `koine collab-relay`: the WebSocket relay a Koine Studio browser tab dials (issue #1810, ADR 0026).
+// `koine collab-relay`: the WebSocket relay a Koine Studio browser tab dials (issue #1810, ADR 0028).
 //
 // The broker decides what goes where (`CollabRelayBroker`); this file only moves frames. It is hosted on
 // Kestrel — the same ASP.NET Core host `koine mcp --http` already ships — so it adds no package. One
@@ -36,17 +36,33 @@ internal static class CollabRelayHost
     public const string EndpointLogPrefix = "[koine-collab-relay] ";
 
     /// <summary>
-    /// Map the relay onto <paramref name="app"/>: a loopback Host-header guard (DNS rebinding) when
-    /// <paramref name="loopbackOnly"/>, WebSockets, and the <see cref="Path"/> endpoint. Shared by
+    /// Map the relay onto <paramref name="app"/>: on a loopback bind, a Host guard (DNS rebinding) and an
+    /// Origin guard (a drive-by page opening sockets — CORS does not cover WebSockets), then WebSockets and
+    /// the <see cref="Path"/> endpoint. <paramref name="allowedHosts"/> admits a TLS-terminating proxy's
+    /// public name; <paramref name="allowedOrigins"/> admits the page Studio is served from. Shared by
     /// <see cref="RunAsync"/> and the in-process tests.
     /// </summary>
-    public static void Map(IApplicationBuilder app, CollabRelay relay, bool loopbackOnly)
+    public static void Map(
+        IApplicationBuilder app,
+        CollabRelay relay,
+        bool loopbackOnly,
+        IReadOnlyCollection<string>? allowedHosts = null,
+        IReadOnlyCollection<string>? allowedOrigins = null)
     {
         if (loopbackOnly)
         {
+            var hosts = new HashSet<string>(allowedHosts ?? [], StringComparer.OrdinalIgnoreCase);
+            var origins = new HashSet<string>((allowedOrigins ?? []).Select(o => o.TrimEnd('/')), StringComparer.OrdinalIgnoreCase);
             app.Use(async (ctx, next) =>
             {
-                if (!HttpHost.IsLoopbackHost(ctx.Request.Host.Host))
+                var host = ctx.Request.Host.Host;
+                var origin = ctx.Request.Headers.Origin.ToString();
+                var hostOk = HttpHost.IsLoopbackHost(host) || hosts.Contains(host);
+                // No Origin: not a browser page. Otherwise it must be a loopback page or an allowed one.
+                var originOk = origin.Length == 0
+                    || origins.Contains(origin)
+                    || (Uri.TryCreate(origin, UriKind.Absolute, out var o) && HttpHost.IsLoopbackHost(o.Host));
+                if (!hostOk || !originOk)
                 {
                     ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
                     return;
@@ -74,7 +90,13 @@ internal static class CollabRelayHost
     /// Bind, announce <c>ws(s)://HOST:PORT/collab</c> on stderr, and serve until Ctrl+C. Returns 1 for an
     /// out-of-range port, a non-loopback bind without a certificate, or an unreadable certificate.
     /// </summary>
-    public static async Task<int> RunAsync(string host, int port, string? certPath, string? certPassword)
+    public static async Task<int> RunAsync(
+        string host,
+        int port,
+        string? certPath,
+        string? certPassword,
+        IReadOnlyCollection<string>? allowedHosts = null,
+        IReadOnlyCollection<string>? allowedOrigins = null)
     {
         if (!HttpHost.IsValidPort(port))
         {
@@ -117,16 +139,41 @@ internal static class CollabRelayHost
 
         var app = builder.Build();
         app.Urls.Clear();
-        app.Urls.Add($"{(certificate is null ? "http" : "https")}://{host}:{port}");
-        Map(app, new CollabRelay(), loopbackOnly);
+        app.Urls.Add($"{(certificate is null ? "http" : "https")}://{BindHost(host)}:{port}");
+        Map(app, new CollabRelay(), loopbackOnly, allowedHosts, allowedOrigins);
 
-        await app.StartAsync();
+        try
+        {
+            await app.StartAsync();
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or System.Net.Sockets.SocketException)
+        {
+            // A port in use or an unbindable address is a usage error, not a crash.
+            await Console.Error.WriteLineAsync($"error: could not start the collaboration relay on {host}:{port}: {e.Message}");
+            return 1;
+        }
+
         // After Start, so a `--port 0` bind reports the real port.
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
         var endpoint = (address.StartsWith("https", StringComparison.Ordinal) ? "wss" : "ws") + address[address.IndexOf(':')..];
         await Console.Error.WriteLineAsync(EndpointLogPrefix + endpoint.TrimEnd('/') + Path);
         await app.WaitForShutdownAsync();
         return 0;
+    }
+
+    /// <summary>
+    /// The host as Kestrel's URL wants it: <c>localhost</c> becomes <c>127.0.0.1</c> (Kestrel refuses an
+    /// OS-assigned port on <c>localhost</c>) and a bare IPv6 literal is bracketed.
+    /// </summary>
+    internal static string BindHost(string host)
+    {
+        var trimmed = host.Trim();
+        if (trimmed.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return "127.0.0.1";
+        }
+
+        return trimmed.Contains(':') && !trimmed.StartsWith('[') ? $"[{trimmed}]" : trimmed;
     }
 }
 
@@ -139,22 +186,33 @@ internal sealed class CollabRelay
     /// <summary>Live WebSocket connections one relay will hold (16 members × 8 sessions).</summary>
     public const int MaxConnections = 128;
 
-    /// <summary>Queued outbound messages per peer before it is judged too slow and disconnected.</summary>
-    public const int OutboundCapacity = 1024;
+    /// <summary>
+    /// Outbound backlog per peer, in characters, before it is judged too slow and disconnected — the
+    /// <c>MAX_OUTBOUND_BACKLOG_BYTES</c> of collab.rs (ADR 0018). A frame is always admitted to an EMPTY
+    /// queue, so one legitimately large snapshot still gets through.
+    /// </summary>
+    public const long MaxBacklogChars = 4 * 1024 * 1024;
+
+    /// <summary>A send that has not completed by then aborts the socket (collab.rs <c>WRITE_TIMEOUT</c>).</summary>
+    public static readonly TimeSpan WriteTimeout = TimeSpan.FromSeconds(10);
 
     private readonly object _gate = new();
     private readonly CollabRelayBroker _broker = new();
     private readonly ConcurrentDictionary<long, Connection> _connections = new();
     private readonly TimeSpan _handshakeTimeout;
+    private readonly int _maxConnections;
     private int _live;
 
-    public CollabRelay(TimeSpan? handshakeTimeout = null) =>
+    public CollabRelay(TimeSpan? handshakeTimeout = null, int maxConnections = MaxConnections)
+    {
         _handshakeTimeout = handshakeTimeout ?? TimeSpan.FromSeconds(10);
+        _maxConnections = maxConnections;
+    }
 
     /// <summary>Serve one accepted WebSocket until it closes.</summary>
     public async Task ServeAsync(WebSocket socket, CancellationToken aborted)
     {
-        if (Interlocked.Increment(ref _live) > MaxConnections)
+        if (Interlocked.Increment(ref _live) > _maxConnections)
         {
             Interlocked.Decrement(ref _live);
             await CloseQuietly(socket, WebSocketCloseStatus.PolicyViolation, "relay is at capacity");
@@ -336,17 +394,32 @@ internal sealed class CollabRelay
     /// <summary>One peer: its socket and the single writer that owns sending on it.</summary>
     private sealed class Connection(WebSocket socket)
     {
-        private readonly Channel<string> _outbound = Channel.CreateBounded<string>(
-            new BoundedChannelOptions(OutboundCapacity) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
+        private readonly Channel<string> _outbound = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
+        private long _backlogChars;
 
         public WebSocket Socket { get; } = socket;
 
-        /// <summary>Queue a frame. A full queue means the peer cannot keep up: drop it, never block the room.</summary>
+        /// <summary>
+        /// Queue a frame, charged by size. Past <see cref="MaxBacklogChars"/> (unless the queue is empty) the
+        /// peer cannot keep up: drop it, never stall the room or let its backlog grow without bound.
+        /// </summary>
         public void Enqueue(ServerFrame frame)
         {
-            if (!_outbound.Writer.TryWrite(CollabFrames.Serialize(frame)) && _outbound.Writer.TryComplete())
+            var message = CollabFrames.Serialize(frame);
+            var pending = Interlocked.Read(ref _backlogChars);
+            if (pending > 0 && pending + message.Length > MaxBacklogChars)
             {
-                Socket.Abort();
+                if (_outbound.Writer.TryComplete())
+                {
+                    Socket.Abort();
+                }
+
+                return;
+            }
+
+            if (_outbound.Writer.TryWrite(message))
+            {
+                Interlocked.Add(ref _backlogChars, message.Length);
             }
         }
 
@@ -359,7 +432,11 @@ internal sealed class CollabRelay
             {
                 await foreach (var message in _outbound.Reader.ReadAllAsync(token))
                 {
-                    await Socket.SendAsync(Encoding.UTF8.GetBytes(message), WebSocketMessageType.Text, true, token);
+                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    deadline.CancelAfter(WriteTimeout);
+                    // A cancelled send aborts the socket, which is exactly what a stalled peer earns.
+                    await Socket.SendAsync(Encoding.UTF8.GetBytes(message), WebSocketMessageType.Text, true, deadline.Token);
+                    Interlocked.Add(ref _backlogChars, -message.Length);
                 }
 
                 await CloseQuietly(Socket, WebSocketCloseStatus.NormalClosure, "");
@@ -367,6 +444,7 @@ internal sealed class CollabRelay
             catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException)
             {
                 // The socket is gone; the reader side records the departure.
+                Socket.Abort();
             }
         }
     }
