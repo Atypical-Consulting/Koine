@@ -59,7 +59,7 @@ public sealed partial class KotlinEmitter : IEmitter
                     .Select(kv => kv.Key + "=" + kv.Value));
             return string.Join("|", GetType().FullName, "base=" + _options.BasePackage, "packages=" + map, "regexTimeout=" + _options.RegexMatchTimeoutMs,
                 "layerFirst=" + _options.LayerFirst, "archTest=" + _options.EmitArchTest,
-                "refOnly=" + _options.ReferenceOnly, "sourceMaps=" + _options.EmitSourceMaps);
+                "refOnly=" + _options.ReferenceOnly, "sourceMaps=" + _options.EmitSourceMaps, "app=" + _options.Application);
         }
     }
 
@@ -172,6 +172,12 @@ public sealed partial class KotlinEmitter : IEmitter
         // Anti-corruption-layer translator seams (R14.2): one interface per ACL relation carrying a mapping
         // block, in the DOWNSTREAM context. Model-wide, since the relations live on the context map.
         EmitAclTranslators(emit, model, files);
+
+        // The opt-in application layer (#2207, `--layers application`): handlers over the domain just emitted.
+        if (_options.Application)
+        {
+            EmitApplicationLayer(emit, model, files);
+        }
 
         // The timeout-bounded KoineRegex helper every `matches` guard calls (issue #2196), emitted only when
         // some file uses it so a regex-free model's output stays byte-identical.
