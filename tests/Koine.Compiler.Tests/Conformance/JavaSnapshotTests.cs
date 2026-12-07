@@ -319,6 +319,6 @@ public class JavaSnapshotTests
         var result = new KoineCompiler().Compile(DistinctByFixture, new JavaEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 }
