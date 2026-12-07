@@ -318,10 +318,6 @@ public sealed partial class PhpEmitter
             {
                 var pn = PhpNaming.EscapeIdentifier(PhpNaming.PropertyName(m.Name));
                 sb.Append(",\n").Append(Indent).Append(Indent).Append(typeMapper.Map(m.Type, translator.Context)).Append(" $").Append(pn);
-                if (m.Type.IsOptional)
-                {
-                    sb.Append(" = null");
-                }
             }
 
             sb.Append('\n').Append(Indent).Append("): self {\n");
