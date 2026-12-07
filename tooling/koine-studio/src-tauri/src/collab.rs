@@ -119,6 +119,12 @@ pub enum ClientFrame {
     Update {
         update: Vec<u8>,
     },
+    /// "Replica restarted" (#1806): the document authority compacted its CRDT replica and every other
+    /// participant must adopt the snapshot this carries. Opaque, like `Update`, but its own frame so a
+    /// restart can never be mistaken for an ordinary update. Fanned out only when the authority sent it.
+    Restart {
+        frame: Vec<u8>,
+    },
     Presence {
         presence: Presence,
     },
@@ -151,6 +157,9 @@ pub enum ServerFrame {
     },
     Update {
         update: Vec<u8>,
+    },
+    Restart {
+        frame: Vec<u8>,
     },
     Presence {
         presence: Presence,
@@ -364,6 +373,21 @@ impl Broker {
     pub fn update(&mut self, member: MemberId, update: Vec<u8>) -> Vec<Delivery> {
         self.fan_out(member, |_| ServerFrame::Update {
             update: update.clone(),
+        })
+    }
+
+    /// Fan a "replica restarted" frame out to every other participant — but only when the sender is
+    /// the session's document authority. Anyone holding the token could otherwise replace every other
+    /// participant's document with a snapshot of their choosing (mirrors `collabTransport.ts`).
+    pub fn restart(&mut self, member: MemberId, frame: Vec<u8>) -> Vec<Delivery> {
+        let is_authority = self
+            .find_member_session(member)
+            .is_some_and(|index| self.sessions[index].authority == member);
+        if !is_authority {
+            return Vec::new();
+        }
+        self.fan_out(member, |_| ServerFrame::Restart {
+            frame: frame.clone(),
         })
     }
 
@@ -724,7 +748,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// What a queued frame is charged against a member's backlog.
 ///
-/// Only `Update` carries a payload the sender chose the size of; every other frame is identity-sized
+/// Only `Update` and `Restart` carry a payload the sender chose the size of; every other frame is identity-sized
 /// and already bounded by `MAX_IDENTITY_FIELD_LEN`/`MAX_SELECTION_RANGES` on the way in. The flat
 /// overhead is what keeps a flood of small frames from being free to queue — it is a budget, not an
 /// attempt to predict the serialized size.
@@ -733,6 +757,7 @@ fn backlog_weight(frame: &ServerFrame) -> usize {
     const FRAME_OVERHEAD: usize = 512;
     match frame {
         ServerFrame::Update { update } => FRAME_OVERHEAD + update.len(),
+        ServerFrame::Restart { frame } => FRAME_OVERHEAD + frame.len(),
         _ => FRAME_OVERHEAD,
     }
 }
@@ -1063,6 +1088,10 @@ fn serve_connection(
                 let deliveries = lock(&hub.broker).update(member, update);
                 hub.dispatch(deliveries);
             }
+            Ok(Some(ClientFrame::Restart { frame })) => {
+                let deliveries = lock(&hub.broker).restart(member, frame);
+                hub.dispatch(deliveries);
+            }
             Ok(Some(ClientFrame::Presence { presence })) => {
                 let deliveries = lock(&hub.broker).presence(member, presence);
                 hub.dispatch(deliveries);
@@ -1087,6 +1116,11 @@ pub struct HostedSession {
 impl HostedSession {
     pub fn send_update(&self, update: Vec<u8>) {
         let deliveries = lock(&self.hub.broker).update(self.local_member, update);
+        self.hub.dispatch(deliveries);
+    }
+
+    pub fn send_restart(&self, frame: Vec<u8>) {
+        let deliveries = lock(&self.hub.broker).restart(self.local_member, frame);
         self.hub.dispatch(deliveries);
     }
 
@@ -1257,6 +1291,10 @@ pub struct RemoteSession {
 impl RemoteSession {
     pub fn send_update(&self, update: Vec<u8>) {
         self.send(&ClientFrame::Update { update });
+    }
+
+    pub fn send_restart(&self, frame: Vec<u8>) {
+        self.send(&ClientFrame::Restart { frame });
     }
 
     pub fn send_presence(&self, presence: Presence) {
@@ -1738,6 +1776,31 @@ mod tests {
     }
 
     #[test]
+    fn a_restart_from_the_authority_reaches_every_other_participant() {
+        let (mut broker, _, ada, joiners) = with_session(&["grace", "linus"]);
+
+        let deliveries = broker.restart(ada, vec![4, 5]);
+
+        let targets: Vec<MemberId> = deliveries.iter().map(|(m, _)| *m).collect();
+        assert_eq!(targets.len(), 2);
+        assert!(targets.contains(&joiners[0]) && targets.contains(&joiners[1]));
+        assert!(!targets.contains(&ada), "never echoed back to the sender");
+        assert!(deliveries
+            .iter()
+            .all(|(_, frame)| frame == &ServerFrame::Restart { frame: vec![4, 5] }));
+    }
+
+    #[test]
+    fn a_restart_from_a_joiner_is_dropped() {
+        let (mut broker, _, _, joiners) = with_session(&["grace"]);
+        assert!(
+            broker.restart(joiners[0], vec![1]).is_empty(),
+            "only the document authority may restart the replica"
+        );
+        assert!(broker.restart(9999, vec![1]).is_empty());
+    }
+
+    #[test]
     fn an_update_from_an_unknown_member_goes_nowhere() {
         let (mut broker, _, _, _) = with_session(&["grace"]);
         assert!(broker.update(9999, vec![1]).is_empty());
@@ -2145,6 +2208,14 @@ mod tests {
 
         guest.send_update(vec![1, 2]);
         assert_eq!(next(&host_rx), ServerFrame::Update { update: vec![1, 2] });
+
+        // The restart channel rides the same wire: the authority's reaches the joiner, and a joiner's
+        // never comes back — the next frame the host sees is the update sent after it.
+        hosted.send_restart(vec![3, 1]);
+        assert_eq!(next(&guest_rx), ServerFrame::Restart { frame: vec![3, 1] });
+        guest.send_restart(vec![6]);
+        guest.send_update(vec![5]);
+        assert_eq!(next(&host_rx), ServerFrame::Update { update: vec![5] });
     }
 
     #[test]
@@ -2578,6 +2649,10 @@ mod tests {
         assert_eq!(next(&guest_rx), ServerFrame::Update { update: vec![42] });
         guest.send_update(vec![43]);
         assert_eq!(next(&creator_rx), ServerFrame::Update { update: vec![43] });
+
+        // On a relay the authority is a remote connection too, so its restart crosses the socket.
+        creator.send_restart(vec![9]);
+        assert_eq!(next(&guest_rx), ServerFrame::Restart { frame: vec![9] });
     }
 
     #[test]

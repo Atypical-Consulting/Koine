@@ -26,9 +26,10 @@
 // host that cannot broker at all.
 import * as Y from 'yjs';
 import type { EditorView } from '@codemirror/view';
+import { ChangeSet, Text } from '@codemirror/state';
 import type { CollabParticipant, CollabPresence, CollabTransport } from '@/host/types';
 import { setRemotePresence, type PresenceSource } from '@/editor/presence';
-import { fromCrdt, sharedText, type CrdtBinding } from '@/editor/collab/crdtBinding';
+import { deltaToChanges, fromCrdt, sharedText, type CrdtBinding } from '@/editor/collab/crdtBinding';
 import {
   compactReplica,
   decodeRestart,
@@ -44,6 +45,23 @@ import {
  * Without it every inbound update is immediately rebroadcast and the session floods itself.
  */
 const REMOTE_ORIGIN = Symbol('koine.collab.remote');
+
+/**
+ * How many updates from a generation we have not adopted yet a peer queues (#2030). Past it the oldest
+ * is dropped and the peer asks for the restart again — the re-sent frame carries the authority's
+ * CURRENT replica, so whatever was dropped is in it.
+ */
+const MAX_FUTURE_UPDATES = 256;
+
+/** Default for {@link CollabSessionOptions.resyncIntervalMs} (#2030). */
+const DEFAULT_RESYNC_INTERVAL_MS = 1_000;
+
+/** A Yjs update that changes nothing: the body of a peer's resync request. */
+const EMPTY_UPDATE = Y.encodeStateAsUpdate(new Y.Doc());
+
+function isEmptyUpdate(update: Uint8Array): boolean {
+  return update.length === EMPTY_UPDATE.length && update.every((b, i) => b === EMPTY_UPDATE[i]);
+}
 
 /** How often the document authority checks whether the replica has outgrown its budget (#1806). */
 const DEFAULT_COMPACTION_INTERVAL_MS = 30_000;
@@ -61,6 +79,26 @@ function minimalChange(from: string, to: string): { from: number; to: number; in
     endTo--;
   }
   return { from: start, to: endFrom, insert: to.slice(start, endTo) };
+}
+
+/**
+ * Past this many logged ops a peer stops recording and falls back to the text-diff replay. The log is
+ * reset on every replica swap, so it only grows this large when the authority never compacts.
+ */
+const MAX_LOGGED_OPS = 20_000;
+
+/** One change to the shared text, as this peer saw it land (#2030). */
+interface LoggedOp {
+  /** The change, against the text just before it. */
+  readonly change: ChangeSet;
+  /** Its inverse, so the log can rewind the mirror to any earlier point. */
+  readonly inverse: ChangeSet;
+  /** Typed here (true) or received from a peer (false). */
+  readonly local: boolean;
+  /** Whether it created items under our client id: only those are visible in a state vector. */
+  readonly inserts: boolean;
+  /** Our Yjs clock before the transaction — its first inserted item's clock when `inserts`. */
+  readonly clockBefore: number;
 }
 
 /** True iff `remote` has seen operations that `local` has not (per-client clock comparison). */
@@ -149,6 +187,12 @@ export interface CollabSessionOptions {
    * transports that carry restart frames (`sendRestart`) ever compact. Default 30 s (#1806).
    */
   readonly compactionIntervalMs?: number;
+  /**
+   * At most one restart re-send (authority) or resync request (peer) per this many ms; one suppressed in
+   * the window goes out when it ends (if the session is still live). A peer also asks for a restart it
+   * has waited this long for. Default 1 s (#2030).
+   */
+  readonly resyncIntervalMs?: number;
   /** Decides whether the replica has outgrown its budget. Defaults to {@link shouldCompact}; tests inject a tight one. */
   readonly needsCompaction?: (doc: Y.Doc, textLength: number) => boolean;
 }
@@ -174,6 +218,7 @@ export function createCollabSession({
   editor,
   compactionIntervalMs = DEFAULT_COMPACTION_INTERVAL_MS,
   needsCompaction = shouldCompact,
+  resyncIntervalMs = DEFAULT_RESYNC_INTERVAL_MS,
 }: CollabSessionOptions): CollabSession {
   let state: CollabSessionState = IDLE;
   const listeners = new Set<(state: CollabSessionState) => void>();
@@ -189,10 +234,23 @@ export function createCollabSession({
    * replica it was never part of. Null on a joiner until the first frame tells it which one is current.
    */
   let epoch: number | null = null;
-  /** The latest restart frame, kept by the authority to re-send to a peer that missed it. */
-  let lastRestart: Uint8Array | null = null;
+  /**
+   * The authority's last restart, minus its snapshot: re-sent to a peer that missed it, with the CURRENT
+   * replica as the snapshot so nothing that landed since is lost to the late peer.
+   */
+  let lastRestart: { epoch: number; oldStateVector: Uint8Array } | null = null;
+  /** When the last re-send / resync request went out, and the one waiting for the window to end. */
+  let lastResyncAt = -Infinity;
+  let resyncTimer: ReturnType<typeof setTimeout> | null = null;
   /** Updates stamped with a generation we have not adopted yet (they overtook the restart frame). */
   let futureUpdates: Uint8Array[] = [];
+  /**
+   * A peer's per-replica op log (#2030) and the text it leads to. At a restart the authority's old state
+   * vector says which of our ops it had acknowledged; the log is what lets us replay exactly the rest.
+   * Null while not recording (the authority never replays) or after it overflowed.
+   */
+  let opLog: LoggedOp[] | null = null;
+  let mirror: Text = Text.empty;
   let compactTimer: ReturnType<typeof setInterval> | null = null;
 
   function publish(patch: Partial<CollabSessionState>): CollabSessionState {
@@ -259,36 +317,134 @@ export function createCollabSession({
     epoch = null;
     lastRestart = null;
     futureUpdates = [];
-    return useReplica(new Y.Doc());
+    cancelResync();
+    return bindReplica(new Y.Doc());
   }
 
   /** Make `fresh` the session's replica and relay its locally-originated updates onto the wire. */
-  function useReplica(fresh: Y.Doc): Y.Doc {
+  function bindReplica(fresh: Y.Doc): Y.Doc {
     fresh.on('update', (update: Uint8Array, origin: unknown) => {
       // What we just received from a peer is already on the wire; re-sending it is the session-level
       // echo loop (the binding guards the editor-level one).
       if (origin === REMOTE_ORIGIN) return;
       void transport.send(stampUpdate(epoch ?? 0, update));
     });
+    const text = sharedText(fresh);
+    mirror = Text.of(text.toJSON().split('\n'));
+    opLog = transport.onRestart ? [] : null;
+    text.observe((event) => logOp(fresh, event));
     doc = fresh;
     return fresh;
+  }
+
+  /** Record one change to the shared text in the op log (peers only: the authority never replays). */
+  function logOp(owner: Y.Doc, event: Y.YTextEvent): void {
+    if (!opLog || owner !== doc || state.authority) return;
+    const specs = deltaToChanges(event.delta, mirror.length);
+    if (!specs || opLog.length >= MAX_LOGGED_OPS) {
+      opLog = null; // the log can no longer be trusted; adoptRestart falls back to the text diff
+      return;
+    }
+    const change = ChangeSet.of(specs, mirror.length);
+    const { transaction } = event;
+    const clockBefore = transaction.beforeState.get(owner.clientID) ?? 0;
+    opLog.push({
+      change,
+      inverse: change.invert(mirror),
+      local: transaction.origin !== REMOTE_ORIGIN,
+      inserts: (transaction.afterState.get(owner.clientID) ?? 0) > clockBefore,
+      clockBefore,
+    });
+    mirror = change.apply(mirror);
+  }
+
+  /**
+   * Our own ops the authority had NOT acknowledged when it snapshotted (#2030), rebased past every peer's
+   * op so they apply last: `mine` applies to `base`, which is the buffer with exactly those ops taken out.
+   * The ack point is the authority's old state-vector entry for our client id. Ops travel in order, so
+   * the authority holding any insert of ours means it held every op we sent before it; a trailing
+   * delete-only op is treated as un-acked, which is harmless — re-deleting gone text maps to nothing.
+   * Null when there is no usable log.
+   */
+  function unackedOwnOps(oldStateVector: Uint8Array): { base: Text; mine: ChangeSet } | null {
+    if (!opLog || !doc) return null;
+    const acked = Y.decodeStateVector(oldStateVector).get(doc.clientID) ?? 0;
+    let first = 0;
+    opLog.forEach((op, i) => {
+      if (op.local && op.inserts && op.clockBefore < acked) first = i + 1;
+    });
+    let base = mirror;
+    for (let i = opLog.length - 1; i >= first; i--) base = opLog[i].inverse.apply(base);
+    let mine = ChangeSet.empty(base.length);
+    for (const op of opLog.slice(first)) {
+      if (op.local) {
+        mine = mine.compose(op.change);
+      } else {
+        // A peer's op landed on top of ours: move it underneath, and ours over it.
+        const theirs = op.change.map(mine.invert(base));
+        mine = mine.map(theirs);
+        base = theirs.apply(base);
+      }
+    }
+    return { base, mine };
   }
 
   /** An inbound update: apply it iff it belongs to the replica generation we are on. */
   function receiveUpdate(bytes: Uint8Array): void {
     const stamped = unstampUpdate(bytes);
     if (!doc || !stamped) return;
+    // A peer's resync request carries nothing; a joiner must not learn a (retired) generation from it.
+    if (epoch === null && isEmptyUpdate(stamped.update)) return;
     epoch ??= stamped.epoch; // a joiner learns the current generation from the authority's full state
     if (stamped.epoch === epoch) {
       Y.applyUpdate(doc, stamped.update, REMOTE_ORIGIN);
     } else if (((stamped.epoch - epoch) & 0xff) < 128) {
       futureUpdates.push(bytes); // overtook the restart frame; replayed once we adopt that generation
+      if (futureUpdates.length > MAX_FUTURE_UPDATES) {
+        // The restart frame is not coming on its own. Drop the oldest and ask for it again now: the
+        // re-sent frame carries the authority's current replica, so what was dropped is in it.
+        futureUpdates.shift();
+        resyncSoon();
+      } else if (futureUpdates.length === 1) {
+        // Usually the restart frame is just behind; if it still has not come one interval from now, ask.
+        resyncSoon(resyncIntervalMs);
+      }
     } else if (state.authority && lastRestart) {
       // A peer still on a retired replica (it was offline across the swap). Hand it the restart so it
       // adopts the snapshot and re-applies what it typed, rather than diffing against a replica that
-      // never saw its history.
-      void transport.sendRestart?.(lastRestart);
+      // never saw its history. Throttled: the frame fans out to every peer, and a peer typing on the old
+      // replica sends one stale update per keystroke.
+      resyncSoon();
     }
+  }
+
+  /**
+   * The throttled resync: the authority re-sends its restart (with the CURRENT replica as the snapshot),
+   * a peer still waiting on one asks for it with an empty update stamped with its retired generation —
+   * any stale update makes the authority re-send, and an empty one changes nothing for anyone else.
+   */
+  function resyncSoon(minDelay = 0): void {
+    const wait = Math.max(minDelay, lastResyncAt + resyncIntervalMs - Date.now());
+    if (wait <= 0) resync();
+    else resyncTimer ??= setTimeout(resync, wait);
+  }
+
+  function resync(): void {
+    resyncTimer = null;
+    // ponytail: a resync due while the connection is down is dropped, not deferred; the next stale
+    // update (or the reconnect's own full-state broadcast) triggers it again.
+    if (!doc || state.status !== 'live') return;
+    lastResyncAt = Date.now();
+    if (state.authority && lastRestart) {
+      void transport.sendRestart?.(encodeRestart({ ...lastRestart, snapshot: Y.encodeStateAsUpdate(doc) }));
+    } else if (!state.authority && epoch !== null && futureUpdates.length > 0) {
+      void transport.send(stampUpdate(epoch, EMPTY_UPDATE));
+    }
+  }
+
+  function cancelResync(): void {
+    if (resyncTimer !== null) clearTimeout(resyncTimer);
+    resyncTimer = null;
   }
 
   /** Swap the editor onto `next` (a replica of generation `nextEpoch`), keeping the editor's cursor. */
@@ -296,14 +452,20 @@ export function createCollabSession({
     editor.setCrdtEnabled(false);
     doc?.destroy();
     epoch = nextEpoch;
-    useReplica(next);
+    bindReplica(next);
     editor.setCrdtEnabled(true, { text: sharedText(next), hydrate });
   }
 
   /** A peer received the authority's restart: adopt the compacted replica without losing local typing. */
   function adoptRestart(bytes: Uint8Array): void {
     const frame = decodeRestart(bytes);
-    if (!frame || !doc || state.authority || epoch === frame.epoch) return;
+    if (!frame || !doc || state.authority) return;
+    if (epoch === frame.epoch) {
+      // A re-send of the generation we are already on: its snapshot is the authority's CURRENT state of
+      // this same replica, so merging it fills in any update we dropped from a full queue (idempotent).
+      Y.applyUpdate(doc, frame.snapshot, REMOTE_ORIGIN);
+      return;
+    }
     // Only ever move FORWARD: a delayed or re-sent older restart must not roll a newer replica back.
     if (epoch !== null && ((frame.epoch - epoch) & 0xff) >= 128) return;
     const fresh = new Y.Doc();
@@ -312,15 +474,25 @@ export function createCollabSession({
     const view = editor.view;
     const buffer = view.state.doc.toString();
 
-    // Whatever this buffer holds beyond the snapshot was typed here after the authority took it (or
-    // while we were offline): it lives only in the retired replica, so it must be re-applied as text.
-    // A joiner that has not hydrated yet holds a scratch buffer, not edits, and replays nothing.
-    let replay = epoch === null ? null : minimalChange(snapshotText, buffer);
-    // ponytail: a peer that is also missing ops the authority had seen cannot tell its own typing from
-    // what it hasn't received, so it replays only a PURE insertion (nothing of the snapshot in the span) —
-    // exact, never duplicated — and otherwise adopts the snapshot as-is. A real op-level replay would
-    // need the peer's un-acknowledged ops tracked; not worth it at tens-of-KB documents.
-    if (replay && isBehind(doc, frame.oldStateVector)) replay = replay.from === replay.to && replay.insert ? replay : null;
+    // Whatever we typed that the authority had not acknowledged lives only in the retired replica, so it
+    // is re-applied as text — OUR ops only (#2030): a third party's in-window edit is theirs to replay,
+    // and replaying it here too would duplicate it. Rebased onto the snapshot through the diff between
+    // "the buffer without our un-acked ops" and the snapshot, which also covers ops the authority had and
+    // we had not received. A joiner that has not hydrated yet holds a scratch buffer and replays nothing.
+    // The ack point is keyed by our client id on the replica the authority just retired, so the log only
+    // applies when that is the replica we are on — a peer that missed two compactions takes the text diff.
+    const own = epoch !== null && frame.epoch === ((epoch + 1) & 0xff) ? unackedOwnOps(frame.oldStateVector) : null;
+    let replay: ChangeSet | { from: number; to: number; insert: string } | null = null;
+    if (own) {
+      const toSnap = minimalChange(own.base.toString(), snapshotText);
+      replay = own.mine.empty ? null : own.mine.map(ChangeSet.of(toSnap ? [toSnap] : [], own.base.length));
+    } else if (epoch !== null) {
+      // No op log (it overflowed): fall back to the text diff. A peer that is also missing ops the
+      // authority had seen cannot tell its own typing from what it has not received, so it replays only
+      // a PURE insertion and otherwise adopts the snapshot as-is.
+      replay = minimalChange(snapshotText, buffer);
+      if (replay && isBehind(doc, frame.oldStateVector)) replay = replay.from === replay.to && replay.insert ? replay : null;
+    }
 
     swapReplica(fresh, frame.epoch, 'crdt');
     // Buffer -> snapshot in one dispatch (annotated so the binding does not echo it), then the replay
@@ -341,15 +513,12 @@ export function createCollabSession({
     const old = doc;
     const next = compactReplica(old);
     const nextEpoch = ((epoch ?? 0) + 1) & 0xff;
-    const frame = encodeRestart({
-      epoch: nextEpoch,
-      oldStateVector: Y.encodeStateVector(old),
-      snapshot: Y.encodeStateAsUpdate(next),
-    });
+    const restart = { epoch: nextEpoch, oldStateVector: Y.encodeStateVector(old) };
+    const frame = encodeRestart({ ...restart, snapshot: Y.encodeStateAsUpdate(next) });
     // Synchronous, so nothing is applied in between: updates written against the old replica carry the
     // old stamp from here on and are dropped, and their senders re-apply them when they adopt.
     swapReplica(next, nextEpoch, 'editor');
-    lastRestart = frame;
+    lastRestart = restart;
     void transport.sendRestart(frame);
   }
 
@@ -486,6 +655,7 @@ export function createCollabSession({
 
     async leave() {
       stopCompaction();
+      cancelResync();
       detachEditor();
       await transport.stop();
       doc?.destroy();

@@ -90,7 +90,7 @@ export function hydrateEditorFromCrdt(view: EditorView, text: Y.Text): void {
 }
 
 /** Translate a Yjs text delta into CodeMirror changes, or `null` if it doesn't fit the current buffer. */
-function deltaToChanges(delta: readonly Y.YTextEvent['delta'][number][], docLength: number): ChangeSpec[] | null {
+export function deltaToChanges(delta: readonly Y.YTextEvent['delta'][number][], docLength: number): ChangeSpec[] | null {
   const changes: ChangeSpec[] = [];
   // Deltas are expressed against the PRE-change text: `retain` and `delete` advance through it, but
   // `insert` does not consume any of it. CodeMirror wants exactly those original-document offsets, so
