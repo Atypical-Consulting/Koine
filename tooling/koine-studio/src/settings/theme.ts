@@ -6,6 +6,16 @@
 // the active theme to the uiChrome store field so other panels can react via a plain subscription.
 import { type ThemeName, loadSettings, patchSettings } from '@/settings/persistence';
 import { appStore } from '@/store/index';
+import { withContributions, type ThemeDef } from '@/extensions/contributions';
+
+/**
+ * The themes Studio offers: the two built-in palettes (ADR 0004), then any enabled extension's
+ * `themes` contributions (issue #1937). Stage 0 installs none, so this is dark + light.
+ */
+export const THEMES: readonly ThemeDef[] = withContributions('themes', [
+  { id: 'dark', label: 'Dark' },
+  { id: 'light', label: 'Light' },
+]);
 
 /** Apply a theme to the document root (drives every CSS var() and the editor theme). */
 export function applyTheme(t: ThemeName): void {

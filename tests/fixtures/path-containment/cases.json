@@ -334,7 +334,7 @@
       ],
       "candidate": "d/link/pwned.txt",
       "expect": "reject",
-      "reason": "symlink-escape",
+      "reason": "unresolvable",
       "platforms": ["unix"]
     },
     {

@@ -1,0 +1,12 @@
+/// The Subscriptions bounded context: what a customer pays for, and how often.
+context Subscriptions {
+
+  /// How often a subscription renews.
+  enum Cadence { Monthly, Yearly }
+
+  /// A subscription to a plan, identified by a generated id.
+  entity Subscription identified by SubscriptionId {
+    plan:    String
+    cadence: Cadence
+  }
+}

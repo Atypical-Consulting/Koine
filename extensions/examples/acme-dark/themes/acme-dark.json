@@ -1,0 +1,9 @@
+{
+  "base": "dark",
+  "tokens": {
+    "--koi-ddd-aggregate": "#c792ea",
+    "--koi-ddd-entity": "#82aaff",
+    "--koi-ddd-value": "#c3e88d",
+    "--koi-ddd-event": "#ffcb6b"
+  }
+}
