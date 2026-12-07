@@ -50,7 +50,7 @@ public sealed partial class PhpEmitter : IEmitter
                 "|", GetType().FullName, "ns=" + map,
                 "layerFirst=" + _options.LayerFirst, "archTest=" + _options.EmitArchTest,
                 "refOnly=" + _options.ReferenceOnly, "sourceMaps=" + _options.EmitSourceMaps,
-                "infra=" + _options.EmitsInfrastructure);
+                "infra=" + _options.EmitsInfrastructure, "app=" + _options.EmitsApplication);
         }
     }
 
@@ -86,7 +86,8 @@ public sealed partial class PhpEmitter : IEmitter
         files.Add(new EmittedFile(PhpRuntime.FileName, PhpRuntime.Compose(
             emit.RootEntities.Count > 0,
             model.Contexts.Any(c => c.AllTypeDecls().OfType<IntegrationEventDecl>().Any()),
-            _options.EmitsInfrastructure)));
+            _options.EmitsInfrastructure,
+            _options.EmitsApplication)));
         files.Add(new EmittedFile("composer.json", PhpRuntime.ComposerJson));
         files.Add(new EmittedFile("phpstan.neon", PhpRuntime.PhpStanNeon));
 
@@ -167,27 +168,35 @@ public sealed partial class PhpEmitter : IEmitter
         //    the model but not emitted from a declared entity (e.g. a foreign aggregate's id).
         EmitUnownedIds(emit, model, files);
 
-        // 5. Infrastructure layer (opt-in `--layers infrastructure`, #2141): per-context pipeline behaviors
+        // 5. Application layer (opt-in `--layers application`, #2136): per-context request DTOs, validators,
+        //    command/factory/query handlers and the handler bundle. Off by default, so the domain output is byte-identical.
+        if (_options.EmitsApplication)
+        {
+            EmitApplicationLayer(emit, model, files, typeMapper);
+        }
+
+        // 6. Infrastructure layer (opt-in `--layers infrastructure`, #2141): per-context pipeline behaviors
         //    and the composition root. Off by default, so the domain output is byte-identical.
         if (_options.EmitsInfrastructure)
         {
             EmitInfrastructure(model, files);
         }
 
-        // 6. Layer-boundary arch rule (#2144): only under the layer-first layout, mirroring the C# arch test.
+        // 7. Layer-boundary arch rule (#2144): only under the layer-first layout, mirroring the C# arch test.
         if (_options.LayerFirst && _options.EmitArchTest
             && files.Any(f => f.RelativePath.StartsWith("src/Domain/", StringComparison.Ordinal)))
         {
-            files.Add(new EmittedFile("deptrac.yaml", PhpRuntime.DeptracArchRule));
+            files.Add(new EmittedFile("deptrac.yaml", PhpRuntime.DeptracArchRule(
+                files.Any(f => f.RelativePath.StartsWith("src/Application/", StringComparison.Ordinal)))));
         }
 
-        // 7. Reference-only (#2145): keep every declaration, replace each method body with a throwing stub.
+        // 8. Reference-only (#2145): keep every declaration, replace each method body with a throwing stub.
         if (_options.ReferenceOnly)
         {
             StubAllBodies(files);
         }
 
-        // 8. Source maps (#2145): a declaration-granularity Source Map v3 sidecar per type file.
+        // 9. Source maps (#2145): a declaration-granularity Source Map v3 sidecar per type file.
         if (_options.EmitSourceMaps && emit.SourceMaps.Count > 0)
         {
             AttachSourceMaps(files, emit.SourceMaps);

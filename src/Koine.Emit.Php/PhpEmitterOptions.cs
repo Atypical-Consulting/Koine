@@ -21,12 +21,15 @@ namespace Koine.Compiler;
 /// </para>
 /// <para>
 /// <see cref="LayerFirst"/> (#2144) swaps the context-first PSR-4 tree for a layer-first one
-/// (<c>src/Domain/&lt;Ctx&gt;/…</c>, <c>src/Infrastructure/&lt;Ctx&gt;/…</c>); a <see cref="NamespaceMap"/> is not
-/// combined with it (the remap keys on the context head segment, which the layer prefix displaces), and
+/// (<c>src/Domain/&lt;Ctx&gt;/…</c>, <c>src/Application/&lt;Ctx&gt;/…</c>, <c>src/Infrastructure/&lt;Ctx&gt;/…</c>),
+/// namespaced <c>Koine\&lt;Layer&gt;\&lt;Ctx&gt;</c>. A context remapped by <see cref="NamespaceMap"/> keeps its remapped
+/// namespaces in either layout (<c>Acme\Catalog\Entities</c>, <c>Acme\Catalog\Application</c>, #2270) and only its files
+/// move, as the C# layer-first layout does; and
 /// <see cref="EmitArchTest"/> adds a <c>deptrac.yaml</c> forbidding Domain from depending on Infrastructure.
 /// <see cref="ReferenceOnly"/> (#2145) emits throwing method stubs; <see cref="EmitSourceMaps"/> adds a Source
 /// Map v3 sidecar per type file. <see cref="EmitsInfrastructure"/> (<c>--layers infrastructure</c>, #2141) emits
-/// the per-context pipeline behaviors and composition root. All default to off, so output is byte-identical.
+/// the per-context pipeline behaviors and composition root; <see cref="EmitsApplication"/> (<c>--layers application</c>,
+/// #2136) emits the per-context handlers, validators and handler bundle. All default to off, so output is byte-identical.
 /// </para>
 /// </summary>
 internal sealed record PhpEmitterOptions(
@@ -36,7 +39,8 @@ internal sealed record PhpEmitterOptions(
     bool EmitArchTest = false,
     bool ReferenceOnly = false,
     bool EmitSourceMaps = false,
-    bool EmitsInfrastructure = false)
+    bool EmitsInfrastructure = false,
+    bool EmitsApplication = false)
 {
     /// <summary>An options bag that applies no remapping and uses all defaults.</summary>
     public static readonly PhpEmitterOptions Empty =
