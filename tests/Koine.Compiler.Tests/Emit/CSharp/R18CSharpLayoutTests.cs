@@ -84,7 +84,7 @@ public class R18CSharpLayoutTests
         error.ShouldContain("requires --layout layerFirst");
     }
 
-    /// <summary>Issue #2087: layout/archTest are C#-only, so another target's block or flags never fail.</summary>
+    /// <summary>Issue #2087: layout/archTest are validated for C# only, so another target's block or flags never fail.</summary>
     [Fact]
     public void Layout_options_are_validated_for_the_csharp_target_only()
     {
@@ -93,7 +93,29 @@ public class R18CSharpLayoutTests
 
         new BuildSettings { Path = "x.koi", Target = "python", Layout = "layerFirst", EmitArchTest = true }
             .TryResolve(out var plan, out var e2).ShouldBeTrue(e2);
-        BuildCommand.CSharpOnlyOptionsWarning(plan.Target, plan.Options).ShouldNotBeNull().ShouldContain("'python'");
+        BuildCommand.CSharpOnlyOptionsWarning(plan.Target, plan.Options).ShouldBeNull();
+    }
+
+    /// <summary>Every non-C# target honours --layout and --emit-arch-test now (Python, Java, Kotlin…), so only
+    /// --realtime-broadcast-all is still reported as C#-only.</summary>
+    [Theory]
+    [InlineData("python")]
+    [InlineData("java")]
+    [InlineData("kotlin")]
+    [InlineData("typescript")]
+    [InlineData("php")]
+    [InlineData("rust")]
+    public void Layout_and_arch_test_are_not_warned_for_targets_that_honour_them(string target)
+    {
+        new BuildSettings { Path = "x.koi", Target = target, Layout = "layerFirst", EmitArchTest = true }
+            .TryResolve(out var plan, out var error).ShouldBeTrue(error);
+        BuildCommand.CSharpOnlyOptionsWarning(plan.Target, plan.Options).ShouldBeNull();
+
+        var broadcast = BuildCommand.CSharpOnlyOptionsWarning(target, plan.Options with { RealtimeBroadcastAll = true });
+        broadcast.ShouldNotBeNull().ShouldContain("--realtime-broadcast-all");
+        broadcast.ShouldNotContain("--layout");
+        broadcast.ShouldNotContain("--emit-arch-test");
+        broadcast.ShouldContain($"'{target}'");
     }
 
     /// <summary>Issue #2087: under layerFirst a context type or module named like an emitted layer

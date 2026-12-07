@@ -554,29 +554,15 @@ internal sealed class BuildCommand : Command<BuildSettings>
     }
 
     /// <summary>
-    /// The C#-only options (<c>--layout</c>/<c>--emit-arch-test</c>/<c>--realtime-broadcast-all</c>, or their
-    /// keys in the target's config block) mean nothing to another target; say so instead of ignoring them
-    /// silently (issue #2087). Kotlin honours the layout and the arch test (issue #2216), so for it only
-    /// <c>--realtime-broadcast-all</c> is reported. <c>null</c> for <c>csharp</c> or when nothing ignored is set.
+    /// The C#-only option (<c>--realtime-broadcast-all</c>, or its key in the target's config block) means
+    /// nothing to another target; say so instead of ignoring it silently (issue #2087). Every other target
+    /// now honours <c>--layout</c> and <c>--emit-arch-test</c> (Kotlin #2216, Java #2193, Python, TypeScript,
+    /// PHP, Rust), so those are no longer reported. <c>null</c> for <c>csharp</c> or when nothing ignored is set.
     /// </summary>
-    internal static string? CSharpOnlyOptionsWarning(string target, TargetOptions options)
-    {
-        if (string.Equals(target, "csharp", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        if (!string.Equals(target, "kotlin", StringComparison.OrdinalIgnoreCase))
-        {
-            return options.Layout is not null || options.ArchTest || options.RealtimeBroadcastAll
-                ? $"warning: layout/archTest/realtime.broadcastAll (--layout, --emit-arch-test, --realtime-broadcast-all) apply to the csharp target only; ignored for target '{target}'"
-                : null;
-        }
-
-        return options.RealtimeBroadcastAll
+    internal static string? CSharpOnlyOptionsWarning(string target, TargetOptions options) =>
+        !string.Equals(target, "csharp", StringComparison.OrdinalIgnoreCase) && options.RealtimeBroadcastAll
             ? $"warning: realtime.broadcastAll (--realtime-broadcast-all) applies to the csharp target only; ignored for target '{target}'"
             : null;
-    }
 
     /// <summary>
     /// Runs an <see cref="OutputWriter"/> call, turning its refusal to replace a folder Koine never
