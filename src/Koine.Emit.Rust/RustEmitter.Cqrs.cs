@@ -307,5 +307,15 @@ public sealed partial class RustEmitter
         body.Append(Indent).Append(Indent).Append("}\n");
         body.Append(Indent).Append("}\n");
         body.Append("}\n");
+
+        // The handler seam: `<Query>Handler` is any `QueryHandler<Query>` whose output is the declared
+        // result type (the C# `IQueryHandler<TQuery, TResult>`), so an adapter implements one runtime trait
+        // and gets a named, result-typed bound for free via the blanket impl.
+        var handlerBound = $"crate::koine_runtime::QueryHandler<{name}, Output = {resultType}>";
+        body.Append('\n');
+        body.Append("/// Handler seam for `").Append(name).Append("`: implement `QueryHandler<").Append(name).Append(">` with `Output = ")
+            .Append(resultType).Append("`.\n");
+        body.Append("pub trait ").Append(name).Append("Handler: ").Append(handlerBound).Append(" {}\n");
+        body.Append("impl<T: ").Append(handlerBound).Append("> ").Append(name).Append("Handler for T {}\n");
     }
 }

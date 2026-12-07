@@ -35,6 +35,82 @@ public class RustParityBatch1Tests
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
 
+    // ---- #2158 UnitOfWork trait, #2160 query handler seam ----
+
+    private const string CqrsModel = """
+        context Sales {
+          enum OrderStatus { Draft, Placed }
+          aggregate Sales root Order {
+            entity Order identified by OrderId {
+              customer: String
+              status:   OrderStatus = Draft
+            }
+          }
+          readmodel OrderRow from Order {
+            id
+            customer
+          }
+          query OrdersByStatus(status: OrderStatus): List<OrderRow>
+        }
+        """;
+
+    [Fact]
+    public Task Unit_of_work_and_query_handler_seam_are_emitted()
+    {
+        var files = Emit(CqrsModel);
+        var sales = files.Single(f => f.RelativePath.EndsWith("sales.rs", StringComparison.Ordinal)).Contents;
+        sales.ShouldContain("pub trait UnitOfWork {");
+        sales.ShouldContain("type OrderRepo: OrderRepository;");
+        sales.ShouldContain("fn order_repository(&mut self) -> &mut Self::OrderRepo;");
+        sales.ShouldContain("fn commit(&mut self) -> Result<(), DomainError>;");
+        sales.ShouldContain("pub trait OrdersByStatusHandler: crate::koine_runtime::QueryHandler<OrdersByStatus, Output = Vec<OrderRow>> {}");
+        files.Single(f => f.RelativePath.EndsWith("koine_runtime.rs", StringComparison.Ordinal))
+            .Contents.ShouldContain("pub trait QueryHandler<Q>");
+        return Snapshot.Match(TestSupport.Render(files), "Snapshots");
+    }
+
+    [Fact]
+    public void Unit_of_work_and_query_handler_seam_behave()
+    {
+        RunOrSkip(Emit(CqrsModel),
+            """
+            use koine_domain::koine_runtime::QueryHandler;
+            use koine_domain::sales::*;
+
+            struct Repo;
+            impl OrderRepository for Repo {
+                fn get(&self, _id: &OrderId) -> Option<Order> { None }
+                fn save(&mut self, _aggregate: Order) {}
+                fn update(&mut self, _aggregate: Order) {}
+                fn remove(&mut self, _id: &OrderId) {}
+            }
+
+            struct Uow { repo: Repo, committed: bool }
+            impl UnitOfWork for Uow {
+                type OrderRepo = Repo;
+                fn order_repository(&mut self) -> &mut Repo { &mut self.repo }
+                fn commit(&mut self) -> Result<(), DomainError> { self.committed = true; Ok(()) }
+            }
+
+            struct Handler;
+            impl QueryHandler<OrdersByStatus> for Handler {
+                type Output = Vec<OrderRow>;
+                fn handle(&self, _q: &OrdersByStatus) -> Vec<OrderRow> { Vec::new() }
+            }
+
+            fn run<H: OrdersByStatusHandler>(h: &H, q: &OrdersByStatus) -> usize { h.handle(q).len() }
+
+            #[test]
+            fn uow_and_handler() {
+                let mut uow = Uow { repo: Repo, committed: false };
+                let _ = uow.order_repository();
+                uow.commit().unwrap();
+                assert!(uow.committed);
+                assert_eq!(run(&Handler, &OrdersByStatus::new(OrderStatus::Draft)), 0);
+            }
+            """);
+    }
+
     // ---- #2157 #[deprecated] ----
 
     private const string DeprecatedModel = """

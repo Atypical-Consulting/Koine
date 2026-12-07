@@ -51,6 +51,13 @@ pub trait AggregateRoot {
     fn id(&self) -> &Self::Id;
 }
 
+/// The query-side handler seam — the Koine `IQueryHandler<TQuery, TResult>`. An adapter implements
+/// it per query; the emitted `<Query>Handler` trait names the expected `Output`.
+pub trait QueryHandler<Q> {
+    type Output;
+    fn handle(&self, query: &Q) -> Self::Output;
+}
+
 /// Returned by `Range::new` when `start > end`. A runtime-level error (the per-context
 /// `DomainError` lives in each module, which the shared runtime cannot name).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -248,6 +255,17 @@ pub trait BookingRepository {
 
     /// Removes the aggregate with the given identity.
     fn remove(&mut self, id: &BookingId);
+}
+
+/// Transactional boundary over this context's aggregate repositories.
+pub trait UnitOfWork {
+    type BookingRepo: BookingRepository;
+
+    /// The `Booking` repository taking part in this unit of work.
+    fn booking_repository(&mut self) -> &mut Self::BookingRepo;
+
+    /// Persists every pending change as one unit.
+    fn commit(&mut self) -> Result<(), DomainError>;
 }
 
 /// Every domain event this context can raise — a `Vec`-friendly, exhaustively matchable enum.

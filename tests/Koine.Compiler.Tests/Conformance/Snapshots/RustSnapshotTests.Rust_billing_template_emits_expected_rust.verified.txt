@@ -387,6 +387,17 @@ pub trait OrderRepository {
     fn remove(&mut self, id: &OrderId);
 }
 
+/// Transactional boundary over this context's aggregate repositories.
+pub trait UnitOfWork {
+    type OrderRepo: OrderRepository;
+
+    /// The `Order` repository taking part in this unit of work.
+    fn order_repository(&mut self) -> &mut Self::OrderRepo;
+
+    /// Persists every pending change as one unit.
+    fn commit(&mut self) -> Result<(), DomainError>;
+}
+
 /// A branded identity value.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProductId(String);
@@ -432,6 +443,13 @@ pub fn dec_to_i64(value: Decimal) -> i64 {
 pub trait AggregateRoot {
     type Id;
     fn id(&self) -> &Self::Id;
+}
+
+/// The query-side handler seam — the Koine `IQueryHandler<TQuery, TResult>`. An adapter implements
+/// it per query; the emitted `<Query>Handler` trait names the expected `Output`.
+pub trait QueryHandler<Q> {
+    type Output;
+    fn handle(&self, query: &Q) -> Self::Output;
 }
 
 /// Returned by `Range::new` when `start > end`. A runtime-level error (the per-context

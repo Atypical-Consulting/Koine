@@ -212,6 +212,13 @@ pub trait AggregateRoot {
     fn id(&self) -> &Self::Id;
 }
 
+/// The query-side handler seam — the Koine `IQueryHandler<TQuery, TResult>`. An adapter implements
+/// it per query; the emitted `<Query>Handler` trait names the expected `Output`.
+pub trait QueryHandler<Q> {
+    type Output;
+    fn handle(&self, query: &Q) -> Self::Output;
+}
+
 /// Returned by `Range::new` when `start > end`. A runtime-level error (the per-context
 /// `DomainError` lives in each module, which the shared runtime cannot name).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

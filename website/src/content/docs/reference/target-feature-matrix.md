@@ -32,7 +32,7 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 | **TypeScript** | 32 | 7 | 0 | 6 | 0 | 71% |
 | **Python** | 32 | 6 | 0 | 7 | 0 | 71% |
 | **PHP** | 25 | 11 | 0 | 9 | 0 | 56% |
-| **Rust** | 16 | 13 | 0 | 16 | 0 | 36% |
+| **Rust** | 23 | 6 | 0 | 16 | 0 | 51% |
 | **Java** | 26 | 12 | 0 | 7 | 0 | 58% |
 | **Kotlin** | 13 | 14 | 8 | 10 | 0 | 29% |
 
@@ -69,10 +69,10 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 
 | ID | Feature | C# | TypeScript | Python | PHP | Rust | Java | Kotlin |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| [A01](#ev-a01) | Repository & Unit of Work contracts | ✅ | ✅ | 🟡 [#2116](https://github.com/Atypical-Consulting/Koine/issues/2116) | 🟡 [#2134](https://github.com/Atypical-Consulting/Koine/issues/2134) | 🟡 [#2158](https://github.com/Atypical-Consulting/Koine/issues/2158) | 🟡 [#2186](https://github.com/Atypical-Consulting/Koine/issues/2186) | 🟡 [#2205](https://github.com/Atypical-Consulting/Koine/issues/2205) |
+| [A01](#ev-a01) | Repository & Unit of Work contracts | ✅ | ✅ | 🟡 [#2116](https://github.com/Atypical-Consulting/Koine/issues/2116) | 🟡 [#2134](https://github.com/Atypical-Consulting/Koine/issues/2134) | ✅ | 🟡 [#2186](https://github.com/Atypical-Consulting/Koine/issues/2186) | 🟡 [#2205](https://github.com/Atypical-Consulting/Koine/issues/2205) |
 | [A02](#ev-a02) | Application services / use cases | ✅ | ✅ | ✅ | ✅ | ❌ [#2159](https://github.com/Atypical-Consulting/Koine/issues/2159) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A03](#ev-a03) | Read models + projection | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
-| [A04](#ev-a04) | Queries + handler seam | ✅ | 🟡 [#2106](https://github.com/Atypical-Consulting/Koine/issues/2106) | ✅ | ✅ | 🟡 [#2160](https://github.com/Atypical-Consulting/Koine/issues/2160) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
+| [A04](#ev-a04) | Queries + handler seam | ✅ | 🟡 [#2106](https://github.com/Atypical-Consulting/Koine/issues/2106) | ✅ | ✅ | ✅ | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A05](#ev-a05) | Policies | ✅ | ✅ | ✅ | ✅ | ❌ [#2161](https://github.com/Atypical-Consulting/Koine/issues/2161) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A06](#ev-a06) | Integration events (+ marker) | ✅ | ✅ | 🟡 [#2117](https://github.com/Atypical-Consulting/Koine/issues/2117) | 🟡 [#2135](https://github.com/Atypical-Consulting/Koine/issues/2135) | 🟡 [#2162](https://github.com/Atypical-Consulting/Koine/issues/2162) | 🟡 [#2187](https://github.com/Atypical-Consulting/Koine/issues/2187) | 🟡 [#2206](https://github.com/Atypical-Consulting/Koine/issues/2206) |
 | [A07](#ev-a07) | Publish clause (`IntegrationEvents`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -384,7 +384,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: EmitRepository + UnitOfWork.cs; TypeScriptUnitOfWorkSnapshotTests.
 - **Python** 🟡 [#2116](https://github.com/Atypical-Consulting/Koine/issues/2116): repository Protocol + finders OK; no domain-level per-context `UnitOfWork` contract (only the concrete one in infra).
 - **PHP** 🟡 [#2134](https://github.com/Atypical-Consulting/Koine/issues/2134): repository + finders OK; no per-context unit of work.
-- **Rust** 🟡 [#2158](https://github.com/Atypical-Consulting/Koine/issues/2158): repository trait + finders OK; no per-context unit of work.
+- **Rust** ✅: RustEmitter.Aggregates.cs emits a per-context `UnitOfWork` trait (one associated repository type + accessor per aggregate root, plus `commit`); RustParityBatch1Tests.Unit_of_work_and_query_handler_seam_behave implements it under cargo.
 - **Java** 🟡 [#2186](https://github.com/Atypical-Consulting/Koine/issues/2186): repository + finders OK; no domain-level `UnitOfWork` contract (only the infra class).
 - **Kotlin** 🟡 [#2205](https://github.com/Atypical-Consulting/Koine/issues/2205): repository + finders OK; no per-context unit of work.
 
@@ -420,7 +420,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** 🟡 [#2106](https://github.com/Atypical-Consulting/Koine/issues/2106): query DTO interface only; no generic `QueryHandler<TQuery, TResult>` seam.
 - **Python** ✅: PyRuntime `QueryHandler` Protocol.
 - **PHP** ✅: runtime `QueryHandler` (emitted once).
-- **Rust** 🟡 [#2160](https://github.com/Atypical-Consulting/Koine/issues/2160): query DTO struct only; no handler seam.
+- **Rust** ✅: `koine_runtime::QueryHandler<Q>` plus a per-query `<Query>Handler` trait (RustEmitter.Cqrs.cs EmitQuery) fix the output type; proven by RustParityBatch1Tests.Unit_of_work_and_query_handler_seam_behave.
 - **Java** ✅: JavaRuntime.QueryHandlerSource + EmitQueryHandler.
 - **Kotlin** 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065): EmitQuery/EmitQueryHandler in PR #2065.
 

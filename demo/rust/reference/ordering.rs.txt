@@ -222,6 +222,17 @@ pub trait OrderRepository {
     fn remove(&mut self, id: &OrderId);
 }
 
+/// Transactional boundary over this context's aggregate repositories.
+pub trait UnitOfWork {
+    type OrderRepo: OrderRepository;
+
+    /// The `Order` repository taking part in this unit of work.
+    fn order_repository(&mut self) -> &mut Self::OrderRepo;
+
+    /// Persists every pending change as one unit.
+    fn commit(&mut self) -> Result<(), DomainError>;
+}
+
 /// A branded identity value.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProductId(String);
