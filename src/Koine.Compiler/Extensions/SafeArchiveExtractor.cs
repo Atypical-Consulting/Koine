@@ -19,6 +19,7 @@
 // try/catch will eventually catch too much.
 
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Formats.Tar;
 using System.IO.Compression;
 
@@ -429,7 +430,7 @@ public static class SafeArchiveExtractor
             return Fail(ArchiveRejectionReason.DestinationUnusable, null);
         }
 
-        if (!session.TryPrepareRoot(destinationRoot, out string canonicalRoot))
+        if (!session.TryPrepareRoot(destinationRoot, out CanonicalRoot? canonicalRoot))
         {
             return Fail(ArchiveRejectionReason.DestinationUnusable, null);
         }
@@ -449,7 +450,7 @@ public static class SafeArchiveExtractor
 
     // --- the two readers -------------------------------------------------------
 
-    private static ExtractResult? ExtractZip(Stream archive, Session session, string root)
+    private static ExtractResult? ExtractZip(Stream archive, Session session, CanonicalRoot root)
     {
         using var zip = new ZipArchive(archive, ZipArchiveMode.Read, leaveOpen: true);
 
@@ -508,7 +509,7 @@ public static class SafeArchiveExtractor
     private static bool IsZipLinkMember(ZipArchiveEntry entry)
         => ((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000;
 
-    private static ExtractResult? ExtractTar(Stream archive, Session session, string root)
+    private static ExtractResult? ExtractTar(Stream archive, Session session, CanonicalRoot root)
     {
         using var reader = new TarReader(archive, leaveOpen: true);
 
@@ -560,7 +561,7 @@ public static class SafeArchiveExtractor
 
     // --- the two member shapes -------------------------------------------------
 
-    private static ExtractResult? ProcessDirectory(Session session, string root, string name)
+    private static ExtractResult? ProcessDirectory(Session session, CanonicalRoot root, string name)
     {
         if (!session.CountMember())
         {
@@ -577,7 +578,7 @@ public static class SafeArchiveExtractor
             return Fail(ArchiveRejectionReason.MemberEscapesRoot, name);
         }
 
-        if (PathComparer.Equals(resolved, root))
+        if (PathComparer.Equals(resolved, root.Path))
         {
             // `tar -cf x.tar .` emits a `./` member. It denotes the destination root, which already
             // exists — a no-op, not an error.
@@ -593,7 +594,7 @@ public static class SafeArchiveExtractor
     }
 
     private static ExtractResult? ProcessFile(
-        Session session, string root, string name, Func<Stream> openData, bool ownsData)
+        Session session, CanonicalRoot root, string name, Func<Stream> openData, bool ownsData)
     {
         if (!session.CountMember())
         {
@@ -610,7 +611,7 @@ public static class SafeArchiveExtractor
             return Fail(ArchiveRejectionReason.MemberEscapesRoot, name);
         }
 
-        if (PathComparer.Equals(resolved, root))
+        if (PathComparer.Equals(resolved, root.Path))
         {
             // A file member whose name reduces to nothing (`.`, `./`) would have to overwrite the
             // destination root itself with a file. It names no member.
@@ -761,9 +762,9 @@ public static class SafeArchiveExtractor
         /// directory level it had to create — because a refused extraction must not leave behind a
         /// directory the caller never had.
         /// </summary>
-        internal bool TryPrepareRoot(string destinationRoot, out string canonicalRoot)
+        internal bool TryPrepareRoot(string destinationRoot, [NotNullWhen(true)] out CanonicalRoot? canonicalRoot)
         {
-            canonicalRoot = string.Empty;
+            canonicalRoot = null;
 
             try
             {
@@ -787,12 +788,13 @@ public static class SafeArchiveExtractor
                 return false;
             }
 
-            // The yardstick every member is measured against, canonicalized by the primitive itself —
-            // an empty candidate denotes the root. On macOS the temp directory sits under a
+            // The yardstick every member is measured against, canonicalized ONCE here and handed to
+            // every member's resolution (#1962) — a 4096-member archive no longer re-walks the root
+            // chain per member. On macOS the temp directory sits under a
             // `/var` -> `/private/var` link, so "the root as passed in" and "the root as resolved"
             // genuinely differ, and comparing a resolved member against the un-canonicalized root
             // would reject every legitimate member.
-            return ContainedPath.TryResolve(destinationRoot, string.Empty, out canonicalRoot, out _);
+            return CanonicalRoot.TryCreate(destinationRoot, out canonicalRoot, out _);
         }
 
         /// <summary>
