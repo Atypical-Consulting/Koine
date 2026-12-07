@@ -19,6 +19,8 @@ import type {
   AgentRequestResponsesByMethod,
   AnyMessage,
   ClientConnection,
+  RequestPermissionRequest,
+  RequestPermissionResponse,
   Stream,
 } from '@agentclientprotocol/sdk';
 import type { AcpTransport, AgentSpec } from '@/host/types';
@@ -37,10 +39,23 @@ export interface AcpPromptOptions {
   signal?: AbortSignal;
 }
 
+/** An agent's `session/request_permission`, verbatim: the tool call it wants to run and its options. */
+export type PermissionRequest = RequestPermissionRequest;
+
 export interface AcpClientOptions {
   /** Name announced to the agent at `initialize`. */
   clientName?: string;
+  /**
+   * Ask the user about a `session/request_permission` (ADR 0027 rule 4) — the panel shows the agent's
+   * options verbatim. Resolve with the chosen option's id, or null to decline. `signal` aborts when
+   * the turn is cancelled, a new session starts or the client closes; the client then answers
+   * `cancelled` itself, so a handler that never settles cannot hang the agent. Omitted, every request
+   * is answered `cancelled`: the client never fabricates consent.
+   */
+  requestPermission?: (request: PermissionRequest, signal: AbortSignal) => Promise<string | null>;
 }
+
+const CANCELLED: RequestPermissionResponse = { outcome: { outcome: 'cancelled' } };
 
 export interface AcpClient {
   /** The agent's capabilities once `initialize` has resolved; null before that. */
@@ -140,13 +155,52 @@ export function createAcpClient(
 
   // `session/request_permission` is a BASELINE client method — unlike `fs/*` and `terminal/*` there is
   // no client capability that can decline to offer it, so an unregistered handler makes the SDK answer
-  // `-32601 Method not found` and the agent aborts the turn. Every real agent asks before its first
-  // tool call, so without this the spike can only ever complete a pure-text answer.
+  // `-32601 Method not found` and the agent aborts the turn.
   //
-  // Answering `cancelled` is the honest degraded behaviour until Task 5 builds the dialog: the spike
-  // genuinely cannot ask the user, so it must not pretend consent. The agent gets a valid protocol
-  // response and can stop cleanly, which is a different outcome from the connection breaking.
-  app.onRequest('session/request_permission', () => ({ outcome: { outcome: 'cancelled' as const } }));
+  // ADR 0027 rule 4: the user answers with one of the agent's own options; `allow_always` holds for
+  // the tool kind for THIS session only (never persisted, never a host pin); a cancelled turn, a new
+  // session or a closed client resolves an open prompt `cancelled`; and nothing here answers "allow"
+  // on the user's behalf except that session-scoped allow-always.
+  const allowAlwaysKinds = new Set<string>();
+  const pendingPermissions = new Set<AbortController>();
+  /** Resolve every open prompt `cancelled`. `endSession` also forgets the session's allow-always answers. */
+  function abortPermissions(endSession = false): void {
+    for (const c of pendingPermissions) c.abort();
+    pendingPermissions.clear();
+    if (endSession) allowAlwaysKinds.clear();
+  }
+
+  app.onRequest('session/request_permission', async ({ params }) => {
+    if (!sessionId || params.sessionId !== sessionId) return CANCELLED;
+    const selected = (optionId: string): RequestPermissionResponse => ({
+      outcome: { outcome: 'selected', optionId },
+    });
+    const kind = params.toolCall.kind ?? null;
+    if (kind && allowAlwaysKinds.has(kind)) {
+      const remembered =
+        params.options.find((o) => o.kind === 'allow_always') ??
+        params.options.find((o) => o.kind === 'allow_once');
+      if (remembered) return selected(remembered.optionId);
+    }
+    const ask = options.requestPermission;
+    if (!ask) return CANCELLED;
+    const controller = new AbortController();
+    pendingPermissions.add(controller);
+    try {
+      const aborted = new Promise<null>((resolve) =>
+        controller.signal.addEventListener('abort', () => resolve(null), { once: true }),
+      );
+      const choice = await Promise.race([ask(params, controller.signal), aborted]).catch(() => null);
+      if (controller.signal.aborted) return CANCELLED;
+      // Only an option the agent offered is an answer; anything else declines.
+      const option = params.options.find((o) => o.optionId === choice);
+      if (!option) return CANCELLED;
+      if (option.kind === 'allow_always' && kind) allowAlwaysKinds.add(kind);
+      return selected(option.optionId);
+    } finally {
+      pendingPermissions.delete(controller);
+    }
+  });
 
   /** The live connection, or a clear error — never an implicit re-`initialize`. */
   function requireConnection(): ClientConnection {
@@ -191,6 +245,7 @@ export function createAcpClient(
     },
 
     async newSession(params: NewSessionParams): Promise<string> {
+      abortPermissions(true); // the previous session's prompts and allow-always answers end with it
       const response = await requireConnection().agent.request('session/new', params);
       sessionId = response.sessionId;
       return response.sessionId;
@@ -209,6 +264,7 @@ export function createAcpClient(
       // on a turn nobody is reading. The rejection is swallowed because the connection may already be
       // closed (an agent that crashed mid-turn), and cancelling a dead turn is moot, not an error.
       const onAbort = () => {
+        abortPermissions();
         void connected.agent.notify('session/cancel', { sessionId: session }).catch(() => {});
       };
       promptOptions.signal?.addEventListener('abort', onAbort, { once: true });
@@ -230,10 +286,12 @@ export function createAcpClient(
       // Deliberately a no-op rather than a throw: "stop" is a UI affordance that can legitimately be
       // hit when nothing is running, and making the caller guard would just push this check upward.
       if (!connection || !sessionId) return;
+      abortPermissions();
       await connection.agent.notify('session/cancel', { sessionId });
     },
 
     async close(): Promise<void> {
+      abortPermissions(true);
       connection?.close();
       connection = null;
       sessionId = null;
