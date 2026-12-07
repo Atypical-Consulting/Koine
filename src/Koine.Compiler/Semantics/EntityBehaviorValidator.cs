@@ -598,7 +598,9 @@ internal static class EntityBehaviorValidator
 
         foreach (var m in root.Members)
         {
-            if (string.Equals(m.Name, "Version", StringComparison.OrdinalIgnoreCase))
+            // Word separators are dropped before comparing: `_version` PascalCases/camelCases to the same
+            // generated token as `Version` in every target.
+            if (string.Equals(m.Name.Replace("_", "", StringComparison.Ordinal), "Version", StringComparison.OrdinalIgnoreCase))
             {
                 diagnostics.Add(Diagnostic.Error(DiagnosticCodes.ReservedVersionMember,
                     $"member '{m.Name}' collides with the generated 'Version' token of versioned aggregate '{agg.Name}'",
