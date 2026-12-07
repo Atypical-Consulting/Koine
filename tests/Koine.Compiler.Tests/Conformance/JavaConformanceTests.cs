@@ -3108,4 +3108,79 @@ public class JavaConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>Issue #2195 — runtime behaviour: invariant rejection, regex match, a command guard and <c>distinctBy</c>.</summary>
+    private const string BehaviourFixture = """
+        context Billing {
+          value Money {
+            amount:   Decimal
+            invariant amount >= 0 "a monetary amount cannot be negative"
+          }
+          value Email {
+            raw: String
+            invariant raw matches /^[^@]+@[^@]+$/ "invalid email address"
+          }
+          value Line {
+            sku: String
+          }
+          value Basket {
+            lines: List<Line>
+            invariant lines.distinctBy(l => l.sku) "distinct lines only"
+          }
+          aggregate Invoicing root Invoice {
+            repository { operations: getById, add, update }
+            enum InvoiceStatus { Draft, Issued }
+            entity Invoice identified by InvoiceId {
+              total:  Money
+              status: InvoiceStatus = Draft
+              command issue {
+                requires status == Draft "only a draft invoice can be issued"
+                status -> Issued
+              }
+            }
+          }
+        }
+        """;
+
+    private const string BehaviourDriver = """
+        import koine.generated.billing.*;
+        import koine.runtime.DomainException;
+        import java.math.BigDecimal;
+        import java.util.List;
+
+        public class Driver {
+            static void rejects(Runnable r, String message) {
+                try { r.run(); } catch (DomainException e) {
+                    if (!e.getMessage().contains(message)) throw new IllegalStateException("wrong message: " + e.getMessage());
+                    return;
+                }
+                throw new IllegalStateException("expected rejection: " + message);
+            }
+            public static void main(String[] args) {
+                new Money(BigDecimal.ONE);
+                rejects(() -> new Money(BigDecimal.ONE.negate()), "cannot be negative");
+                new Email("a@b.c");
+                rejects(() -> new Email("nope"), "invalid email");
+                new Basket(List.of(new Line("a"), new Line("b")));
+                rejects(() -> new Basket(List.of(new Line("a"), new Line("a"))), "distinct lines");
+                Invoice inv = new Invoice(InvoiceId.generate(), new Money(BigDecimal.TEN));
+                inv.issue();
+                rejects(inv::issue, "only a draft");
+                System.out.println("behaviour ok");
+            }
+        }
+        """;
+
+    [Fact]
+    public void Emitted_java_executes_invariants_guards_and_distinctBy()
+    {
+        var result = new KoineCompiler().Compile(BehaviourFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.RunJava(result.Files, BehaviourDriver);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+        r.Output.ShouldContain("behaviour ok");
+    }
 }
