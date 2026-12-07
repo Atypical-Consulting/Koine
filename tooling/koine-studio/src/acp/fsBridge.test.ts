@@ -20,7 +20,7 @@ function setup() {
 describe('createFsBridge', () => {
   it('a write STAGES into the turn session — the workspace text is unchanged until Apply', async () => {
     const { workspace, session, bridge } = setup();
-    bridge.write({ sessionId: 's', path: '/w/billing.koi', content: 'context Billing { v2 }' });
+    await bridge.write({ sessionId: 's', path: '/w/billing.koi', content: 'context Billing { v2 }' });
 
     expect(workspace[URI]).toBe('context Billing {}');
     expect(session.staged()).toEqual([{ key: URI, relPath: 'billing.koi', body: 'context Billing { v2 }', isNew: false }]);
@@ -28,9 +28,10 @@ describe('createFsBridge', () => {
     await expect(bridge.read({ sessionId: 's', path: '/w/billing.koi' })).resolves.toBe('context Billing { v2 }');
   });
 
-  it('a write to a path no buffer holds stages a NEW file under the root that contains it', () => {
-    const { session, bridge } = setup();
-    bridge.write({ sessionId: 's', path: '/w/sub/orders.koi', content: 'context Orders {}' });
+  it('a write to a path no buffer holds stages a NEW file under the root that contains it', async () => {
+    const { session, readFile, bridge } = setup();
+    readFile.mockRejectedValueOnce(new Error('not found')); // not on disk: genuinely new
+    await bridge.write({ sessionId: 's', path: '/w/sub/orders.koi', content: 'context Orders {}' });
     expect(session.staged()).toEqual([
       { key: newFileKeyInRoot('/w', 'sub/orders.koi'), relPath: 'sub/orders.koi', body: 'context Orders {}', isNew: true },
     ]);
@@ -38,12 +39,19 @@ describe('createFsBridge', () => {
 
   it('refuses a ../ escape and a path outside every opened root, staging nothing', async () => {
     const { session, readFile, bridge } = setup();
-    expect(() => bridge.write({ sessionId: 's', path: '/w/../etc/x.koi', content: 'x' })).toThrow(/parent traversal/);
-    expect(() => bridge.write({ sessionId: 's', path: '/elsewhere/x.koi', content: 'x' })).toThrow(/outside/);
-    expect(() => bridge.write({ sessionId: 's', path: '/wx/x.koi', content: 'x' })).toThrow(/outside/);
+    await expect(bridge.write({ sessionId: 's', path: '/w/../etc/x.koi', content: 'x' })).rejects.toThrow(/parent traversal/);
+    await expect(bridge.write({ sessionId: 's', path: '/elsewhere/x.koi', content: 'x' })).rejects.toThrow(/outside/);
+    await expect(bridge.write({ sessionId: 's', path: '/wx/x.koi', content: 'x' })).rejects.toThrow(/outside/);
     await expect(bridge.read({ sessionId: 's', path: '/etc/passwd' })).rejects.toThrow(/outside/);
     expect(session.staged()).toEqual([]);
     expect(readFile).not.toHaveBeenCalled();
+  });
+
+  it('refuses a write to a file on disk that no buffer holds — applying it as a new file would fail', async () => {
+    const { session, readFile, bridge } = setup();
+    readFile.mockResolvedValueOnce('context Late {}'); // the host finds it on disk
+    await expect(bridge.write({ sessionId: 's', path: '/w/late.koi', content: 'x' })).rejects.toThrow(/not loaded in Studio/);
+    expect(session.staged()).toEqual([]);
   });
 
   it('a read of a file no buffer holds goes through the host, sliced by line/limit', async () => {

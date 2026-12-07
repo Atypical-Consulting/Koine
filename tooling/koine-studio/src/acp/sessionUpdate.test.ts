@@ -55,13 +55,20 @@ describe('applySessionUpdate', () => {
     expect(turn.toolCalls[1].result).toBe(JSON.stringify({ error: 'nope' }));
   });
 
-  it('text streamed before a tool call is a preamble and is cleared, as the legacy tool loop does', () => {
+  it('text before a tool call is kept, set apart from what follows — an answer then a final tool call is not lost', () => {
     const turn = run([
-      { sessionUpdate: 'agent_message_chunk', content: text('I will read it.') },
-      { sessionUpdate: 'tool_call', toolCallId: 'a', title: 'Read' },
-      { sessionUpdate: 'agent_message_chunk', content: text('Done.') },
+      { sessionUpdate: 'agent_message_chunk', content: text('Here is the model.') },
+      { sessionUpdate: 'tool_call', toolCallId: 'a', title: 'Validate' },
+      { sessionUpdate: 'agent_message_chunk', content: text('It validates.') },
     ]);
-    expect(turn.text).toBe('Done.');
+    expect(turn.text).toBe('Here is the model.\n\nIt validates.');
+  });
+
+  it('a tool_call announced already finished is settled at once, never left pending', () => {
+    const turn = run([
+      { sessionUpdate: 'tool_call', toolCallId: 'a', title: 'Read', status: 'completed', content: [{ type: 'content', content: text('ok') }] },
+    ]);
+    expect(turn.toolCalls[0]).toMatchObject({ state: 'ok', result: 'ok' });
   });
 
   it('an update for an unknown tool call, or a kind this mapper does not render, changes nothing', () => {

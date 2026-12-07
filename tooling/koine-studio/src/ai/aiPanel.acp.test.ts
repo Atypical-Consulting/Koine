@@ -33,7 +33,7 @@ function setup(
     },
     agentSpec: () => ({ command: 'npx', args: ['agent'], cwd: '/w' }),
     mcpEndpoint: async () => null,
-    readFile: async () => '',
+    readFile: () => Promise.reject(new Error('ENOENT')), // nothing on disk beyond the open buffers
   });
   const opts: AssistantPanelOptions = {
     container,
@@ -120,6 +120,18 @@ describe('assistant panel over an ACP session', () => {
     const rows = store.getState().chat.changeSet!.files.map((f) => ({ key: f.key, isNew: f.isNew, targetRoot: f.targetRoot, before: f.before }));
     expect(rows).toEqual([{ key: 'new-in:%2Fw:sub/orders.koi', isNew: true, targetRoot: '/w', before: '' }]);
     expect(store.getState().chat.messages.at(-1)?.content).toBe('Added a file.');
+  });
+
+  test("an agent's login failure is shown as the agent's error, not as a missing API key", async () => {
+    const { container } = setup(async () => {
+      throw new Error('never reached');
+    });
+    // Fail the handshake the way an agent that needs a login does.
+    const agentError = new Error('Authentication required');
+    vi.spyOn(FakeAcpAgent.prototype, 'start').mockRejectedValueOnce(agentError);
+    send(container, 'hi');
+    await vi.waitFor(() => expect(container.querySelector('.koi-msg-error')?.textContent).toMatch(/Authentication required/));
+    expect(container.textContent).not.toMatch(/API key/);
   });
 
   test('a dead agent fails the turn with its exit code instead of hanging', async () => {

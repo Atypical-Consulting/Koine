@@ -63,7 +63,7 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
     await ending?.client.close();
   }
 
-  async function connect(spec: AgentSpec): Promise<AcpClient> {
+  async function connect(spec: AgentSpec, signal: AbortSignal): Promise<AcpClient> {
     const launch = JSON.stringify(spec);
     if (live && live.launch === launch && !live.dead) return live.client;
     await close();
@@ -85,10 +85,22 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
       requestPermission: (request, signal) => (ask ? ask(request, signal) : Promise.resolve(null)),
       fs: { read: (p) => turnBridge().read(p), write: (p) => turnBridge().write(p) },
     });
+    // Stop must work while the agent is still starting (a cold `npx` install, an agent waiting on a
+    // login, a command that never speaks ACP): the handshake races the turn's abort.
+    const stopped = new Promise<never>((_, reject) => {
+      const stop = () => reject(new Error('stopped before the agent was ready'));
+      if (signal.aborted) stop();
+      else signal.addEventListener('abort', stop, { once: true });
+    });
     try {
-      await session.client.initialize(spec);
-      const mcpServers = await koineMcpServers(deps.mcpEndpoint, session.client.capabilities);
-      await session.client.newSession({ cwd: spec.cwd, mcpServers });
+      await Promise.race([
+        (async () => {
+          await session.client.initialize(spec);
+          const mcpServers = await koineMcpServers(deps.mcpEndpoint, session.client.capabilities);
+          await session.client.newSession({ cwd: spec.cwd, mcpServers });
+        })(),
+        stopped,
+      ]);
     } catch (e) {
       // A refused consent, a missing command or a failed handshake leaves no half-open agent behind.
       await session.client.close().catch(() => {});
@@ -102,7 +114,7 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
     async prompt(text, turn) {
       const spec = deps.agentSpec();
       if (!spec) throw new Error('Open a folder to start an agent session — the agent runs in it.');
-      const client = await connect(spec);
+      const client = await connect(spec, turn.signal);
       const { snapshot } = turn;
       const session = createEditSession(snapshot.files, snapshot.displayPath);
       // The agent's root plus every root an open buffer lives under: what the fs bridge may address.

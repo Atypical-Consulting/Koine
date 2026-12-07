@@ -26,8 +26,8 @@ export interface FsBridgeDeps {
 
 export interface FsBridge {
   read(params: ReadTextFileRequest): Promise<string>;
-  /** Stage the write; throws (to the agent) on a refused path or a non-`.koi` file. */
-  write(params: WriteTextFileRequest): void;
+  /** Stage the write; rejects (to the agent) on a refused path or a non-`.koi` file. */
+  write(params: WriteTextFileRequest): Promise<void>;
 }
 
 const slashes = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$/, '');
@@ -66,8 +66,20 @@ export function createFsBridge(deps: FsBridgeDeps): FsBridge {
         .slice(start, limit ? start + limit : undefined)
         .join('\n');
     },
-    write({ path, content }) {
-      session.stage(locate(path), content);
+    async write({ path, content }) {
+      const key = locate(path);
+      // A path no buffer holds is staged as a NEW file, and applying a new file refuses to overwrite
+      // one already on disk — so refuse here, while the agent can still be told why, rather than
+      // let the review offer an Apply that is bound to fail. (Folder-open loads every `.koi` as a
+      // buffer, so this is a file created outside Studio since.)
+      if (session.isNew(key) && session.read(key) === null) {
+        const onDisk = await deps.readFile(path).then(
+          () => true,
+          () => false,
+        );
+        if (onDisk) throw new Error(`Refused: ${path} exists but is not loaded in Studio — reopen the folder, then retry.`);
+      }
+      session.stage(key, content);
     },
   };
 }

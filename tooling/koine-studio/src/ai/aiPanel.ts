@@ -705,7 +705,9 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
     ctxOverride?: AssistantContext,
     sendOpts?: { offerApply?: boolean; fromInput?: boolean },
   ): Promise<void> {
-    const offerApply = sendOpts?.offerApply ?? true;
+    // An agent edits through fs writes (#2123), so its replies never offer "Apply to editor" — live,
+    // stopped or replayed.
+    const offerApply = (sendOpts?.offerApply ?? true) && !opts.acp;
     // Whether the prompt came from the composer (Send button / Ctrl+Enter). Quick actions and
     // Explain pass their own built prompt, so they must not clear — or, on rollback, overwrite —
     // a draft the user typed but hasn't sent.
@@ -789,13 +791,11 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
             opts.container.querySelector<HTMLElement>(`.${PERMISSION_HOST_CLASS}`) ?? opts.container,
           ),
         });
-        full = chat().turn?.text ?? '';
+        full = (chat().turn?.text ?? '').trimEnd();
         // A stopped turn resolves `cancelled` agent-side: settle it through the abort path below.
         if (aborter.signal.aborted) throw new Error('stopped');
-        // The agent edits through fs writes, so its reply never offers "Apply to editor".
-        liveGate = { content: full, promise: Promise.resolve(null) };
         commitAssistantTurn(full);
-        if (edits.staged().length > 0) stageEdits(edits, snapshot, null);
+        if (edits.staged().length > 0) stageEdits(edits, snapshot, (await opts.validateStaged?.(edits)) ?? null);
         return;
       }
       // Fetch the grounding context ONCE (a quick-action caller passes the one it already resolved, so
@@ -981,7 +981,8 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
           // A rejected/invalid key (the pre-flight check only catches a BLANK key) surfaces a raw
           // "401 {json}" otherwise — turn it into actionable guidance. Other errors get their human
           // "message" extracted from any JSON body rather than dumping the whole blob.
-          const isAuth = /\b401\b|authentication|invalid[\s_-]*(x-)?api[\s_-]*key|unauthor/i.test(raw);
+          // Not for an agent: its login is not an API key Settings could fix (#2123).
+          const isAuth = !opts.acp && /\b401\b|authentication|invalid[\s_-]*(x-)?api[\s_-]*key|unauthor/i.test(raw);
           const jsonMsg = raw.match(/"message"\s*:\s*"([^"]+)"/)?.[1];
           if (isAuth) {
             // "Rejected" only makes sense if a key was actually sent; a 401 with no usable key (a

@@ -99,6 +99,18 @@ describe('createAcpChat', () => {
     expect(agents).toHaveLength(2);
   });
 
+  it('Stop works while the agent is still starting: the turn rejects and the half-started agent is stopped', async () => {
+    const silent = new FakeAcpAgent();
+    silent.send = async () => {}; // an agent that never answers initialize
+    const { chat, turn } = setup({ createTransport: () => silent });
+    const aborter = new AbortController();
+    const pending = chat.prompt('hi', { ...turn(), signal: aborter.signal });
+    await vi.waitFor(() => expect(silent.started).not.toBeNull());
+    aborter.abort();
+    await expect(pending).rejects.toThrow(/stopped/);
+    expect(silent.stopped).toBe(true);
+  });
+
   it('close() stops the agent', async () => {
     const { chat, agents, turn } = setup();
     await chat.prompt('hi', turn());
