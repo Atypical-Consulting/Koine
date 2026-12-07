@@ -5,6 +5,9 @@ namespace Koine.Compiler;
 /// <summary>Provider for the Kotlin backend. Maps the neutral options to <see cref="KotlinEmitterOptions"/>.</summary>
 public sealed class KotlinEmitterProvider : IEmitterProvider
 {
+    /// <summary>The <c>NamespaceMap</c> key that configures the base package instead of remapping one context.</summary>
+    internal const string BasePackageKey = "*";
+
     public string Target => "kotlin";
 
     public string DisplayName => "Kotlin";
@@ -26,12 +29,22 @@ public sealed class KotlinEmitterProvider : IEmitterProvider
             return KotlinEmitterOptions.Empty;
         }
 
+        // The reserved `*` key (targets.kotlin.namespaces.* = "com.acme") sets the BASE package every
+        // un-remapped context hangs under; no context can be named `*`, so it never collides with a remap.
+        var basePackage = KotlinEmitterOptions.DefaultBasePackage;
         var packageMap = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (context, package) in options.NamespaceMap)
         {
-            packageMap[context.ToLowerInvariant()] = package;
+            if (context == BasePackageKey)
+            {
+                basePackage = package;
+            }
+            else
+            {
+                packageMap[context.ToLowerInvariant()] = package;
+            }
         }
 
-        return new KotlinEmitterOptions(KotlinEmitterOptions.DefaultBasePackage, packageMap);
+        return new KotlinEmitterOptions(basePackage, packageMap);
     }
 }

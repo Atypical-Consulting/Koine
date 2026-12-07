@@ -28,7 +28,7 @@ public sealed partial class JavaEmitter
         var name = JavaNaming.Type(@enum.Name);
 
         var sb = new StringBuilder();
-        WriteJavadoc(sb, @enum.Doc, string.Empty);
+        WriteJavadoc(sb, @enum.Doc, string.Empty, @enum.Deprecated);
         sb.Append("public enum ").Append(name).Append(" {\n");
 
         if (@enum.HasAssociatedData)

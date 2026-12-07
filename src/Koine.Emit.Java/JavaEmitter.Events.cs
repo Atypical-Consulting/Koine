@@ -39,7 +39,7 @@ public sealed partial class JavaEmitter
     /// constructor. The declaration order is load-bearing: the entity slice constructs an emitted event
     /// positionally (<c>new E(a, b)</c>), so it must line up with these components.
     /// </summary>
-    private EmittedFile EmitEvent(JavaEmitContext emit, string context, string name, string? doc, IReadOnlyList<Member> members)
+    private EmittedFile EmitEvent(JavaEmitContext emit, string context, string name, string? doc, string? deprecated, IReadOnlyList<Member> members, string marker)
     {
         var typeName = JavaNaming.Type(name);
         var typeMapper = new JavaTypeMapper(emit.Index, context, PackageFor);
@@ -51,12 +51,12 @@ public sealed partial class JavaEmitter
         var derived = members.Where(m => MemberAnalysis.IsDerived(m, memberNames)).ToList();
 
         var sb = new StringBuilder();
-        WriteJavadoc(sb, doc, string.Empty);
+        WriteJavadoc(sb, doc, string.Empty, deprecated);
         var components = string.Join(
             ", ",
-            stored.Select(m => typeMapper.Map(m.Type) + " " + JavaNaming.Member(m.Name)));
+            stored.Select(m => ComponentDecl(m, typeMapper)));
         sb.Append("public record ").Append(typeName).Append('(').Append(components)
-          .Append(") implements DomainEvent");
+          .Append(") implements ").Append(marker);
         if (derived.Count == 0)
         {
             sb.Append(" {}\n");
@@ -109,7 +109,7 @@ public sealed partial class JavaEmitter
     private EmittedFile? EmitDomainEventInterface(ContextNode ctx)
     {
         var events = ctx.AllTypeDecls()
-            .Where(t => t is EventDecl or IntegrationEventDecl)
+            .Where(t => t is EventDecl)
             .Select(t => JavaNaming.Type(t.Name))
             .Distinct(StringComparer.Ordinal)
             .OrderBy(n => n, StringComparer.Ordinal)

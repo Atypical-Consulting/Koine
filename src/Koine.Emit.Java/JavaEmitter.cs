@@ -91,6 +91,20 @@ public sealed partial class JavaEmitter : IEmitter
             files.Add(new EmittedFile(JavaRuntime.QueryHandlerFileName, JavaRuntime.QueryHandlerSource + "\n"));
         }
 
+        // The AggregateRoot<ID> marker each aggregate's root entity implements — gated on the model
+        // declaring an aggregate, so an aggregate-free model's output stays byte-identical.
+        if (model.Contexts.SelectMany(c => c.AllTypeDecls()).OfType<AggregateDecl>().Any())
+        {
+            files.Add(new EmittedFile(JavaRuntime.AggregateRootFileName, JavaRuntime.AggregateRootSource + "\n"));
+        }
+
+        // The IntegrationEvent marker every `integration event` record implements, gated on the model
+        // declaring one.
+        if (model.Contexts.SelectMany(c => c.AllTypeDecls()).OfType<IntegrationEventDecl>().Any())
+        {
+            files.Add(new EmittedFile(JavaRuntime.IntegrationEventFileName, JavaRuntime.IntegrationEventSource + "\n"));
+        }
+
         // Phase 1 tactical core — value objects, generated IDs, smart enums, entities, aggregates,
         // events, and repositories — is emitted one public type per file by the split partials
         // (JavaEmitter.ValueObjects.cs, .Enums.cs, .Entities.cs, .Aggregates.cs, .Events.cs),
@@ -101,6 +115,21 @@ public sealed partial class JavaEmitter : IEmitter
         {
             foreach (TypeDecl type in ctx.Types)
             {
+                // A shared-kernel value object / enum (R14.2) is emitted once, by its owning context, into
+                // the dedicated `<base>.<a>__<b>.kernel` package; the other partner's declaration is skipped
+                // (its references qualify to the kernel package through JavaTypeMapper).
+                if (emit.Index.IsSharedKernelType(type.Name) && type is ValueObjectDecl or EnumDecl)
+                {
+                    if (emit.Index.KernelOwnerOfType(type.Name) == ctx.Name)
+                    {
+                        var start = files.Count;
+                        EmitType(emit, files, ctx.Name, type);
+                        RelocateToKernel(files, start, ctx.Name, emit.Index.KernelNamespaceOfType(type.Name)!);
+                    }
+
+                    continue;
+                }
+
                 EmitType(emit, files, ctx.Name, type);
             }
 
@@ -130,6 +159,14 @@ public sealed partial class JavaEmitter : IEmitter
             }
 
             EmitContextExtras(emit, files, ctx);
+
+            // The domain-level unit-of-work contract (A01): one interface per context that declares an
+            // aggregate root, which the opt-in Infrastructure layer's concrete `UnitOfWork` implements.
+            var rootAggregates = ctx.Types.OfType<AggregateDecl>().Where(a => a.RootEntity() is not null).ToList();
+            if (rootAggregates.Count > 0)
+            {
+                files.Add(EmitUnitOfWorkContract(ctx.Name, rootAggregates, ctx.Publishes.Count > 0));
+            }
         }
 
         // Anti-corruption-layer translator seams (R14.2): one interface per ACL relation carrying a
@@ -173,10 +210,10 @@ public sealed partial class JavaEmitter : IEmitter
                 EmitAggregate(emit, files, context, agg);
                 break;
             case EventDecl ev:
-                files.Add(EmitEvent(emit, context, ev.Name, ev.Doc, ev.Members));
+                files.Add(EmitEvent(emit, context, ev.Name, ev.Doc, ev.Deprecated, ev.Members, "DomainEvent"));
                 break;
             case IntegrationEventDecl iev:
-                files.Add(EmitEvent(emit, context, iev.Name, iev.Doc, iev.Members));
+                files.Add(EmitEvent(emit, context, iev.Name, iev.Doc, iev.Deprecated, iev.Members, JavaRuntime.Package + ".IntegrationEvent"));
                 break;
             // The Phase-2 application/CQRS layer (JavaEmitter.Cqrs.cs): a read model emits a record + its
             // static projection; a query emits its criteria record AND a named `<Q>Handler` seam (two

@@ -16,6 +16,48 @@ namespace Koine.Compiler;
 /// </summary>
 public sealed partial class JavaEmitter
 {
+    /// <summary>The domain contract's name for a context: <c>&lt;Context&gt;UnitOfWork</c> (the concrete infrastructure class stays <c>UnitOfWork</c>).</summary>
+    private static string UnitOfWorkContractName(string context) => JavaNaming.Type(context) + "UnitOfWork";
+
+    /// <summary>
+    /// Emits the domain-level unit-of-work contract (A01) — the Java analogue of the C# <c>IUnitOfWork</c>:
+    /// a repository accessor per aggregate root (declaration order, pluralized — <c>Order</c> →
+    /// <c>orders()</c>), the <c>saveChanges</c> commit, and, for a publishing context, the outbox
+    /// <c>enqueue</c> seam. Domain code depends on this interface; the Infrastructure layer's in-memory
+    /// <c>UnitOfWork</c> implements it.
+    /// </summary>
+    private EmittedFile EmitUnitOfWorkContract(string context, IReadOnlyList<AggregateDecl> aggregates, bool publishesEvents)
+    {
+        var name = UnitOfWorkContractName(context);
+        var sb = new StringBuilder();
+        WriteJavadoc(sb, $"The {context} context's unit of work: its aggregate repositories and one commit.", string.Empty);
+        sb.Append("public interface ").Append(name).Append(" {\n");
+
+        foreach (var (root, field) in UnitOfWorkRoots(aggregates))
+        {
+            WriteJavadoc(sb, $"The {root} aggregate's repository.", Indent);
+            sb.Append(Indent).Append(root).Append("Repository ").Append(field).Append("();\n\n");
+        }
+
+        if (publishesEvents)
+        {
+            WriteJavadoc(sb, "Buffers integrationEvent to be flushed to the outbox on the next saveChanges.", Indent);
+            sb.Append(Indent).Append("void enqueue(Object integrationEvent);\n\n");
+        }
+
+        WriteJavadoc(sb, "Commits the unit of work.", Indent);
+        sb.Append(Indent).Append("java.util.concurrent.CompletableFuture<Void> saveChanges();\n");
+        sb.Append("}\n");
+        return TypeFile(context, name, sb.ToString());
+    }
+
+    /// <summary>Each aggregate root's Java type name paired with its pluralized repository accessor/field name, in declaration order.</summary>
+    private static List<(string Root, string Field)> UnitOfWorkRoots(IReadOnlyList<AggregateDecl> aggregates) =>
+        aggregates
+            .Select(a => JavaNaming.Type(a.RootEntity()!.Name))
+            .Select(root => (Root: root, Field: JavaNaming.Member(Pluralize(root))))
+            .ToList();
+
     /// <summary>
     /// Emits the per-context <c>UnitOfWork</c>: one repository field per aggregate root (declaration
     /// order, pluralized — <c>Order</c> → <c>orders</c>), each defaulting to a fresh
@@ -28,17 +70,14 @@ public sealed partial class JavaEmitter
     private EmittedFile EmitUnitOfWork(
         JavaEmitContext emit, string context, IReadOnlyList<AggregateDecl> aggregates, bool publishesEvents)
     {
-        var roots = aggregates
-            .Select(a => JavaNaming.Type(a.RootEntity()!.Name))
-            .Select(root => (Root: root, Field: JavaNaming.Member(Pluralize(root))))
-            .ToList();
+        var roots = UnitOfWorkRoots(aggregates);
 
         var sb = new StringBuilder();
         WriteJavadoc(
             sb,
             $"In-memory unit of work over the {context} context's aggregate repositories.",
             string.Empty);
-        sb.Append("public final class UnitOfWork {\n");
+        sb.Append("public final class UnitOfWork implements ").Append(UnitOfWorkContractName(context)).Append(" {\n");
 
         foreach (var (root, field) in roots)
         {
@@ -95,10 +134,20 @@ public sealed partial class JavaEmitter
 
         sb.Append(Indent).Append("}\n");
 
+        foreach (var (root, field) in roots)
+        {
+            sb.Append('\n');
+            sb.Append(Indent).Append("@Override\n");
+            sb.Append(Indent).Append("public ").Append(root).Append("Repository ").Append(field).Append("() {\n");
+            sb.Append(Indent).Append(Indent).Append("return this.").Append(field).Append(";\n");
+            sb.Append(Indent).Append("}\n");
+        }
+
         if (publishesEvents)
         {
             sb.Append('\n');
             WriteJavadoc(sb, "Buffers integrationEvent to be flushed to the outbox on the next saveChanges.", Indent);
+            sb.Append(Indent).Append("@Override\n");
             sb.Append(Indent).Append("public void enqueue(Object integrationEvent) {\n");
             sb.Append(Indent).Append(Indent).Append("this.pending.add(integrationEvent);\n");
             sb.Append(Indent).Append("}\n");
@@ -111,6 +160,7 @@ public sealed partial class JavaEmitter
                 ? "Flushes every buffered integration event to the outbox."
                 : "No-op: this context publishes nothing, so there is nothing to flush.",
             Indent);
+        sb.Append(Indent).Append("@Override\n");
         sb.Append(Indent).Append("public java.util.concurrent.CompletableFuture<Void> saveChanges() {\n");
         if (publishesEvents)
         {
