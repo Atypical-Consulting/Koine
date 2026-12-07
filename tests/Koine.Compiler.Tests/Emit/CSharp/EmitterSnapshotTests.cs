@@ -303,4 +303,28 @@ public class EmitterSnapshotTests
         return Verify(TestSupport.Render(result.Files))
             .UseDirectory("Snapshots");
     }
+
+    /// <summary>
+    /// Issue #1040: the opt-in <c>layerFirst</c> layout with every layer and the emitted
+    /// architecture test — makes the <c>Domain/</c>/<c>Application/</c>/<c>Infrastructure/</c>/<c>Api/</c>
+    /// tree, the per-layer namespaces and <c>Tests/LayerBoundaryTests.cs</c> reviewable in one snapshot.
+    /// </summary>
+    [Fact]
+    public Task Layer_first_layout_emits_expected_csharp()
+    {
+        var options = CSharpEmitterOptions.Empty with
+        {
+            Layers = new HashSet<CSharpLayer>
+            {
+                CSharpLayer.Domain, CSharpLayer.Application, CSharpLayer.Infrastructure, CSharpLayer.Api,
+            },
+            Layout = CSharpLayout.LayerFirst,
+            EmitArchTest = true,
+        };
+        var result = new KoineCompiler().Compile(R18CSharpApplicationTests.Fixture, new CSharpEmitter(options));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        return Verify(TestSupport.Render(result.Files))
+            .UseDirectory("Snapshots");
+    }
 }

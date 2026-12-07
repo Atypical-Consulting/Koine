@@ -403,6 +403,13 @@ public sealed partial class CSharpEmitter : IEmitter
             }
         }
 
+        // 10. The opt-in architecture test (issue #1040): layerFirst + --emit-arch-test only, so every
+        //     other configuration stays byte-identical.
+        if (EmitArchTest(files) is { } archTest)
+        {
+            files.Add(archTest);
+        }
+
         return files;
     }
 

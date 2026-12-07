@@ -278,4 +278,48 @@ public class R18CSharpLayoutTests
         var filePerType = EmitLayout(CSharpEmitterOptions.Empty with { Layers = AllLayers, Layout = CSharpLayout.FilePerType });
         TestSupport.Render(filePerType).ShouldBe(TestSupport.Render(unset));
     }
+
+    // ----------------------------------------------------------------------
+    // Task 4 — the emitted reflection architecture test (--emit-arch-test)
+    // ----------------------------------------------------------------------
+
+    private static readonly CSharpEmitterOptions LayerFirstArch = LayerFirstAll with { EmitArchTest = true };
+
+    private static void RunArchTest(IEnumerable<EmittedFile> files)
+    {
+        var (assembly, errors) = TestSupport.Compile(files);
+        errors.ShouldBeEmpty("generated C# failed to compile:\n" + string.Join("\n", errors));
+        var type = assembly!.GetType("Koine.ArchitectureTests.LayerBoundaryTests", throwOnError: true)!;
+        type.GetMethod("Domain_does_not_reference_outer_layers")!.Invoke(Activator.CreateInstance(type), null);
+    }
+
+    [Fact]
+    public void Arch_test_is_emitted_under_layer_first_and_passes_on_clean_output()
+    {
+        var files = EmitLayout(LayerFirstArch);
+        var test = files.Single(f => f.RelativePath == "Tests/LayerBoundaryTests.cs").Contents;
+        test.ShouldContain("namespace Koine.ArchitectureTests;");
+        test.ShouldContain("[global::Xunit.Fact]");
+
+        RunArchTest(files);
+    }
+
+    [Fact]
+    public void Arch_test_fails_when_a_domain_type_references_an_outer_layer()
+    {
+        var leak = new EmittedFile("Domain/Sales/Leak.cs",
+            "namespace Sales;\npublic sealed class Leak { public Sales.Application.OrderPlaceHandler? H { get; set; } }\n");
+        var files = EmitLayout(LayerFirstArch).Append(leak);
+
+        var ex = Should.Throw<System.Reflection.TargetInvocationException>(() => RunArchTest(files));
+        ex.InnerException.ShouldNotBeNull();
+        ex.InnerException.Message.ShouldContain("Sales.Leak -> Sales.Application.OrderPlaceHandler");
+    }
+
+    [Fact]
+    public void Arch_test_is_not_emitted_for_file_per_type()
+    {
+        var files = EmitLayout(CSharpEmitterOptions.Empty with { Layers = AllLayers, EmitArchTest = true });
+        files.ShouldNotContain(f => f.RelativePath.StartsWith("Tests/", StringComparison.Ordinal));
+    }
 }
