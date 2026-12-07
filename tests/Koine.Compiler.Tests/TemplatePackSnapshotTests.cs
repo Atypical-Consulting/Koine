@@ -55,7 +55,7 @@ public class TemplatePackSnapshotTests
             """);
 
     [Fact]
-    public void TheGoPackTargetIsListedLikeABuiltInSoStudioNeedsNoFrontEndChange()
+    public void TheGoPackTargetIsListedByTheEmitterRegistryLikeABuiltIn()
     {
         var registry = new EmitterRegistry(BuiltInEmitterProviders.All, [GoProvider()]);
 

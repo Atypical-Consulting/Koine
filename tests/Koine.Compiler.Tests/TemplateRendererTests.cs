@@ -137,4 +137,13 @@ public class TemplateRendererTests
         diags.ShouldNotBeEmpty();
         diags[0].Message.ShouldContain("cannot be rendered");
     }
+
+    [Fact]
+    public void ABlockTagSharingItsLineWithAnotherTagKeepsTheLineIndentation()
+    {
+        string rendered = TemplateRenderer.Render("a\n\t{{ if name }} {{ name }}{{ end }}\nb", Model, out var diags);
+
+        diags.ShouldBeEmpty();
+        rendered.ShouldBe("a\n\t OrderLine\nb");
+    }
 }

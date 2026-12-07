@@ -54,4 +54,18 @@ public class TemplateDomainModelTests
         line.Fields.Single(f => f.Name == "quantity").IsDerived.ShouldBeFalse();
         ctx.Aggregates[0].Fields.Single(f => f.Name == "status").IsDerived.ShouldBeFalse();
     }
+
+    [Fact]
+    public void ARangeIsNotACollectionAndKeepsItsFullSpelling()
+    {
+        string source = File.ReadAllText(TestSupport.RepoPath("templates/starters/values/values.koi"));
+        var result = new KoineCompiler().Compile(source, new CSharpEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        TemplateField window = TemplateDomainModel.Project(new SemanticModel(result.Model!)).Contexts
+            .SelectMany(c => c.ValueObjects).Single(v => v.Name == "SalePeriod").Fields.Single(f => f.Name == "window");
+
+        window.TypeName.ShouldBe("Range<Instant>");
+        window.IsCollection.ShouldBeFalse();
+    }
 }

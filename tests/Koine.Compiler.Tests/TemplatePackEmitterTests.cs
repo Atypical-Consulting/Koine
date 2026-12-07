@@ -145,4 +145,28 @@ public sealed class TemplatePackEmitterTests : IDisposable
         extension.Diagnostics.ShouldContain(d => d.Code == DiagnosticCodes.ExtensionPathEscapes);
         TemplatePackEmitterProvider.FromExtensions([extension], [], out _).ShouldBeEmpty();
     }
+
+    [Fact]
+    public void AFailedEmitIsNotCachedSoARecompileReportsItAgain()
+    {
+        IEmitter emitter = Emitter(WritePack(aggregateTemplate: "{{ name | shout }}"));
+        var compiler = new KoineCompiler();
+
+        compiler.Compile(BillingSource, emitter).Success.ShouldBeFalse();
+        CompileResult again = compiler.Compile(BillingSource, emitter);
+
+        again.Success.ShouldBeFalse();
+        again.Diagnostics.ShouldContain(d => d.Code == DiagnosticCodes.TemplatePackTemplateError);
+    }
+
+    [Fact]
+    public void ABrokenSharedPartialIsReportedOnceNotOncePerType()
+    {
+        string folder = WritePack();
+        File.WriteAllText(Path.Combine(folder, "templates", "_header.tmpl"), "{{ nope }}");
+
+        CompileResult result = new KoineCompiler().Compile(BillingSource, Emitter(folder));
+
+        result.Diagnostics.ShouldHaveSingleItem().Message.ShouldStartWith("_header.tmpl:1:");
+    }
 }
