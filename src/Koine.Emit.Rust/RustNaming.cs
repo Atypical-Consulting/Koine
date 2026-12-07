@@ -135,6 +135,12 @@ internal static class RustNaming
         return NonRawKeywords.Contains(snake) ? snake + "_" : "r#" + snake;
     }
 
+    /// <summary>
+    /// The free function a specification emits as (#2154): its snake_case name. Spec names are unique per
+    /// context (KOI1007 rejects two that would emit the same predicate), and each context is its own module.
+    /// </summary>
+    public static string SpecFunction(Koine.Compiler.Ast.SpecDecl spec) => EscapeMember(ToSnakeCase(spec.Name));
+
     /// <summary>The escaped snake_case rendering of a Koine member/parameter name.</summary>
     public static string Field(string name) => EscapeMember(ToSnakeCase(name));
 
