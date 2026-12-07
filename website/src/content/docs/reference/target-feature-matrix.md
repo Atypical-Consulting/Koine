@@ -30,7 +30,7 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 |---|---:|---:|---:|---:|---:|---:|
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
 | **TypeScript** | 32 | 7 | 0 | 6 | 0 | 71% |
-| **Python** | 34 | 4 | 0 | 7 | 0 | 76% |
+| **Python** | 35 | 3 | 0 | 7 | 0 | 78% |
 | **PHP** | 25 | 11 | 0 | 9 | 0 | 56% |
 | **Rust** | 16 | 13 | 0 | 16 | 0 | 36% |
 | **Java** | 26 | 12 | 0 | 7 | 0 | 58% |
@@ -69,7 +69,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 
 | ID | Feature | C# | TypeScript | Python | PHP | Rust | Java | Kotlin |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| [A01](#ev-a01) | Repository & Unit of Work contracts | ✅ | ✅ | 🟡 [#2116](https://github.com/Atypical-Consulting/Koine/issues/2116) | 🟡 [#2134](https://github.com/Atypical-Consulting/Koine/issues/2134) | 🟡 [#2158](https://github.com/Atypical-Consulting/Koine/issues/2158) | 🟡 [#2186](https://github.com/Atypical-Consulting/Koine/issues/2186) | 🟡 [#2205](https://github.com/Atypical-Consulting/Koine/issues/2205) |
+| [A01](#ev-a01) | Repository & Unit of Work contracts | ✅ | ✅ | ✅ | 🟡 [#2134](https://github.com/Atypical-Consulting/Koine/issues/2134) | 🟡 [#2158](https://github.com/Atypical-Consulting/Koine/issues/2158) | 🟡 [#2186](https://github.com/Atypical-Consulting/Koine/issues/2186) | 🟡 [#2205](https://github.com/Atypical-Consulting/Koine/issues/2205) |
 | [A02](#ev-a02) | Application services / use cases | ✅ | ✅ | ✅ | ✅ | ❌ [#2159](https://github.com/Atypical-Consulting/Koine/issues/2159) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A03](#ev-a03) | Read models + projection | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A04](#ev-a04) | Queries + handler seam | ✅ | 🟡 [#2106](https://github.com/Atypical-Consulting/Koine/issues/2106) | ✅ | ✅ | 🟡 [#2160](https://github.com/Atypical-Consulting/Koine/issues/2160) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
@@ -382,7 +382,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 
 - **C#**: `CSharpEmitter.Aggregates.cs :: EmitRepository; CSharpEmitter.Cqrs.cs :: EmitUnitOfWork`; proven by `R11IdentityRepositoryTests`.
 - **TypeScript** ✅: EmitRepository + UnitOfWork.cs; TypeScriptUnitOfWorkSnapshotTests.
-- **Python** 🟡 [#2116](https://github.com/Atypical-Consulting/Koine/issues/2116): repository Protocol + finders OK; no domain-level per-context `UnitOfWork` contract (only the concrete one in infra).
+- **Python** ✅: repository Protocol + finders, plus a domain-level per-context `<Context>UnitOfWork` Protocol the infrastructure unit of work implements; Infrastructure_unit_of_work_satisfies_the_domain_contract.
 - **PHP** 🟡 [#2134](https://github.com/Atypical-Consulting/Koine/issues/2134): repository + finders OK; no per-context unit of work.
 - **Rust** 🟡 [#2158](https://github.com/Atypical-Consulting/Koine/issues/2158): repository trait + finders OK; no per-context unit of work.
 - **Java** 🟡 [#2186](https://github.com/Atypical-Consulting/Koine/issues/2186): repository + finders OK; no domain-level `UnitOfWork` contract (only the infra class).
