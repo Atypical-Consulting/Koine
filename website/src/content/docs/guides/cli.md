@@ -539,7 +539,7 @@ Diagnostics go to **stderr**; success messages (`OK: …`, `wrote N files to …
 
 ### Constructs the target cannot emit (`KOI1701`)
 
-Not every target emits every construct yet (see the [target feature matrix](/Koine/reference/target-feature-matrix/)). When the model uses one the chosen `--target` would leave out, such as a `spec` or a `versioned` aggregate on Rust, `build` reports a `KOI1701` warning at the construct's source line instead of dropping it silently. The same goes for a `--layers` value, the `layerFirst` layout, `--reference-only` or `--source-maps` the target cannot honour. To make the build fail on these, pass `--strict-target`, or set the code to `error` in `koine.config`:
+Not every target emits every construct yet (see the [target feature matrix](/Koine/reference/target-feature-matrix/)). When the model uses one the chosen `--target` would leave out, such as a `spec` or a `versioned` aggregate on Rust, `build` reports a `KOI1701` warning at the construct's source line instead of dropping it silently. The same goes for a `--layers` value, the `layerFirst` layout, `--reference-only` or `--source-maps` the target cannot honour; those come from the command line, not the source, so they carry no line and only the config can silence them. The check runs whether or not `--out` is given. `--warnings-as-errors` promotes these warnings too; set `diagnostics.KOI1701` to `info` to keep them visible without failing such a build. To make the build fail on these, pass `--strict-target`, or set the code to `error` in `koine.config`:
 
 ```bash
 koine build ordering.koi --target rust --strict-target

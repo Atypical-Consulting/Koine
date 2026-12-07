@@ -1834,8 +1834,10 @@ internal sealed class LspServer
             };
         }
 
-        // 5. Compile through the shared pipeline (identical to BuildCommand).
-        var result = _compiler.Compile(sources, emitter);
+        // 5. Compile through the shared pipeline (identical to BuildCommand), handing it the options the
+        // emitter was built from so a requested layer the target cannot emit warns (KOI1701, #2221).
+        var result = _compiler.Compile(
+            sources, emitter, DiagnosticFilterOptions.None, Infrastructure.EmitterRegistry.ToEmitterOptions(targetOptions));
 
         // 6. Map files (Compile returns empty Files on any error — no special-casing needed).
         var files = result.Files

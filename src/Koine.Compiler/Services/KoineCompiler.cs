@@ -249,7 +249,10 @@ public sealed class KoineCompiler
         var semantic = CreateValidator().Validate(compilation.SemanticModel, TargetsFor(emitter));
         // Constructs the chosen target would silently drop are reported before the filter runs, so a
         // diagnostics.KOI1701 override, --strict-target or --warnings-as-errors can promote them (#2221).
-        var capability = TargetCapabilityCheck.Check(compilation.Model, emitter, emitterOptions);
+        // A model that already fails validation never emits, so it gets no target notices on top.
+        var capability = semantic.Any(d => d.Severity == DiagnosticSeverity.Error)
+            ? []
+            : TargetCapabilityCheck.Check(compilation.Model, emitter, emitterOptions);
         var diagnostics = Filter(
             Combine(compilation.SyntaxDiagnostics, Combine(semantic, capability)), filterOptions, files);
 
@@ -271,7 +274,7 @@ public sealed class KoineCompiler
     /// legitimate output shape — because the second would silently overwrite the first on disk while
     /// both still reach an in-memory consumer (e.g. the Roslyn meta-test harness) as if distinct. Rather
     /// than let that divergence surface as a downstream compile error far from its cause, fail loudly
-    /// here, at the one seam every <see cref="Compile(KoineCompilation, IEmitter, DiagnosticFilterOptions)"/>
+    /// here, at the one seam every <see cref="Compile(KoineCompilation, IEmitter, DiagnosticFilterOptions, EmitterOptions)"/>
     /// call passes through.
     /// </summary>
     private static void AssertNoDuplicateEmittedPaths(string targetName, IReadOnlyList<EmittedFile> files)
