@@ -82,6 +82,8 @@ public sealed partial class CSharpEmitter : IEmitter
                 "regexMode=" + _options.RegexMode,
                 "handlerResult=" + _options.HandlerResult,
                 "notFound=" + _options.NotFound,
+                "layout=" + _options.Layout,
+                "archTest=" + _options.EmitArchTest,
                 "ns=" + map);
         }
     }

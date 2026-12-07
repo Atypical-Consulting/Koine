@@ -18,7 +18,10 @@ public sealed class CSharpEmitterProvider : IEmitterProvider
     /// An empty bag maps to <see cref="CSharpEmitterOptions.Empty"/>, so an unconfigured target emits
     /// byte-identical output. <c>instantMode = nodaTime</c> (case-insensitive) selects the NodaTime
     /// mode; anything else (incl. <c>dateTimeOffset</c> and absent) keeps the DateTimeOffset default.
-    /// The <c>layout</c> key is accepted and currently a no-op (file-per-type is the only layout).
+    /// <c>layout = layerFirst</c> (case-insensitive, issue #1040) selects the per-layer folder layout;
+    /// anything else (incl. <c>filePerType</c> and absent) keeps the file-per-type default, and is
+    /// treated as unset so it still maps to <see cref="CSharpEmitterOptions.Empty"/>.
+    /// <see cref="EmitterOptions.EmitArchTest"/> turns on the layer-boundary architecture test.
     /// <c>regexMode = sourceGenerated</c> (case-insensitive) selects the <c>[GeneratedRegex]</c> form
     /// (issue #831); anything else (incl. <c>inline</c> and absent) keeps the inline default. Both
     /// absent/inline treat <see cref="EmitterOptions.RegexMode"/> as unset, so an unconfigured target
@@ -28,13 +31,14 @@ public sealed class CSharpEmitterProvider : IEmitterProvider
     {
         var isSourceGeneratedRegex = string.Equals(
             options.RegexMode, "sourceGenerated", StringComparison.OrdinalIgnoreCase);
+        var isLayerFirst = string.Equals(options.Layout, "layerFirst", StringComparison.OrdinalIgnoreCase);
 
         if (options.NamespaceMap.Count == 0 && options.InstantMode is null && !options.EmitSourceMaps
             && !options.ReferenceOnly && options.Layers is null
             && !options.ApplicationMediatr && options.ApplicationMapping is null
             && options.RegexMatchTimeoutMs is null && !isSourceGeneratedRegex
             && options.ApplicationHandlerResult is null && options.ApplicationNotFound is null
-            && !options.ApplicationDispatchEvents)
+            && !options.ApplicationDispatchEvents && !isLayerFirst && !options.EmitArchTest)
         {
             return CSharpEmitterOptions.Empty;
         }
@@ -60,7 +64,9 @@ public sealed class CSharpEmitterProvider : IEmitterProvider
             options.NamespaceMap, instant, options.EmitSourceMaps, options.ReferenceOnly,
             ParseLayers(options.Layers), options.ApplicationMediatr, mapping,
             options.RegexMatchTimeoutMs ?? 1000, regexMode, handlerResult, notFound,
-            options.ApplicationDispatchEvents);
+            options.ApplicationDispatchEvents,
+            isLayerFirst ? CSharpLayout.LayerFirst : CSharpLayout.FilePerType,
+            options.EmitArchTest);
     }
 
     /// <summary>

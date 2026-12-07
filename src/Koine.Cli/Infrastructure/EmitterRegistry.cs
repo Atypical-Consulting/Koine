@@ -118,7 +118,7 @@ internal static class EmitterRegistry
             && !hasLayers && !options.ApplicationMediatr && options.ApplicationMapping is null
             && options.RegexMatchTimeoutMs is null && isDefaultRegexMode
             && options.ApplicationHandlerResult is null && options.ApplicationNotFound is null
-            && !options.ApplicationDispatchEvents)
+            && !options.ApplicationDispatchEvents && !options.ArchTest)
         {
             return EmitterOptions.Empty;
         }
@@ -132,6 +132,6 @@ internal static class EmitterRegistry
             options.NamespaceMap, options.InstantMode, options.Layout, emitSourceMaps, referenceOnly,
             layers, options.ApplicationMediatr, options.ApplicationMapping, options.RegexMatchTimeoutMs,
             options.RegexModeText, options.ApplicationHandlerResult, options.ApplicationNotFound,
-            options.ApplicationDispatchEvents);
+            options.ApplicationDispatchEvents, options.ArchTest);
     }
 }

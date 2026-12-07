@@ -101,6 +101,22 @@ internal enum CSharpLayer
 }
 
 /// <summary>
+/// How the emitted C# files are laid out on disk (issue #1040), selected via <c>--layout</c> /
+/// <c>targets.csharp.layout</c>. <see cref="FilePerType"/> (the default) keeps the historical
+/// one-file-per-type tree under each context's namespace folder, byte-identical to today;
+/// <see cref="LayerFirst"/> groups the output under top-level <c>Domain/</c>, <c>Application/</c>,
+/// <c>Infrastructure/</c> and <c>Api/</c> folders, one per layer.
+/// </summary>
+internal enum CSharpLayout
+{
+    /// <summary>One file per type under the context's namespace folder — the historical default.</summary>
+    FilePerType = 0,
+
+    /// <summary>Group files under top-level per-layer folders (<c>Domain/</c>, <c>Application/</c>, …).</summary>
+    LayerFirst = 1,
+}
+
+/// <summary>
 /// How a Koine <c>matches</c> invariant's regex guard is evaluated in emitted C# (issue #795).
 /// <see cref="Inline"/> (the default) emits the bounded
 /// <c>Regex.IsMatch(raw, @"…", RegexOptions.None, TimeSpan.FromMilliseconds(N))</c> call — byte-identical
@@ -161,6 +177,10 @@ internal enum RegexMode
 /// that then rolled back. Koine emits the <c>IDomainEventDispatcher</c> <i>contract</i> only; the
 /// consumer supplies the implementation, exactly as with <c>IUnitOfWork</c>. Default <c>false</c>
 /// keeps the emitted output byte-identical. This is the seam a SignalR broadcast rides (issue #1039).</para>
+/// <para><see cref="Layout"/> (issue #1040) selects the on-disk layout: <see cref="CSharpLayout.FilePerType"/>
+/// (the default, byte-identical) or <see cref="CSharpLayout.LayerFirst"/>. <see cref="EmitArchTest"/>
+/// additionally emits a layer-boundary architecture test; it is only meaningful (and only accepted by
+/// the CLI) with <see cref="CSharpLayout.LayerFirst"/>.</para>
 /// </remarks>
 internal sealed record CSharpEmitterOptions(
     IReadOnlyDictionary<string, string> NamespaceMap,
@@ -174,10 +194,15 @@ internal sealed record CSharpEmitterOptions(
     RegexMode RegexMode = RegexMode.Inline,
     CSharpHandlerResult HandlerResult = CSharpHandlerResult.Void,
     CSharpNotFound NotFound = CSharpNotFound.Throw,
-    bool DispatchEvents = false)
+    bool DispatchEvents = false,
+    CSharpLayout Layout = CSharpLayout.FilePerType,
+    bool EmitArchTest = false)
 {
     public static readonly CSharpEmitterOptions Empty =
         new(new Dictionary<string, string>(StringComparer.Ordinal));
+
+    /// <summary>True when the opt-in <see cref="CSharpLayout.LayerFirst"/> layout (issue #1040) is selected.</summary>
+    public bool IsLayerFirst => Layout == CSharpLayout.LayerFirst;
 
     /// <summary>
     /// True when the opt-in Application layer (issue #129) is requested. The Domain layer is always

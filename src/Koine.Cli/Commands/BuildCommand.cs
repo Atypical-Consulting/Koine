@@ -74,6 +74,14 @@ internal class BuildSettings : CommandSettings
     [Description("Override the C# regex match timeout (ms) for this invocation; wins over targets.csharp.regexMatchTimeoutMs. Must be a positive integer.")]
     public string? RegexMatchTimeoutMs { get; init; }
 
+    [CommandOption("--layout <VALUE>")]
+    [Description("C# file layout: filePerType (default) or layerFirst (top-level Domain/, Application/, Infrastructure/, Api/ folders). Wins over targets.csharp.layout.")]
+    public string? Layout { get; init; }
+
+    [CommandOption("--emit-arch-test")]
+    [Description("Also emit a layer-boundary architecture test (Tests/LayerBoundaryTests.cs). Requires --layout layerFirst.")]
+    public bool EmitArchTest { get; init; }
+
     /// <summary>
     /// Resolves the flags against a <c>koine.config</c> (explicit <c>--config</c>, or one
     /// discovered beside the input): an explicit flag wins, then <c>targets.&lt;t&gt;.out</c>,
@@ -113,6 +121,19 @@ internal class BuildSettings : CommandSettings
         if (RegexMatchTimeoutMs is not null)
         {
             targetOptions = targetOptions with { RegexMatchTimeoutMsText = RegexMatchTimeoutMs };
+        }
+
+        // The C# layout (issue #1040): --layout wins over targets.<t>.layout; --emit-arch-test is a bare
+        // switch, so flag-OR-config. Folded in before TryValidate for the same reason as the timeout:
+        // one validator (bad layout / archTest without layerFirst) for flags and config alike.
+        if (Layout is not null)
+        {
+            targetOptions = targetOptions with { Layout = Layout };
+        }
+
+        if (EmitArchTest)
+        {
+            targetOptions = targetOptions with { ArchTest = true };
         }
 
         if (!targetOptions.TryValidate(out error))
