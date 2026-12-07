@@ -107,14 +107,108 @@ public sealed partial class PhpEmitter
     /// Example: <c>Sales/Money</c> in <c>ValueObjects</c> → <c>src/Sales/ValueObjects/Money.php</c>.
     /// When <paramref name="kindFolder"/> is empty the type lands directly under the context folder.
     /// </summary>
-    private static string PathFor(string contextName, string kindFolder, string typeName)
+    private string PathFor(string contextName, string kindFolder, string typeName)
     {
-        var ctx = PhpNaming.ToPascalCase(contextName);
         var cls = PhpNaming.ClassName(typeName);
+        var root = _kernelByType.TryGetValue((contextName, kindFolder, cls), out var kernelNs)
+            ? kernelNs.Replace('.', '/')
+            : PhpNaming.ToPascalCase(contextName)
+              + string.Concat(ModuleSegments(contextName, kindFolder, cls).Select(m => "/" + m));
         return kindFolder.Length == 0
-            ? $"src/{ctx}/{cls}.php"
-            : $"src/{ctx}/{kindFolder}/{cls}.php";
+            ? $"src/{root}/{cls}.php"
+            : $"src/{root}/{kindFolder}/{cls}.php";
     }
+
+    /// <summary>
+    /// <c>(context, kind folder, class name)</c> → the PascalCased <c>module</c> path the type was declared
+    /// under (R13.3, #2137). Types outside any module are absent, so a model without modules is unchanged.
+    /// </summary>
+    private Dictionary<(string Context, string Kind, string Class), string[]> _moduleByType = new();
+
+    /// <summary>
+    /// <c>(owning context, kind folder, class name)</c> → the dedicated kernel namespace
+    /// (<c>A__B.Kernel</c>) a shared-kernel type emits into (R14.2, #2138).
+    /// </summary>
+    private Dictionary<(string Context, string Kind, string Class), string> _kernelByType = new();
+
+    /// <summary>The namespace (sans kind folder) a type lives in: its kernel, else its context + module path.</summary>
+    private string NamespaceBase(string contextName, string kindFolder, string className)
+    {
+        var cls = PhpNaming.ClassName(className);
+        return _kernelByType.TryGetValue((contextName, kindFolder, cls), out var kernelNs)
+            ? @"Koine\" + kernelNs.Replace('.', '\\')
+            : NamespaceFor(contextName) + ModuleNamespaceSuffix(contextName, kindFolder, cls);
+    }
+
+    private IReadOnlyList<string> ModuleSegments(string contextName, string kindFolder, string className) =>
+        _moduleByType.TryGetValue((contextName, kindFolder, className), out var m) ? m : Array.Empty<string>();
+
+    private void RegisterModules(KoineModel model, ModelIndex index)
+    {
+        _moduleByType = new();
+        _kernelByType = new();
+        foreach (ContextNode ctx in model.Contexts)
+        {
+            void Reg(string kind, string raw, TypeDecl decl)
+            {
+                if (decl.ModulePath.Count > 0)
+                {
+                    _moduleByType[(ctx.Name, kind, PhpNaming.ClassName(raw))] =
+                        decl.ModulePath.Select(PhpNaming.ToPascalCase).ToArray();
+                }
+            }
+
+            foreach (TypeDecl t in ctx.AllTypeDecls())
+            {
+                if (IsForeignKernelType(index, t, ctx.Name))
+                {
+                    continue;
+                }
+
+                if (index.KernelNamespaceOfType(t.Name) is { } kernelNs)
+                {
+                    var kind = t switch
+                    {
+                        ValueObjectDecl => KindFolder.ValueObjects,
+                        EnumDecl => KindFolder.Enums,
+                        EntityDecl => KindFolder.Entities,
+                        EventDecl or IntegrationEventDecl => KindFolder.Events,
+                        _ => null,
+                    };
+                    if (kind is not null)
+                    {
+                        _kernelByType[(ctx.Name, kind, PhpNaming.ClassName(t.Name))] = kernelNs;
+                    }
+
+                    continue;
+                }
+
+                switch (t)
+                {
+                    case ValueObjectDecl vo: Reg(KindFolder.ValueObjects, vo.Name, t); break;
+                    case EnumDecl en: Reg(KindFolder.Enums, en.Name, t); break;
+                    case EntityDecl e:
+                        Reg(KindFolder.Entities, e.Name, t);
+                        Reg(KindFolder.ValueObjects, e.IdentityName, t);
+                        break;
+                    case EventDecl ev: Reg(KindFolder.Events, ev.Name, t); break;
+                    case IntegrationEventDecl iev: Reg(KindFolder.Events, iev.Name, t); break;
+                    case ReadModelDecl rm: Reg(KindFolder.ReadModels, rm.Name, t); break;
+                    case QueryDecl q: Reg(KindFolder.Queries, q.Name, t); break;
+                    case AggregateDecl agg when agg.RootEntity() is { } root:
+                        Reg(KindFolder.Repositories, root.Name + "Repository", agg);
+                        break;
+                }
+            }
+        }
+    }
+
+    /// <summary>True for a shared-kernel type declared in a partner that does NOT own it (emitted once, by the owner).</summary>
+    private static bool IsForeignKernelType(ModelIndex index, TypeDecl type, string contextName) =>
+        index.IsSharedKernelType(type.Name) && index.KernelOwnerOfType(type.Name) != contextName;
+
+    private string ModuleNamespaceSuffix(string contextName, string kindFolder, string className) =>
+        string.Concat(ModuleSegments(contextName, kindFolder, PhpNaming.ClassName(className)).Select(m => "\\" + m));
 
     // -------------------------------------------------------------------------
     // File-header writer
@@ -145,7 +239,7 @@ public sealed partial class PhpEmitter
         IReadOnlyDictionary<string, string>? symbolContext = null,
         IReadOnlyDictionary<string, string>? aliasImports = null)
     {
-        var fileNs = NamespaceFor(contextName);
+        var fileNs = NamespaceBase(contextName, kindFolder, className);
         if (kindFolder.Length > 0)
         {
             fileNs += "\\" + kindFolder;
@@ -349,7 +443,7 @@ public sealed partial class PhpEmitter
         void Add(string ctx, string kindFolder, string rawName)
         {
             var cls = PhpNaming.ClassName(rawName);
-            var ns = NamespaceFor(ctx);
+            var ns = NamespaceBase(ctx, kindFolder, cls);
             if (kindFolder.Length > 0)
             {
                 ns += "\\" + kindFolder;
@@ -373,6 +467,11 @@ public sealed partial class PhpEmitter
         {
             foreach (TypeDecl t in ctx.AllTypeDecls())
             {
+                if (IsForeignKernelType(index, t, ctx.Name))
+                {
+                    continue;
+                }
+
                 switch (t)
                 {
                     case ValueObjectDecl vo:
@@ -398,6 +497,12 @@ public sealed partial class PhpEmitter
                         Add(ctx.Name, KindFolder.Queries, q.Name);
                         break;
                 }
+            }
+
+            // The per-context `<Ctx>Specifications` class (#2132), referenced by spec calls in expressions.
+            if (ctx.Specs.Count > 0 || ctx.Types.OfType<AggregateDecl>().Any(a => a.Specs.Count > 0))
+            {
+                Add(ctx.Name, KindFolder.Specifications, PhpNaming.ToPascalCase(ctx.Name) + "Specifications");
             }
 
             // Aggregate repository interfaces (named <Root>Repository).
@@ -542,6 +647,30 @@ public sealed partial class PhpEmitter
             sb.Append(indent).Append(" * ").Append(EscapeDoc(line)).Append('\n');
         }
         sb.Append(indent).Append(" */\n");
+    }
+
+    /// <summary>
+    /// Folds a <c>@deprecated("reason")</c> annotation (R15.1, #2133) into a doc string as a trailing
+    /// PHPDoc <c>@deprecated</c> tag, so it rides through <c>WriteDoc</c>/<c>WritePropertyDoc</c>/<c>WriteMethodDoc</c>.
+    /// </summary>
+    internal static string? DocWithDeprecated(string? doc, string? deprecated)
+    {
+        if (deprecated is null)
+        {
+            return doc;
+        }
+
+        var tag = deprecated.Length > 0 ? "@deprecated " + deprecated : "@deprecated";
+        return string.IsNullOrEmpty(doc) ? tag : doc + "\n" + tag;
+    }
+
+    /// <summary>Writes the inline docblock a promoted constructor parameter needs for <c>@deprecated</c> (no-op otherwise).</summary>
+    private static void WriteDeprecatedParamDoc(StringBuilder sb, Member m)
+    {
+        if (m.Deprecated is not null)
+        {
+            WriteDoc(sb, DocWithDeprecated(null, m.Deprecated), Indent + Indent);
+        }
     }
 
     private static string EscapeDoc(string line) =>

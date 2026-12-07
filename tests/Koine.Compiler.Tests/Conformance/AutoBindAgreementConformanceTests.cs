@@ -32,7 +32,7 @@ public class AutoBindAgreementConformanceTests
         ("csharp", () => new CSharpEmitter(), f => f.Contents.Contains("class Product"), new(@"new Product\((?<a>.*)\);")),
         ("typescript", () => new TypeScriptEmitter(), f => f.Contents.Contains("class Product "), new(@"new Product\((?<a>.*)\);")),
         ("python", () => new PythonEmitter(), f => f.Contents.Contains("class Product"), new(@"\bcls\((?<a>.*)\)")),
-        ("php", () => new PhpEmitter(), f => f.RelativePath.EndsWith("/Product.php"), new(@"new self\((?<a>.*)\);")),
+        ("php", () => new PhpEmitter(), f => f.RelativePath.EndsWith("/Product.php"), new(@"\$instance = new self\((?<a>.*)\);")),
         ("rust", () => new RustEmitter(), f => f.Contents.Contains("struct Product "), new(@"Self::new\((?<a>.*)\)")),
         ("kotlin", () => new KotlinEmitter(), f => f.RelativePath.EndsWith("/Product.kt"), new(@"return Product\((?<a>.*)\)")),
         ("java", () => new JavaEmitter(), f => f.RelativePath.EndsWith("/Product.java"), new(@"return new Product\((?<a>.*)\);")),
