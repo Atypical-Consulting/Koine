@@ -56,6 +56,17 @@ describe('TauriTerminalTransport', () => {
     expect(invokeMock).toHaveBeenLastCalledWith('pty_start', { cwd: '/work' });
   });
 
+  it('rejects start when the host refuses the args or cwd (#2082)', async () => {
+    const transport = new TauriPlatform().createTerminal();
+    invokeMock.mockRejectedValueOnce('terminal shell argument "-c" is not allowed');
+
+    // The refusal must reach the panel (it renders "failed to start shell"), never be swallowed.
+    await expect(transport.start('/work', ['-c', 'id'])).rejects.toBe(
+      'terminal shell argument "-c" is not allowed',
+    );
+    expect(invokeMock).toHaveBeenCalledWith('pty_start', { cwd: '/work', shellArgs: ['-c', 'id'] });
+  });
+
   it('is idempotent: a restart detaches the prior listeners before re-subscribing (no leak)', async () => {
     const transport = new TauriPlatform().createTerminal();
 
