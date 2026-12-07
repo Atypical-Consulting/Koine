@@ -148,7 +148,17 @@ internal sealed class ScenarioExecutor
         var context = new AssemblyLoadContext($"koine-scenario-{Guid.NewGuid():N}", isCollectible: true);
         try
         {
-            var (assembly, errors) = GeneratedAssemblyCompiler.Compile(files, runRegexGenerator: true, context);
+            var (assembly, errors) = GeneratedAssemblyCompiler.Compile(files, runRegexGenerator: true, context, refuseIoReferences: true);
+            if (assembly is null && errors.Count > 0 && errors[0].StartsWith(EmittedCodePolicy.RefusalPrefix, StringComparison.Ordinal))
+            {
+                foreach (string refusal in errors)
+                {
+                    _notes.Add(refusal);
+                }
+
+                return Failed(s);
+            }
+
             if (assembly is null)
             {
                 _notes.Add($"The emitted C# did not compile, so '{s.Operation}' could not be executed "

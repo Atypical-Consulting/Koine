@@ -42,22 +42,50 @@ public sealed partial class KotlinEmitter
         var typeName = KotlinNaming.ToTypeName(name);
         var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
 
+        // A derived member is a computed get-only property, never a stored component (#1899) -- a stored
+        // snapshot could go stale against its inputs and breaks the positional construction by the entity slice.
+        var memberNames = new HashSet<string>(members.Select(m => m.Name), StringComparer.Ordinal);
+        var stored = members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).ToList();
+        var derived = members.Where(m => MemberAnalysis.IsDerived(m, memberNames)).ToList();
+
         var sb = new StringBuilder();
-        if (members.Count == 0)
+        if (stored.Count == 0)
         {
             // A Kotlin data class needs at least one primary-constructor parameter; a member-less event is a
             // plain class, still constructed positionally as `EventName()` by the entity slice.
-            sb.Append("class ").Append(typeName).Append(" : DomainEvent\n");
+            sb.Append("class ").Append(typeName).Append(" : DomainEvent");
+        }
+        else
+        {
+            sb.Append("data class ").Append(typeName).Append("(\n");
+            foreach (Member m in stored)
+            {
+                sb.Append(Indent).Append("val ").Append(KotlinNaming.ToMemberName(m.Name)).Append(": ").Append(typeMapper.Map(m.Type)).Append(",\n");
+            }
+
+            sb.Append(") : DomainEvent");
+        }
+
+        if (derived.Count == 0)
+        {
+            sb.Append('\n');
             return TypeFile(context, typeName, sb.ToString());
         }
 
-        sb.Append("data class ").Append(typeName).Append("(\n");
-        foreach (Member m in members)
+        sb.Append(" {\n");
+        var translator = new KotlinExpressionTranslator(
+            emit.Index, members, typeMapper, context, memberReceiver: "this", emit.EnumMemberToType);
+        for (int i = 0; i < derived.Count; i++)
         {
-            sb.Append(Indent).Append("val ").Append(KotlinNaming.ToMemberName(m.Name)).Append(": ").Append(typeMapper.Map(m.Type)).Append(",\n");
+            if (i > 0)
+            {
+                sb.Append('\n');
+            }
+
+            WriteDerivedProperty(sb, emit, derived[i], typeMapper, translator);
         }
 
-        sb.Append(") : DomainEvent\n");
+        sb.Append("}\n");
         return TypeFile(context, typeName, sb.ToString());
     }
 

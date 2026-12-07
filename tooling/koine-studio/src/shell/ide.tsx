@@ -4,7 +4,6 @@
 import { createOutputView } from '@/editor/editor';
 import {
   KoineLsp,
-  type GlossaryEntry,
   type Location,
   type Range,
   type SourceSpan,
@@ -61,8 +60,7 @@ import { setDefaultCanvasZoom } from '@/diagrams/diagramContract';
 import { appStore } from '@/store/index';
 import { createHistoryControlsStore, createUnsavedIndicatorStore, createWorkspaceProblemsStore } from '@/store/readableStores';
 import { badgeCounts, createDiagCountGate } from '@/diagnostics/diagCountGate';
-import { reanchorSelectionAfterRename, type SelectedElement } from '@/model/selection';
-import { renameStatusMessage, type InspectorElement } from '@/model/inspector';
+import { createInspectorWrites } from '@/shell/inspectorWrites';
 import { createReviewStore } from '@/review/reviewStore';
 import { resolveReviewAuthor } from '@/review/ReviewPanel';
 import { readModelFromHash } from '@/export/share';
@@ -575,6 +573,7 @@ export function init(hooks: IdeHooks = {}): () => void {
   // and the diagram-authoring + inspector WRITE path (below), which the controller triggers through
   // the injected callbacks. The `selection` and `activeContext` state lives in the app store (the single
   // source of truth); ide.ts reaches it through these thin shims for the diagram write-path + add-type scope.
+  const inspectorWrites = createInspectorWrites({ lsp, editor, store: appStore, setStatus, workspace: () => workspace });
   const controller = createInspectorController({
     lsp,
     editor: { view: editor.view, goto: editor.goto, gotoRange: editor.gotoRange },
@@ -594,9 +593,9 @@ export function init(hooks: IdeHooks = {}): () => void {
     saveActiveContext,
     loadActiveContext,
     setStatus,
-    onRenameElement: (element, newName) => void renameElement(element, newName),
-    onSaveElementDescription: (element, text) => void saveInspectorDescription(element, text),
-    onSaveGlossaryDescription: (entry, text) => saveDescription(entry, text),
+    onRenameElement: (element, newName) => void inspectorWrites.renameElement(element, newName),
+    onSaveElementDescription: (element, text) => void inspectorWrites.saveInspectorDescription(element, text),
+    onSaveGlossaryDescription: (entry, text) => inspectorWrites.saveDescription(entry, text),
     onApplyStructuredEdit: (edit) => void canvasWrite.applyStructuredEdit(edit),
     onAddConstruct: (kind) => void canvasWrite.applyDiagramAddType({ kind }),
     onAddAnnotation: (kind) => canvasWrite.createCanvasAnnotation(kind),
@@ -614,82 +613,9 @@ export function init(hooks: IdeHooks = {}): () => void {
     ensureScenarios: () => panelHost.ensureScenarios(),
     ensureTerminal: () => panelHost.ensureTerminal(),
     ensureReview: () => panelHost.ensureReview(),
+    ensureCollab: () => panelHost.ensureCollab(),
     initEdgeResizer,
   });
-  // A thin shim over the app store (the single source of truth): the inspector rename write-path
-  // re-anchors the selection after a rename. (The diagram write-path + canvas gesture listeners moved
-  // to the canvasWrite controller (#757), constructed below.)
-  const selection = {
-    set: (element: SelectedElement | null) => appStore.getState().setSelection(element),
-  };
-
-  // --- inspector write path (the #91 round-trip) ----------------------------
-  // These perform the actual `.koi` mutations (rename / set-description) and span navigation. They stay
-  // in ide.ts because they reach the buffers / workspace edit path; the controller triggers them via the
-  // injected callbacks above and re-renders in step on success.
-
-  /**
-   * Persists a description by asking the server for the doc-comment edit and applying it to the
-   * buffer. The applied edit fires onChange → onDocEdited, which reloads the glossary (debounced),
-   * refreshing coverage. A no-op result (e.g. an unknown id) needs no action — the inline editor
-   * has already closed optimistically. The error is surfaced by the controller (in the glossary
-   * pane, its original home), so this lets it propagate.
-   */
-  async function saveDescription(entry: GlossaryEntry, text: string): Promise<void> {
-    const result = await lsp.setDoc(entry.id, text);
-    if (!result.edits.length) return;
-    if (result.uri && result.uri !== workspace.activeUri() && workspace.buffers.has(result.uri)) workspace.activateFile(result.uri);
-    editor.applyEdits(result.edits);
-  }
-
-  // Rename the selected element from the Properties panel, reusing the LSP rename refactor (the same
-  // seam the editor's F2 uses): resolve the workspace edit at the element's name position, then apply it.
-  // The position is aimed one char INTO the name, not at its start: the language service's token locator
-  // treats a cursor on a token's start offset as belonging to the preceding token (its match window is
-  // `(start, end]`), so passing nameRange.start verbatim resolved nothing and the rename was a silent
-  // no-op. A rename that resolves to no edits is surfaced (not swallowed), so the user gets feedback.
-  async function renameElement(element: InspectorElement, newName: string): Promise<void> {
-    const start = element.nameRange.start;
-    try {
-      const edit = await lsp.rename(start.line, start.character + 1, newName);
-      if (!edit?.changes || Object.keys(edit.changes).length === 0) {
-        setStatus('Rename rejected', 'error');
-        return;
-      }
-      workspace.applyWorkspaceEdit(edit);
-      // Re-anchor the selection to the renamed element's new identity (#537). Selection is keyed by
-      // qualified name; applyWorkspaceEdit rebuilds the model under the NEW name but leaves the stored
-      // selection on the OLD one — so the Properties panel's lookup misses (empty "Select an element…"
-      // state) and the breadcrumb shows the stale name. The rename already validated (non-empty changes
-      // ⇒ a renameable symbol + a valid identifier), so the new qualified name is deterministic. `element`
-      // carries the identity (canonical qn + context + old name) needed to match a selection in either
-      // key form. The set is idempotent and the Properties panel + breadcrumb both subscribe to the
-      // selection slice, so they follow it (the panel repopulates once the model index rebuilds on
-      // onDocEdited's refresh).
-      const current = appStore.getState().selection;
-      const reanchored = reanchorSelectionAfterRename(current, element, newName);
-      if (reanchored !== current) selection.set(reanchored);
-      // Flag it when the co-rename of an aggregate root's convention-linked <Root>Id identity (#550) was
-      // ambiguous / the new Id name collided and the id was left behind; nothing to show otherwise.
-      const idWarning = renameStatusMessage(element, newName, edit);
-      if (idWarning) setStatus(idWarning, 'error');
-    } catch (e) {
-      setStatus('Rename failed: ' + String(e), 'error');
-    }
-  }
-
-  // Persist the selected element's description from the Properties panel, reusing the glossary's setDoc
-  // seam (writes a `///` doc comment). The applied edit fires onChange → the surfaces refresh.
-  async function saveInspectorDescription(element: InspectorElement, text: string): Promise<void> {
-    try {
-      const result = await lsp.setDoc(element.id, text);
-      if (!result.edits.length) return;
-      if (result.uri && result.uri !== workspace.activeUri() && workspace.buffers.has(result.uri)) workspace.activateFile(result.uri);
-      editor.applyEdits(result.edits);
-    } catch (e) {
-      setStatus('Saving description failed: ' + String(e), 'error');
-    }
-  }
 
   // Jump-to-source for a RAW 1-based source span: the shared core of diagram-node navigation (issue #93)
   // and the bottom-panel tables' row click (issue #144). Opens the owning file if it isn't an open buffer
@@ -1314,6 +1240,7 @@ export function init(hooks: IdeHooks = {}): () => void {
     reviewStore,
     gotoSourceSpan: (span) => void gotoSourceSpan(span),
     reviewAuthorName: () => reviewAuthorName(),
+    collabEditor: editor,
   });
 
   // The diagram-authoring + canvas write-path — the #91 model→.koi round-trip (node rename/delete,
