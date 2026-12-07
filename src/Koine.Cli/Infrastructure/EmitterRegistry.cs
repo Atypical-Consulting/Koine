@@ -125,7 +125,7 @@ internal static class EmitterRegistry
     /// <c>--source-maps</c> flag, threaded onto the neutral bag. An empty bag with the flag off maps
     /// to <see cref="EmitterOptions.Empty"/>, so an unconfigured target emits byte-identical output.
     /// </summary>
-    private static EmitterOptions ToEmitterOptions(TargetOptions options, bool emitSourceMaps = false, bool referenceOnly = false)
+    internal static EmitterOptions ToEmitterOptions(TargetOptions options, bool emitSourceMaps = false, bool referenceOnly = false)
     {
         var hasLayers = options.Layers is { Count: > 0 };
         // Mirror the ToCSharpOptions convention (issue #831): `regexMode = inline` is the default

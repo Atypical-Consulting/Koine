@@ -79,7 +79,7 @@ internal sealed class CoverageCommand : Command<CoverageSettings>
         var externalAnalyzers = Compiler.Semantics.AnalyzerLoader.Load(config.Analyzers);
         var compiler = new KoineCompiler(externalAnalyzers);
         var filterOptions = new Compiler.Diagnostics.DiagnosticFilterOptions(config.DiagnosticSeverity, WarningsAsErrors: false);
-        var result = compiler.Compile(sources, emitter, filterOptions);
+        var result = compiler.Compile(sources, emitter, filterOptions, EmitterRegistry.ToEmitterOptions(targetOptions));
 
         if (DiagnosticPrinter.Print(result.Diagnostics, sources, settings.Path) || result.Model is null)
         {
