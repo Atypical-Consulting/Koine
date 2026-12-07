@@ -7,6 +7,8 @@
 import { createElement, render } from 'preact';
 import { createSettingsPage, type SettingsPageHandle } from '@/settings/settingsPage';
 import { createAssistantChat, type AssistantPanel, type AssistantContext } from '@/ai/aiPanel';
+import { createAcpChat } from '@/acp/acpChat';
+import { agentRegistry, selectedAgent, toAgentSpec } from '@/acp/registry';
 import { AssistantView, ASSISTANT_MOUNT_CLASS } from '@atypical/koine-ui';
 import { createScenarioPanel, type ScenarioPanel } from '@/scenarios/scenarioPanel';
 import { createTerminalPanel, type TerminalPanel } from '@/shell/terminal/terminalPanel';
@@ -245,6 +247,21 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
       // files' DISPLAY labels (the payload's relPath slot carries the tool layer's disambiguated
       // `relPath@n` for colliding twins, #472) so the panel reports a partial apply naming the exact
       // file instead of a false "Applied ✓".
+      // Desktop (#2123, ADR 0022): the panel drives the agent picked in Settings → Assistant, launched
+      // in the opened folder; the host asks for consent before the first launch (ADR 0027).
+      acp: deps.platform.createAcpTransport
+        ? createAcpChat({
+            createTransport: () => deps.platform.createAcpTransport!(),
+            agentSpec: () => {
+              const root = deps.workspace.folderRootToken();
+              if (!root) return null;
+              const s = loadSettings();
+              return toAgentSpec(selectedAgent(agentRegistry(s.acpCustomAgents), s.acpAgent), root);
+            },
+            mcpEndpoint: () => deps.platform.mcpEndpoint(),
+            readFile: (path) => deps.platform.readTextFile(path),
+          })
+        : undefined,
       onApplyChangeSet: async (files) => {
         const failed: string[] = [];
         for (const f of files) {

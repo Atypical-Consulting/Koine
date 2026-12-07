@@ -304,7 +304,11 @@ const LINE_BUDGETS: readonly LineBudget[] = [
   // Raised 953 → 1014: #1132 Task 3 infers a default target root for a model-proposed new file from the
   // turn's staged existing-file edits (`inferNewFileRoot`), mints the root-qualified apply-payload key,
   // and scopes new-file drift to the chosen root — 994 LOC, ceil(994 × 1.02) = 1014.
-  { file: 'src/ai/aiPanel.ts', maxLines: 1014 },
+  // Raised 1014 → 1050: #2123 drives an ACP agent session from the panel — the `acp` option, the agent
+  // branch of send() (prompt → transcript reducer → commit/stage) and the change-set staging lifted into
+  // a stageEdits() both turn kinds share, with ACP `new-in:` keys keeping their own root. The session
+  // driver itself lives in src/acp/acpChat.ts. 1029 LOC, ceil(1029 × 1.02) = 1050.
+  { file: 'src/ai/aiPanel.ts', maxLines: 1050 },
   // Lowered 1387 → 261: #989 task 8 (the final task of the arc) retired the entire imperative tree-build/
   // diff/interaction-defer implementation this ceiling used to track — `createExplorer()` is now a thin
   // facade (a per-instance vanilla-zustand props store + a small mount wrapper) over the keyed Preact
