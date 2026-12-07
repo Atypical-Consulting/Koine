@@ -178,7 +178,7 @@ public sealed partial class PythonEmitter : IEmitter
             var uowAggregates = ctx.Types.OfType<AggregateDecl>().Where(a => a.RootEntity() is not null).ToList();
             if (uowAggregates.Count > 0)
             {
-                files.Add(EmitUnitOfWorkContract(ctx.Name, uowAggregates));
+                files.Add(EmitUnitOfWorkContract(ctx.Name, uowAggregates, _options.EmitsApplication && ctx.Publishes.Count > 0));
             }
 
             // Integration-event subscribers (R14.3, #2118): one `Handle<Event>` Protocol per `subscribes`.
@@ -217,6 +217,12 @@ public sealed partial class PythonEmitter : IEmitter
         if (_options.EmitsInfrastructure)
         {
             EmitInfrastructure(emit, model, files, typeMapper);
+        }
+
+        // 4b. Application layer (gated, #2119): handlers, validators and wiring over the domain contracts.
+        if (_options.EmitsApplication)
+        {
+            EmitApplicationLayer(emit, model, files, typeMapper);
         }
 
         // `@deprecated` (#2115) pulls in the typing_extensions backport: declare it, but only then.
