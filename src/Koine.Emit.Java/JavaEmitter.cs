@@ -166,6 +166,14 @@ public sealed partial class JavaEmitter : IEmitter
                 files.Add(EmitIntegrationEventHandler(emit, ctx.Name, sub));
             }
 
+            // Specifications (R10.1): a context's `spec` declarations (plus specs nested inside aggregates)
+            // gather into one `<Context>Specifications` final class of static predicates.
+            var contextSpecs = ctx.Specs.Concat(ctx.Types.OfType<AggregateDecl>().SelectMany(a => a.Specs)).ToList();
+            if (contextSpecs.Count > 0)
+            {
+                files.Add(EmitSpecifications(emit, ctx.Name, contextSpecs));
+            }
+
             EmitContextExtras(emit, files, ctx);
 
             // The domain-level unit-of-work contract (A01): one interface per context that declares an

@@ -3231,4 +3231,49 @@ public class JavaConformanceTests
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
         r.Output.ShouldContain("conflict ok");
     }
+
+    /// <summary>Issue #2183 — specifications: static predicates, a spec call in an invariant, a spec referencing a spec.</summary>
+    [Fact]
+    public void Specifications_execute_at_runtime()
+    {
+        const string model = """
+            context Shop {
+              value Discount {
+                total: Decimal
+                discounted: Decimal
+              }
+              spec IsFree on Discount = discounted == 0
+              spec IsBigFree on Discount = IsFree && total > 100
+              value Order {
+                discount: Discount
+                invariant discount.IsFree() || discount.discounted > 0 "inconsistent"
+              }
+            }
+            """;
+        const string driver = """
+            import koine.generated.shop.*;
+            import java.math.BigDecimal;
+
+            public class Driver {
+                public static void main(String[] args) {
+                    Discount free = new Discount(new BigDecimal("150"), BigDecimal.ZERO);
+                    Discount paid = new Discount(new BigDecimal("150"), BigDecimal.TEN);
+                    if (!ShopSpecifications.isFree(free)) throw new IllegalStateException("free");
+                    if (ShopSpecifications.isFree(paid)) throw new IllegalStateException("paid");
+                    if (!ShopSpecifications.isBigFree(free)) throw new IllegalStateException("bigFree");
+                    if (ShopSpecifications.isBigFree(new Discount(BigDecimal.ONE, BigDecimal.ZERO))) throw new IllegalStateException("small");
+                    new Order(free);
+                    System.out.println("specs ok");
+                }
+            }
+            """;
+        var result = new KoineCompiler().Compile(model, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.RunJava(result.Files, driver);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+        r.Output.ShouldContain("specs ok");
+    }
 }

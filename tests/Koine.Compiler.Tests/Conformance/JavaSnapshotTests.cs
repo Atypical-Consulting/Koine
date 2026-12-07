@@ -507,4 +507,31 @@ public class JavaSnapshotTests
 
         return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
+
+    private const string SpecFixture = """
+        context Shop {
+          value Discount {
+            total: Decimal
+            discounted: Decimal
+          }
+          spec IsFree on Discount = discounted == 0
+          spec IsBigFree on Discount = IsFree && total > 100
+          value Order {
+            discount: Discount
+            invariant discount.IsFree() || discount.discounted > 0 "inconsistent"
+          }
+        }
+        """;
+
+    [Fact]
+    public Task Java_specifications_emit_expected_java()
+    {
+        var result = new KoineCompiler().Compile(SpecFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var specs = result.Files.Single(f => f.RelativePath.EndsWith("ShopSpecifications.java", StringComparison.Ordinal)).Contents;
+        specs.ShouldContain("public static boolean isFree(Discount target)");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
 }
