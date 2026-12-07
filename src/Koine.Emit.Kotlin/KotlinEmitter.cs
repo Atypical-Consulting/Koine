@@ -30,6 +30,13 @@ public sealed partial class KotlinEmitter : IEmitter
     /// <summary>Creates a <see cref="KotlinEmitter"/> with the supplied options.</summary>
     internal KotlinEmitter(KotlinEmitterOptions options)
     {
+        // A non-positive match budget would bound nothing (issue #641): fail fast like the C# emitter.
+        if (options.RegexMatchTimeoutMs <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options), options.RegexMatchTimeoutMs, "RegexMatchTimeoutMs must be a positive integer (milliseconds).");
+        }
+
         _options = options;
     }
 
@@ -50,7 +57,7 @@ public sealed partial class KotlinEmitter : IEmitter
                 _options.PackageMap
                     .OrderBy(kv => kv.Key, StringComparer.Ordinal)
                     .Select(kv => kv.Key + "=" + kv.Value));
-            return string.Join("|", GetType().FullName, "base=" + _options.BasePackage, "packages=" + map);
+            return string.Join("|", GetType().FullName, "base=" + _options.BasePackage, "packages=" + map, "regexTimeout=" + _options.RegexMatchTimeoutMs);
         }
     }
 
@@ -66,7 +73,9 @@ public sealed partial class KotlinEmitter : IEmitter
             // sums or adds/subtracts it, or a `times`/`div` where it is scaled by a scalar. One unified pass
             // (#1126) exposes every per-VO signal off a single analyzer entry.
             OperatorNeedsAnalyzer.BuildValueObjectOperatorNeeds(model, index),
-            BuildEnumMemberMap(model));
+            BuildEnumMemberMap(model),
+            VersionedRootsOf(model),
+            ContextPackagesOf(model, index));
 
         var files = new List<EmittedFile>
         {
@@ -75,6 +84,13 @@ public sealed partial class KotlinEmitter : IEmitter
             // invariant guard always resolve.
             new(KotlinRuntime.FileName, KotlinRuntime.Source + "\n"),
         };
+
+        // The ConcurrencyConflictException a versioned aggregate's repository contract throws on a stale write,
+        // gated on the model declaring a `versioned` aggregate so any other model's output is unchanged.
+        if (emit.VersionedRoots is { Count: > 0 })
+        {
+            files.Add(new EmittedFile(KotlinRuntime.ConcurrencyConflictFileName, KotlinRuntime.ConcurrencyConflictSource + "\n"));
+        }
 
         // The generic QueryHandler<Q, R> seam each emitted `<Query>Handler` specializes — gated on the model
         // actually declaring a query, so a query-free model's output stays byte-identical to Phase 1's.
@@ -101,6 +117,12 @@ public sealed partial class KotlinEmitter : IEmitter
         {
             foreach (TypeDecl type in ctx.Types)
             {
+                // A shared-kernel type (R14.2) is emitted once, by its owning context, into the kernel package.
+                if (index.IsSharedKernelType(type.Name) && index.KernelOwnerOfType(type.Name) != ctx.Name)
+                {
+                    continue;
+                }
+
                 EmitType(emit, files, ctx.Name, type);
             }
 
@@ -125,12 +147,27 @@ public sealed partial class KotlinEmitter : IEmitter
                 files.Add(EmitIntegrationEventHandler(emit, ctx.Name, sub));
             }
 
+            // Reusable specifications (R10.1), including those declared inside an aggregate, as one file of
+            // boolean extension functions per context.
+            var specs = ctx.Specs.Concat(ctx.AllTypeDecls().OfType<AggregateDecl>().SelectMany(a => a.Specs)).ToList();
+            if (specs.Count > 0)
+            {
+                files.Add(EmitSpecifications(emit, ctx.Name, specs));
+            }
+
             EmitContextExtras(emit, files, ctx);
         }
 
         // Anti-corruption-layer translator seams (R14.2): one interface per ACL relation carrying a mapping
         // block, in the DOWNSTREAM context. Model-wide, since the relations live on the context map.
         EmitAclTranslators(emit, model, files);
+
+        // The timeout-bounded KoineRegex helper every `matches` guard calls (issue #2196), emitted only when
+        // some file uses it so a regex-free model's output stays byte-identical.
+        if (files.Any(f => f.Contents.Contains(KotlinRuntime.RegexCallPrefix, StringComparison.Ordinal)))
+        {
+            files.Add(new EmittedFile(KotlinRuntime.RegexFileName, KotlinRuntime.RegexSource(_options.RegexMatchTimeoutMs) + "\n"));
+        }
 
         return files;
     }

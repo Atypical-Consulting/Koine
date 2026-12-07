@@ -40,7 +40,7 @@ public sealed partial class KotlinEmitter
     private EmittedFile EmitEvent(KotlinEmitContext emit, string context, string name, IReadOnlyList<Member> members, string supertype = "DomainEvent", string? deprecated = null)
     {
         var typeName = KotlinNaming.ToTypeName(name);
-        var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
+        var typeMapper = NewTypeMapper(emit.Index, context);
 
         // A derived member is a computed get-only property, never a stored component (#1899) -- a stored
         // snapshot could go stale against its inputs and breaks the positional construction by the entity slice.
@@ -70,7 +70,7 @@ public sealed partial class KotlinEmitter
         if (derived.Count == 0)
         {
             sb.Append('\n');
-            return TypeFile(context, typeName, sb.ToString());
+            return TypeFile(emit, context, typeName, sb.ToString());
         }
 
         sb.Append(" {\n");
@@ -87,7 +87,7 @@ public sealed partial class KotlinEmitter
         }
 
         sb.Append("}\n");
-        return TypeFile(context, typeName, sb.ToString());
+        return TypeFile(emit, context, typeName, sb.ToString());
     }
 
     // ----------------------------------------------------------------------
@@ -102,7 +102,7 @@ public sealed partial class KotlinEmitter
     /// </summary>
     private void EmitContextExtras(KotlinEmitContext emit, List<EmittedFile> files, ContextNode ctx)
     {
-        if (EmitDomainEventInterface(ctx) is { } domainEvent)
+        if (EmitDomainEventInterface(emit, ctx) is { } domainEvent)
         {
             files.Add(domainEvent);
         }
@@ -112,7 +112,7 @@ public sealed partial class KotlinEmitter
             files.Add(EmitUnownedId(emit, ctx.Name, idName));
         }
 
-        if (EmitUnitOfWork(ctx) is { } unitOfWork)
+        if (EmitUnitOfWork(emit, ctx) is { } unitOfWork)
         {
             files.Add(unitOfWork);
         }
@@ -123,7 +123,7 @@ public sealed partial class KotlinEmitter
     /// is an entity, an <c>enqueue</c> outbox seam when the context publishes integration events, and
     /// <c>saveChanges()</c>. Returns <c>null</c> for a context with no such aggregate (nothing to expose).
     /// </summary>
-    private EmittedFile? EmitUnitOfWork(ContextNode ctx)
+    private EmittedFile? EmitUnitOfWork(KotlinEmitContext emit, ContextNode ctx)
     {
         var roots = ctx.Types.OfType<AggregateDecl>().Select(a => a.RootEntity()).OfType<EntityDecl>().ToList();
         if (roots.Count == 0)
@@ -150,7 +150,7 @@ public sealed partial class KotlinEmitter
         WriteKdoc(sb, "Commits the work; returns the number of aggregates persisted.", Indent);
         sb.Append(Indent).Append("fun saveChanges(): Int\n");
         sb.Append("}\n");
-        return TypeFile(ctx.Name, "UnitOfWork", sb.ToString());
+        return TypeFile(emit, ctx.Name, "UnitOfWork", sb.ToString());
     }
 
     /// <summary>A small English pluralizer for repository property names (Order -&gt; Orders, Category -&gt; Categories).</summary>
@@ -174,7 +174,7 @@ public sealed partial class KotlinEmitter
     /// Returns <c>null</c> (no empty interface) when the context declares no events. Kotlin infers the permitted
     /// implementers from the shared package, so no explicit <c>permits</c> clause is written.
     /// </summary>
-    private EmittedFile? EmitDomainEventInterface(ContextNode ctx)
+    private EmittedFile? EmitDomainEventInterface(KotlinEmitContext emit, ContextNode ctx)
     {
         var hasEvents = ctx.AllTypeDecls().Any(t => t is EventDecl);
         if (!hasEvents)
@@ -185,7 +185,7 @@ public sealed partial class KotlinEmitter
         var sb = new StringBuilder();
         WriteKdoc(sb, "Every domain event this context can raise — a sealed sum a recorded-events list can hold.", string.Empty);
         sb.Append("sealed interface DomainEvent\n");
-        return TypeFile(ctx.Name, "DomainEvent", sb.ToString());
+        return TypeFile(emit, ctx.Name, "DomainEvent", sb.ToString());
     }
 
     /// <summary>
@@ -204,7 +204,7 @@ public sealed partial class KotlinEmitter
         WriteKdoc(sb, "A strongly-typed identity value referenced by this context but owned elsewhere.", string.Empty);
         sb.Append("@JvmInline\n");
         sb.Append("value class ").Append(typeName).Append("(val value: ").Append(kotlinType).Append(")\n");
-        return TypeFile(context, typeName, sb.ToString());
+        return TypeFile(emit, context, typeName, sb.ToString());
     }
 
     /// <summary>The Kotlin backing type of an unowned identity: the owning entity's backing when the model declares one, else a <c>java.util.UUID</c> brand.</summary>
@@ -305,7 +305,7 @@ public sealed partial class KotlinEmitter
             return null;
         }
 
-        var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
+        var typeMapper = NewTypeMapper(emit.Index, context);
         var rootName = KotlinNaming.ToTypeName(root.Name);
         var idType = KotlinNaming.ToTypeName(root.IdentityName);
         var iface = rootName + "Repository";
@@ -344,14 +344,18 @@ public sealed partial class KotlinEmitter
         if (ops.Contains("update"))
         {
             Gap();
-            WriteKdoc(sb, "Persists changes to an existing aggregate.", Indent);
+            WriteKdoc(sb, agg.IsVersioned
+                ? "Persists changes to an existing aggregate. Enforces the aggregate's expected version; throws koine.runtime.ConcurrencyConflictException on a stale write."
+                : "Persists changes to an existing aggregate.", Indent);
             sb.Append(Indent).Append("fun update(aggregate: ").Append(rootName).Append(")\n");
         }
 
         if (ops.Contains("remove"))
         {
             Gap();
-            WriteKdoc(sb, "Removes the aggregate with the given identity.", Indent);
+            WriteKdoc(sb, agg.IsVersioned
+                ? "Removes the aggregate with the given identity. Throws koine.runtime.ConcurrencyConflictException on a stale write."
+                : "Removes the aggregate with the given identity.", Indent);
             sb.Append(Indent).Append("fun remove(id: ").Append(idType).Append(")\n");
         }
 
@@ -367,6 +371,6 @@ public sealed partial class KotlinEmitter
         }
 
         sb.Append("}\n");
-        return TypeFile(context, iface, sb.ToString());
+        return TypeFile(emit, context, iface, sb.ToString(), root);
     }
 }

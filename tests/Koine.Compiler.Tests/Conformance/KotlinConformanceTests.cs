@@ -116,6 +116,208 @@ public class KotlinConformanceTests
         }
         """;
 
+    /// <summary>
+    /// Compiles <paramref name="koi"/> with the Kotlin emitter, appends <paramref name="driver"/> as
+    /// <c>Driver.kt</c> (its <c>main</c> prints one line per check), EXECUTES it on the JVM and returns stdout
+    /// (issue #2218). Skipped without <c>kotlinc</c>/<c>java</c>.
+    /// </summary>
+    private static string RunDriver(string koi, string driver, IEmitter? emitter = null)
+    {
+        var result = new KoineCompiler().Compile(koi, emitter ?? new KotlinEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var files = result.Files.Append(new EmittedFile("Driver.kt", driver)).ToList();
+        var r = TestSupport.RunKotlin(files, "DriverKt");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+        return r.Output;
+    }
+
+    private const string DriverPrelude = """
+        import koine.generated.billing.*
+        import koine.runtime.DomainException
+
+        fun rejects(name: String, block: () -> Unit) {
+            try { block() } catch (e: DomainException) { println("REJECTED $name: ${e.message}"); return }
+            println("ACCEPTED $name")
+        }
+        """;
+
+    /// <summary>
+    /// The emitted Kotlin is EXECUTED, not just type-checked: value-object invariants (range and regex) accept
+    /// good input and reject bad input, and an entity command's <c>requires</c> guard rejects an illegal
+    /// transition while the legal one mutates state and records the event, the behavioural corpus
+    /// <see cref="CrossEmitterConformanceTests"/> asserts for the other targets.
+    /// </summary>
+    [Fact]
+    public void Emitted_kotlin_executes_invariants_and_command_guards()
+    {
+        string output = RunDriver(BillingFixture, DriverPrelude + """
+
+            fun main() {
+                println("MONEY ${Money(java.math.BigDecimal("5"), Currency.EUR).amount}")
+                rejects("money") { Money(java.math.BigDecimal("-1"), Currency.EUR) }
+                println("EMAIL ${Email("a@b.c").raw}")
+                rejects("email") { Email("nope") }
+                val invoice = Invoice(InvoiceId.generate(), Money(java.math.BigDecimal.TEN, Currency.USD), null)
+                invoice.issue()
+                println("STATUS ${invoice.status} EVENTS ${invoice.domainEvents().size}")
+                rejects("reissue") { invoice.issue() }
+            }
+            """);
+
+        output.ShouldContain("MONEY 5");
+        output.ShouldContain("REJECTED money: a monetary amount cannot be negative");
+        output.ShouldContain("EMAIL a@b.c");
+        output.ShouldContain("REJECTED email: invalid email address");
+        output.ShouldContain("STATUS Issued EVENTS 1");
+        output.ShouldContain("REJECTED reissue: only a draft invoice can be issued");
+    }
+
+    /// <summary>
+    /// A <c>versioned</c> aggregate (#2200): the root carries a mutable <c>version</c> token and the runtime
+    /// <c>ConcurrencyConflictException</c> exists; a hand-written repository implementing the emitted interface
+    /// rejects a stale write at runtime.
+    /// </summary>
+    [Fact]
+    public void Emitted_kotlin_versioned_aggregate_rejects_a_stale_write()
+    {
+        string output = RunDriver(KotlinParityBatch2Tests.VersionedFixture, """
+            import koine.generated.sales.*
+            import koine.runtime.ConcurrencyConflictException
+
+            class InMemory : OrderRepository {
+                private val rows = HashMap<OrderId, Int>()
+                override fun getById(id: OrderId): Order? = null
+                override fun add(aggregate: Order) { rows[aggregate.id] = aggregate.version }
+                override fun update(aggregate: Order) {
+                    val stored = rows[aggregate.id] ?: 0
+                    if (stored != aggregate.version) throw ConcurrencyConflictException("Order", aggregate.version, stored)
+                    rows[aggregate.id] = stored + 1
+                }
+            }
+
+            fun main() {
+                val repo = InMemory()
+                val order = Order(OrderId.generate(), CustomerId(java.util.UUID.randomUUID()))
+                repo.add(order)
+                repo.update(order)
+                println("FIRST OK")
+                try { repo.update(order) } catch (e: ConcurrencyConflictException) { println("STALE ${e.message}") }
+            }
+            """);
+
+        output.ShouldContain("FIRST OK");
+        output.ShouldContain("STALE Concurrency conflict on Order: expected version 0, found 1.");
+    }
+
+    /// <summary>
+    /// Specifications (#2203): the emitted extension predicates evaluate, a spec referenced from an invariant is
+    /// inlined and enforced, spec-to-spec references inline, and a service operation can call a spec.
+    /// </summary>
+    [Fact]
+    public void Emitted_kotlin_specifications_evaluate_and_guard_invariants()
+    {
+        string output = RunDriver(KotlinParityBatch2Tests.SpecFixture, """
+            import koine.generated.shop.*
+            import koine.runtime.DomainException
+
+            fun main() {
+                println("LARGE ${Order(5, 2000).isLarge()} ${Order(11, 1).isLarge()}")
+                println("HUGE ${Order(5, 6000).isHuge()} ${Order(5, 2000).isHuge()}")
+                try { Order(1, 1) } catch (e: DomainException) { println("REJECTED ${e.message}") }
+            }
+            """);
+
+        output.ShouldContain("LARGE true true");
+        output.ShouldContain("HUGE true false");
+        output.ShouldContain("REJECTED order must be large");
+    }
+
+    /// <summary>
+    /// The regex match timeout (#2196): a benign <c>matches</c> guard still accepts and rejects normally, and a
+    /// catastrophic-backtracking pattern (a nested-quantifier pattern) is cut off at the configured budget with a contained
+    /// <c>RegexTimeoutException</c> rather than hanging.
+    /// </summary>
+    [Fact]
+    public void Emitted_kotlin_regex_guard_times_out_a_catastrophic_pattern()
+    {
+        IEmitter emitter = new KotlinEmitterProvider().Create(
+            new EmitterOptions(new Dictionary<string, string>(), RegexMatchTimeoutMs: 300));
+        string output = RunDriver(KotlinParityBatch2Tests.RegexFixture, """
+            import koine.generated.shop.*
+            import koine.runtime.DomainException
+            import koine.runtime.RegexTimeoutException
+
+            fun main() {
+                println("SKU ${Sku("ABC").code}")
+                try { Sku("abc") } catch (e: DomainException) { println("REJECTED ${e.message}") }
+                val started = System.nanoTime()
+                try { Evil("a".repeat(400)) } catch (e: RegexTimeoutException) { println("TIMEOUT ${e.timeoutMs}") }
+                val tookMs = (System.nanoTime() - started) / 1_000_000
+                println(if (tookMs < 5000) "BOUNDED" else "UNBOUNDED $tookMs")
+            }
+            """, emitter);
+
+        output.ShouldContain("SKU ABC");
+        output.ShouldContain("REJECTED bad sku");
+        output.ShouldContain("TIMEOUT 300");
+        output.ShouldContain("BOUNDED");
+    }
+
+    /// <summary>
+    /// Module sub-packages (#2208): module types compile and run from their own package, unqualified same-context
+    /// references (enums, ids, entities) resolve across the module boundary, and a foreign context reaches a
+    /// module type through its sub-package.
+    /// </summary>
+    [Fact]
+    public void Emitted_kotlin_module_sub_packages_compile_and_run()
+    {
+        string output = RunDriver(KotlinParityBatch2Tests.ModuleSource, """
+            import koine.generated.kitchen.*
+            import koine.generated.kitchen.line.*
+
+            fun main() {
+                val cook = Cook(CookId.generate())
+                cook.move(Station.Fry)
+                println("COOK ${cook.station}")
+                val chef = Chef(ChefId.generate(), Order(Station.Grill, "well done"))
+                println("CHEF ${chef.heat} ${chef.favourite.note}")
+                val slip = koine.generated.service.Slip(Order(Station.Fry, "x"))
+                println("SLIP ${slip.order.station}")
+            }
+            """);
+
+        output.ShouldContain("COOK Fry");
+        output.ShouldContain("CHEF High well done");
+        output.ShouldContain("SLIP Fry");
+    }
+
+    /// <summary>
+    /// The shared-kernel package (#2210): the kernel enum is emitted once into its dedicated package, both
+    /// contexts reach it, and the entity default / command assignment compile and run.
+    /// </summary>
+    [Fact]
+    public void Emitted_kotlin_shared_kernel_package_is_shared_by_both_contexts()
+    {
+        string output = RunDriver(KotlinParityBatch2Tests.KernelFixture, """
+            import koine.generated.menu__ordering.kernel.Currency
+            import koine.generated.ordering.*
+
+            fun main() {
+                val order = Order(OrderId.generate())
+                println("DEFAULT ${order.currency}")
+                order.settle(Currency.USD)
+                println("SETTLED ${order.currency}")
+                println("PRICE ${koine.generated.menu.Price(java.math.BigDecimal.ONE, Currency.EUR).currency}")
+            }
+            """);
+
+        output.ShouldContain("DEFAULT EUR");
+        output.ShouldContain("SETTLED USD");
+        output.ShouldContain("PRICE EUR");
+    }
+
     /// <summary>A representative model must emit Kotlin that <c>kotlinc</c> accepts (skipped if no toolchain).</summary>
     [Fact]
     public void Harness_accepts_the_billing_tactical_core()
