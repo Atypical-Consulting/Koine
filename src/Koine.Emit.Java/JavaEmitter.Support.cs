@@ -30,7 +30,11 @@ public sealed partial class JavaEmitter
     /// </summary>
     internal sealed record JavaEmitContext(
         ModelIndex Index,
-        IReadOnlyDictionary<string, OperatorNeedsAnalyzer.ValueObjectOperatorNeeds> OperatorNeeds);
+        IReadOnlyDictionary<string, OperatorNeedsAnalyzer.ValueObjectOperatorNeeds> OperatorNeeds)
+    {
+        /// <summary>Per-type-file declaration spans awaiting source-map materialization (#2194).</summary>
+        public List<(int Index, SourceSpan Span, string Context)> SourceMaps { get; } = new();
+    }
 
     // ----------------------------------------------------------------------
     // Package / path / file assembly
@@ -41,7 +45,40 @@ public sealed partial class JavaEmitter
     /// context name if one is present, else <c>&lt;base&gt;.&lt;context&gt;</c> (e.g. base
     /// <c>koine.generated</c> + context <c>Billing</c> → <c>koine.generated.billing</c>).
     /// </summary>
-    private string PackageFor(string context) =>
+    private string PackageFor(string context) => PackageForLayer(context, JavaLayer.Domain);
+
+    /// <summary>
+    /// <see cref="PackageFor(string)"/> for a given layer. Under the opt-in layer-first layout (#2193) the
+    /// layer is the root, inserted just before the context segment (<c>koine.generated.billing</c> →
+    /// <c>koine.generated.domain.billing</c> / <c>koine.generated.infrastructure.billing</c>; a remapped
+    /// <c>com.acme.billing</c> → <c>com.acme.domain.billing</c>); otherwise the layer is ignored.
+    /// </summary>
+    private string PackageForLayer(string context, JavaLayer layer)
+    {
+        var package = ContextPackage(context);
+        if (!_options.LayerFirst)
+        {
+            return package;
+        }
+
+        var segment = layer == JavaLayer.Infrastructure ? "infrastructure" : "domain";
+        var cut = package.LastIndexOf('.');
+        if (!_options.PackageMap.ContainsKey(context.ToLowerInvariant())
+            && package.StartsWith(_options.BasePackage + ".", StringComparison.Ordinal))
+        {
+            // Not remapped: the layer always follows the base package, whatever the context segment looks like.
+            cut = _options.BasePackage.Length;
+        }
+        else if (context.EndsWith(KernelSuffix, StringComparison.Ordinal) && cut > 0)
+        {
+            // `<base>.lo__hi.kernel`: the layer goes before the `lo__hi` pair segment.
+            cut = package.LastIndexOf('.', cut - 1);
+        }
+
+        return cut < 0 ? segment + "." + package : package[..cut] + "." + segment + package[cut..];
+    }
+
+    private string ContextPackage(string context) =>
         context.EndsWith(KernelSuffix, StringComparison.Ordinal)
             // A shared-kernel namespace (`Lo__Hi.Kernel`, ModelIndex.KernelNamespaceOf) keeps its `__`
             // pair separator: <base>.lo__hi.kernel.
@@ -51,6 +88,68 @@ public sealed partial class JavaEmitter
                 : $"{_options.BasePackage}.{JavaNaming.Package(context)}";
 
     private const string KernelSuffix = ".Kernel";
+
+    // java.lang types a domain type could share a simple name with. An infrastructure file imports its
+    // domain package on demand, and two on-demand imports of one simple name are ambiguous, so a clash
+    // gets a single-type import (which shadows java.lang) next to the wildcard.
+    private static readonly HashSet<string> JavaLangNames = new(StringComparer.Ordinal)
+    {
+        "Appendable", "AutoCloseable", "Boolean", "Byte", "CharSequence", "Character", "Class", "ClassLoader",
+        "Cloneable", "Comparable", "Double", "Enum", "Error", "Exception", "Float", "Integer", "Iterable", "Long",
+        "Math", "Module", "Number", "Object", "Package", "Process", "ProcessBuilder", "Readable", "Record",
+        "Runnable", "Runtime", "RuntimeException", "Short", "StackWalker", "StrictMath", "String", "StringBuffer",
+        "StringBuilder", "System", "Thread", "ThreadLocal", "Throwable", "Void", "Override", "Deprecated",
+    };
+
+    private void ImportClashingDomainTypes(List<EmittedFile> files)
+    {
+        var domainByPackage = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var file in files)
+        {
+            if (!file.RelativePath.EndsWith(".java", StringComparison.Ordinal) || IsRuntimeFile(file.RelativePath)
+                || PackageLine.Match(file.Contents) is not { Success: true } pkg)
+            {
+                continue;
+            }
+
+            var stem = file.RelativePath[(file.RelativePath.LastIndexOf('/') + 1)..^".java".Length];
+            if (JavaLangNames.Contains(stem))
+            {
+                if (!domainByPackage.TryGetValue(pkg.Groups[1].Value, out var names))
+                {
+                    domainByPackage[pkg.Groups[1].Value] = names = new List<string>();
+                }
+
+                names.Add(stem);
+            }
+        }
+
+        if (domainByPackage.Count == 0)
+        {
+            return;
+        }
+
+        for (var i = 0; i < files.Count; i++)
+        {
+            var import = ImportLine.Match(files[i].Contents);
+            if (!import.Success || !domainByPackage.TryGetValue(import.Groups[1].Value, out var clashes))
+            {
+                continue;
+            }
+
+            var own = files[i].RelativePath[(files[i].RelativePath.LastIndexOf('/') + 1)..^".java".Length];
+            var extra = string.Concat(clashes.Where(c => c != own).OrderBy(c => c, StringComparer.Ordinal)
+                .Select(c => "import " + import.Groups[1].Value + "." + c + ";\n"));
+            if (extra.Length > 0)
+            {
+                var at = import.Index + import.Length;
+                files[i] = files[i] with { Contents = files[i].Contents.Insert(at + 1, extra) };
+            }
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ImportLine =
+        new(@"^import ([\w.]+)\.\*;$", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
     /// Moves the files appended since <paramref name="start"/> (one shared-kernel value object or enum, R14.2)
@@ -88,11 +187,18 @@ public sealed partial class JavaEmitter
     /// are all referenced fully qualified, so the assembled file always compiles. The extension point
     /// later tasks reuse for every construct they emit.
     /// </summary>
-    private static string Assemble(string package, string body)
+    private static string Assemble(string package, string body, string? domainImport = null)
     {
         var sb = new StringBuilder();
         sb.Append("// <auto-generated/>\n");
         sb.Append("package ").Append(package).Append(";\n\n");
+        if (domainImport is not null)
+        {
+            // Layer-first (#2193): an infrastructure file sits in its own package but names its context's
+            // domain types bare, so it imports them on demand (its own declarations still win).
+            sb.Append("import ").Append(domainImport).Append(".*;\n\n");
+        }
+
         sb.Append(body);
         if (!body.EndsWith('\n'))
         {
@@ -107,10 +213,11 @@ public sealed partial class JavaEmitter
     /// the file path, and prepends the header/package to <paramref name="body"/>. Every construct emitter
     /// funnels through here so the layout stays uniform across value objects, enums, entities, and events.
     /// </summary>
-    private EmittedFile TypeFile(string context, string javaTypeName, string body)
+    private EmittedFile TypeFile(string context, string javaTypeName, string body, JavaLayer layer = JavaLayer.Domain)
     {
-        var package = PackageFor(context);
-        return new EmittedFile(FilePathFor(package, javaTypeName), Assemble(package, body));
+        var package = PackageForLayer(context, layer);
+        var import = _options.LayerFirst && layer == JavaLayer.Infrastructure ? PackageFor(context) : null;
+        return new EmittedFile(FilePathFor(package, javaTypeName), Assemble(package, body, import));
     }
 
     // ----------------------------------------------------------------------

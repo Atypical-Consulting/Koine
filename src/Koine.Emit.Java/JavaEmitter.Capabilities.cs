@@ -13,9 +13,6 @@ public sealed partial class JavaEmitter
         EmitConstruct.ApplicationLayer,   // A09 #2188
         EmitConstruct.ApiLayer,           // O04 #2191
         EmitConstruct.RealtimeLayer,      // O05 #2192
-        EmitConstruct.LayerFirstLayout,   // O06 #2193
-        EmitConstruct.ReferenceOnly,      // O07 #2194
-        EmitConstruct.SourceMaps,         // O07 #2194
     }.ToFrozenSet();
 
     /// <inheritdoc />

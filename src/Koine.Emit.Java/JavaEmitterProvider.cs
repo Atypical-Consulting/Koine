@@ -30,7 +30,8 @@ public sealed class JavaEmitterProvider : IEmitterProvider
                 nameof(options), options.RegexMatchTimeoutMs, "RegexMatchTimeoutMs must be a positive integer (milliseconds).");
         }
 
-        if (options.NamespaceMap.Count == 0 && options.Layers is null && options.RegexMatchTimeoutMs is null)
+        if (options.NamespaceMap.Count == 0 && options.Layers is null && options.RegexMatchTimeoutMs is null
+            && !IsLayerFirst(options) && !options.EmitArchTest && !options.ReferenceOnly && !options.EmitSourceMaps)
         {
             return JavaEmitterOptions.Empty;
         }
@@ -42,8 +43,12 @@ public sealed class JavaEmitterProvider : IEmitterProvider
         }
 
         return new JavaEmitterOptions(JavaEmitterOptions.DefaultBasePackage, packageMap, ParseLayers(options.Layers),
-            options.RegexMatchTimeoutMs ?? JavaEmitterOptions.DefaultRegexMatchTimeoutMs);
+            options.RegexMatchTimeoutMs ?? JavaEmitterOptions.DefaultRegexMatchTimeoutMs,
+            IsLayerFirst(options), options.EmitArchTest, options.ReferenceOnly, options.EmitSourceMaps);
     }
+
+    private static bool IsLayerFirst(EmitterOptions options) =>
+        string.Equals(options.Layout, "layerFirst", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Parses the comma-separated <c>layers</c> selector into a <see cref="JavaLayer"/> set, mirroring the
