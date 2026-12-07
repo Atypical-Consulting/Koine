@@ -1398,4 +1398,26 @@ public class RustSnapshotTests
         TestSupport.RequireOrSkip(check.ToolchainAvailable, NoToolchainNotice);
         check.Ok.ShouldBeTrue(string.Join("\n", check.Errors));
     }
+
+    /// <summary>#2184/#2156: <c>distinctBy</c> used to lower to <c>/* unsupported call */ false</c>, so the invariant ALWAYS rejected.</summary>
+    private const string DistinctByFixture = """
+        context Shop {
+          value Line {
+            pizza: String
+          }
+          value Order {
+            lines: List<Line>
+            invariant lines.distinctBy(l => l.pizza) "no duplicate pizzas in an order"
+          }
+        }
+        """;
+
+    [Fact]
+    public Task Rust_distinctBy_emits_expected_rust()
+    {
+        var result = new KoineCompiler().Compile(DistinctByFixture, new RustEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+    }
 }
