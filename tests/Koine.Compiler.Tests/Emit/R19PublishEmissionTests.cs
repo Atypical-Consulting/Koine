@@ -276,8 +276,8 @@ public class R19PublishEmissionTests
         var order = EmitFile(PublishingRoot, new JavaEmitter(), "/Order.java");
 
         order.ShouldContain("private final java.util.List<DomainEvent> domainEvents = new java.util.ArrayList<>();");
-        order.ShouldContain("private final java.util.List<DomainEvent> integrationEvents = new java.util.ArrayList<>();");
-        order.ShouldContain("public java.util.List<DomainEvent> integrationEvents() {");
+        order.ShouldContain("private final java.util.List<koine.runtime.IntegrationEvent> integrationEvents = new java.util.ArrayList<>();");
+        order.ShouldContain("public java.util.List<koine.runtime.IntegrationEvent> integrationEvents() {");
         order.ShouldContain("return java.util.List.copyOf(this.integrationEvents);");
 
         order.ShouldContain("this.integrationEvents.add(new OrderPlaced(this.id.value(), this.lineCount));");
@@ -302,8 +302,8 @@ public class R19PublishEmissionTests
         var order = EmitFile(PublishingRoot, new KotlinEmitter(), "/Order.kt");
 
         order.ShouldContain("private val _domainEvents: MutableList<DomainEvent> = mutableListOf()");
-        order.ShouldContain("private val _integrationEvents: MutableList<DomainEvent> = mutableListOf()");
-        order.ShouldContain("fun integrationEvents(): List<DomainEvent> = this._integrationEvents.toList()");
+        order.ShouldContain("private val _integrationEvents: MutableList<koine.runtime.IntegrationEvent> = mutableListOf()");
+        order.ShouldContain("fun integrationEvents(): List<koine.runtime.IntegrationEvent> = this._integrationEvents.toList()");
 
         order.ShouldContain("this._integrationEvents.add(OrderPlaced(this.id.value, this.lineCount))");
         order.IndexOf("this._integrationEvents.add", StringComparison.Ordinal)

@@ -783,8 +783,7 @@ internal sealed class KotlinExpressionTranslator
                 WriteMinMax(call, t, sb, isMin: false);
                 return;
             default:
-                sb.Append("/* unsupported call '").Append(call.Method).Append("' */ false");
-                return;
+                throw new NotSupportedException($"Kotlin emitter: unsupported call '{call.Method}'.");
         }
     }
 
