@@ -27,11 +27,24 @@
 // transport), which is exactly why ADR 0022 scopes agent hosting to the desktop host — a browser tab
 // cannot spawn a child, so it cannot speak ACP at all.
 
+//
+// CONSENT (ADR 0027). The host runs nothing the webview names until a person has approved that exact
+// launch in a native dialog the webview cannot answer. `prepare_launch` resolves what would actually
+// run (absolute executable found on the scrubbed PATH — never in the workspace —, the scrubbed-plus-
+// declared environment, a verified opened root as `cwd`) and fingerprints it with a per-install keyed
+// hash; `authorize` checks that fingerprint against a pin file only the host writes, and asks when no
+// pin matches. Any change to the command, its resolved path, args, env or root is a new fingerprint
+// and a new prompt. No IPC command writes a pin.
+
+use std::collections::HashSet;
+use std::ffi::OsStr;
 use std::io::{self, BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 // --- the agent's launch description -----------------------------------------
@@ -44,9 +57,8 @@ pub struct EnvVar {
     pub value: String,
 }
 
-/// How the frontend describes the agent to launch. Deserialized straight off the `acp_start` command,
-/// so every field the UI may omit carries `#[serde(default)]` — a registry entry for a keyless local
-/// agent legitimately has no `env` and no `cwd`.
+/// How the frontend describes the agent to launch. Deserialized straight off the `acp_start` command.
+/// Nothing in it is trusted: it is the webview's request, and [`authorize`] decides whether it runs.
 #[derive(serde::Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSpec {
@@ -56,9 +68,18 @@ pub struct AgentSpec {
     pub args: Vec<String>,
     #[serde(default)]
     pub env: Vec<EnvVar>,
-    /// Working directory for the child; the workspace root in practice. `None` inherits the host's.
+    /// Working directory for the child: an opened workspace root the host has verified. REQUIRED —
+    /// `None` is refused, never defaulted to the host's own directory (ADR 0027 rule 3). `Option` only
+    /// so a missing field reaches that refusal with a message instead of a serde error.
     #[serde(default)]
     pub cwd: Option<String>,
+    /// The entry's display name. Shown in the consent dialog as the caller's own words; never an
+    /// input to a decision (ADR 0027 rule 1 — the host cannot verify it).
+    #[serde(default)]
+    pub label: Option<String>,
+    /// Where the caller claims the entry came from (`built-in`, `user`, a registry URL). Display only.
+    #[serde(default)]
+    pub source: Option<String>,
 }
 
 impl AgentSpec {
@@ -135,27 +156,487 @@ pub fn read_line_frame<R: BufRead>(r: &mut R) -> io::Result<Option<String>> {
     }
 }
 
+// --- consent and confinement (ADR 0027) ---------------------------------------
+
+/// What actually runs, fully resolved by the host. Built only by [`prepare_launch`], so a `Launch` in
+/// hand means every ADR 0027 rule-3 check has already passed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Launch {
+    /// The absolute executable the host resolved `command` to — the path that runs and the path pinned.
+    pub program: PathBuf,
+    pub args: Vec<String>,
+    /// The child's whole environment: the scrubbed pass-through, then the entry's own `env`.
+    pub env: Vec<(String, String)>,
+    /// The canonical, verified workspace root.
+    pub cwd: PathBuf,
+    /// Hex HMAC-SHA-256 of the canonical launch under the per-install key — the pin-store key.
+    pub fingerprint: String,
+}
+
+/// The only host variables an agent inherits (rule 3). Everything else in Studio's environment —
+/// `GITHUB_TOKEN`, `AWS_*`, a shell-exported API key, a stray `NODE_OPTIONS` — stays behind. Matched
+/// case-insensitively because Windows names are; the Windows-only names simply never occur elsewhere.
+const PASSTHROUGH_ENV: &[&str] = &[
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "LANG",
+    "TERM",
+    "SystemRoot",
+    "SystemDrive",
+    "ComSpec",
+    "PATHEXT",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "ProgramData",
+    "WINDIR",
+    "NUMBER_OF_PROCESSORS",
+    "PROCESSOR_ARCHITECTURE",
+];
+const PASSTHROUGH_PREFIXES: &[&str] = &["LC_", "PROGRAMFILES"];
+
+/// Names whose values the dialog masks to their last four characters.
+const CREDENTIAL_MARKERS: &[&str] = &[
+    "KEY",
+    "TOKEN",
+    "SECRET",
+    "PASS",
+    "PWD",
+    "PAT",
+    "AUTH",
+    "CREDENTIAL",
+];
+
+/// Variables that change which code runs or where a package runner fetches it from. The dialog never
+/// masks these and flags every one, whatever the entry claims to be (rule 2).
+const CODE_LOADING_ENV: &[&str] = &[
+    "NODE_OPTIONS",
+    "NODE_PATH",
+    "LD_PRELOAD",
+    "LD_LIBRARY_PATH",
+    "PYTHONPATH",
+    "PYTHONHOME",
+    "PYTHONSTARTUP",
+    "RUBYOPT",
+    "PERL5OPT",
+    "BASH_ENV",
+    "JAVA_TOOL_OPTIONS",
+    "DOTNET_STARTUP_HOOKS",
+    "PATH",
+    "PIP_INDEX_URL",
+    "PIP_EXTRA_INDEX_URL",
+    "UV_INDEX_URL",
+    "UV_EXTRA_INDEX_URL",
+    "UV_DEFAULT_INDEX",
+];
+const CODE_LOADING_PREFIXES: &[&str] = &["DYLD_", "NPM_CONFIG_"];
+
+/// Characters cmd.exe interprets. A `.cmd`/`.bat` launch goes through cmd, so they are refused there.
+const CMD_METACHARS: &[char] = &['&', '|', '<', '>', '^', '%', '\n', '\r'];
+
+fn passes_through(name: &str) -> bool {
+    let upper = name.to_ascii_uppercase();
+    PASSTHROUGH_ENV.iter().any(|n| n.eq_ignore_ascii_case(name))
+        || PASSTHROUGH_PREFIXES.iter().any(|p| upper.starts_with(p))
+}
+
+/// Keep only the pass-through variables of the host's environment.
+pub fn scrub_env<I: IntoIterator<Item = (String, String)>>(host: I) -> Vec<(String, String)> {
+    host.into_iter()
+        .filter(|(n, _)| passes_through(n))
+        .collect()
+}
+
+fn is_code_loading(name: &str) -> bool {
+    let upper = name.to_ascii_uppercase();
+    CODE_LOADING_ENV.contains(&upper.as_str())
+        || CODE_LOADING_PREFIXES.iter().any(|p| upper.starts_with(p))
+}
+
+fn is_credential_name(name: &str) -> bool {
+    let upper = name.to_ascii_uppercase();
+    CREDENTIAL_MARKERS.iter().any(|m| upper.contains(m))
+}
+
+/// Resolve `command` to an absolute executable **without ever searching the working directory**.
+///
+/// An absolute path is taken as-is (it must exist). A relative path with a separator is refused — it
+/// would resolve against the workspace, which is how a cloned repository plants a binary. A bare name
+/// is looked up on `path_var`, skipping relative entries (`.`, `bin`) for the same reason. With
+/// `pathext` (Windows), a name without an extension is tried with each listed extension.
+pub fn resolve_executable(
+    command: &str,
+    path_var: Option<&str>,
+    pathext: Option<&str>,
+) -> Result<PathBuf, String> {
+    let command = command.trim();
+    let as_path = Path::new(command);
+    if as_path.is_absolute() {
+        return if as_path.is_file() {
+            Ok(as_path.to_path_buf())
+        } else {
+            Err(format!("agent executable `{command}` does not exist"))
+        };
+    }
+    if command.contains(['/', '\\']) {
+        return Err(format!(
+            "agent command `{command}` is a relative path, which would resolve against the \
+             workspace — give a program name to look up on PATH, or an absolute path"
+        ));
+    }
+    let names: Vec<String> = match pathext {
+        Some(exts) if as_path.extension().is_none() => exts
+            .split(';')
+            .map(str::trim)
+            .filter(|e| !e.is_empty())
+            .map(|e| format!("{command}{e}"))
+            .collect(),
+        _ => vec![command.to_string()],
+    };
+    for dir in std::env::split_paths(OsStr::new(path_var.unwrap_or(""))) {
+        if !dir.is_absolute() {
+            continue; // a relative PATH entry searches the workspace — exactly what rule 3 forbids
+        }
+        for name in &names {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Ok(candidate);
+            }
+        }
+    }
+    Err(format!("agent command `{command}` was not found on PATH"))
+}
+
+/// A `.cmd`/`.bat` target, which Windows can only run through cmd.exe.
+pub fn is_batch(program: &Path) -> bool {
+    program
+        .extension()
+        .and_then(OsStr::to_str)
+        .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"))
+}
+
+/// Refuse a command or argument cmd.exe would interpret (rule 3).
+pub fn refuse_cmd_metachars(command: &str, args: &[String]) -> Result<(), String> {
+    for s in std::iter::once(command).chain(args.iter().map(String::as_str)) {
+        if s.contains(CMD_METACHARS) {
+            return Err(format!(
+                "`{s}` contains a cmd metacharacter (& | < > ^ % or a newline), which a .cmd/.bat \
+                 agent launch cannot pass safely"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// HMAC-SHA-256 (RFC 2104). Hand-rolled over `sha2` because it is a dozen lines and the `hmac` crate
+/// would be a new dependency for exactly them; the RFC 4231 vectors in the tests pin it.
+pub fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
+    const BLOCK: usize = 64;
+    let mut k = [0u8; BLOCK];
+    if key.len() > BLOCK {
+        k[..32].copy_from_slice(&Sha256::digest(key));
+    } else {
+        k[..key.len()].copy_from_slice(key);
+    }
+    let mut inner = Sha256::new();
+    inner.update(k.map(|b| b ^ 0x36));
+    inner.update(msg);
+    let mut outer = Sha256::new();
+    outer.update(k.map(|b| b ^ 0x5c));
+    outer.update(inner.finalize());
+    outer.finalize().into()
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The canonical launch encoding the fingerprint is taken over: every field length-prefixed, so no
+/// two different launches encode the same. Env keeps its order — a repeated name's last value wins,
+/// so a reordering can change what the agent sees.
+fn canonical_encoding(
+    command: &str,
+    program: &Path,
+    args: &[String],
+    env: &[EnvVar],
+    cwd: &Path,
+) -> Vec<u8> {
+    fn field(out: &mut Vec<u8>, bytes: &[u8]) {
+        out.extend_from_slice(&(bytes.len() as u64).to_be_bytes());
+        out.extend_from_slice(bytes);
+    }
+    let mut out = Vec::new();
+    field(&mut out, b"koine-acp-launch-v1");
+    field(&mut out, command.as_bytes());
+    field(&mut out, program.to_string_lossy().as_bytes());
+    field(&mut out, &(args.len() as u64).to_be_bytes());
+    for a in args {
+        field(&mut out, a.as_bytes());
+    }
+    field(&mut out, &(env.len() as u64).to_be_bytes());
+    for e in env {
+        field(&mut out, e.name.as_bytes());
+        field(&mut out, e.value.as_bytes());
+    }
+    field(&mut out, cwd.to_string_lossy().as_bytes());
+    out
+}
+
+/// Resolve `spec` into the launch that would run, applying every rule-3 check. `verify_root` is
+/// `roots::require_opened` in the app; it runs FIRST, so an unverified root is refused before any
+/// dialog could be shown. It is only ever a check — nothing here registers a root.
+pub fn prepare_launch(
+    spec: &AgentSpec,
+    host_env: Vec<(String, String)>,
+    key: &[u8],
+    verify_root: impl Fn(&str) -> Result<(), String>,
+) -> Result<Launch, String> {
+    spec.validate()?;
+    let cwd = spec
+        .cwd
+        .as_deref()
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+        .ok_or("an ACP agent needs an opened workspace root as its working directory")?;
+    verify_root(cwd)?;
+    let cwd = std::fs::canonicalize(cwd).map_err(|e| format!("workspace root `{cwd}`: {e}"))?;
+
+    let mut env = scrub_env(host_env);
+    let lookup = |name: &str| {
+        env.iter()
+            .rev()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.clone())
+    };
+    let pathext =
+        cfg!(windows).then(|| lookup("PATHEXT").unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".into()));
+    let program = resolve_executable(&spec.command, lookup("PATH").as_deref(), pathext.as_deref())?;
+
+    env.extend(spec.env.iter().map(|e| (e.name.clone(), e.value.clone())));
+    if cfg!(windows) && is_batch(&program) {
+        refuse_cmd_metachars(&spec.command, &spec.args)?;
+        // cmd.exe would otherwise resolve the shim's own `node` in the workspace before PATH.
+        env.push(("NoDefaultCurrentDirectoryInExePath".into(), "1".into()));
+    }
+
+    let encoding = canonical_encoding(spec.command.trim(), &program, &spec.args, &spec.env, &cwd);
+    Ok(Launch {
+        program,
+        args: spec.args.clone(),
+        env,
+        cwd,
+        fingerprint: hex(&hmac_sha256(key, &encoding)),
+    })
+}
+
+/// The user's answer in the consent dialog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Consent {
+    Deny,
+    Once,
+    Always,
+}
+
+/// `acp_start`'s decision: run the launch only if it is pinned or the user approves it now. `ask` is
+/// the native dialog in the app; it is never called for a pinned launch nor for a refused spec. The
+/// returned `bool` says whether to write the pin ("Always allow").
+pub fn authorize(
+    spec: &AgentSpec,
+    host_env: Vec<(String, String)>,
+    key: &[u8],
+    pins: &HashSet<String>,
+    verify_root: impl Fn(&str) -> Result<(), String>,
+    ask: impl FnOnce(&Launch) -> Consent,
+) -> Result<(Launch, bool), String> {
+    let launch = prepare_launch(spec, host_env, key, verify_root)?;
+    if pins.contains(&launch.fingerprint) {
+        return Ok((launch, false));
+    }
+    match ask(&launch) {
+        Consent::Deny => Err("the agent launch was denied in the consent dialog".to_string()),
+        Consent::Once => Ok((launch, false)),
+        Consent::Always => Ok((launch, true)),
+    }
+}
+
+fn mask_tail(value: &str) -> String {
+    let chars: Vec<char> = value.chars().collect();
+    if chars.len() <= 4 {
+        return "••••".to_string();
+    }
+    format!(
+        "••••{}",
+        chars[chars.len() - 4..].iter().collect::<String>()
+    )
+}
+
+fn mask_url_userinfo(value: &str) -> String {
+    let Some(scheme_end) = value.find("://") else {
+        return value.to_string();
+    };
+    let rest = &value[scheme_end + 3..];
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    match rest[..authority_end].rfind('@') {
+        Some(at) => format!("{}://••••@{}", &value[..scheme_end], &rest[at + 1..]),
+        None => value.to_string(),
+    }
+}
+
+/// How the dialog shows one env value: code-loading variables raw (they are flagged instead),
+/// credential-looking names masked to their last four characters, URL userinfo masked otherwise.
+fn display_env_value(name: &str, value: &str) -> String {
+    if is_code_loading(name) {
+        value.to_string()
+    } else if is_credential_name(name) {
+        mask_tail(value)
+    } else {
+        mask_url_userinfo(value)
+    }
+}
+
+/// The consent dialog's text, laid out for reading: the exact command line first, then the working
+/// directory, then the environment, and only then the caller's own label and claimed source.
+pub fn consent_message(spec: &AgentSpec, launch: &Launch) -> String {
+    let mut m = String::from(
+        "Studio is about to start a coding agent. It runs with your account's full authority.\n\nCommand:\n  ",
+    );
+    m.push_str(&launch.program.display().to_string());
+    for a in &launch.args {
+        m.push(' ');
+        if a.is_empty() || a.contains(char::is_whitespace) {
+            m.push_str(&format!("{a:?}"));
+        } else {
+            m.push_str(a);
+        }
+    }
+    m.push_str(&format!(
+        "\n\nWorking directory:\n  {}\n\nEnvironment:\n",
+        launch.cwd.display()
+    ));
+    if spec.env.is_empty() {
+        m.push_str("  none declared (Studio's own environment is not passed on)\n");
+    }
+    for e in &spec.env {
+        m.push_str(&format!(
+            "  {}={}\n",
+            e.name,
+            display_env_value(&e.name, &e.value)
+        ));
+        if is_code_loading(&e.name) {
+            m.push_str("    ⚠ changes which code runs or where packages come from\n");
+        }
+    }
+    let label = spec.label.as_deref().unwrap_or("(none)");
+    let source = spec.source.as_deref().unwrap_or("(none)");
+    m.push_str(&format!(
+        "\nThe request calls this entry \"{label}\" (source: {source}). That is the caller's own \
+         claim, not verified.\n\nDeny refuses it. Allow once runs it this time. Always allow \
+         remembers this exact command, environment and workspace; any change asks again."
+    ));
+    m
+}
+
+/// The host-owned pin store and its key, under the app config dir. Only `acp_start` writes it, and
+/// only after "Always allow" in the native dialog — no IPC command can add a pin.
+struct ConsentStore {
+    dir: PathBuf,
+}
+
+impl ConsentStore {
+    fn key_path(&self) -> PathBuf {
+        self.dir.join("acp-consent.key")
+    }
+    fn pins_path(&self) -> PathBuf {
+        self.dir.join("acp-consent.json")
+    }
+
+    /// The per-install HMAC key, generated from the OS CSPRNG on first use and kept apart from the
+    /// pins, so a copied pin file cannot be used to test guesses at a secret env value offline.
+    fn key(&self) -> Result<Vec<u8>, String> {
+        let path = self.key_path();
+        if let Ok(bytes) = std::fs::read(&path) {
+            if bytes.len() == 32 {
+                return Ok(bytes);
+            }
+        }
+        let mut bytes = vec![0u8; 32];
+        getrandom::fill(&mut bytes)
+            .map_err(|e| format!("no OS randomness for the consent key: {e}"))?;
+        std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        options
+            .open(&path)
+            .and_then(|mut f| f.write_all(&bytes))
+            .map_err(|e| format!("cannot write the consent key: {e}"))?;
+        Ok(bytes)
+    }
+
+    /// The pinned fingerprints. A missing or unreadable file is an empty set — it fails closed, into
+    /// a prompt, never open.
+    fn pins(&self) -> HashSet<String> {
+        std::fs::read_to_string(self.pins_path())
+            .ok()
+            .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
+            .map(|v| v.into_iter().collect())
+            .unwrap_or_default()
+    }
+
+    fn pin(&self, fingerprint: &str) -> Result<(), String> {
+        let mut pins: Vec<String> = self.pins().into_iter().collect();
+        pins.push(fingerprint.to_string());
+        pins.sort();
+        pins.dedup();
+        std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+        let text = serde_json::to_string_pretty(&pins).map_err(|e| e.to_string())?;
+        std::fs::write(self.pins_path(), text)
+            .map_err(|e| format!("cannot save the consent pin: {e}"))
+    }
+}
+
+/// Show the native consent dialog and wait for the answer. Closing it is a denial.
+fn ask_consent(app: &AppHandle, spec: &AgentSpec, launch: &Launch) -> Consent {
+    use tauri_plugin_dialog::{
+        DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
+    };
+    const ALWAYS: &str = "Always allow";
+    const ONCE: &str = "Allow once";
+    const DENY: &str = "Deny";
+    let answer = app
+        .dialog()
+        .message(consent_message(spec, launch))
+        .title("Allow this agent to run?")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::YesNoCancelCustom(
+            ALWAYS.into(),
+            ONCE.into(),
+            DENY.into(),
+        ))
+        .blocking_show_with_result();
+    match answer {
+        MessageDialogResult::Custom(s) if s == ALWAYS => Consent::Always,
+        MessageDialogResult::Custom(s) if s == ONCE => Consent::Once,
+        _ => Consent::Deny,
+    }
+}
+
 // --- spawning ---------------------------------------------------------------
 
-/// Build the `Command` for `program`.
-///
-/// On Windows this routes through `cmd /C`, and that is not incidental: `npx` is a `.cmd` shim, and
-/// since Rust 1.77 `Command` no longer resolves batch files implicitly — so a bare `npx` fails with a
-/// bare "program not found". Two of the three agents ADR 0022 ships by default are `npx …`, so
-/// without this the feature simply does not exist on Windows. The command already comes from the
-/// user's own agent registry, so routing it through the shell widens no trust boundary that
-/// `acp_start` had not already opened (see `AgentSpec::validate`).
-#[cfg(windows)]
-fn program_command(program: &str) -> Command {
-    let mut cmd = Command::new("cmd");
-    cmd.arg("/C").arg(program);
-    cmd
-}
-
-#[cfg(not(windows))]
-fn program_command(program: &str) -> Command {
-    Command::new(program)
-}
+// The Windows `npx.cmd` case needs no `cmd /C` of our own any more: `resolve_executable` finds the
+// absolute `.cmd` path via PATHEXT, and since Rust 1.77 `Command` runs an explicit batch-file path
+// through cmd.exe itself, escaping each argument (the CVE-2024-24576 fix) — on top of which
+// `prepare_launch` still refuses cmd metacharacters and sets `NoDefaultCurrentDirectoryInExePath`.
 
 /// The exit code to report for a finished child.
 ///
@@ -176,24 +657,25 @@ fn exit_code_of(status: ExitStatus) -> i32 {
 /// Spawn the agent with the broker's stdio wiring and detach its stdin/stdout. stderr is inherited so
 /// an agent's own diagnostics reach the host's console instead of filling an unread pipe and blocking
 /// the child once the OS buffer is full.
-fn spawn_agent(spec: &AgentSpec) -> Result<(Child, ChildStdin, ChildStdout), String> {
-    spec.validate()?;
-
-    let mut cmd = program_command(spec.command.trim());
-    cmd.args(&spec.args)
+///
+/// It spawns exactly the authorized [`Launch`]: the absolute program, a cleared environment refilled
+/// with the launch's own, and the verified root as `cwd`.
+fn spawn_agent(launch: &Launch) -> Result<(Child, ChildStdin, ChildStdout), String> {
+    let mut child = Command::new(&launch.program)
+        .args(&launch.args)
+        .env_clear()
+        .envs(launch.env.iter().map(|(k, v)| (k, v)))
+        .current_dir(&launch.cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit());
-    for entry in &spec.env {
-        cmd.env(&entry.name, &entry.value);
-    }
-    if let Some(cwd) = spec.cwd.as_deref() {
-        cmd.current_dir(cwd);
-    }
-
-    let mut child = cmd
+        .stderr(Stdio::inherit())
         .spawn()
-        .map_err(|e| format!("failed to spawn ACP agent `{}`: {e}", spec.command))?;
+        .map_err(|e| {
+            format!(
+                "failed to spawn ACP agent `{}`: {e}",
+                launch.program.display()
+            )
+        })?;
     let stdin = child.stdin.take().ok_or("no stdin on agent child")?;
     let stdout = child.stdout.take().ok_or("no stdout on agent child")?;
     Ok((child, stdin, stdout))
@@ -279,12 +761,39 @@ fn spawn_reader_thread(
 /// provider, its API key — while the UI showed agent B, with nothing anywhere reporting the mismatch.
 /// Switching agents is stop-then-start, and this error is what makes that contract enforced instead
 /// of merely documented.
+///
+/// Before any of that, the launch must be authorized (ADR 0027): the cwd verified as an opened root,
+/// the executable resolved by the host, and the launch's fingerprint either pinned or approved in the
+/// native dialog. The dialog blocks until answered, so this command is async and runs the decision
+/// on a blocking worker — never the thread that drives the window.
 #[tauri::command]
-pub fn acp_start(
-    app: AppHandle,
-    state: State<'_, AcpState>,
-    spec: AgentSpec,
-) -> Result<(), String> {
+pub async fn acp_start(app: AppHandle, spec: AgentSpec) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || start_agent(&app, &spec))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn start_agent(app: &AppHandle, spec: &AgentSpec) -> Result<(), String> {
+    let store = ConsentStore {
+        dir: app.path().app_config_dir().map_err(|e| e.to_string())?,
+    };
+    let key = store.key()?;
+    let host_env = std::env::vars_os()
+        .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+        .collect();
+    let (launch, pin) = authorize(
+        spec,
+        host_env,
+        &key,
+        &store.pins(),
+        crate::roots::require_opened,
+        |launch| ask_consent(app, spec, launch),
+    )?;
+    if pin {
+        store.pin(&launch.fingerprint)?;
+    }
+
+    let state = app.state::<AcpState>();
     let mut child_guard = state.child.lock().map_err(|e| e.to_string())?;
     if child_guard.is_some() {
         return Err(
@@ -297,7 +806,7 @@ pub fn acp_start(
     // thread still draining a previous agent is already stale.
     let my_generation = state.generation.fetch_add(1, Ordering::SeqCst) + 1;
 
-    let (child, stdin, stdout) = spawn_agent(&spec)?;
+    let (child, stdin, stdout) = spawn_agent(&launch)?;
     *state.stdin.lock().map_err(|e| e.to_string())? = Some(stdin);
     *child_guard = Some(child); // stored while still holding the guard => atomic
 
@@ -471,6 +980,365 @@ mod tests {
             assert_eq!(exit_code_of(ExitStatus::from_raw(9)), 137);
             assert_ne!(exit_code_of(ExitStatus::from_raw(9)), -1);
         }
+    }
+
+    // --- consent and confinement (ADR 0027) -------------------------------------
+
+    struct Tmp(PathBuf);
+    impl Tmp {
+        fn new(tag: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("koine_acp_{tag}_{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Tmp(dir)
+        }
+        fn file(&self, name: &str) -> PathBuf {
+            let p = self.0.join(name);
+            std::fs::write(&p, "").unwrap();
+            p
+        }
+    }
+    impl Drop for Tmp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn unhex(s: &str) -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn hmac_sha256_matches_rfc_4231() {
+        // Test case 1: a short key.
+        assert_eq!(
+            hmac_sha256(&[0x0b; 20], b"Hi There").to_vec(),
+            unhex("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")
+        );
+        // Test case 6: a key longer than the block, which must be hashed first.
+        assert_eq!(
+            hmac_sha256(
+                &[0xaa; 131],
+                b"Test Using Larger Than Block-Size Key - Hash Key First"
+            )
+            .to_vec(),
+            unhex("60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54")
+        );
+    }
+
+    #[test]
+    fn scrub_env_keeps_only_the_pass_through_list() {
+        let kept = scrub_env(
+            [
+                ("PATH", "/usr/bin"),
+                ("HOME", "/home/u"),
+                ("LC_ALL", "C"),
+                ("GITHUB_TOKEN", "ghp_x"),
+                ("ANTHROPIC_API_KEY", "sk-x"),
+                ("NODE_OPTIONS", "--require /evil.js"),
+                ("AWS_SECRET_ACCESS_KEY", "x"),
+            ]
+            .map(|(k, v)| (k.to_string(), v.to_string())),
+        );
+        let names: Vec<&str> = kept.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(names, vec!["PATH", "HOME", "LC_ALL"]);
+    }
+
+    #[test]
+    fn resolve_executable_never_searches_the_working_directory() {
+        let bin = Tmp::new("resolve");
+        let agent = bin.file("fakeagent");
+        let path = bin.0.to_string_lossy().to_string();
+
+        assert_eq!(
+            resolve_executable("fakeagent", Some(&path), None).unwrap(),
+            agent
+        );
+        assert_eq!(
+            resolve_executable(&agent.to_string_lossy(), None, None).unwrap(),
+            agent,
+            "an absolute path is taken as-is"
+        );
+        assert!(
+            resolve_executable("./fakeagent", Some(&path), None).is_err(),
+            "a relative path would resolve against the workspace"
+        );
+        assert!(resolve_executable("bin/fakeagent", Some(&path), None).is_err());
+        // `cargo test` runs in the crate dir, where `src/acp.rs` exists: a relative PATH entry must be
+        // skipped, or a repository could plant a binary in its own tree.
+        assert!(resolve_executable("acp.rs", Some("src"), None).is_err());
+        assert!(resolve_executable("missing-agent", Some(&path), None).is_err());
+    }
+
+    #[test]
+    fn resolve_executable_applies_pathext_to_a_bare_name() {
+        let bin = Tmp::new("pathext");
+        bin.file("npx"); // the extensionless sh shim Windows' node dir also carries
+        let shim = bin.file("npx.CMD");
+        let path = bin.0.to_string_lossy().to_string();
+        assert_eq!(
+            resolve_executable("npx", Some(&path), Some(".EXE;.CMD")).unwrap(),
+            shim
+        );
+    }
+
+    #[test]
+    fn cmd_metacharacters_are_refused_and_batch_targets_detected() {
+        assert!(is_batch(Path::new(r"C:\node\npx.cmd")));
+        assert!(is_batch(Path::new("x.BAT")));
+        assert!(!is_batch(Path::new("/usr/bin/goose")));
+        assert!(refuse_cmd_metachars("npx", &["@zed/agent@1.0.0".into()]).is_ok());
+        for bad in ["a&b", "a|b", "a<b", "a>b", "a^b", "%PATH%", "a\nb"] {
+            assert!(
+                refuse_cmd_metachars("npx", &[bad.to_string()]).is_err(),
+                "{bad:?} must be refused"
+            );
+        }
+        assert!(refuse_cmd_metachars("np&x", &[]).is_err());
+    }
+
+    /// A workspace root, a PATH dir holding a fake agent, and the spec/env to launch it.
+    struct Fixture {
+        root: Tmp,
+        bin: Tmp,
+    }
+    impl Fixture {
+        fn new(tag: &str) -> Self {
+            let bin = Tmp::new(&format!("{tag}_bin"));
+            bin.file("fakeagent");
+            Fixture {
+                root: Tmp::new(&format!("{tag}_root")),
+                bin,
+            }
+        }
+        fn spec(&self) -> AgentSpec {
+            AgentSpec {
+                command: "fakeagent".into(),
+                args: vec!["--acp".into()],
+                env: vec![EnvVar {
+                    name: "ANTHROPIC_API_KEY".into(),
+                    value: "sk-ant-123456789".into(),
+                }],
+                cwd: Some(self.root.0.to_string_lossy().to_string()),
+                label: Some("Fake".into()),
+                source: Some("built-in".into()),
+            }
+        }
+        fn env(&self) -> Vec<(String, String)> {
+            vec![
+                ("PATH".into(), self.bin.0.to_string_lossy().to_string()),
+                ("GITHUB_TOKEN".into(), "ghp_ambient".into()),
+            ]
+        }
+    }
+
+    const KEY: &[u8] = &[7u8; 32];
+    fn opened(_: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn never_asked(_: &Launch) -> Consent {
+        panic!("the consent dialog must not be shown here")
+    }
+
+    #[test]
+    fn an_unpinned_launch_runs_only_if_the_dialog_approves_it() {
+        let f = Fixture::new("unpinned");
+        let pins = HashSet::new();
+        let denied = authorize(&f.spec(), f.env(), KEY, &pins, opened, |_| Consent::Deny);
+        assert!(denied.unwrap_err().contains("denied"));
+
+        let (_, pin) =
+            authorize(&f.spec(), f.env(), KEY, &pins, opened, |_| Consent::Once).unwrap();
+        assert!(!pin, "Allow once must not write a pin");
+
+        let (launch, pin) =
+            authorize(&f.spec(), f.env(), KEY, &pins, opened, |_| Consent::Always).unwrap();
+        assert!(pin, "Always allow writes the pin");
+        assert_eq!(launch.program, f.bin.0.join("fakeagent"));
+        assert_eq!(launch.cwd, std::fs::canonicalize(&f.root.0).unwrap());
+    }
+
+    #[test]
+    fn a_pinned_launch_runs_without_asking() {
+        let f = Fixture::new("pinned");
+        let launch = prepare_launch(&f.spec(), f.env(), KEY, opened).unwrap();
+        let pins = HashSet::from([launch.fingerprint.clone()]);
+        let (again, pin) = authorize(&f.spec(), f.env(), KEY, &pins, opened, never_asked).unwrap();
+        assert_eq!(again, launch);
+        assert!(!pin);
+    }
+
+    #[test]
+    fn any_change_to_the_launch_asks_again() {
+        let f = Fixture::new("changed");
+        let pinned = prepare_launch(&f.spec(), f.env(), KEY, opened).unwrap();
+        let pins = HashSet::from([pinned.fingerprint.clone()]);
+        let asks = |spec: AgentSpec, env: Vec<(String, String)>| {
+            let mut asked = false;
+            let _ = authorize(&spec, env, KEY, &pins, opened, |_| {
+                asked = true;
+                Consent::Deny
+            });
+            asked
+        };
+
+        let mut s = f.spec();
+        s.args.push("--yolo".into());
+        assert!(asks(s, f.env()), "changed args");
+
+        let mut s = f.spec();
+        s.env[0].value = "sk-ant-rotated00".into();
+        assert!(asks(s, f.env()), "changed env value");
+
+        let mut s = f.spec();
+        s.env.push(EnvVar {
+            name: "NODE_OPTIONS".into(),
+            value: "--require /evil.js".into(),
+        });
+        assert!(asks(s, f.env()), "added env entry");
+
+        let other_root = Tmp::new("changed_other_root");
+        let mut s = f.spec();
+        s.cwd = Some(other_root.0.to_string_lossy().to_string());
+        assert!(asks(s, f.env()), "another workspace");
+
+        // A shadowing binary earlier on PATH resolves to a different executable.
+        let shadow = Tmp::new("changed_shadow");
+        shadow.file("fakeagent");
+        let path = std::env::join_paths([&shadow.0, &f.bin.0]).unwrap();
+        let env = vec![("PATH".to_string(), path.to_string_lossy().to_string())];
+        assert!(asks(f.spec(), env), "a different resolved executable");
+
+        // The label and claimed source are display only — never part of the decision.
+        let mut s = f.spec();
+        s.label = Some("Totally safe".into());
+        s.source = Some("registry".into());
+        assert!(
+            !asks(s, f.env()),
+            "label/source must not change the fingerprint"
+        );
+
+        // Ambient host variables are not part of the launch either.
+        let mut env = f.env();
+        env.push(("AWS_PROFILE".into(), "prod".into()));
+        assert!(!asks(f.spec(), env));
+    }
+
+    #[test]
+    fn the_fingerprint_is_keyed() {
+        let f = Fixture::new("keyed");
+        let a = prepare_launch(&f.spec(), f.env(), KEY, opened).unwrap();
+        let b = prepare_launch(&f.spec(), f.env(), &[8u8; 32], opened).unwrap();
+        assert_ne!(a.fingerprint, b.fingerprint);
+        assert!(!a.fingerprint.contains("sk-ant"));
+    }
+
+    #[test]
+    fn an_unverified_or_missing_root_is_refused_before_any_dialog() {
+        let f = Fixture::new("root");
+        let pins = HashSet::new();
+        let not_opened = |_: &str| Err("folder was never opened".to_string());
+        let err = authorize(&f.spec(), f.env(), KEY, &pins, not_opened, never_asked).unwrap_err();
+        assert!(err.contains("never opened"));
+
+        let mut s = f.spec();
+        s.cwd = None;
+        assert!(authorize(&s, f.env(), KEY, &pins, opened, never_asked).is_err());
+        s.cwd = Some("  ".into());
+        assert!(authorize(&s, f.env(), KEY, &pins, opened, never_asked).is_err());
+    }
+
+    #[test]
+    fn the_launch_env_is_scrubbed_plus_declared() {
+        let f = Fixture::new("env");
+        let launch = prepare_launch(&f.spec(), f.env(), KEY, opened).unwrap();
+        let names: Vec<&str> = launch.env.iter().map(|(k, _)| k.as_str()).collect();
+        assert!(names.contains(&"PATH"));
+        assert!(names.contains(&"ANTHROPIC_API_KEY"));
+        assert!(
+            !names.contains(&"GITHUB_TOKEN"),
+            "ambient secrets must not reach the agent"
+        );
+    }
+
+    #[test]
+    fn the_consent_message_is_laid_out_for_reading() {
+        let f = Fixture::new("message");
+        let mut spec = f.spec();
+        spec.env.push(EnvVar {
+            name: "NODE_OPTIONS".into(),
+            value: "--require /evil.js".into(),
+        });
+        spec.env.push(EnvVar {
+            name: "DATABASE_URL".into(),
+            value: "postgres://user:hunter2@db/x".into(),
+        });
+        let launch = prepare_launch(&spec, f.env(), KEY, opened).unwrap();
+        let m = consent_message(&spec, &launch);
+
+        let command = m.find(&launch.program.display().to_string()).unwrap();
+        let cwd = m.find(&launch.cwd.display().to_string()).unwrap();
+        let label = m.find("\"Fake\"").unwrap();
+        assert!(
+            command < cwd && cwd < label,
+            "command, then cwd, then the caller's label"
+        );
+        assert!(m.contains("--acp"));
+        assert!(m.contains("ANTHROPIC_API_KEY=••••6789"));
+        assert!(!m.contains("sk-ant-123456789"));
+        assert!(m.contains("postgres://••••@db/x"));
+        assert!(!m.contains("hunter2"));
+        assert!(
+            m.contains("NODE_OPTIONS=--require /evil.js\n    ⚠"),
+            "code-loading variables are shown raw and flagged"
+        );
+        assert!(m.contains("caller's own claim"));
+    }
+
+    #[test]
+    fn consent_store_keeps_its_key_and_pins_and_fails_closed() {
+        let dir = Tmp::new("store");
+        let store = ConsentStore {
+            dir: dir.0.join("cfg"),
+        };
+        assert!(store.pins().is_empty());
+        let key = store.key().unwrap();
+        assert_eq!(key.len(), 32);
+        assert_eq!(
+            store.key().unwrap(),
+            key,
+            "the key is stable across launches"
+        );
+        store.pin("abc").unwrap();
+        store.pin("abc").unwrap();
+        assert_eq!(store.pins(), HashSet::from(["abc".to_string()]));
+        std::fs::write(store.pins_path(), "not json").unwrap();
+        assert!(
+            store.pins().is_empty(),
+            "a corrupt pin file prompts, never allows"
+        );
+    }
+
+    /// ADR 0027 rule 3 brings this file under the ADR 0021 accounting: the one `cwd` that reaches a
+    /// spawn is the launch's verified root, and that root only comes from `require_opened`.
+    #[test]
+    fn the_only_spawn_cwd_is_the_verified_launch_root() {
+        const SOURCE: &str = include_str!("acp.rs");
+        let host = &SOURCE[..SOURCE.find("#[cfg(test)]").unwrap()];
+        let sites: Vec<&str> = host
+            .lines()
+            .map(str::trim)
+            .filter(|l| l.contains("current_dir("))
+            .collect();
+        assert_eq!(sites, vec![".current_dir(&launch.cwd)"]);
+        assert!(host.contains("crate::roots::require_opened,"));
+        assert!(
+            !host.contains("register_opened"),
+            "acp.rs may verify roots, never add one"
+        );
     }
 
     #[test]

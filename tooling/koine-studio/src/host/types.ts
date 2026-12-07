@@ -86,8 +86,15 @@ export interface AgentSpec {
   command: string;
   args?: string[];
   env?: { name: string; value: string }[];
-  /** Working directory for the agent; the workspace root in practice. Omitted inherits the host's. */
-  cwd?: string;
+  /**
+   * Working directory for the agent: an opened workspace root. Required — the host refuses a launch
+   * without one, and refuses a root it has not verified as opened (ADR 0027 rule 3).
+   */
+  cwd: string;
+  /** The entry's display name. The host's consent dialog shows it as the caller's claim, nothing more. */
+  label?: string;
+  /** Where the entry came from (`built-in`, `user`, a registry URL). Display only, never trusted. */
+  source?: string;
 }
 
 /**
