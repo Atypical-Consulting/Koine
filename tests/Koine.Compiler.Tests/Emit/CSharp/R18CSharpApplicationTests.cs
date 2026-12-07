@@ -2702,50 +2702,61 @@ public class R18CSharpApplicationTests
     }
 
     /// <summary>
-    /// The request shape the OpenAPI document now describes for a `@post` query (#1961's Task 2 — a
-    /// <c>requestBody</c> matching the FULL criteria record) is correctly ROUTED and MODEL-BOUND to
-    /// <c>[Microsoft.AspNetCore.Mvc.FromBody] OrdersInRange</c> — but this particular fixture's criteria
-    /// include an enum member (`status: OrderStatus`), and Koine's emitted "smart enum" classes have no
-    /// <c>System.Text.Json</c> converter (no public constructor, no settable properties), so ANY JSON
-    /// body containing one fails to deserialize — a confirmed, separate, pre-existing gap unrelated to
-    /// this issue's binding-source fix (filed as #1966; it affects every body-taking endpoint with an
-    /// enum property, not just `@post` queries). So this still gets a 400 today, for a DIFFERENT reason
-    /// than the pre-#1961 split-bind mismatch: JSON enum deserialization, not doc/binding disagreement.
-    /// <see cref="Post_query_criteria_with_no_enum_member_binds_from_a_json_body_and_dispatches_cleanly"/>
-    /// proves the fix's actual binding mechanism (whole-record <c>[FromBody]</c>) on criteria #1966
-    /// doesn't block.
+    /// A JSON body carrying an enum property binds (the emitted smart enum ships its own
+    /// <c>JsonConverter</c>, #1966) and dispatches to the handler's by-design stub. Matching is
+    /// case-insensitive on the member name.
     /// </summary>
-    [Fact]
-    public async Task Post_query_criteria_sent_as_a_single_json_body_still_gets_a_400_pending_1966()
+    [Theory]
+    [InlineData("Draft")]
+    [InlineData("draft")]
+    public async Task Post_query_criteria_sent_as_a_single_json_body_binds_the_enum_by_name(string status)
     {
         using var harness = TestSupport.RunApi(Emit(ApiOn, PostQueryComplexCriterionFixture), OrderingApiHostDriver);
 
         var content = new StringContent(
-            """{"range":{"startsAt":"2026-01-01T00:00:00Z","endsAt":"2026-02-01T00:00:00Z"},"status":0}""",
+            $$"""{"range":{"startsAt":"2026-01-01T00:00:00Z","endsAt":"2026-02-01T00:00:00Z"},"status":"{{status}}"}""",
             System.Text.Encoding.UTF8, "application/json");
 
-        var response = await harness.Client.PostAsync("/orders-in-range", content, TestContext.Current.CancellationToken);
+        var thrown = await Should.ThrowAsync<Exception>(() =>
+            harness.Client.PostAsync("/orders-in-range", content, TestContext.Current.CancellationToken));
 
-        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        thrown.ShouldBeOfType<NotImplementedException>();
     }
 
-    /// <summary>
-    /// The scalar-only counterpart (<see cref="PostQueryScalarOnlyCriterionFixture"/>) hits the exact
-    /// same #1966 gap — its only criterion IS the enum, so a JSON body can never bind it today either.
-    /// The wire-contract change #1961's fix implies (a scalar-only `@post` query no longer binds from the
-    /// query string) is real, but it can't be demonstrated end-to-end with an enum-only criterion until
-    /// #1966 lands.
-    /// </summary>
     [Fact]
-    public async Task Post_query_with_only_a_scalar_criterion_sent_as_json_still_gets_a_400_pending_1966()
+    public async Task Post_query_with_only_an_enum_criterion_binds_from_json()
     {
         using var harness = TestSupport.RunApi(Emit(ApiOn, PostQueryScalarOnlyCriterionFixture), OrderingApiHostDriver);
 
-        var content = new StringContent("""{"status":0}""", System.Text.Encoding.UTF8, "application/json");
+        var content = new StringContent("""{"status":"Submitted"}""", System.Text.Encoding.UTF8, "application/json");
+
+        var thrown = await Should.ThrowAsync<Exception>(() =>
+            harness.Client.PostAsync("/orders-in-range-scalar", content, TestContext.Current.CancellationToken));
+
+        thrown.ShouldBeOfType<NotImplementedException>();
+    }
+
+    [Theory]
+    [InlineData("\"Bogus\"")]
+    [InlineData("0")]
+    public async Task Post_query_with_an_unrecognized_enum_value_in_json_gets_a_clean_400(string status)
+    {
+        using var harness = TestSupport.RunApi(Emit(ApiOn, PostQueryScalarOnlyCriterionFixture), OrderingApiHostDriver);
+
+        var content = new StringContent("{\"status\":" + status + "}", System.Text.Encoding.UTF8, "application/json");
 
         var response = await harness.Client.PostAsync("/orders-in-range-scalar", content, TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public void Smart_enum_emits_a_json_converter_writing_the_bare_member_name()
+    {
+        var enumSource = File(Emit(ApiOn, PostQueryComplexCriterionFixture), "OrderStatus.cs").Contents;
+
+        enumSource.ShouldContain("[System.Text.Json.Serialization.JsonConverter(typeof(OrderStatusJsonConverter))]");
+        enumSource.ShouldContain("writer.WriteStringValue(value.Name)");
     }
 
     /// <summary>Identical to <see cref="PostQueryComplexCriterionFixture"/> except the criterion is

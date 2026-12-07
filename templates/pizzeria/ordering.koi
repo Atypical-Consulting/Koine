@@ -115,13 +115,16 @@ context Ordering version 1 {
       /// `publish` hands over the `OrderPlaced` contract the context declares with
       /// `publishes`, whose primitive payload leaves the context through the
       /// outbox for Kitchen, Delivery and Payment to consume.
+      /// Once `placedAt -> now` has written a non-optional value, `placedAt` is narrowed
+      /// to `Instant` for the rest of this body, so `publish` names the member (one clock
+      /// read) instead of re-evaluating `now`.
       command place {
         requires status == Draft "only a draft order can be placed"
         requires !lines.isEmpty "cannot place an empty order"
         status -> Placed
         placedAt -> now
         emit OrderPlacedInternally(orderId: id, lineCount: lines.count)
-        publish OrderPlaced(orderId: id, customer: customer, fulfillment: fulfillment, total: total.amount, placedAt: now)
+        publish OrderPlaced(orderId: id, customer: customer, fulfillment: fulfillment, total: total.amount, placedAt: placedAt)
       }
 
       /// Cancel an order that has not yet gone out for delivery.

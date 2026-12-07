@@ -2672,6 +2672,7 @@ impl collab::LocalSink for CollabEventSink {
     fn deliver(&self, frame: collab::ServerFrame) {
         let _ = match frame {
             collab::ServerFrame::Update { update } => self.app.emit("collab://update", update),
+            collab::ServerFrame::Restart { frame } => self.app.emit("collab://restart", frame),
             collab::ServerFrame::Presence { presence } => {
                 self.app.emit("collab://presence", presence)
             }
@@ -2754,6 +2755,16 @@ fn collab_send(state: State<'_, CollabState>, update: Vec<u8>) -> Result<(), Str
         Some(Some(ActiveCollab::Remote(remote))) => remote.send_update(update),
         // Sending outside a session is inert, not an error: the transport contract says a stopped
         // transport swallows sends rather than throwing at the editor.
+        _ => {}
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn collab_send_restart(state: State<'_, CollabState>, frame: Vec<u8>) -> Result<(), String> {
+    match state.session.lock().ok().as_deref() {
+        Some(Some(ActiveCollab::Hosted(hosted))) => hosted.send_restart(frame),
+        Some(Some(ActiveCollab::Remote(remote))) => remote.send_restart(frame),
         _ => {}
     }
     Ok(())
@@ -2850,6 +2861,7 @@ pub fn run() {
             pty_stop,
             collab_start,
             collab_send,
+            collab_send_restart,
             collab_send_presence,
             collab_leave,
             app_version,

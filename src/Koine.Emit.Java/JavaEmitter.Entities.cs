@@ -406,6 +406,10 @@ public sealed partial class JavaEmitter
         //    Koine's `now` reads the clock, so a second rendering is a second reading, and the instant
         //    the event RECORDS would drift from the one the behavior RETURNS.
         ResultClause? resultClause = cmd.Body.OfType<ResultClause>().FirstOrDefault();
+
+        // A parameter the model spells `__result` must not collide with the hoisted local (#1857).
+        var hoistLocal = ResultHoist.LocalName(cmd.Parameters.SelectMany(p =>
+            new[] { p.Name, JavaNaming.Member(p.Name), JavaNaming.EscapeIdentifier(JavaNaming.Member(p.Name)) }));
         string? resultExpr = resultClause is { } result
             ? translator.Translate(result.Value, JavaExpressionTranslator.NameMode.Property, cmd.ReturnType?.Name)
             : null;
@@ -451,7 +455,7 @@ public sealed partial class JavaEmitter
         var eventStatements = new List<(string Text, bool Hoisted)>();
         foreach (EmitClause em in cmd.Body.OfType<EmitClause>())
         {
-            if (BuildEmitStatement(emit, em, translator, eventsField, "this.", resultExpr) is { } stmt)
+            if (BuildEmitStatement(emit, em, translator, eventsField, "this.", resultExpr, hoistLocal) is { } stmt)
             {
                 eventStatements.Add(stmt);
             }
@@ -462,7 +466,7 @@ public sealed partial class JavaEmitter
         //    mirroring the domain event it accompanies.
         foreach (PublishClause pub in cmd.Body.OfType<PublishClause>())
         {
-            if (BuildPublishStatement(emit, pub, translator, integrationEventsField, resultExpr) is { } stmt)
+            if (BuildPublishStatement(emit, pub, translator, integrationEventsField, resultExpr, hoistLocal) is { } stmt)
             {
                 eventStatements.Add(stmt);
             }
@@ -487,7 +491,7 @@ public sealed partial class JavaEmitter
         if (hoistResult)
         {
             sb.Append(Indent).Append(Indent).Append(resultRenderedType is not null ? typeMapper.Map(resultRenderedType) : "var")
-              .Append(' ').Append(ResultHoist.LocalName).Append(" = ").Append(resultExpr).Append(";\n");
+              .Append(' ').Append(hoistLocal).Append(" = ").Append(resultExpr).Append(";\n");
         }
 
         // 6. Record the domain events this behavior raises, then the integration events it publishes
@@ -501,7 +505,7 @@ public sealed partial class JavaEmitter
         if (resultExpr is not null)
         {
             sb.Append(Indent).Append(Indent).Append("return ")
-              .Append(hoistResult ? ResultHoist.LocalName : resultExpr).Append(";\n");
+              .Append(hoistResult ? hoistLocal : resultExpr).Append(";\n");
         }
 
         sb.Append(Indent).Append("}\n");
@@ -564,13 +568,13 @@ public sealed partial class JavaEmitter
     /// </summary>
     private static (string Text, bool Hoisted)? BuildEmitStatement(
         JavaEmitContext emit, EmitClause em, JavaExpressionTranslator translator,
-        string eventsField, string receiver, string? hoistedResultExpr = null)
+        string eventsField, string receiver, string? hoistedResultExpr = null, string hoistLocal = ResultHoist.DefaultLocalName)
     {
         // Passes the context for the same reason `publish` does (#1834): `ValidateEmit` resolves the
         // event name context-aware, so this must too or it builds the payload from another context's
         // same-named declaration. The two halves are one contract.
         (var expr, var hoisted) = BuildEventExpression(
-            emit, em.EventName, em.Args, translator, translator.Context, hoistedResultExpr);
+            emit, em.EventName, em.Args, translator, translator.Context, hoistedResultExpr, hoistLocal);
 
         return expr is null
             ? null
@@ -588,13 +592,13 @@ public sealed partial class JavaEmitter
     /// </summary>
     private static (string Text, bool Hoisted)? BuildPublishStatement(
         JavaEmitContext emit, PublishClause pub, JavaExpressionTranslator translator,
-        string integrationEventsField, string? hoistedResultExpr = null)
+        string integrationEventsField, string? hoistedResultExpr = null, string hoistLocal = ResultHoist.DefaultLocalName)
     {
         // Resolved CONTEXT-AWARE (unlike `emit`, whose validator is itself flat): two contexts may each
         // legally publish a same-named integration event with DIFFERENT payloads (R14), and the flat
         // ModelIndex view is last-write-wins — see BuildEventExpression's `context` parameter (#1796 review).
         (var expr, var hoisted) = BuildEventExpression(
-            emit, pub.EventName, pub.Args, translator, translator.Context, hoistedResultExpr);
+            emit, pub.EventName, pub.Args, translator, translator.Context, hoistedResultExpr, hoistLocal);
 
         return expr is null
             ? null
@@ -629,7 +633,7 @@ public sealed partial class JavaEmitter
     /// </summary>
     private static (string? Expr, bool Hoisted) BuildEventExpression(
         JavaEmitContext emit, string eventName, IReadOnlyList<EmitArg> clauseArgs, JavaExpressionTranslator translator,
-        string? context = null, string? hoistedResultExpr = null)
+        string? context = null, string? hoistedResultExpr = null, string hoistLocal = ResultHoist.DefaultLocalName)
     {
         if (!emit.Index.TryGetDecl(context, eventName, out TypeDecl decl))
         {
@@ -645,7 +649,9 @@ public sealed partial class JavaEmitter
 
         var argByField = clauseArgs.ToDictionary(a => a.Field, a => a.Value, StringComparer.Ordinal);
         var hoist = new ResultHoist.HoistTracker(hoistedResultExpr);
-        var args = members.Select(m =>
+        // Only stored members are record components; a derived member is a computed accessor (#1899).
+        var memberNames = new HashSet<string>(members.Select(m => m.Name), StringComparer.Ordinal);
+        var args = members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).Select(m =>
         {
             if (!argByField.TryGetValue(m.Name, out Expr? value))
             {
@@ -662,9 +668,16 @@ public sealed partial class JavaEmitter
             // command's state transitions (#1887).
             rendered = ReconcileAgainstDeclared(InferReconcilableValueType(translator, value), m.Type, rendered);
 
+            // A bare read of an optional member into a NON-optional payload field is only legal after a
+            // transition in the same command body narrowed it (#1840): unwrap the `Optional`.
+            if (value is IdentifierExpr && !m.Type.IsOptional && translator.InferType(value) is { IsOptional: true })
+            {
+                rendered += ".orElseThrow()";
+            }
+
             // Substitute the hoisted local only when the WHOLE argument is the result expression; a
             // substring match (a sibling argument sharing a prefix) must NOT be rewritten.
-            return hoist.Substitute(rendered, ResultHoist.LocalName);
+            return hoist.Substitute(rendered, hoistLocal);
         }).ToList(); // Materialise: the tracker only latches while the sequence is enumerated.
 
         return ("new " + JavaNaming.Type(eventName) + "(" + string.Join(", ", args) + ")", hoist.Hoisted);

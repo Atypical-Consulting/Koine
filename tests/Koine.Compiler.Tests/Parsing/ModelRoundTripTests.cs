@@ -634,6 +634,17 @@ public class ModelRoundTripTests
         """;
 
     [Fact]
+    public void MembersOf_reports_every_command_driving_a_transition()
+    {
+        var src = StateMachineSample.Replace(
+            "command Submit { status -> Submitted }",
+            "command Submit { status -> Submitted }\n    command Resubmit { status -> Submitted }");
+        var transitions = ModelRoundTripService.MembersOf(Compile(src), "Sales.Order.states.status");
+
+        transitions.Single(t => t.Name == "Draft" && t.Value == "Submitted").Via.ShouldBe("Submit, Resubmit");
+    }
+
+    [Fact]
     public void MembersOf_correlates_the_triggering_command_with_a_transition()
     {
         var transitions = ModelRoundTripService.MembersOf(Compile(StateMachineSample), "Sales.Order.states.status");

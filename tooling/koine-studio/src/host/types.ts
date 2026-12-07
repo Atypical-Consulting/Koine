@@ -235,8 +235,8 @@ export interface CollabTransport {
    * update channel, so a restart can never be mistaken for an ordinary update (or vice versa); the broker
    * fans it out to every participant except the sender (and drops it unless the sender is the document
    * authority) and, exactly like updates, treats it as OPAQUE
-   * bytes. Optional: a transport that omits it (today the desktop sidecar, until its broker learns the
-   * frame) simply never compacts. The Rust broker must match `collab.test.ts`'s reference behaviour.
+   * bytes. Optional: a transport that omits it simply never compacts (the desktop sidecar carries it as
+   * `collab_send_restart` / `collab://restart` since #2030). The Rust broker must match `collab.test.ts`'s reference behaviour.
    */
   sendRestart?(frame: Uint8Array): Promise<void>;
   /** Register the handler for an inbound restart frame. Call before `start`. Optional with `sendRestart`. */
