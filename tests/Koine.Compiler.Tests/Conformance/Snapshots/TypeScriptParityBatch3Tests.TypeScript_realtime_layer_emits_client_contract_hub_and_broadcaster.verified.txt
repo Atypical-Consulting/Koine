@@ -13,7 +13,7 @@ export interface SalesRealtimeClient {
 /** The realtime group of one Order: every client watching it joins this group. */
 export function orderGroup(id: string): string {
   const key = id.trim().replace(/^\{(.*)\}$/, '$1').toLowerCase();
-  if (!/^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/.test(key)) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(key)) {
     throw new Error(`'${id}' is not a valid OrderId.`);
   }
   return `Order:${key}`;
