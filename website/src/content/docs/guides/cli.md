@@ -54,7 +54,7 @@ Parses and validates the model, then — if you ask for output — emits files.
 |------|---------|--------------|
 | *(positional)* | — | The `.koi` file or directory to compile. Required. |
 | `--target` | `csharp` | The emitter: `csharp`, `typescript`, `python`, `php`, `rust`, `java`, `glossary`, `docs`, or `openapi`. |
-| `--layers <list>` | `domain` | Comma-separated layers to emit: `domain` (the model + application contracts) and/or `infrastructure` (a runnable realization — EF Core for C#; a dependency-light in-memory realization for TypeScript, Python & Java). `infrastructure` implies `domain`. See [C# infrastructure layer](#c-infrastructure-layer---layers), [TypeScript & Python infrastructure](#typescript--python-infrastructure---layers), and [Java infrastructure](#java-infrastructure---layers). |
+| `--layers <list>` | `domain` | Comma-separated layers to emit: `domain` (the model + application contracts) and/or `infrastructure` (a runnable realization — EF Core for C#; a dependency-light in-memory realization for TypeScript, Python, Java & Kotlin). `infrastructure` implies `domain`. See [C# infrastructure layer](#c-infrastructure-layer---layers), [TypeScript & Python infrastructure](#typescript--python-infrastructure---layers), [Java infrastructure](#java-infrastructure---layers), and [Kotlin infrastructure](#kotlin-infrastructure---layers). |
 | `--out <dir>` | *(none)* | Write the emitted files under this directory. Omit to only validate. |
 | `--layers <list>` | `domain` | Comma-separated output layers (`domain`, `application`, `api`, `realtime`). `application` implies `domain`; `api` (ASP.NET Minimal API endpoints binding each command/query to its handler) implies `application`; `realtime` (a SignalR hub + domain-event broadcaster, see [the realtime layer](#realtime-layer---layers-realtime)) implies `application` and `--app-dispatch-events`. C#, TypeScript (see [the TypeScript API layer](#typescript-api-layer---layers-api)) and Python (see [Python application, API and realtime layers](#python-application-api-and-realtime-layers---layers)); Java emits `application`, `api` and `realtime` (see [the Java application layer](#java-application-layer---layers-application) and [the Java API and realtime layers](#java-api-and-realtime-layers---layers-apirealtime)); Rust emits `application` (see [the Rust application layer](#rust-application-layer---layers-application)); PHP emits `application` (per-context request DTOs, validators, invokable handlers and a `<Ctx>Handlers::create()` bundle under `src/<Ctx>/Application/`, or `src/Application/<Ctx>/` with `--layout layerFirst`); Kotlin emits `application` (an `application` package of request data classes, validators, `suspend` handlers and a `<Context>Handlers` wiring class); the `--app-*` flags and `--realtime-broadcast-all` are C# only. See [the Application layer](#the-c-application-layer). |
 | `--app-mediatr` | *(off)* | Application layer: emit the MediatR request/handler shape + validation/transaction pipeline behaviors instead of plain handlers. |
@@ -239,7 +239,7 @@ The test suite compiles exactly this split, so it stays buildable. With `--app-m
 
 The arch test's namespace is `Koine.ArchitectureTests.<first domain namespace>` (for example `Koine.ArchitectureTests.Sales`), so the tests of two models can share one test project.
 
-`--layout` and `--emit-arch-test` only apply to the `csharp` target. With another target the build prints a warning and ignores them, and a `layout` or `archTest` key in another target's `koine.config` block is not validated.
+`--layout` and `--emit-arch-test` are validated for the `csharp` target only: a `layout` or `archTest` key in another target's `koine.config` block is not checked. The code targets TypeScript, Python, PHP, Rust, Java and Kotlin honour both (see the [target feature matrix](/Koine/reference/target-feature-matrix/)); a docs or spec target (`glossary`, `docs`, `asyncapi`, `openapi`) prints a warning and ignores them, and `--realtime-broadcast-all` prints a C#-only warning for every other target.
 
 ### C# infrastructure layer (`--layers`)
 
@@ -323,6 +323,18 @@ koine build templates/pizzeria --target java --out Generated --layers domain,inf
 - a **composition-root factory** — `<Context>Infrastructure.create()` — wiring every repository, the unit of work, and (for a publishing context) the outbox and its dispatcher in one call; a publishing context's `create` takes the `IntegrationEventHandler` to dispatch to, the one piece only the caller can supply.
 
 The shared primitives (`AggregateStore`, `InMemoryStore`, `OutboxMessage`, `OutboxStore`, `InMemoryOutboxStore`, `IntegrationEventHandler`, `PipelineBehavior`, `Validator`, `ValidationError`) ship once into the `koine.runtime` package. Everything stays stdlib-only and dependency-free, and the layer is **off by default**, so an unconfigured Java emit is **byte-identical** to the domain-only output.
+
+### Kotlin infrastructure (`--layers`)
+
+The **Kotlin** target honours the same selector (issues #2211–#2213). `--target kotlin --layers domain,infrastructure` adds, per bounded context with at least one entity-rooted aggregate, a `<context>.infrastructure` package (`<base>.infrastructure.<context>` under `--layout layerFirst`):
+
+- an `InMemory<Root>Repository` per aggregate root over an injectable `koine.runtime.AggregateStore` (declarative finders become in-memory queries; a `versioned` root's `update`/`remove` throw `ConcurrencyConflictException` when the stored version moved since this repository loaded it);
+- an `InMemoryUnitOfWork` implementing the domain `UnitOfWork`, each repository a constructor property defaulting to its in-memory implementation; for a publishing context `enqueue` buffers an integration event and `saveChanges()` appends it to the outbox as an `OutboxMessage`;
+- an `IntegrationEventDispatcher` whose `dispatchPending()` drains the outbox into a `koine.runtime.IntegrationEventHandler` (only for a publishing context);
+- a `TransactionBehavior` that commits the unit of work after a successful handler, beside the runtime's `suspend` `PipelineBehavior` `fun interface`, `ValidationBehavior` and `pipeline(behaviors, handler)` composer;
+- a `<Context>Infrastructure` composition root whose constructor takes every repository (and the outbox) with in-memory defaults, plus the `IntegrationEventHandler` for a publishing context, and exposes `unitOfWork`, `dispatcher` and `behaviors(vararg validators)`.
+
+Everything is dependency-free and off by default, so an unconfigured Kotlin emit is byte-identical to the domain-only output.
 
 ### Java application layer (`--layers application`)
 

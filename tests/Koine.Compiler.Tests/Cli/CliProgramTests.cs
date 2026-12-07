@@ -533,15 +533,20 @@ public class CliProgramTests
 
     /// <summary>Issue #2087: C#-only layout flags warn on another target instead of being ignored.</summary>
     [Fact]
-    public void Build_warns_when_layout_flags_reach_a_non_csharp_target()
+    public void Build_warns_when_layout_flags_reach_a_target_that_ignores_them()
     {
         var (src, dir) = TempModel(Program.ScaffoldModel);
         try
         {
-            var (code, _, stderr) = Run("build", src, "--target", "typescript", "--layout", "layerFirst");
+            var (code, _, stderr) = Run("build", src, "--target", "openapi", "--layout", "layerFirst");
 
             code.ShouldBe(0, stderr);
-            stderr.ShouldContain("apply to the csharp target only; ignored for target 'typescript'");
+            stderr.ShouldContain("apply to the csharp target only; ignored for target 'openapi'");
+
+            // TypeScript honours the layout, so it is not warned about it.
+            var (tsCode, _, tsErr) = Run("build", src, "--target", "typescript", "--layout", "layerFirst");
+            tsCode.ShouldBe(0, tsErr);
+            tsErr.ShouldNotContain("csharp target only");
         }
         finally { Directory.Delete(dir, recursive: true); }
     }

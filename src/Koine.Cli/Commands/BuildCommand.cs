@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.ComponentModel;
 using Koine.Cli.Infrastructure;
 using Koine.Compiler;
@@ -553,11 +554,15 @@ internal sealed class BuildCommand : Command<BuildSettings>
         return clashes;
     }
 
+    /// <summary>The code targets besides C# that honour <c>--layout</c> and <c>--emit-arch-test</c>.</summary>
+    private static readonly FrozenSet<string> LayoutTargets =
+        new[] { "typescript", "python", "php", "rust", "java", "kotlin" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
-    /// The C#-only options (<c>--layout</c>/<c>--emit-arch-test</c>/<c>--realtime-broadcast-all</c>, or their
-    /// keys in the target's config block) mean nothing to another target; say so instead of ignoring them
-    /// silently (issue #2087). Kotlin honours the layout and the arch test (issue #2216), so for it only
-    /// <c>--realtime-broadcast-all</c> is reported. <c>null</c> for <c>csharp</c> or when nothing ignored is set.
+    /// Options another target would ignore — <c>--realtime-broadcast-all</c> everywhere but C#, and
+    /// <c>--layout</c>/<c>--emit-arch-test</c> on a target outside <see cref="LayoutTargets"/> (the docs/spec
+    /// targets), or their keys in the target's config block — are reported instead of ignored silently
+    /// (issue #2087). <c>null</c> for <c>csharp</c> or when nothing ignored is set.
     /// </summary>
     internal static string? CSharpOnlyOptionsWarning(string target, TargetOptions options)
     {
@@ -566,7 +571,7 @@ internal sealed class BuildCommand : Command<BuildSettings>
             return null;
         }
 
-        if (!string.Equals(target, "kotlin", StringComparison.OrdinalIgnoreCase))
+        if (!LayoutTargets.Contains(target))
         {
             return options.Layout is not null || options.ArchTest || options.RealtimeBroadcastAll
                 ? $"warning: layout/archTest/realtime.broadcastAll (--layout, --emit-arch-test, --realtime-broadcast-all) apply to the csharp target only; ignored for target '{target}'"
