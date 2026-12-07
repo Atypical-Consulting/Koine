@@ -47,7 +47,7 @@ internal class BuildSettings : CommandSettings
     public bool ReferenceOnly { get; init; }
 
     [CommandOption("--layers <LAYERS>")]
-    [Description("Comma-separated C# layers to emit: domain (default), application, infrastructure, api (ASP.NET endpoints; implies application). Opt-in layers imply domain. Omit for the default domain-only output.")]
+    [Description("Comma-separated C# layers to emit: domain (default), application, infrastructure, api (ASP.NET endpoints; implies application), realtime (SignalR hub + domain-event broadcaster; implies application and --app-dispatch-events). Opt-in layers imply domain. Omit for the default domain-only output.")]
     public string? Layers { get; init; }
 
     [CommandOption("--app-mediatr")]
@@ -194,7 +194,7 @@ internal class BuildSettings : CommandSettings
 
     /// <summary>The C# layers a user may request (issues #128/#129).</summary>
     private static readonly IReadOnlySet<string> ValidLayers =
-        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "domain", "application", "infrastructure", "api" };
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "domain", "application", "infrastructure", "api", "realtime" };
 
     /// <summary>The DTO/read-model mapping strategies a user may request via <c>--app-mapping</c> /
     /// <c>application.mapping</c> (issue #630). An unknown value is a hard error, not a silent
@@ -238,11 +238,12 @@ internal class BuildSettings : CommandSettings
         var wantsApplication = false;
         var wantsInfrastructure = false;
         var wantsApi = false;
+        var wantsRealtime = false;
         foreach (var name in requested)
         {
             if (!ValidLayers.Contains(name))
             {
-                error = $"unknown layer '{name}' (valid layers: domain, application, infrastructure, api)";
+                error = $"unknown layer '{name}' (valid layers: domain, application, infrastructure, api, realtime)";
                 return false;
             }
 
@@ -258,12 +259,16 @@ internal class BuildSettings : CommandSettings
             {
                 wantsApi = true;
             }
+            else if (string.Equals(name, "realtime", StringComparison.OrdinalIgnoreCase))
+            {
+                wantsRealtime = true;
+            }
         }
 
         // domain is always present (the opt-in layers imply it); the api layer additionally implies
         // application (it binds to those handlers). List in a stable order for byte-identical output.
         var layers = new List<string> { "domain" };
-        if (wantsApplication || wantsApi)
+        if (wantsApplication || wantsApi || wantsRealtime)
         {
             layers.Add("application");
         }
@@ -276,6 +281,11 @@ internal class BuildSettings : CommandSettings
         if (wantsApi)
         {
             layers.Add("api");
+        }
+
+        if (wantsRealtime)
+        {
+            layers.Add("realtime");
         }
 
         resolved = layers;
@@ -295,6 +305,8 @@ internal class BuildSettings : CommandSettings
             && resolved.Any(l => string.Equals(l, "infrastructure", StringComparison.OrdinalIgnoreCase));
         var wantsApi = resolved is not null
             && resolved.Any(l => string.Equals(l, "api", StringComparison.OrdinalIgnoreCase));
+        var wantsRealtime = resolved is not null
+            && resolved.Any(l => string.Equals(l, "realtime", StringComparison.OrdinalIgnoreCase));
 
         var layers = new List<string> { "domain", "application" };
         if (wantsInfrastructure)
@@ -305,6 +317,11 @@ internal class BuildSettings : CommandSettings
         if (wantsApi)
         {
             layers.Add("api");
+        }
+
+        if (wantsRealtime)
+        {
+            layers.Add("realtime");
         }
 
         return layers;
