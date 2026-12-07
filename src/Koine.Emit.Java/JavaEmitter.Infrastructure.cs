@@ -146,6 +146,12 @@ public sealed partial class JavaEmitter
                 continue;
             }
 
+            if (op == "update" && agg.IsVersioned)
+            {
+                WriteVersionedUpdate(sb, rootName);
+                continue;
+            }
+
             sb.Append('\n');
             WriteOverride(sb);
             sb.Append(Indent).Append("public void ").Append(op).Append('(').Append(rootName)
@@ -171,6 +177,27 @@ public sealed partial class JavaEmitter
 
         sb.Append("}\n");
         return TypeFile(context, className, sb.ToString());
+    }
+
+    /// <summary>
+    /// Writes the optimistic-concurrency <c>update</c> of a <c>versioned</c> aggregate: the stored version
+    /// must equal <c>expectedVersion</c> or a <c>ConcurrencyConflictException</c> is thrown; on success the
+    /// aggregate's version advances by one.
+    /// </summary>
+    private static void WriteVersionedUpdate(StringBuilder sb, string rootName)
+    {
+        sb.Append('\n');
+        WriteOverride(sb);
+        sb.Append(Indent).Append("public void update(").Append(rootName).Append(" aggregate, long expectedVersion) {\n");
+        sb.Append(Indent).Append(Indent).Append("long actual = this.store.get(aggregate.id()).map(").Append(rootName)
+          .Append("::version).orElse(expectedVersion);\n");
+        sb.Append(Indent).Append(Indent).Append("if (actual != expectedVersion) {\n");
+        sb.Append(Indent).Append(Indent).Append(Indent).Append("throw new ").Append(JavaRuntime.Package)
+          .Append(".ConcurrencyConflictException(\"").Append(rootName).Append("\", expectedVersion, actual);\n");
+        sb.Append(Indent).Append(Indent).Append("}\n");
+        sb.Append(Indent).Append(Indent).Append("aggregate.assignVersion(expectedVersion + 1);\n");
+        sb.Append(Indent).Append(Indent).Append("this.store.update(aggregate);\n");
+        sb.Append(Indent).Append("}\n");
     }
 
     /// <summary>

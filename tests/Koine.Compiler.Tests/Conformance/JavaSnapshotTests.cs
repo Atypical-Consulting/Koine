@@ -484,4 +484,27 @@ public class JavaSnapshotTests
 
         return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
+
+    private const string VersionedFixture = """
+        context Lending {
+          aggregate Lending root Loan versioned {
+            repository { operations: getById, add, update }
+            entity Loan identified by LoanId {
+              title: String
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public Task Java_versioned_aggregate_emit_expected_java()
+    {
+        var result = new KoineCompiler().Compile(VersionedFixture, new JavaEmitterProvider().Create(EmitterOptions.Empty with { Layers = "domain,infrastructure" }));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var loan = result.Files.Single(f => f.RelativePath.EndsWith("/Loan.java", StringComparison.Ordinal)).Contents;
+        loan.ShouldContain("public long version()");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
 }

@@ -3183,4 +3183,52 @@ public class JavaConformanceTests
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
         r.Output.ShouldContain("behaviour ok");
     }
+
+    /// <summary>Issue #2180 — a stale write to a <c>versioned</c> aggregate is rejected by its in-memory repository.</summary>
+    [Fact]
+    public void Versioned_aggregate_rejects_a_stale_update_at_runtime()
+    {
+        const string model = """
+            context Lending {
+              aggregate Lending root Loan versioned {
+                repository { operations: getById, add, update }
+                entity Loan identified by LoanId {
+                  title: String
+                }
+              }
+            }
+            """;
+        const string driver = """
+            import koine.generated.lending.*;
+            import koine.runtime.ConcurrencyConflictException;
+
+            public class Driver {
+                public static void main(String[] args) {
+                    InMemoryLoanRepository repo = new InMemoryLoanRepository();
+                    Loan loan = new Loan(LoanId.generate(), "Dune");
+                    repo.add(loan);
+                    if (loan.version() != 0) throw new IllegalStateException("fresh version");
+                    repo.update(loan, 0);
+                    if (loan.version() != 1) throw new IllegalStateException("bumped version");
+                    try {
+                        repo.update(loan, 0);
+                    } catch (ConcurrencyConflictException e) {
+                        if (e.expectedVersion() != 0 || e.actualVersion() != 1) throw new IllegalStateException("versions");
+                        System.out.println("conflict ok");
+                        return;
+                    }
+                    throw new IllegalStateException("expected a conflict");
+                }
+            }
+            """;
+        var result = new KoineCompiler().Compile(
+            model, new JavaEmitterProvider().Create(EmitterOptions.Empty with { Layers = "domain,infrastructure" }));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.RunJava(result.Files, driver);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+        r.Output.ShouldContain("conflict ok");
+    }
 }

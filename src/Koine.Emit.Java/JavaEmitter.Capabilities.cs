@@ -10,7 +10,6 @@ public sealed partial class JavaEmitter
 {
     private static readonly FrozenSet<EmitConstruct> Unsupported = new[]
     {
-        EmitConstruct.VersionedAggregate, // T12 #2180
         EmitConstruct.Specification,      // T17 #2183
         EmitConstruct.ApplicationLayer,   // A09 #2188
         EmitConstruct.ApiLayer,           // O04 #2191

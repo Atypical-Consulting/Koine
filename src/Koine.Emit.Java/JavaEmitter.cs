@@ -98,6 +98,14 @@ public sealed partial class JavaEmitter : IEmitter
             files.Add(new EmittedFile(JavaRuntime.AggregateRootFileName, JavaRuntime.AggregateRootSource + "\n"));
         }
 
+        // The optimistic-concurrency exception a versioned aggregate's repository throws on a stale
+        // write — gated on the model declaring a `versioned` aggregate.
+        if (model.Contexts.SelectMany(c => c.AllTypeDecls()).OfType<AggregateDecl>().Any(a => a.IsVersioned))
+        {
+            files.Add(new EmittedFile(
+                JavaRuntime.ConcurrencyConflictExceptionFileName, JavaRuntime.ConcurrencyConflictExceptionSource + "\n"));
+        }
+
         // The IntegrationEvent marker every `integration event` record implements, gated on the model
         // declaring one.
         if (model.Contexts.SelectMany(c => c.AllTypeDecls()).OfType<IntegrationEventDecl>().Any())
