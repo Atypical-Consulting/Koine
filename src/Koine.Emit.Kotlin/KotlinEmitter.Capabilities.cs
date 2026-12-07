@@ -14,9 +14,6 @@ public sealed partial class KotlinEmitter
         EmitConstruct.InfrastructureLayer, // O01–O03 #2211 #2212 #2213
         EmitConstruct.ApiLayer,            // O04 #2214
         EmitConstruct.RealtimeLayer,       // O05 #2215
-        EmitConstruct.LayerFirstLayout,    // O06 #2216
-        EmitConstruct.ReferenceOnly,       // O07 #2217
-        EmitConstruct.SourceMaps,          // O07 #2217
     }.ToFrozenSet();
 
     /// <inheritdoc />

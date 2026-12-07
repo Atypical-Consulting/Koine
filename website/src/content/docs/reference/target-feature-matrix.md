@@ -34,9 +34,9 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | **PHP** | 37 | 0 | 0 | 8 | 0 | 82% |
 | **Rust** | 34 | 2 | 0 | 9 | 0 | 76% |
 | **Java** | 39 | 1 | 0 | 5 | 0 | 87% |
-| **Kotlin** | 37 | 0 | 0 | 8 | 0 | 82% |
+| **Kotlin** | 39 | 0 | 0 | 6 | 0 | 87% |
 
-Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers everything but the API layer. **Python** is complete: batch 3 added the application, API and realtime layers. **Java** covers the tactical core, CQRS and the dependency-light infrastructure layer, and misses the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core, including versioned aggregates, state-machine guards, specifications and domain services. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are module and shared-kernel sub-packages and a few silent drops.
+Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers everything but the API layer. **Python** is complete: batch 3 added the application, API and realtime layers. **Java** covers the tactical core, CQRS and the dependency-light infrastructure layer, and misses the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core, including versioned aggregates, state-machine guards, specifications and domain services. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are the application, infrastructure, API and realtime layers.
 
 ## Tactical
 
@@ -97,8 +97,8 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [O03](#ev-o03) | Infrastructure: pipeline behaviors + composition root | ✅ | ✅ | ✅ | ❌ [#2141](https://github.com/Atypical-Consulting/Koine/issues/2141) | ❌ [#2171](https://github.com/Atypical-Consulting/Koine/issues/2171) | ✅ | ❌ [#2213](https://github.com/Atypical-Consulting/Koine/issues/2213) |
 | [O04](#ev-o04) | API layer (`--layers api`, `@route`/`@auth`) | ✅ | ❌ [#2109](https://github.com/Atypical-Consulting/Koine/issues/2109) | ✅ | ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142) | ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172) | ❌ [#2191](https://github.com/Atypical-Consulting/Koine/issues/2191) | ❌ [#2214](https://github.com/Atypical-Consulting/Koine/issues/2214) |
 | [O05](#ev-o05) | Realtime layer (`--layers realtime`) | 🟡 [#2084](https://github.com/Atypical-Consulting/Koine/issues/2084) | ✅ | ✅ | ❌ [#2143](https://github.com/Atypical-Consulting/Koine/issues/2143) | ❌ [#2173](https://github.com/Atypical-Consulting/Koine/issues/2173) | ❌ [#2192](https://github.com/Atypical-Consulting/Koine/issues/2192) | ❌ [#2215](https://github.com/Atypical-Consulting/Koine/issues/2215) |
-| [O06](#ev-o06) | Layer-first layout + arch test | 🟡 [#2087](https://github.com/Atypical-Consulting/Koine/issues/2087) | ✅ | ✅ | ❌ [#2144](https://github.com/Atypical-Consulting/Koine/issues/2144) | ❌ [#2174](https://github.com/Atypical-Consulting/Koine/issues/2174) | ❌ [#2193](https://github.com/Atypical-Consulting/Koine/issues/2193) | ❌ [#2216](https://github.com/Atypical-Consulting/Koine/issues/2216) |
-| [O07](#ev-o07) | Reference-only emit & source maps | ✅ | ✅ | ✅ | ❌ [#2145](https://github.com/Atypical-Consulting/Koine/issues/2145) | ❌ [#2175](https://github.com/Atypical-Consulting/Koine/issues/2175) | ❌ [#2194](https://github.com/Atypical-Consulting/Koine/issues/2194) | ❌ [#2217](https://github.com/Atypical-Consulting/Koine/issues/2217) |
+| [O06](#ev-o06) | Layer-first layout + arch test | 🟡 [#2087](https://github.com/Atypical-Consulting/Koine/issues/2087) | ✅ | ✅ | ❌ [#2144](https://github.com/Atypical-Consulting/Koine/issues/2144) | ❌ [#2174](https://github.com/Atypical-Consulting/Koine/issues/2174) | ❌ [#2193](https://github.com/Atypical-Consulting/Koine/issues/2193) | ✅ |
+| [O07](#ev-o07) | Reference-only emit & source maps | ✅ | ✅ | ✅ | ❌ [#2145](https://github.com/Atypical-Consulting/Koine/issues/2145) | ❌ [#2175](https://github.com/Atypical-Consulting/Koine/issues/2175) | ❌ [#2194](https://github.com/Atypical-Consulting/Koine/issues/2194) | ✅ |
 
 ## Quality
 
@@ -602,7 +602,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **PHP** ❌ [#2144](https://github.com/Atypical-Consulting/Koine/issues/2144): fixed kind-folder layout.
 - **Rust** ❌ [#2174](https://github.com/Atypical-Consulting/Koine/issues/2174): single flat crate layout.
 - **Java** ❌ [#2193](https://github.com/Atypical-Consulting/Koine/issues/2193): Layout/EmitArchTest never read.
-- **Kotlin** ❌ [#2216](https://github.com/Atypical-Consulting/Koine/issues/2216): single per-context package layout.
+- **Kotlin** ✅: `--layout layerFirst` homes every context under `<base>.domain.<context>` (a remapped context gets a trailing `.domain`), so a file lands in `koine/generated/domain/<ctx>/` (`KotlinEmitter.Support.cs :: PackageFor`); `--emit-arch-test` adds a dependency-free `tests/LayerBoundaryTest.kt` (`KotlinEmitter.Layout.cs :: EmitArchTest`) that scans the `.kt` sources and fails when a domain file references the `application`, `infrastructure`, `api` or `realtime` package; `KotlinConformanceTests.Emitted_kotlin_layer_first_arch_test_fails_when_a_domain_type_references_an_outer_layer` runs it clean, then against a planted violation. The Kotlin target has no outer layers yet, so only `domain/` exists.
 
 <a id="ev-o07"></a>
 
@@ -614,7 +614,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **PHP** ❌ [#2145](https://github.com/Atypical-Consulting/Koine/issues/2145): PhpEmitterProvider maps neither option.
 - **Rust** ❌ [#2175](https://github.com/Atypical-Consulting/Koine/issues/2175): neither option consumed.
 - **Java** ❌ [#2194](https://github.com/Atypical-Consulting/Koine/issues/2194): neither option consumed.
-- **Kotlin** ❌ [#2217](https://github.com/Atypical-Consulting/Koine/issues/2217): neither option consumed.
+- **Kotlin** ✅: reference-only keeps declarations and KDoc but turns every function body, expression body and `get() =` into `TODO("reference-only")` and empties `init` invariant blocks (`KotlinEmitter.Layout.cs :: StubBodies`; the `koine.runtime` files keep their real bodies); source maps add a Source Map v3 `<File>.kt.map` sidecar and a `SourceMap` segment per type file; `KotlinConformanceTests.Emitted_kotlin_reference_only_compiles_and_every_stub_throws`.
 
 <a id="ev-q01"></a>
 

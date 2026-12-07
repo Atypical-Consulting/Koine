@@ -8,12 +8,19 @@ namespace Koine.Compiler;
 /// context's emitted package segment (keyed by the lowercased context name the emitter computes, so a
 /// lookup is a plain ordinal match). <see cref="Empty"/> applies no remapping and uses the default base
 /// package, so emitted output is byte-identical to the unconfigured emitter — mirroring
-/// <see cref="JavaEmitterOptions"/>, the JVM sibling.
+/// <see cref="JavaEmitterOptions"/>, the JVM sibling. <see cref="LayerFirst"/> (issue #2216) homes each
+/// context's domain types under a <c>domain</c> layer package (<c>&lt;base&gt;.domain.&lt;context&gt;</c>) and
+/// <see cref="EmitArchTest"/> adds a dependency-free layer-boundary check; <see cref="ReferenceOnly"/> and
+/// <see cref="EmitSourceMaps"/> (issue #2217) emit <c>TODO()</c> stub bodies and <c>.kt.map</c> sidecars.
 /// </summary>
 internal sealed record KotlinEmitterOptions(
     string BasePackage,
     IReadOnlyDictionary<string, string> PackageMap,
-    int RegexMatchTimeoutMs = KotlinEmitterOptions.DefaultRegexMatchTimeoutMs)
+    int RegexMatchTimeoutMs = KotlinEmitterOptions.DefaultRegexMatchTimeoutMs,
+    bool LayerFirst = false,
+    bool EmitArchTest = false,
+    bool ReferenceOnly = false,
+    bool EmitSourceMaps = false)
 {
     /// <summary>The per-call regex match budget (milliseconds) a <c>matches</c> guard gets unless configured (issue #641, same as C#).</summary>
     public const int DefaultRegexMatchTimeoutMs = 1000;
