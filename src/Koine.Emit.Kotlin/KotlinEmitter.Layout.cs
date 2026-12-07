@@ -209,9 +209,11 @@ public sealed partial class KotlinEmitter
                 sb.Append(lines[j]).Append('\n');
             }
 
-            if (kind == '{')
+            // An expression-bodied `fun` with no declared return type would infer `Nothing` from the stub, which
+            // Kotlin rejects ("return type 'Nothing' needs to be specified explicitly"): stub it as a block instead.
+            if (kind == '{' || (isFun && lines[row][..col].TrimEnd().EndsWith(')')))
             {
-                var end = BlockEnd(lines, row, col);
+                var end = kind == '{' ? BlockEnd(lines, row, col) : ExpressionEnd(lines, row, col + 1, indent);
                 sb.Append(lines[row][..col]).Append("{\n").Append(pad).Append("    ").Append(StubBody).Append('\n').Append(pad).Append("}\n");
                 i = end + 1;
             }
