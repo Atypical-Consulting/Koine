@@ -6,6 +6,7 @@
 // it trivially unit-testable (string assertions over fixture graphs) with no DOM, no maxGraph, no LSP.
 import type { Diagram, DiagramEdge, DiagramGraph, DiagramNode } from '@/lsp/protocol';
 import type { CanvasHandle } from '@/diagrams/diagrams-maxgraph';
+import { withContributions, type ExportPreset } from '@/extensions/contributions';
 
 /** A node draws as a UML class box (compartments) iff it has a stereotype or any members; else a simple box.
  *  Inlined from {@link import('@/diagrams/diagrams-maxgraph').isClassNode} so this pure module stays free of
@@ -477,6 +478,16 @@ function safeBaseName(caption: string): string {
     .replace(/^[._-]+|[._-]+$/g, '');
   return base.length > 0 ? base : 'diagram';
 }
+
+/**
+ * The diagram export presets: one per built-in format, then any enabled extension's `exportPresets`
+ * contributions — named option bundles over these same formats (issue #1937). Stage 0 installs none.
+ */
+export const EXPORT_PRESETS: readonly ExportPreset[] = withContributions('exportPresets', [
+  { id: 'svg', label: 'SVG', format: 'svg' },
+  { id: 'png', label: 'PNG', format: 'png', options: { scale: 2 } },
+  { id: 'plantuml', label: 'PlantUML', format: 'plantuml' },
+]);
 
 const EXTENSIONS: Record<'svg' | 'png' | 'plantuml', string> = {
   svg: '.svg',

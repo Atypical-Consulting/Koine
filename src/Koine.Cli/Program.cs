@@ -75,6 +75,14 @@ internal static class Program
                 .WithDescription("Flag breaking changes vs a published baseline.")
                 .WithExample("check", "domain.koi", "--baseline", "./published");
 
+            config.AddBranch("ext", ext =>
+            {
+                ext.SetDescription("Work with declarative Koine extensions (koine-extension.json).");
+                ext.AddCommand<ExtValidateCommand>("validate")
+                    .WithDescription("Validate an extension folder, or every extension under a folder.")
+                    .WithExample("ext", "validate", "./extensions/examples");
+            });
+
             config.AddCommand<LspCommand>("lsp")
                 .WithDescription("Language Server (stdio) for editor diagnostics.");
 
