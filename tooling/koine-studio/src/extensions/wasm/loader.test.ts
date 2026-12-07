@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ExtensionRefusedError } from './abi';
 import { ExtensionTimeoutError, loadAnalyzer, type AnalyzerHandle } from './loader';
 import { loopForeverGuest, moduleImporting } from './__fixtures__/modules';
@@ -17,7 +17,10 @@ const load = async (bytes: Uint8Array<ArrayBuffer>, deadlineMs = 5000, onLog?: (
   handles.push(handle);
   return handle;
 };
-afterEach(() => handles.splice(0).forEach((h) => h.dispose()));
+afterEach(() => {
+  vi.useRealTimers();
+  handles.splice(0).forEach((h) => h.dispose());
+});
 
 describe('loadAnalyzer', () => {
   it('runs the unique-type-names fixture to the same diagnostics as the C# validator', async () => {
@@ -30,13 +33,28 @@ describe('loadAnalyzer', () => {
     expect(await analyzer.analyze(text('view-pizzeria.txt'))).toBe('');
   });
 
+  // The deadline is driven by a fake clock, never raced against the wall clock: under load, spawning the
+  // worker and instantiating the guest could outlast a real 300 ms budget and fail the load itself. Only
+  // setTimeout/clearTimeout are faked, so worker messaging and setImmediate stay real.
   it('terminates a guest that never returns at its deadline, and a fresh load still works', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const deadlineMs = 300;
-    const spinner = await load(loopForeverGuest(), deadlineMs);
-    const started = Date.now();
-    await expect(spinner.analyze('C\tA\n')).rejects.toBeInstanceOf(ExtensionTimeoutError);
-    expect(Date.now() - started).toBeLessThan(deadlineMs + 500);
+    const spinner = await load(loopForeverGuest(), deadlineMs); // init's deadline is armed but never reached
+    expect(vi.getTimerCount()).toBe(0);
+
+    let outcome: unknown = 'pending';
+    const call = spinner.analyze('C\tA\n').catch((err: unknown) => (outcome = err));
+    for (let i = 0; i < 1000 && vi.getTimerCount() === 0; i++) await new Promise((r) => setImmediate(r));
+    expect(vi.getTimerCount()).toBe(1); // the analyze round trip armed its deadline; the guest is spinning
+    vi.advanceTimersByTime(deadlineMs - 1);
+    await new Promise((r) => setImmediate(r));
+    expect(outcome).toBe('pending');
+
+    vi.advanceTimersByTime(1);
+    await call;
+    expect(outcome).toBeInstanceOf(ExtensionTimeoutError);
     await expect(spinner.analyze('C\tA\n')).rejects.toThrow(/terminated/);
+    vi.useRealTimers();
 
     const fresh = await load(analyzerBytes());
     expect(await fresh.analyze(text('view-tricky.txt'))).toBe(text('expected-tricky.txt'));
