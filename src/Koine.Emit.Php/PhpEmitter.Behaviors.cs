@@ -215,6 +215,17 @@ public sealed partial class PhpEmitter
         {
             var expectedEnum = memberTypes.TryGetValue(tr.Field, out TypeRef? ft)
                 && index.Classify(ft.Qualifier ?? translator.Context, ft.Name) == TypeKind.Enum ? ft.Name : null;
+
+            // A state machine on this field guards the (literal) target's reachability, unless that
+            // guard is a single source check a precondition already enforces (a verbatim duplicate).
+            if (expectedEnum is not null
+                && BuildStateMachineConditions(entity, tr, expectedEnum, translator, index, cmd.Parameters) is { } conds
+                && !(conds.Count == 1 && requires.Any(r => r.Condition is not GuardExpr
+                    && translator.TranslateNegated(r.Condition) == conds[0].Negated)))
+            {
+                WriteStateMachineGuard(sb, className, conds, tr.Field, ((IdentifierExpr)tr.Value).Name);
+            }
+
             // A transition assigns STRAIGHT INTO the target member's declared slot, so its value is
             // reconciled against that member's declared type (#1887) through the same
             // TranslateReconciled every sibling call site in this family already uses — the factory's
@@ -273,6 +284,18 @@ public sealed partial class PhpEmitter
         if (transitions.Count > 0 && entity.Invariants.Count > 0)
         {
             sb.Append(Indent).Append(Indent).Append("$this->checkInvariants();\n");
+
+            // phpstan forgets a property's narrowing across the (possibly impure) re-check call, so a
+            // member this command just set to a present value would read as optional again in the event
+            // payloads below. Re-assert it; the assignment above makes it true by construction.
+            foreach (Transition tr in transitions)
+            {
+                if (memberTypes.TryGetValue(tr.Field, out TypeRef? mt) && mt.IsOptional && translator.IsPresentValue(tr.Value))
+                {
+                    sb.Append(Indent).Append(Indent).Append("\\assert($this->")
+                      .Append(PhpNaming.EscapeIdentifier(PhpNaming.PropertyName(tr.Field))).Append(" !== null);\n");
+                }
+            }
         }
 
         // 4. Compute the hoisted result (once) BEFORE the events so a payload can carry the same
@@ -546,6 +569,84 @@ public sealed partial class PhpEmitter
     // -----------------------------------------------------------------------
     // requires guard + emit statement (shared by command/factory)
     // -----------------------------------------------------------------------
+
+    /// <summary>One legal source state of a state-machine transition: its test and the negation of it.</summary>
+    private readonly record struct StateSource(string Positive, string Negated, string? Prop = null, string? Case = null);
+
+    /// <summary>
+    /// The reachability conditions for a state-machine-governed transition with a literal target: one
+    /// per legal source state (a guarded rule keeps its guard). <c>null</c> when the field has no state
+    /// machine or the target is dynamic. Mirrors the C# <c>BuildStateMachineConditions</c>; command
+    /// parameters leave scope meanwhile so a same-named one cannot shadow the persisted member.
+    /// </summary>
+    private static List<StateSource>? BuildStateMachineConditions(
+        EntityDecl entity, Transition tr, string enumType,
+        PhpExpressionTranslator translator, ModelIndex index, IReadOnlyList<Param> commandParams)
+    {
+        StatesDecl? states = entity.States.FirstOrDefault(s => s.Field == tr.Field);
+        if (states is null || tr.Value is not IdentifierExpr stateRef
+            || !index.EnumsDeclaring(stateRef.Name).Contains(enumType))
+        {
+            return null;
+        }
+
+        var sources = states.Rules.Where(r => r.To.Contains(stateRef.Name)).ToList();
+        if (sources.Count == 0)
+        {
+            return null; // unreachable target: already a semantic error (KOI0703)
+        }
+
+        foreach (Param p in commandParams)
+        {
+            translator.PopLocal(p.Name);
+        }
+
+        const PhpExpressionTranslator.NameMode mode = PhpExpressionTranslator.NameMode.Property;
+        var conditions = sources.Select(r =>
+        {
+            var srcEq = new BinaryExpr(BinaryOp.Eq, new IdentifierExpr(tr.Field), new IdentifierExpr(r.From));
+            if (r.Guard is null)
+            {
+                return new StateSource(
+                    translator.Translate(srcEq, mode, enumType), translator.TranslateNegated(srcEq, mode, enumType),
+                    translator.Translate(new IdentifierExpr(tr.Field), mode),
+                    translator.Translate(new IdentifierExpr(r.From), mode, enumType));
+            }
+
+            var positive = translator.Translate(new BinaryExpr(BinaryOp.And, srcEq, r.Guard), mode, enumType);
+            return new StateSource(positive, $"!({positive})");
+        }).ToList();
+
+        foreach (Param p in commandParams)
+        {
+            translator.PushLocal(p.Name, p.Type);
+        }
+
+        return conditions;
+    }
+
+    /// <summary>
+    /// A reachability guard: the transition is illegal unless the current state is one of the legal
+    /// sources, written as the De Morgan negation (<c>!a &amp;&amp; !b</c>) so it reads as "is none of these".
+    /// </summary>
+    private static void WriteStateMachineGuard(
+        StringBuilder sb, string className, IReadOnlyList<StateSource> conditions, string field, string targetState)
+    {
+        var test = string.Join(" && ", conditions.Select(c => c.Negated));
+
+        // Several bare sources collapse to one `!in_array(...)`: a chain of `!==` after the command's
+        // own `requires` narrowing reads to phpstan as an always-false `&&` (the Python #2126 twin).
+        if (conditions.Count > 1 && conditions.All(c => c.Prop is not null && c.Prop == conditions[0].Prop))
+        {
+            test = $"!\\in_array({conditions[0].Prop}, [{string.Join(", ", conditions.Select(c => c.Case))}], true)";
+        }
+
+        sb.Append(Indent).Append(Indent).Append("if (").Append(test).Append(") {\n");
+        sb.Append(Indent).Append(Indent).Append(Indent)
+          .Append("throw new \\Koine\\Runtime\\DomainInvariantViolationException(\"").Append(className).Append("\", ")
+          .Append(RuleLiteral($"illegal transition of {field} to {targetState}")).Append(");\n");
+        sb.Append(Indent).Append(Indent).Append("}\n");
+    }
 
     /// <summary>
     /// Emits one <c>requires</c> precondition as a throwing guard:

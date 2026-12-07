@@ -699,7 +699,9 @@ internal sealed class PhpExpressionTranslator
         // equality therefore keeps the strict both-non-optional gate and falls through to the native
         // null-distinguishing `===`/`!==` (its pre-#787 behaviour).
         bool routeDecimal = bin.Op is BinaryOp.Eq or BinaryOp.Neq
-            ? IsDecimal(left) && IsDecimal(right)
+            // Either side a present Decimal and the other a present Int/Decimal: an Int operand is promoted
+            // (`discountedTotal == 0`), because a native `===` against a Decimal OBJECT is always false.
+            ? (IsDecimal(left) || IsDecimal(right)) && IsPresentNumber(left) && IsPresentNumber(right)
             : IsDecimalOperand(left) || IsDecimalOperand(right);
         if (routeDecimal)
         {
@@ -954,7 +956,12 @@ internal sealed class PhpExpressionTranslator
         sb.Append("))");
     }
 
+    /// <summary>True when <paramref name="expr"/> infers as a present (non-optional) value.</summary>
+    internal bool IsPresentValue(Expr expr) => InferType(expr) is { IsOptional: false };
+
     private TypeRef? InferType(Expr expr) => _resolver.Infer(expr, EffectiveScope());
+
+    private static bool IsPresentNumber(TypeRef? t) => t is { Name: "Decimal" or "Int", IsOptional: false };
 
     private static bool IsDecimal(TypeRef? t) => t is { Name: "Decimal", IsOptional: false };
 

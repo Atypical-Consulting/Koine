@@ -41,15 +41,24 @@ export class CartRepository implements ICartRepository {
     private readonly store: AggregateStore<CartId, Cart> = new InMemoryStore<CartId, Cart>((entity) => entity.id),
   ) {}
 
-  getById(id: CartId): Promise<Cart | undefined> {
-    return this.store.get(id);
+  private readonly loadedVersions = new WeakMap<Cart, number>();
+
+  private track<T extends Cart | undefined>(aggregate: T): T {
+    if (aggregate !== undefined) {
+      this.loadedVersions.set(aggregate, aggregate.version);
+    }
+    return aggregate;
   }
 
-  add(aggregate: Cart): Promise<void> {
-    return this.store.add(aggregate);
+  async getById(id: CartId): Promise<Cart | undefined> {
+    return this.track(await this.store.get(id));
   }
 
-  async update(aggregate: Cart, expectedVersion: number = aggregate.version): Promise<void> {
+  async add(aggregate: Cart): Promise<void> {
+    await this.store.add(this.track(aggregate));
+  }
+
+  async update(aggregate: Cart, expectedVersion: number = this.loadedVersions.get(aggregate) ?? aggregate.version): Promise<void> {
     const stored = await this.store.get(aggregate.id);
     const actual = stored === undefined ? expectedVersion : stored.version;
     if (actual !== expectedVersion) {
@@ -57,15 +66,17 @@ export class CartRepository implements ICartRepository {
     }
     aggregate.advanceVersion();
     await this.store.update(aggregate);
+    this.track(aggregate);
   }
 
-  async remove(aggregate: Cart, expectedVersion: number = aggregate.version): Promise<void> {
+  async remove(aggregate: Cart, expectedVersion: number = this.loadedVersions.get(aggregate) ?? aggregate.version): Promise<void> {
     const stored = await this.store.get(aggregate.id);
     const actual = stored === undefined ? expectedVersion : stored.version;
     if (actual !== expectedVersion) {
       throw new ConcurrencyConflictError('Cart', expectedVersion, actual);
     }
     await this.store.remove(aggregate);
+    this.loadedVersions.delete(aggregate);
   }
 }
 
