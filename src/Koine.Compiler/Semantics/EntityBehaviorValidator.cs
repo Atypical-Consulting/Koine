@@ -127,6 +127,7 @@ internal static class EntityBehaviorValidator
                 }
             }
 
+            var narrowed = new Dictionary<string, KoineType>(StringComparer.Ordinal);
             foreach (var stmt in cmd.Body)
             {
                 switch (stmt)
@@ -148,8 +149,22 @@ internal static class EntityBehaviorValidator
                         }
                         else
                         {
+                            var errorsBefore = diagnostics.Count;
                             checker.CheckTransitionValue(tr.Value, target.Type, tr.Field, scope);
                             CheckTransitionReachable(entity, tr, target, index, resolver, diagnostics);
+
+                            // Narrowing (#1840): a valid transition writing a non-optional value into an
+                            // optional member makes a BARE read of that member in a later emit/publish
+                            // payload of THIS body non-optional (nothing leaks to invariants, derived
+                            // members, other commands or factories; the body is a flat statement list, no
+                            // branches). Emitters unwrap exactly that shape via NarrowedOptional.
+                            if (diagnostics.Count == errorsBefore
+                                && target.Type.IsOptional
+                                && checker.EffectiveType(tr.Value, scope) is { IsOptional: false }
+                                && !cmd.Parameters.Any(p => p.Name == tr.Field))
+                            {
+                                narrowed[tr.Field] = KoineType.From(target.Type with { IsOptional = false }, index);
+                            }
                         }
                         break;
 
@@ -161,7 +176,7 @@ internal static class EntityBehaviorValidator
                                 emit.Span));
                         }
 
-                        ValidateEmit(emit, resolver.Context, index, checker, scope, diagnostics);
+                        ValidateEmit(emit, resolver.Context, index, checker, scope, diagnostics, narrowed);
                         break;
 
                     // R19 — `publish` leaves the context, so it is the aggregate ROOT's prerogative:
@@ -177,7 +192,7 @@ internal static class EntityBehaviorValidator
                                 published.Span));
                         }
 
-                        ValidatePublish(published, resolver.Context, index, checker, scope, diagnostics);
+                        ValidatePublish(published, resolver.Context, index, checker, scope, diagnostics, narrowed);
                         break;
 
                     case ResultClause res:
@@ -876,7 +891,8 @@ internal static class EntityBehaviorValidator
         ModelIndex index,
         ExpressionChecker checker,
         TypeScope scope,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        IReadOnlyDictionary<string, KoineType>? narrowed = null)
     {
         if (!index.TryGetDecl(context, emit.EventName, out var decl) || decl is not EventDecl ev)
         {
@@ -911,7 +927,10 @@ internal static class EntityBehaviorValidator
 
             if (eventFields.TryGetValue(arg.Field, out var fieldType))
             {
-                checker.CheckEmitArg(arg.Value, fieldType, ev.Name, arg.Field, scope);
+                checker.CheckEmitArg(arg.Value, fieldType, ev.Name, arg.Field,
+                    narrowed is not null && arg.Value is IdentifierExpr id && narrowed.TryGetValue(id.Name, out var nt)
+                        ? scope.With(id.Name, nt)
+                        : scope);
             }
             else
             {
@@ -945,7 +964,8 @@ internal static class EntityBehaviorValidator
         ModelIndex index,
         ExpressionChecker checker,
         TypeScope scope,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        IReadOnlyDictionary<string, KoineType>? narrowed = null)
     {
         // The enclosing bounded context. It is always set on the per-context validation path; the
         // empty fallback only guards a context-less (global) resolver, where nothing can be published.
@@ -997,7 +1017,10 @@ internal static class EntityBehaviorValidator
 
             if (eventFields.TryGetValue(arg.Field, out var fieldType))
             {
-                checker.CheckEmitArg(arg.Value, fieldType, ev.Name, arg.Field, scope);
+                checker.CheckEmitArg(arg.Value, fieldType, ev.Name, arg.Field,
+                    narrowed is not null && arg.Value is IdentifierExpr id && narrowed.TryGetValue(id.Name, out var nt)
+                        ? scope.With(id.Name, nt)
+                        : scope);
             }
             else
             {

@@ -229,6 +229,18 @@ internal sealed class CSharpExpressionTranslator
     /// subtree (Commit 6), else re-inferred via the resolver (the unchanged path for non-VO callers). The
     /// bound value is byte-identical to the resolver result (same scope + context).
     /// </summary>
+    /// <summary>
+    /// True when <paramref name="value"/> is a bare read of an optional member passed to a NON-optional
+    /// payload field. The validator only admits that shape after a transition in the same command body
+    /// narrowed the member (#1840), so the caller unwraps it with <see cref="Unwrap"/>.
+    /// </summary>
+    public bool IsNarrowedOptionalRead(Expr value, TypeRef field) =>
+        value is IdentifierExpr && !field.IsOptional && InferType(value) is { IsOptional: true };
+
+    /// <summary>Unwraps a narrowed optional; <c>?? throw</c> is correct for both nullable value and reference types.</summary>
+    public static string Unwrap(string rendered) =>
+        $"({rendered} ?? throw new InvalidOperationException(\"narrowed by transition\"))";
+
     private TypeRef? InferType(Expr expr) =>
         _boundTypes is not null && _boundTypes.TryGetValue(expr, out KoineType? t)
             ? t.ToTypeRef()

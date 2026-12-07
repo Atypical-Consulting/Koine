@@ -99,6 +99,9 @@ public sealed class Order : IAggregateRoot
     /// `publish` hands over the `OrderPlaced` contract the context declares with
     /// `publishes`, whose primitive payload leaves the context through the
     /// outbox for Kitchen, Delivery and Payment to consume.
+    /// Once `placedAt -&gt; now` has written a non-optional value, `placedAt` is narrowed
+    /// to `Instant` for the rest of this body, so `publish` names the member (one clock
+    /// read) instead of re-evaluating `now`.
     /// </summary>
     public void Place()
     {
@@ -122,7 +125,7 @@ public sealed class Order : IAggregateRoot
         CheckInvariants();
 
         _domainEvents.Add(new OrderPlacedInternally(Id, Lines.Count));
-        _integrationEvents.Add(new OrderPlaced(Id, Customer, Fulfillment, Total.Amount, DateTimeOffset.UtcNow));
+        _integrationEvents.Add(new OrderPlaced(Id, Customer, Fulfillment, Total.Amount, (PlacedAt ?? throw new InvalidOperationException("narrowed by transition"))));
     }
 
     /// <summary>Cancel an order that has not yet gone out for delivery.</summary>
