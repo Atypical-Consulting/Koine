@@ -113,7 +113,7 @@ public sealed partial class PhpEmitter
         }
 
         var sb = new StringBuilder();
-        WriteDoc(sb, rm.Doc, "");
+        WriteDoc(sb, DocWithDeprecated(rm.Doc, rm.Deprecated), "");
 
         // final readonly class with promoted properties in the constructor.
         sb.Append("final readonly class ").Append(name).Append('\n');

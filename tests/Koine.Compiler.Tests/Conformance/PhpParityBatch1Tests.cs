@@ -137,4 +137,28 @@ public class PhpParityBatch1Tests
             """);
         TypeChecks(files);
     }
+
+    // #2133
+    [Fact]
+    public async Task Deprecated_types_and_members_get_a_PHPDoc_deprecated_tag()
+    {
+        var files = Emit("""
+            context Billing {
+              @deprecated("use Money") value OldMoney { amount: Decimal }
+              value Money {
+                amount: Decimal
+                @deprecated("use amount") legacyAmount: Decimal
+              }
+              aggregate Item root Item {
+                entity Item identified by ItemId { @deprecated("use name") label: String  name: String }
+              }
+            }
+            """);
+        var text = Render(files);
+        text.ShouldContain("@deprecated use Money");
+        text.ShouldContain("/** @deprecated use amount */");
+        text.ShouldContain("@deprecated use name");
+        await Snapshot.Match(text, "Snapshots");
+        TypeChecks(files);
+    }
 }

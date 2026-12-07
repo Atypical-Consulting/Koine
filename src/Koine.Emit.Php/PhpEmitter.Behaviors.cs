@@ -750,6 +750,7 @@ public sealed partial class PhpEmitter
             Member m = ordered[i];
             var propName = PhpNaming.EscapeIdentifier(PhpNaming.PropertyName(m.Name));
             var typeName = typeMapper.Map(m.Type, contextName);
+            WriteDeprecatedParamDoc(sb, m);
             sb.Append(Indent).Append(Indent).Append("public readonly ").Append(typeName).Append(" $").Append(propName);
 
             // Default value for constant-initializer fields. A Decimal default is folded first
@@ -779,7 +780,7 @@ public sealed partial class PhpEmitter
         foreach (Member m in members.Where(m => MemberAnalysis.IsDerived(m, memberNames)))
         {
             sb.Append('\n');
-            WriteMethodDoc(sb, Indent, typeMapper, NoDocParams, m.Type, m.Doc, contextName);
+            WriteMethodDoc(sb, Indent, typeMapper, NoDocParams, m.Type, DocWithDeprecated(m.Doc, m.Deprecated), contextName);
             sb.Append(Indent).Append("public function ").Append(PhpNaming.MethodName(m.Name)).Append("(): ")
               .Append(typeMapper.Map(m.Type, contextName)).Append('\n');
             sb.Append(Indent).Append("{\n");

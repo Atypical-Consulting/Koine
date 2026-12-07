@@ -72,7 +72,7 @@ public sealed partial class PhpEmitter
 
         var sb = new StringBuilder();
 
-        WriteDoc(sb, vo.Doc, "");
+        WriteDoc(sb, DocWithDeprecated(vo.Doc, vo.Deprecated), "");
 
         sb.Append("final class ").Append(name);
         if (isSummable)
@@ -97,7 +97,7 @@ public sealed partial class PhpEmitter
         {
             sb.Append('\n');
             var getterType = translator.NarrowDerivedType(m.Initializer!, m.Type);
-            WriteMethodDoc(sb, Indent, typeMapper, NoDocParams, getterType, m.Doc, contextName);
+            WriteMethodDoc(sb, Indent, typeMapper, NoDocParams, getterType, DocWithDeprecated(m.Doc, m.Deprecated), contextName);
             var methodName = PhpNaming.MethodName(m.Name);
             var returnType = typeMapper.Map(getterType, contextName);
             sb.Append(Indent).Append("public function ").Append(methodName).Append("(): ").Append(returnType).Append('\n');
@@ -192,11 +192,7 @@ public sealed partial class PhpEmitter
         foreach (Member m in setFields)
         {
             var setProp = PhpNaming.EscapeIdentifier(PhpNaming.PropertyName(m.Name));
-            var doc = typeMapper.DocType(m.Type, translator.Context);
-            if (doc is not null)
-            {
-                sb.Append(Indent).Append("/** @var ").Append(doc).Append(" */\n");
-            }
+            WritePropertyDoc(sb, DocWithDeprecated(null, m.Deprecated), typeMapper.DocType(m.Type, translator.Context), Indent);
 
             sb.Append(Indent).Append("public readonly ").Append(typeMapper.Map(m.Type, translator.Context))
                 .Append(" $").Append(setProp).Append(";\n\n");
@@ -219,6 +215,11 @@ public sealed partial class PhpEmitter
             var propName = PhpNaming.EscapeIdentifier(PhpNaming.PropertyName(m.Name));
             var typeName = typeMapper.Map(m.Type, translator.Context);
             var promoted = m.Type.Name != ModelIndex.SetTypeName;
+            if (promoted)
+            {
+                WriteDeprecatedParamDoc(sb, m);
+            }
+
             sb.Append(Indent).Append(Indent).Append(promoted ? "public readonly " : "").Append(typeName).Append(" $").Append(propName);
             // Default value for constant-initializer fields (not derived, but has an initializer).
             // A Decimal default is folded first (FoldDecimalConstantDefault, issue #971) so a

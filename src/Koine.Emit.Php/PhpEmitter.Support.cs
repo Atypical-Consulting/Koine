@@ -550,6 +550,30 @@ public sealed partial class PhpEmitter
         sb.Append(indent).Append(" */\n");
     }
 
+    /// <summary>
+    /// Folds a <c>@deprecated("reason")</c> annotation (R15.1, #2133) into a doc string as a trailing
+    /// PHPDoc <c>@deprecated</c> tag, so it rides through <c>WriteDoc</c>/<c>WritePropertyDoc</c>/<c>WriteMethodDoc</c>.
+    /// </summary>
+    internal static string? DocWithDeprecated(string? doc, string? deprecated)
+    {
+        if (deprecated is null)
+        {
+            return doc;
+        }
+
+        var tag = deprecated.Length > 0 ? "@deprecated " + deprecated : "@deprecated";
+        return string.IsNullOrEmpty(doc) ? tag : doc + "\n" + tag;
+    }
+
+    /// <summary>Writes the inline docblock a promoted constructor parameter needs for <c>@deprecated</c> (no-op otherwise).</summary>
+    private static void WriteDeprecatedParamDoc(StringBuilder sb, Member m)
+    {
+        if (m.Deprecated is not null)
+        {
+            WriteDoc(sb, DocWithDeprecated(null, m.Deprecated), Indent + Indent);
+        }
+    }
+
     private static string EscapeDoc(string line) =>
         line.Replace("*/", "* /");
 

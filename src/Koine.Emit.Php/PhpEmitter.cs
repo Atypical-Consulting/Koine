@@ -165,10 +165,10 @@ public sealed partial class PhpEmitter : IEmitter
                 EmitEntity(emit, files, entity, contextName, typeMapper);
                 break;
             case EventDecl ev:
-                files.Add(EmitEvent(emit, ev.Name, ev.Doc, ev.Members, contextName, typeMapper, DddKind.Event));
+                files.Add(EmitEvent(emit, ev.Name, DocWithDeprecated(ev.Doc, ev.Deprecated), ev.Members, contextName, typeMapper, DddKind.Event));
                 break;
             case IntegrationEventDecl iev:
-                files.Add(EmitEvent(emit, iev.Name, iev.Doc, iev.Members, contextName, typeMapper, DddKind.IntegrationEvent));
+                files.Add(EmitEvent(emit, iev.Name, DocWithDeprecated(iev.Doc, iev.Deprecated), iev.Members, contextName, typeMapper, DddKind.IntegrationEvent));
                 break;
             case AggregateDecl agg:
                 // Recurse into aggregate-nested types (entities, events).

@@ -113,7 +113,7 @@ public sealed partial class PhpEmitter
 
         var sb = new StringBuilder();
 
-        WriteDoc(sb, entity.Doc, "");
+        WriteDoc(sb, DocWithDeprecated(entity.Doc, entity.Deprecated), "");
 
         // The aggregate root lives under Entities/ like any entity in PHP, so root-ness is looked up
         // (not read off the folder) to give it the aggregate stereotype rather than a plain entity.
@@ -133,7 +133,7 @@ public sealed partial class PhpEmitter
 
         foreach (Member m in fields)
         {
-            WritePropertyDoc(sb, m.Doc, typeMapper.DocType(m.Type, contextName), Indent);
+            WritePropertyDoc(sb, DocWithDeprecated(m.Doc, m.Deprecated), typeMapper.DocType(m.Type, contextName), Indent);
             var propName = PhpNaming.EscapeIdentifier(PhpNaming.PropertyName(m.Name));
             var typeName = typeMapper.Map(m.Type, contextName);
             sb.Append(Indent).Append("public ").Append(typeName).Append(" $").Append(propName).Append(";\n");
@@ -153,7 +153,7 @@ public sealed partial class PhpEmitter
         {
             sb.Append('\n');
             var getterType = translator.NarrowDerivedType(m.Initializer!, m.Type);
-            WriteMethodDoc(sb, Indent, typeMapper, NoDocParams, getterType, m.Doc, contextName);
+            WriteMethodDoc(sb, Indent, typeMapper, NoDocParams, getterType, DocWithDeprecated(m.Doc, m.Deprecated), contextName);
             var methodName = PhpNaming.MethodName(m.Name);
             var returnType = typeMapper.Map(getterType, contextName);
             sb.Append(Indent).Append("public function ").Append(methodName).Append("(): ").Append(returnType).Append('\n');
