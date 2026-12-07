@@ -2889,6 +2889,8 @@ pub fn run() {
             acp::acp_start,
             acp::acp_send,
             acp::acp_stop,
+            acp::acp_approved_list,
+            acp::acp_revoke,
             mcp_endpoint,
             mcp_stop,
             pty_start,
