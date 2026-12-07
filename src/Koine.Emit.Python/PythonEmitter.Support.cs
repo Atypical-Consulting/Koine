@@ -85,18 +85,29 @@ public sealed partial class PythonEmitter
     }
 
     /// <summary>The output file path for a type's module: package folder, optional kind subfolder, <c>snake.py</c>.</summary>
-    private string PathFor(string ns, string kindFolder, string typeName)
-    {
-        var folder = PackageFolderFor(ns);
-        var module = PythonNaming.ToSnakeCase(typeName);
-        return kindFolder.Length == 0 ? $"{folder}/{module}.py" : $"{folder}/{kindFolder}/{module}.py";
-    }
+    private string PathFor(string ns, string kindFolder, string typeName) =>
+        ModuleDottedFor(ns, kindFolder, typeName).Replace('.', '/') + ".py";
+
+    /// <summary>The layer root a layer-first tree (#2124, ADR 0029) prefixes (<c>domain/</c>); empty otherwise.</summary>
+    private string LayerRoot => _options.LayerFirst ? "domain/" : "";
 
     /// <summary>The dotted import module a type is reachable at, e.g. <c>sales.value_objects.money</c>.</summary>
     private string ModuleDottedFor(string ns, string kindFolder, string typeName)
     {
         var pkg = PackagePath(ns);
         var module = PythonNaming.ToSnakeCase(typeName);
+        if (_options.LayerFirst)
+        {
+            // Layer-first (#2124): the layer is the root, so the infrastructure kind folder is dropped
+            // (`infrastructure/<ctx>/...`); every other file lives under `domain/<ctx>/<kind>/...`.
+            return kindFolder switch
+            {
+                KindFolder.Infrastructure => $"infrastructure.{pkg}.{module}",
+                "" => $"domain.{pkg}.{module}",
+                _ => $"domain.{pkg}.{kindFolder}.{module}",
+            };
+        }
+
         return kindFolder.Length == 0 ? $"{pkg}.{module}" : $"{pkg}.{kindFolder}.{module}";
     }
 

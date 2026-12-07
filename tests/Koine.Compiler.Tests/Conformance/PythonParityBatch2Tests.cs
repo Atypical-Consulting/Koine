@@ -88,4 +88,47 @@ public class PythonParityBatch2Tests
         var files = Emit("context Shop { value Order { total: Int } }");
         files.ShouldNotContain(f => f.RelativePath.EndsWith("specifications.py", StringComparison.Ordinal));
     }
+
+    // ---- #2124 layer-first layout + architecture test -----------------------------------------
+
+    private static PythonEmitter LayerFirst(bool archTest = true) =>
+        (PythonEmitter)new PythonEmitterProvider().Create(new EmitterOptions(
+            new Dictionary<string, string>(), Layout: "layerFirst", Layers: "domain,infrastructure", EmitArchTest: archTest));
+
+    [Fact]
+    public Task Layer_first_roots_the_tree_by_layer_and_emits_the_arch_test()
+    {
+        var files = Emit(PythonInfrastructureSnapshotTests.Fixture, LayerFirst());
+        files.Select(f => f.RelativePath).ShouldContain("domain/sales/order.py");
+        files.Select(f => f.RelativePath).ShouldContain("infrastructure/sales/order_repository_impl.py");
+        files.ShouldNotContain(f => f.RelativePath.StartsWith("sales/", StringComparison.Ordinal));
+        return Snapshot.Match(Render(files, "tests/test_layer_boundaries.py", "domain/sales/order.py", "infrastructure/sales/order_repository_impl.py"), "Snapshots");
+    }
+
+    [Fact]
+    public void Layer_first_typechecks_and_the_arch_test_passes_then_fails_on_a_violation()
+    {
+        var files = Emit(PythonInfrastructureSnapshotTests.Fixture, LayerFirst());
+        TypeChecks(files);
+        var test = "from tests.test_layer_boundaries import test_domain_does_not_depend_on_outer_layers as t\nt()\n";
+        Runs(files.Append(new EmittedFile("tests/__init__.py", "")).ToList(), test);
+
+        // a domain module reaching into infrastructure must make the test fail
+        var bad = files
+            .Append(new EmittedFile("tests/__init__.py", ""))
+            .Append(new EmittedFile("domain/sales/leak.py", "from infrastructure.sales import unit_of_work\n"))
+            .ToList();
+        var r = TestSupport.RunPython(bad, test);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoPython);
+        r.Ok.ShouldBeFalse();
+        string.Join("\n", r.Errors).ShouldContain("domain/sales/leak.py imports infrastructure.sales");
+    }
+
+    [Fact]
+    public void Default_layout_is_unchanged_and_emits_no_arch_test()
+    {
+        var files = Emit(PythonInfrastructureSnapshotTests.Fixture);
+        files.Select(f => f.RelativePath).ShouldContain("sales/order.py");
+        files.ShouldNotContain(f => f.RelativePath.StartsWith("domain/", StringComparison.Ordinal) || f.RelativePath.StartsWith("tests/", StringComparison.Ordinal));
+    }
 }

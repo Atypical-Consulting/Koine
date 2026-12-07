@@ -55,6 +55,8 @@ public sealed partial class PythonEmitter : IEmitter
                 GetType().FullName,
                 "dictHelpers=" + _options.EmitDictHelpers,
                 "layers=" + layers,
+                "layerFirst=" + _options.LayerFirst,
+                "archTest=" + _options.EmitArchTest,
                 "packages=" + map);
         }
     }
@@ -133,8 +135,8 @@ public sealed partial class PythonEmitter : IEmitter
                 {
                     // Emitted against the owner's namespace (so context-relative resolution stays right),
                     // then relocated: only the files' package path changes.
-                    var oldPrefix = PackageFolderFor(ns) + "/";
-                    var newPrefix = PackageFolderFor(kernelNs) + "/";
+                    var oldPrefix = LayerRoot + PackageFolderFor(ns) + "/";
+                    var newPrefix = LayerRoot + PackageFolderFor(kernelNs) + "/";
                     for (var i = firstNew; i < files.Count; i++)
                     {
                         if (files[i].RelativePath.StartsWith(oldPrefix, StringComparison.Ordinal))
@@ -225,6 +227,14 @@ public sealed partial class PythonEmitter : IEmitter
         // 5. An `__init__.py` for every package directory implied by the emitted module paths, so the
         //    tree imports cleanly and mypy treats each directory as a package.
         EmitPackageInits(files);
+
+        // 6. The opt-in layer-boundary test (#2124): layer-first layout + `--emit-arch-test` only.
+        //    Added after the package inits so its folder doesn't become a generated package.
+        if (_options.LayerFirst && _options.EmitArchTest
+            && files.Any(f => f.RelativePath.StartsWith("domain/", StringComparison.Ordinal)))
+        {
+            files.Add(EmitArchTest());
+        }
 
         return files;
     }

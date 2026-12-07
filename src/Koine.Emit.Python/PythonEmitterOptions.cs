@@ -42,12 +42,20 @@ internal enum PythonLayer
 /// instead of the stdlib <c>re.search(...)</c>; <c>null</c> (the default) keeps stdlib <c>re</c> so users
 /// who never set the key take on no new dependency and emit byte-identical output.
 /// </para>
+/// <para>
+/// <see cref="LayerFirst"/> (#2124, ADR 0029) roots the tree by layer instead of by context:
+/// <c>domain/&lt;ctx&gt;/...</c> and (with the infrastructure layer) <c>infrastructure/&lt;ctx&gt;/...</c>;
+/// <see cref="EmitArchTest"/> additionally emits a dependency-free layer-boundary test. Both default off,
+/// so the kind-folder layout stays byte-identical.
+/// </para>
 /// </summary>
 internal sealed record PythonEmitterOptions(
     IReadOnlyDictionary<string, string> PackageMap,
     bool EmitDictHelpers = false,
     IReadOnlySet<PythonLayer>? Layers = null,
-    int? RegexMatchTimeoutMs = null)
+    int? RegexMatchTimeoutMs = null,
+    bool LayerFirst = false,
+    bool EmitArchTest = false)
 {
     /// <summary>An options bag that applies no remapping and uses all defaults.</summary>
     public static readonly PythonEmitterOptions Empty =
