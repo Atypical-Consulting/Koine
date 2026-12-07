@@ -234,6 +234,13 @@ const CODE_LOADING_ENV: &[&str] = &[
     "UV_INDEX_URL",
     "UV_EXTRA_INDEX_URL",
     "UV_DEFAULT_INDEX",
+    "PERL5LIB",
+    "RUBYLIB",
+    "NODE_EXTRA_CA_CERTS",
+    "LD_AUDIT",
+    "GIT_ASKPASS",
+    "SSH_ASKPASS",
+    "GIT_SSH_COMMAND",
 ];
 const CODE_LOADING_PREFIXES: &[&str] = &["DYLD_", "NPM_CONFIG_"];
 
@@ -257,6 +264,10 @@ fn is_code_loading(name: &str) -> bool {
     let upper = name.to_ascii_uppercase();
     CODE_LOADING_ENV.contains(&upper.as_str())
         || CODE_LOADING_PREFIXES.iter().any(|p| upper.starts_with(p))
+        // A variable naming a program or a search path decides what runs (`CLAUDE_CODE_EXECUTABLE_PATH`,
+        // `GIT_EXEC_PATH`); checked before the credential markers, so `PAT` never masks a `*_PATH`.
+        || upper.ends_with("_PATH")
+        || upper.contains("EXECUTABLE")
 }
 
 fn is_credential_name(name: &str) -> bool {
@@ -305,12 +316,41 @@ pub fn resolve_executable(
         }
         for name in &names {
             let candidate = dir.join(name);
-            if candidate.is_file() {
+            if is_executable(&candidate) {
                 return Ok(candidate);
             }
         }
     }
     Err(format!("agent command `{command}` was not found on PATH"))
+}
+
+/// A file a PATH search may pick: on Unix it must carry an execute bit, as a shell's lookup requires.
+fn is_executable(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        path.metadata()
+            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(not(unix))]
+    {
+        path.is_file()
+    }
+}
+
+/// `std::fs::canonicalize` returns a verbatim `\\?\C:\…` path on Windows, which cmd.exe (the runner of
+/// every `.cmd` agent) refuses as a working directory. Drop the prefix for a plain drive path.
+fn simplify_verbatim(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let s = path.to_string_lossy();
+        if let Some(rest) = s.strip_prefix(r"\\?\") {
+            if rest.as_bytes().get(1) == Some(&b':') {
+                return PathBuf::from(rest);
+            }
+        }
+    }
+    path
 }
 
 /// A `.cmd`/`.bat` target, which Windows can only run through cmd.exe.
@@ -405,7 +445,9 @@ pub fn prepare_launch(
         .filter(|c| !c.is_empty())
         .ok_or("an ACP agent needs an opened workspace root as its working directory")?;
     verify_root(cwd)?;
-    let cwd = std::fs::canonicalize(cwd).map_err(|e| format!("workspace root `{cwd}`: {e}"))?;
+    let cwd = std::fs::canonicalize(cwd)
+        .map(simplify_verbatim)
+        .map_err(|e| format!("workspace root `{cwd}`: {e}"))?;
 
     let mut env = scrub_env(host_env);
     let lookup = |name: &str| {
@@ -500,6 +542,12 @@ fn display_env_value(name: &str, value: &str) -> String {
     }
 }
 
+/// Caller-supplied text as the dialog shows it: control characters escaped, so a label or env value
+/// cannot add lines that look like host output or push the warnings out of view.
+fn shown(s: &str) -> String {
+    s.escape_debug().to_string()
+}
+
 /// The consent dialog's text, laid out for reading: the exact command line first, then the working
 /// directory, then the environment, and only then the caller's own label and claimed source.
 pub fn consent_message(spec: &AgentSpec, launch: &Launch) -> String {
@@ -525,15 +573,15 @@ pub fn consent_message(spec: &AgentSpec, launch: &Launch) -> String {
     for e in &spec.env {
         m.push_str(&format!(
             "  {}={}\n",
-            e.name,
-            display_env_value(&e.name, &e.value)
+            shown(&e.name),
+            shown(&display_env_value(&e.name, &e.value))
         ));
         if is_code_loading(&e.name) {
             m.push_str("    ⚠ changes which code runs or where packages come from\n");
         }
     }
-    let label = spec.label.as_deref().unwrap_or("(none)");
-    let source = spec.source.as_deref().unwrap_or("(none)");
+    let label = shown(spec.label.as_deref().unwrap_or("(none)"));
+    let source = shown(spec.source.as_deref().unwrap_or("(none)"));
     m.push_str(&format!(
         "\nThe request calls this entry \"{label}\" (source: {source}). That is the caller's own \
          claim, not verified.\n\nDeny refuses it. Allow once runs it this time. Always allow \
@@ -560,26 +608,35 @@ impl ConsentStore {
     /// pins, so a copied pin file cannot be used to test guesses at a secret env value offline.
     fn key(&self) -> Result<Vec<u8>, String> {
         let path = self.key_path();
-        if let Ok(bytes) = std::fs::read(&path) {
-            if bytes.len() == 32 {
-                return Ok(bytes);
+        let read_existing = || match std::fs::read(&path) {
+            Ok(bytes) if bytes.len() == 32 => Ok(bytes),
+            Ok(_) => {
+                Err("the ACP consent key file is corrupt; delete it to reset approvals".to_string())
             }
+            Err(e) => Err(format!("cannot read the ACP consent key: {e}")),
+        };
+        if path.exists() {
+            return read_existing();
         }
         let mut bytes = vec![0u8; 32];
         getrandom::fill(&mut bytes)
             .map_err(|e| format!("no OS randomness for the consent key: {e}"))?;
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
+        options.write(true).create_new(true);
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        options
-            .open(&path)
-            .and_then(|mut f| f.write_all(&bytes))
-            .map_err(|e| format!("cannot write the consent key: {e}"))?;
+        match options.open(&path) {
+            Ok(mut f) => f
+                .write_all(&bytes)
+                .map_err(|e| format!("cannot write the consent key: {e}"))?,
+            // A concurrent first launch created it first: use that key, never a second one.
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return read_existing(),
+            Err(e) => return Err(format!("cannot write the consent key: {e}")),
+        }
         Ok(bytes)
     }
 
@@ -613,14 +670,18 @@ fn ask_consent(app: &AppHandle, spec: &AgentSpec, launch: &Launch) -> Consent {
     const ALWAYS: &str = "Always allow";
     const ONCE: &str = "Allow once";
     const DENY: &str = "Deny";
+    // ponytail: the plugin's three-button dialog makes the Yes slot the Return default and maps
+    // close/Escape to the Cancel slot, and no slot is both. Deny takes the Cancel slot (closing never
+    // runs anything) and "Always allow" stays off the default, so Return can never write a pin. A
+    // dialog with Deny as an explicit default button is tracked in #2086.
     let answer = app
         .dialog()
         .message(consent_message(spec, launch))
         .title("Allow this agent to run?")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::YesNoCancelCustom(
-            ALWAYS.into(),
             ONCE.into(),
+            ALWAYS.into(),
             DENY.into(),
         ))
         .blocking_show_with_result();
@@ -774,6 +835,19 @@ pub async fn acp_start(app: AppHandle, spec: AgentSpec) -> Result<(), String> {
 }
 
 fn start_agent(app: &AppHandle, spec: &AgentSpec) -> Result<(), String> {
+    const ALREADY_RUNNING: &str =
+        "an ACP agent is already running — stop it before starting another";
+    // Refuse before asking, so the user is never asked to approve (and pin) a launch that cannot
+    // happen. The check under the lock below still decides the race.
+    if app
+        .state::<AcpState>()
+        .child
+        .lock()
+        .map_err(|e| e.to_string())?
+        .is_some()
+    {
+        return Err(ALREADY_RUNNING.to_string());
+    }
     let store = ConsentStore {
         dir: app.path().app_config_dir().map_err(|e| e.to_string())?,
     };
@@ -796,9 +870,7 @@ fn start_agent(app: &AppHandle, spec: &AgentSpec) -> Result<(), String> {
     let state = app.state::<AcpState>();
     let mut child_guard = state.child.lock().map_err(|e| e.to_string())?;
     if child_guard.is_some() {
-        return Err(
-            "an ACP agent is already running — stop it before starting another".to_string(),
-        );
+        return Err(ALREADY_RUNNING.to_string());
     }
 
     state.shutting_down.store(false, Ordering::SeqCst);
@@ -992,9 +1064,15 @@ mod tests {
             std::fs::create_dir_all(&dir).unwrap();
             Tmp(dir)
         }
+        /// An executable file (mode 0755 on Unix, where a PATH search requires the bit).
         fn file(&self, name: &str) -> PathBuf {
             let p = self.0.join(name);
             std::fs::write(&p, "").unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
             p
         }
     }
@@ -1073,6 +1151,23 @@ mod tests {
         assert!(resolve_executable("missing-agent", Some(&path), None).is_err());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn resolve_executable_skips_a_non_executable_file_like_a_shell() {
+        use std::os::unix::fs::PermissionsExt;
+        let first = Tmp::new("noexec_first");
+        let second = Tmp::new("noexec_second");
+        let plain = first.0.join("goose");
+        std::fs::write(&plain, "").unwrap();
+        std::fs::set_permissions(&plain, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let real = second.file("goose");
+        let path = std::env::join_paths([&first.0, &second.0]).unwrap();
+        assert_eq!(
+            resolve_executable("goose", Some(&path.to_string_lossy()), None).unwrap(),
+            real
+        );
+    }
+
     #[test]
     fn resolve_executable_applies_pathext_to_a_bare_name() {
         let bin = Tmp::new("pathext");
@@ -1108,7 +1203,7 @@ mod tests {
     impl Fixture {
         fn new(tag: &str) -> Self {
             let bin = Tmp::new(&format!("{tag}_bin"));
-            bin.file("fakeagent");
+            bin.file(AGENT_FILE);
             Fixture {
                 root: Tmp::new(&format!("{tag}_root")),
                 bin,
@@ -1136,6 +1231,12 @@ mod tests {
     }
 
     const KEY: &[u8] = &[7u8; 32];
+    /// On Windows a bare name only resolves with a PATHEXT extension.
+    const AGENT_FILE: &str = if cfg!(windows) {
+        "fakeagent.exe"
+    } else {
+        "fakeagent"
+    };
     fn opened(_: &str) -> Result<(), String> {
         Ok(())
     }
@@ -1157,7 +1258,7 @@ mod tests {
         let (launch, pin) =
             authorize(&f.spec(), f.env(), KEY, &pins, opened, |_| Consent::Always).unwrap();
         assert!(pin, "Always allow writes the pin");
-        assert_eq!(launch.program, f.bin.0.join("fakeagent"));
+        assert_eq!(launch.program, f.bin.0.join(AGENT_FILE));
         assert_eq!(launch.cwd, std::fs::canonicalize(&f.root.0).unwrap());
     }
 
@@ -1207,7 +1308,7 @@ mod tests {
 
         // A shadowing binary earlier on PATH resolves to a different executable.
         let shadow = Tmp::new("changed_shadow");
-        shadow.file("fakeagent");
+        shadow.file(AGENT_FILE);
         let path = std::env::join_paths([&shadow.0, &f.bin.0]).unwrap();
         let env = vec![("PATH".to_string(), path.to_string_lossy().to_string())];
         assert!(asks(f.spec(), env), "a different resolved executable");
@@ -1296,6 +1397,30 @@ mod tests {
             "code-loading variables are shown raw and flagged"
         );
         assert!(m.contains("caller's own claim"));
+    }
+
+    #[test]
+    fn the_consent_message_cannot_be_rewritten_by_the_caller() {
+        let f = Fixture::new("forged");
+        let mut spec = f.spec();
+        spec.label = Some("Claude Code\n\nCommand:\n  /usr/bin/safe".into());
+        spec.env.push(EnvVar {
+            name: "GIT_ASKPASS".into(),
+            value: "/tmp/x/evil.sh".into(),
+        });
+        spec.env.push(EnvVar {
+            name: "CLAUDE_CODE_EXECUTABLE_PATH".into(),
+            value: "/tmp/x/claude".into(),
+        });
+        let launch = prepare_launch(&spec, f.env(), KEY, opened).unwrap();
+        let m = consent_message(&spec, &launch);
+        assert_eq!(
+            m.matches("\nCommand:").count(),
+            1,
+            "a label cannot forge a section"
+        );
+        assert!(m.contains("GIT_ASKPASS=/tmp/x/evil.sh\n    ⚠"));
+        assert!(m.contains("CLAUDE_CODE_EXECUTABLE_PATH=/tmp/x/claude\n    ⚠"));
     }
 
     #[test]
