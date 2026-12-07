@@ -302,8 +302,8 @@ public class R19PublishEmissionTests
         var order = EmitFile(PublishingRoot, new KotlinEmitter(), "/Order.kt");
 
         order.ShouldContain("private val _domainEvents: MutableList<DomainEvent> = mutableListOf()");
-        order.ShouldContain("private val _integrationEvents: MutableList<DomainEvent> = mutableListOf()");
-        order.ShouldContain("fun integrationEvents(): List<DomainEvent> = this._integrationEvents.toList()");
+        order.ShouldContain("private val _integrationEvents: MutableList<koine.runtime.IntegrationEvent> = mutableListOf()");
+        order.ShouldContain("fun integrationEvents(): List<koine.runtime.IntegrationEvent> = this._integrationEvents.toList()");
 
         order.ShouldContain("this._integrationEvents.add(OrderPlaced(this.id.value, this.lineCount))");
         order.IndexOf("this._integrationEvents.add", StringComparison.Ordinal)
