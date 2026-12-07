@@ -90,7 +90,7 @@ jobs:
 
       - name: Build site
         working-directory: ./website
-        run: npm run build
+        run: ../scripts/ci/retry-antlr.sh npm run build
 
       # The compiler worker must actually boot in a real browser before we publish. The website's
       # vitest suite MOCKS the worker, so without this gate a worker-boot regression ships green — which
