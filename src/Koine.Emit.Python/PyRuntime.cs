@@ -30,6 +30,20 @@ internal static class PyRuntime
     /// <summary>The dotted import name of the infrastructure-runtime module (issue #241).</summary>
     public const string InfrastructureModuleName = "koine_infrastructure";
 
+    /// <summary>
+    /// The <c>IntegrationEvent</c> marker (issue #2117), appended to <see cref="Source"/> only when the
+    /// model declares an integration event, so every other model's runtime stays byte-identical.
+    /// </summary>
+    public const string IntegrationEventSource =
+        """"
+
+
+        class IntegrationEvent(Protocol):
+            """A stable, cross-boundary published-language contract between bounded contexts."""
+
+            occurred_on: datetime
+        """";
+
     /// <summary>The full source of the runtime module.</summary>
     public const string Source =
         """"

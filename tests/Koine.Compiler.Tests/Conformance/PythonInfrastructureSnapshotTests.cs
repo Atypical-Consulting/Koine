@@ -105,7 +105,7 @@ public class PythonInfrastructureSnapshotTests
     {
         var uow = Emit(Fixture).Single(f => f.RelativePath == "sales/infrastructure/unit_of_work.py").Contents;
 
-        uow.ShouldContain("class UnitOfWork:");
+        uow.ShouldContain("class UnitOfWork(SalesUnitOfWork):");
         uow.ShouldContain("self.orders = orders if orders is not None else OrderRepositoryImpl()");
         uow.ShouldContain("self.customers = customers if customers is not None else CustomerRepositoryImpl()");
         uow.ShouldContain("async def save_changes(self) -> None:");

@@ -81,7 +81,7 @@ public sealed partial class PythonEmitter
 
         foreach (Member m in ordered)
         {
-            WriteDoc(sb, m.Doc, Indent);
+            WriteDoc(sb, MemberDoc(m), Indent);
             var field = PythonNaming.EscapeIdentifier(PythonNaming.ToSnakeCase(m.Name));
             sb.Append(Indent).Append(field).Append(": ").Append(typeMapper.Map(m.Type, translator.Context));
             if (DefaultExpr(m, translator, emit.Index) is { } def)

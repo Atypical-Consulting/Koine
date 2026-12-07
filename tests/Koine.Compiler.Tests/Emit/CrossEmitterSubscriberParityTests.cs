@@ -6,10 +6,8 @@ namespace Koine.Compiler.Tests;
 /// <summary>
 /// #420 — a subscriber that consumes the same integration-event short name from two different
 /// publishers must get two distinct, non-clobbering handler seams in EVERY emitter that emits a
-/// subscriber seam (C#, TypeScript, PHP), each qualified by its publisher; AsyncAPI must likewise emit
-/// two distinct receive operations. The Python emitter ships no per-subscription seam (integration
-/// events emit only as per-context DTOs), so the model is collision-safe there by construction —
-/// asserted too, so a future Python subscriber seam can't silently reintroduce the collision. One
+/// subscriber seam (C#, TypeScript, PHP, Python), each qualified by its publisher; AsyncAPI must
+/// likewise emit two distinct receive operations. One
 /// model, every subscriber-consuming emitter: the cross-emitter parity guard.
 /// </summary>
 public class CrossEmitterSubscriberParityTests
@@ -71,14 +69,14 @@ public class CrossEmitterSubscriberParityTests
     }
 
     [Fact]
-    public void Python_is_collision_safe_with_no_subscriber_seam()
+    public void Python_qualifies_the_colliding_subscriber_seams_by_publisher()
     {
         var files = Emit(new PythonEmitter());
 
-        // Python emits no per-subscription handler seam; the two same-named events live in distinct
-        // context packages, so the model is collision-safe by construction.
+        AssertTwoDistinctQualifiedSeams(
+            files, "fulfillment/abstractions/handle_sales_shipped.py",
+            "fulfillment/abstractions/handle_returns_shipped.py", "fulfillment/abstractions/handle_shipped.py");
         files.Count(f => f.RelativePath.EndsWith("sales/events/shipped.py", StringComparison.Ordinal)).ShouldBe(1);
         files.Count(f => f.RelativePath.EndsWith("returns/events/shipped.py", StringComparison.Ordinal)).ShouldBe(1);
-        files.Select(f => f.RelativePath).ShouldBeUnique();
     }
 }
