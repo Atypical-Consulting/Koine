@@ -23,7 +23,7 @@ public sealed partial class PythonEmitter
 
     // Names an endpoint already uses (its request, the closure over the handlers, the router, `replace`).
     private static readonly HashSet<string> ReservedEndpointNames =
-        new(StringComparer.Ordinal) { "request", "handlers", "router", "replace", "require_role" };
+        new(StringComparer.Ordinal) { "request", "handlers", "router", "replace", "require_role", "uuid", "error", "Depends", "HTTPException", "ValidationError" };
 
     /// <summary>
     /// Resolves each bound <c>{token}</c> to a path parameter. Only scalar, enum and identity tokens are route-bindable
