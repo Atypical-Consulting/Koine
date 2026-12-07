@@ -12,12 +12,9 @@ public sealed partial class PhpEmitter
     {
         EmitConstruct.StateMachine,        // T15 #2130
         EmitConstruct.ApplicationLayer,    // A09 #2136
-        EmitConstruct.InfrastructureLayer, // O01–O03 #2139 #2140 #2141
+        EmitConstruct.InfrastructureLayer, // O01, O02 #2139 #2140 (O03 #2141 ships behaviors + composition root)
         EmitConstruct.ApiLayer,            // O04 #2142
         EmitConstruct.RealtimeLayer,       // O05 #2143
-        EmitConstruct.LayerFirstLayout,    // O06 #2144
-        EmitConstruct.ReferenceOnly,       // O07 #2145
-        EmitConstruct.SourceMaps,          // O07 #2145
     }.ToFrozenSet();
 
     /// <inheritdoc />

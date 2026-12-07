@@ -21,7 +21,11 @@ public sealed partial class PhpEmitter
         ModelIndex Index,
         IReadOnlyDictionary<string, string> EnumMemberToType,
         IReadOnlyDictionary<string, OperatorNeedsAnalyzer.ValueObjectOperatorNeeds> OperatorNeeds,
-        IReadOnlySet<(string Context, string Name)> RootEntities);
+        IReadOnlySet<(string Context, string Name)> RootEntities)
+    {
+        /// <summary>Pending source-map entries (index into the file list, declaration span, context), #2145.</summary>
+        public List<(int Index, SourceSpan Span, string Context)> SourceMaps { get; } = new();
+    }
 
     /// <summary>
     /// Short class name → every <c>(FQN, declaring context)</c> that name resolves to — e.g.
@@ -58,6 +62,7 @@ public sealed partial class PhpEmitter
         public const string Specifications = "Specifications";
         public const string Policies = "Policies";
         public const string Abstractions = "Abstractions";
+        public const string Infrastructure = "Infrastructure";
     }
 
     /// <summary>
@@ -114,9 +119,35 @@ public sealed partial class PhpEmitter
             ? kernelNs.Replace('.', '/')
             : PhpNaming.ToPascalCase(contextName)
               + string.Concat(ModuleSegments(contextName, kindFolder, cls).Select(m => "/" + m));
+
+        // Layer-first layout (#2144): the layer is the root folder. Infrastructure drops its kind folder
+        // (src/Infrastructure/<Ctx>/X.php); everything else is Domain (src/Domain/<Ctx>/<Kind>/X.php).
+        if (_options.LayerFirst)
+        {
+            return kindFolder == KindFolder.Infrastructure
+                ? $"src/Infrastructure/{root}/{cls}.php"
+                : kindFolder.Length == 0 ? $"src/Domain/{root}/{cls}.php" : $"src/Domain/{root}/{kindFolder}/{cls}.php";
+        }
+
         return kindFolder.Length == 0
             ? $"src/{root}/{cls}.php"
             : $"src/{root}/{kindFolder}/{cls}.php";
+    }
+
+    /// <summary>The layer namespace segment (<c>Domain</c>/<c>Infrastructure</c>) under the layer-first layout, else empty.</summary>
+    private string LayerSegment(string kindFolder) =>
+        !_options.LayerFirst ? "" : (kindFolder == KindFolder.Infrastructure ? "Infrastructure\\" : "Domain\\");
+
+    /// <summary>The full namespace of a type's file: <see cref="NamespaceBase"/> plus its kind folder (none for layer-first Infrastructure).</summary>
+    private string FileNamespace(string contextName, string kindFolder, string className)
+    {
+        var ns = NamespaceBase(contextName, kindFolder, className);
+        if (kindFolder.Length > 0 && !(_options.LayerFirst && kindFolder == KindFolder.Infrastructure))
+        {
+            ns += "\\" + kindFolder;
+        }
+
+        return ns;
     }
 
     /// <summary>
@@ -136,8 +167,8 @@ public sealed partial class PhpEmitter
     {
         var cls = PhpNaming.ClassName(className);
         return _kernelByType.TryGetValue((contextName, kindFolder, cls), out var kernelNs)
-            ? @"Koine\" + kernelNs.Replace('.', '\\')
-            : NamespaceFor(contextName) + ModuleNamespaceSuffix(contextName, kindFolder, cls);
+            ? @"Koine\" + LayerSegment(kindFolder) + kernelNs.Replace('.', '\\')
+            : NamespaceFor(contextName, kindFolder) + ModuleNamespaceSuffix(contextName, kindFolder, cls);
     }
 
     private IReadOnlyList<string> ModuleSegments(string contextName, string kindFolder, string className) =>
@@ -239,11 +270,7 @@ public sealed partial class PhpEmitter
         IReadOnlyDictionary<string, string>? symbolContext = null,
         IReadOnlyDictionary<string, string>? aliasImports = null)
     {
-        var fileNs = NamespaceBase(contextName, kindFolder, className);
-        if (kindFolder.Length > 0)
-        {
-            fileNs += "\\" + kindFolder;
-        }
+        var fileNs = FileNamespace(contextName, kindFolder, className);
 
         var sb = new StringBuilder();
         sb.Append("<?php\n");
@@ -284,9 +311,15 @@ public sealed partial class PhpEmitter
 
     /// <summary>The emitted PHP namespace for a bounded context, applying the configured remap
     /// (<c>targets.php.namespaces.&lt;Context&gt;</c>); unmapped contexts keep the <c>Koine\</c> root.</summary>
-    private string NamespaceFor(string contextName)
+    private string NamespaceFor(string contextName, string kindFolder = "")
     {
         var ctx = PhpNaming.ToPascalCase(contextName);
+        if (_options.LayerFirst)
+        {
+            // ponytail: a namespace remap is not combined with layer-first (see PhpEmitterOptions.LayerFirst).
+            return @"Koine\" + LayerSegment(kindFolder) + ctx;
+        }
+
         return _options.NamespaceMap.TryGetValue(ctx, out var mapped) ? mapped : $@"Koine\{ctx}";
     }
 
@@ -443,12 +476,7 @@ public sealed partial class PhpEmitter
         void Add(string ctx, string kindFolder, string rawName)
         {
             var cls = PhpNaming.ClassName(rawName);
-            var ns = NamespaceBase(ctx, kindFolder, cls);
-            if (kindFolder.Length > 0)
-            {
-                ns += "\\" + kindFolder;
-            }
-            var fqn = ns + "\\" + cls;
+            var fqn = FileNamespace(ctx, kindFolder, cls) + "\\" + cls;
 
             if (!catalog.TryGetValue(cls, out List<(string Fqn, string Context)>? locations))
             {
@@ -513,6 +541,12 @@ public sealed partial class PhpEmitter
                 {
                     Add(ctx.Name, KindFolder.Repositories, root.Name + "Repository");
                 }
+            }
+
+            // The per-context unit-of-work interface (R12.1), referenced by the infrastructure behaviors.
+            if (ctx.Types.OfType<AggregateDecl>().Any(a => a.RootEntity() is not null))
+            {
+                Add(ctx.Name, KindFolder.Abstractions, PhpNaming.ToPascalCase(ctx.Name) + "UnitOfWork");
             }
 
             // Referenced-but-unowned branded ids are emitted into this context's ValueObjects.
