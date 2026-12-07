@@ -38,12 +38,19 @@ public sealed partial class PythonEmitter
         var lines = source.Split('\n');
         var sb = new StringBuilder();
         var i = 0;
+        var inDoc = false; // inside a triple-quoted string (a docstring line may start with `def `)
         while (i < lines.Length)
         {
             var line = lines[i];
             var trimmed = line.TrimStart();
             var indent = line.Length - trimmed.Length;
-            if (!trimmed.StartsWith("def ", StringComparison.Ordinal) && !trimmed.StartsWith("async def ", StringComparison.Ordinal))
+            var wasInDoc = inDoc;
+            if ((line.Split("\"\"\"").Length - 1) % 2 == 1)
+            {
+                inDoc = !inDoc;
+            }
+
+            if (wasInDoc || !trimmed.StartsWith("def ", StringComparison.Ordinal) && !trimmed.StartsWith("async def ", StringComparison.Ordinal))
             {
                 sb.Append(line);
                 if (i < lines.Length - 1)

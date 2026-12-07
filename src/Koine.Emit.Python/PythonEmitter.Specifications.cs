@@ -69,7 +69,7 @@ public sealed partial class PythonEmitter
     /// </summary>
     private static IReadOnlyList<Member> SpecTargetMembers(string context, string targetType, ModelIndex index)
     {
-        if (!index.TryGetDeclIn(context, targetType, out TypeDecl decl) && !index.TryGetDecl(targetType, out decl))
+        if (!index.TryGetDeclIn(context, targetType, out TypeDecl decl))
         {
             return Array.Empty<Member>();
         }
