@@ -965,7 +965,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 
-namespace Koine.ArchitectureTests;
+namespace Sales.ArchitectureTests;
 
 /// <summary>
 /// Fails when a domain type references the Application, Infrastructure or Api layer: its base type,

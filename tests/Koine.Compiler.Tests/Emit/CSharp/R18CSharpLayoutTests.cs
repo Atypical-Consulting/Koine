@@ -337,7 +337,7 @@ public class R18CSharpLayoutTests
     {
         var (assembly, errors) = TestSupport.Compile(files);
         errors.ShouldBeEmpty("generated C# failed to compile:\n" + string.Join("\n", errors));
-        var type = assembly!.GetType("Koine.ArchitectureTests.LayerBoundaryTests", throwOnError: true)!;
+        var type = assembly!.GetType("Sales.ArchitectureTests.LayerBoundaryTests", throwOnError: true)!;
         type.GetMethod("Domain_does_not_reference_outer_layers")!.Invoke(Activator.CreateInstance(type), null);
     }
 
@@ -346,7 +346,7 @@ public class R18CSharpLayoutTests
     {
         var files = EmitLayout(LayerFirstArch);
         var test = files.Single(f => f.RelativePath == "Tests/LayerBoundaryTests.cs").Contents;
-        test.ShouldContain("namespace Koine.ArchitectureTests;");
+        test.ShouldContain("namespace Sales.ArchitectureTests;");
         test.ShouldContain("[global::Xunit.Fact]");
 
         RunArchTest(files);
@@ -362,6 +362,18 @@ public class R18CSharpLayoutTests
         var ex = Should.Throw<System.Reflection.TargetInvocationException>(() => RunArchTest(files));
         ex.InnerException.ShouldNotBeNull();
         ex.InnerException.Message.ShouldContain("Sales.Leak -> Sales.Application.OrderPlaceHandler");
+    }
+
+    /// <summary>Issue #2087: the arch test's namespace follows the model, so two models' tests can
+    /// share one test project.</summary>
+    [Fact]
+    public void Arch_test_namespace_is_derived_from_the_model()
+    {
+        string ArchTestOf(string source) =>
+            EmitLayout(LayerFirstArch, source).Single(f => f.RelativePath == "Tests/LayerBoundaryTests.cs").Contents;
+
+        ArchTestOf(R18CSharpApplicationTests.Fixture).ShouldContain("namespace Sales.ArchitectureTests;");
+        ArchTestOf(ModuleFixture).ShouldContain("namespace Billing.ArchitectureTests;");
     }
 
     [Fact]
