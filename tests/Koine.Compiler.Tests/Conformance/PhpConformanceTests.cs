@@ -3094,7 +3094,11 @@ public class PhpConformanceTests
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
         var money = result.Files.Single(f => f.RelativePath.EndsWith("Money.php", StringComparison.Ordinal)).Contents;
-        money.ShouldContain(@"public function total(): ?\Koine\Runtime\Decimal");
+        // #1895: the bodies are provably non-null, so the getters drop the redundant `?`.
+        money.ShouldContain(@"public function total(): \Koine\Runtime\Decimal");
+        money.ShouldContain("public function label(): string");
+        money.ShouldNotContain("public function total(): ?");
+        money.ShouldNotContain("public function label(): ?");
         money.ShouldContain(@"return (new \Koine\Runtime\Decimal(($this->amount + $this->surcharge)));");
         money.ShouldContain("return $this->tag;");
 
@@ -3105,13 +3109,32 @@ public class PhpConformanceTests
         TestSupport.RequireOrSkip(syntax.ToolchainAvailable, NoInterpreterNotice);
         syntax.Ok.ShouldBeTrue("emitted PHP should parse (php -l):\n" + string.Join("\n", syntax.Errors));
 
-        // The #1888 defect itself — `should return Decimal|null but returns int` — must be gone. The
-        // residual `return.unusedType` noise is #1895's, as the summary above explains.
+        // #1888 (no return.type) and #1895 (no return.unusedType): the run is fully clean.
         TestSupport.PhpCheck types = TestSupport.TypeCheckPhp(result.Files);
         TestSupport.RequireOrSkip(types.ToolchainAvailable, NoToolchainNotice);
-        types.Errors.ShouldNotContain(
-            e => e.Contains("return.type", StringComparison.Ordinal),
-            "phpstan should no longer report a return-type mismatch for a derived member's body:\n" + string.Join("\n", types.Errors));
+        types.Ok.ShouldBeTrue("phpstan --level max should be clean:\n" + string.Join("\n", types.Errors));
+    }
+
+    /// <summary>
+    /// Issue #1895 — an optional-declared derived member whose body CAN be null (it reads an optional
+    /// sibling) keeps its <c>?T</c> getter return type.
+    /// </summary>
+    [Fact]
+    public void Optional_declared_derived_member_with_a_nullable_body_keeps_its_nullable_return_type()
+    {
+        const string src =
+            """
+            context Billing {
+              value Money {
+                note: String?
+                label: String? = note
+              }
+            }
+            """;
+        var result = new KoineCompiler().Compile(src, new PhpEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+        result.Files.Single(f => f.RelativePath.EndsWith("Money.php", StringComparison.Ordinal)).Contents
+            .ShouldContain("public function label(): ?string");
     }
 
     /// <summary>

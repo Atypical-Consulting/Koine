@@ -332,7 +332,7 @@ jobs:
       # report Skipped in CI, so a toolchain quietly dropping off the runner reddens the build instead
       # of passing silently.
       #
-      # The `--blame-hang-*` flags are hang DIAGNOSTICS (issue #1486), not a behavior change. Twice in
+      # The `--hangdump*` flags are hang DIAGNOSTICS (issue #1486), not a behavior change. Twice in
       # one day this job ran out its full 30-minute `timeout-minutes` budget and was killed with no
       # signal at all — and in both traces the same single assembly was the culprit: the other three
       # (Koine.Compiler.PublicApiConsumer, Koine.Wasm.Tests, Koine.Mcp.Tests) each printed `Passed!`
@@ -340,9 +340,11 @@ jobs:
       # orphan-process sweep killed it still running. A job cancelled by the workflow timeout leaves
       # nothing behind to debug, so the next occurrence must capture evidence instead.
       #
-      # VSTest's blame collector fires when no test-completion event arrives within the timeout: it
-      # dumps the hung test host (managed + native stacks) and writes a Sequence.xml naming the test
-      # that was in flight. The whole suite runs in ~3 minutes, so 15m per test is a vast margin that no
+      # `dotnet test` runs on Microsoft.Testing.Platform (global.json, required by xunit v4), so the
+      # VSTest `--blame-hang-*` flags became MTP's HangDump extension (the
+      # Microsoft.Testing.Extensions.HangDump package every test project references — MTP rejects an
+      # option no installed extension owns). It fires when the test app makes no progress within the
+      # timeout: it dumps the hung test host and logs the tests that were in flight. The whole suite runs in ~3 minutes, so 15m per test is a vast margin that no
       # healthy test can trip — and it fires ~10 minutes shy of the job's 30-minute ceiling, leaving
       # room to write the dump and upload it (the plan's 20m would leave ~6, too tight for a full dump).
       # On a healthy run this is a no-op beyond the collector's per-test bookkeeping. Deliberately NOT
@@ -352,11 +354,11 @@ jobs:
         env:
           KOINE_REQUIRE_CONFORMANCE: 1
         run: >-
-          dotnet test Koine.slnx -c Release --no-build -nodereuse:false
+          dotnet test --solution Koine.slnx -c Release --no-build
           --results-directory "${{ github.workspace }}/TestResults"
-          --blame-hang --blame-hang-timeout 15m --blame-hang-dump-type full
+          --hangdump --hangdump-timeout 15m --hangdump-type Full
 
-      # The hang dump + Sequence.xml are worthless if they die with the runner. Publish them on any
+      # The hang dump is worthless if it dies with the runner. Publish it on any
       # failure of the job (a hang now fails the Test step rather than silently eating the whole
       # 30-minute budget), so the next recurrence is diagnosed from an artifact instead of a third
       # live incident. `if-no-files-found: ignore` keeps an ordinary red test — which writes no dump —
@@ -472,6 +474,5 @@ jobs:
       # --filter argument: a second --filter replaces the first rather than intersecting with it.
       - name: Test
         run: >-
-          dotnet test tests/Koine.Compiler.Tests/Koine.Compiler.Tests.csproj
+          dotnet test --project tests/Koine.Compiler.Tests/Koine.Compiler.Tests.csproj
           --filter "FullyQualifiedName~ScenarioSandboxTests|FullyQualifiedName~ContainedPathTests|FullyQualifiedName~SafeArchiveExtractorTests|FullyQualifiedName~PathSinkGuardTests"
-          -nodereuse:false

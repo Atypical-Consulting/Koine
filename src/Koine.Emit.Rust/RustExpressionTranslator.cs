@@ -59,6 +59,11 @@ internal sealed class RustExpressionTranslator
     private readonly IReadOnlyDictionary<string, DerivedMember> _derivedBodies;
     private readonly HashSet<string> _inliningDerived = new(StringComparer.Ordinal);
 
+    // Issue #1774: while a guard clause is being written (BeginHoist..FlushHoist), a derived member is
+    // bound ONCE as a `let` ahead of the clause and referenced by name, instead of re-inlining its whole
+    // body at every reference (O(2^N) for a chain of clamps). Null outside a guard: inline as before.
+    private List<(string Name, string Value)>? _hoisted;
+
     private static readonly IReadOnlyDictionary<string, DerivedMember> EmptyDerived =
         new Dictionary<string, DerivedMember>();
 
@@ -1105,6 +1110,20 @@ internal sealed class RustExpressionTranslator
 
         try
         {
+            if (_hoisted is { } hoisted && CanHoist(member))
+            {
+                // Dependencies hoist while rendering the body, so they land in the list first (topo order).
+                if (!hoisted.Exists(h => h.Name == name))
+                {
+                    var inner = new StringBuilder();
+                    Write(member.Body, inner, null);
+                    hoisted.Add((name, inner.ToString()));
+                }
+
+                sb.Append(RustNaming.Field(name));
+                return true;
+            }
+
             sb.Append('(');
             Write(member.Body, sb, null);
             sb.Append(')');
@@ -1116,6 +1135,26 @@ internal sealed class RustExpressionTranslator
         }
 
         return true;
+    }
+
+    // Hoist only a derived member that is cheap to evaluate eagerly: it cannot fault (so evaluation order
+    // vs the guard's short-circuit is unobservable) and is a Copy scalar (no move/`var` inference issues).
+    private bool CanHoist(DerivedMember member) =>
+        InferType(member.Body) is { IsOptional: false, Name: "Int" or "Decimal" or "Bool" }
+        && MemberAnalysis.IsFaultFree(member.Body, n => _derivedBodies.TryGetValue(n, out DerivedMember d) ? d.Body : null);
+
+    /// <summary>Starts collecting hoisted derived-member bindings for one guard clause (#1774).</summary>
+    internal void BeginHoist() => _hoisted = new();
+
+    /// <summary>Ends the clause: writes one <c>let</c> per distinct derived member it referenced.</summary>
+    internal void FlushHoist(StringBuilder sb, string indent)
+    {
+        foreach (var (name, value) in _hoisted ?? [])
+        {
+            sb.Append(indent).Append("let ").Append(RustNaming.Field(name)).Append(" = ").Append(value).Append(";\n");
+        }
+
+        _hoisted = null;
     }
 
     /// <summary>

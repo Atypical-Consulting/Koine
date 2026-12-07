@@ -70,7 +70,7 @@
     "@testing-library/preact": "^3.2.6",
     "@vitest/browser-playwright": "^5.1.2",
     "@vitest/coverage-v8": "^5.1.2",
-    "axe-core": "~4.12.1",
+    "axe-core": "^4.14.1",
     "cross-env": "^10.1.0",
     "fake-indexeddb": "^6.2.9",
     "happy-dom": "^21.0.4",
