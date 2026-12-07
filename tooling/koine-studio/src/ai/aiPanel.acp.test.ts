@@ -41,7 +41,6 @@ function setup(
     acp,
     getContext: () => ({ fileName: 'billing.koi', source: '', diagnostics: [] }),
     getSelection: () => null,
-    onApplyModel: () => {},
     onOpenPrefs: () => {},
     getWorkspaceKey: workspaceKey,
     getWorkspaceFiles: () => ({ files: { [URI]: 'context Billing {}' }, displayPath: { [URI]: 'billing.koi' }, rootOf: { [URI]: '/w' } }),

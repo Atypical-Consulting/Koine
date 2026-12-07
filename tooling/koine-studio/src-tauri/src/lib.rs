@@ -2510,8 +2510,8 @@ fn endpoint_action(info: &McpEndpointInfo, port: u16, port_is_free: bool) -> End
 /// which changes `mcp.port` without an `mcp_stop` (#947) — tears the sidecar down and moves it to the
 /// new port. A lingering `fallback` for the SAME port is reused verbatim too, as long as a cheap
 /// loopback bind-probe ([`requested_port_is_free`]) says the real port is still busy — this is the
-/// churn fix (#958): `TauriPlatform.runCompilerTool` resolves the endpoint on every Assistant tool
-/// call, so without this a busy configured port meant a teardown+respawn on EVERY call. The probe runs
+/// churn fix (#958): callers may resolve the endpoint repeatedly (the assistant once resolved it on
+/// every tool call), so without this a busy configured port meant a teardown+respawn on EVERY call. The probe runs
 /// under the held `resolving` lock, so it can't race our own teardown/spawn; the moment it reports the
 /// port free, [`endpoint_action`] falls through to the self-heal teardown+respawn below (#947). The
 /// browser backend never calls this (its `Platform.mcpEndpoint` returns null without touching IPC), so

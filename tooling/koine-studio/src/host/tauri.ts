@@ -34,12 +34,7 @@ import type {
 import { buildLogLArgs, parseLogL, type ChangeEntry } from '@/host/gitHistory';
 import { saveMetaFor } from '@/host/saveMeta';
 import { loadSettings } from '@/settings/persistence';
-import {
-  normalizeCompileTarget,
-  normalizeMcpValidate,
-  runEditToolStaging,
-  stagedWorkspaceFiles,
-} from '@/ai/assistantTools';
+import { normalizeMcpValidate, stagedWorkspaceFiles } from '@/ai/assistantTools';
 import type { EditSession } from '@/ai/editSession';
 import { mcpCall } from '@/mcp/mcp';
 import { basename } from '@/shared/path';
@@ -423,49 +418,11 @@ export class TauriPlatform implements Platform {
     return invoke('mcp_stop');
   }
 
-  // The Assistant's koine tools run through the `koine mcp --http` sidecar (the same server the MCP
-  // panel offers to external clients) — mcpEndpoint() lazily starts it. The model's single-file
-  // `{source[,target]}` args are translated into the MCP tools' multi-file `{files[,target]}` shape.
-  async runCompilerTool(name: string, argsJson: string): Promise<string> {
-    const endpoint = await this.mcpEndpoint();
-    if (!endpoint) return 'Error: the Koine MCP server is not available. Enable MCP in Settings, then retry.';
-    const url = endpoint.url;
-    let args: { source?: unknown; target?: unknown };
-    try {
-      args = JSON.parse(argsJson || '{}') as { source?: unknown; target?: unknown };
-    } catch {
-      return 'Error: the tool arguments were not valid JSON.';
-    }
-    const source = typeof args.source === 'string' ? args.source : '';
-    const files = [{ path: 'model.koi', source }];
-    const mcpArgs =
-      name === 'koine_format'
-        ? { source }
-        : name === 'koine_compile'
-          ? { files, target: normalizeCompileTarget(args.target) }
-          : { files };
-    try {
-      const text = await mcpCall(url, name, mcpArgs);
-      // The MCP `koine_validate` tool returns the ValidateTool JSON payload; normalize it to the browser
-      // `ok:` string so the apply-gate's parseValidationOutcome reads it correctly (issue #445).
-      return name === 'koine_validate' ? normalizeMcpValidate(text) : text;
-    } catch (e) {
-      return `Error: ${e instanceof Error ? e.message : String(e)}`;
-    }
-  }
-
-  // The host-local edit tools dispatch against the per-turn staging session via the host-independent
-  // runEditToolStaging. Writes are stage-only; the whole-staged-workspace validation runs once per
-  // agentic turn via validateStagedWorkspace (issue #474), not after every write.
-  runEditTool(name: string, argsJson: string, session: EditSession): Promise<string> {
-    return runEditToolStaging(name, argsJson, session);
-  }
-
   // Validate the WHOLE staged workspace by running the `koine_validate` MCP tool (the sidecar's
   // compiler) over the staged set, mirroring the browser host's in-WASM DiagnoseWorkspace. Called ONCE
   // at end of an agentic turn (issue #474) rather than after every staged write, so a multi-file
   // refactor pays a single whole-model compile instead of one per write. The MCP→browser `ok:`
-  // normalization matches runCompilerTool, keeping ONE validation contract (issue #445).
+  // normalization keeps ONE validation contract across hosts (issue #445).
   async validateStagedWorkspace(session: EditSession): Promise<string> {
     const endpoint = await this.mcpEndpoint();
     if (!endpoint) return '(could not validate: the Koine MCP server is not available)';

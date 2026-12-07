@@ -39,8 +39,6 @@ export interface PanelHostDeps {
   getSource(): string;
   /** The editor's current selection (or the cursor line; null → whole file) — the assistant's selection. */
   getSelection(): { text: string } | null;
-  /** Apply an assistant-produced model to the active editor (replaceActiveDoc). */
-  applyModel(source: string): void;
   /** The active file's diagnostics (editorSession.diagnosticsFor) for the assistant context. */
   diagnosticsFor(uri: string): Array<{ range: { start: { line: number; character: number } }; severity?: number; message: string }>;
   workspace: {
@@ -189,7 +187,6 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
         };
       },
       getSelection: () => deps.getSelection(),
-      onApplyModel: (source) => deps.applyModel(source),
       onOpenPrefs: () => openSettings(),
       // Per-workspace conversation key: each opened folder keeps its own transcript; scratch mode
       // (no host folder behind it) uses the literal 'scratch'.
@@ -213,13 +210,6 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
       // Once-per-turn whole-staged-workspace validation (issue #474) after a turn that staged writes
       // (desktop MCP koine_validate); the panel surfaces the diagnostics for pre-apply review.
       validateStaged: deps.platform.validateStagedWorkspace ? (session) => deps.platform.validateStagedWorkspace!(session) : undefined,
-      // Commit an accepted multi-file change set through the controller, each write addressed by the
-      // staged edit's OPAQUE key (#472 Task 3): the buffer uri for a revision — unambiguous across the
-      // roots of a multi-root workspace — or a `new:<relPath>` key creating under the primary root.
-      // applyFileEdit returns null (not throw) on a failed write/create/unknown key — collect those
-      // files' DISPLAY labels (the payload's relPath slot carries the tool layer's disambiguated
-      // `relPath@n` for colliding twins, #472) so the panel reports a partial apply naming the exact
-      // file instead of a false "Applied ✓".
       // Desktop (#2123, ADR 0022): the panel drives the agent picked in Settings → Assistant, launched
       // in the opened folder; the host asks for consent before the first launch (ADR 0027). A host that
       // cannot spawn agents (the web build never shows the assistant) fails the send with a clear note.
@@ -243,6 +233,13 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
         // A relaunched agent resumes its last session in this folder when it can (#2229).
         sessions: { load: loadAcpSession, save: saveAcpSession },
       })),
+      // Commit an accepted multi-file change set through the controller, each write addressed by the
+      // staged edit's OPAQUE key (#472 Task 3): the buffer uri for a revision — unambiguous across the
+      // roots of a multi-root workspace — or a `new:<relPath>` key creating under the primary root.
+      // applyFileEdit returns null (not throw) on a failed write/create/unknown key — collect those
+      // files' DISPLAY labels (the payload's relPath slot carries the disambiguated
+      // `relPath@n` for colliding twins, #472) so the panel reports a partial apply naming the exact
+      // file instead of a false "Applied ✓".
       onApplyChangeSet: async (files) => {
         const failed: string[] = [];
         for (const f of files) {

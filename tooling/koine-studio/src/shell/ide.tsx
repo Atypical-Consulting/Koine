@@ -565,13 +565,6 @@ export function init(hooks: IdeHooks = {}): () => void {
     workspace.activateFile(uri);
   }
 
-  // Replace the active document's contents (used by the AI "Apply to editor" action). Setting the
-  // editor doc dispatches a change, so the editor's onChange handler runs the full sync pipeline
-  // (buffer text, lsp.changeDoc, doc-view refresh, tree) — don't repeat it here.
-  function replaceActiveDoc(source: string): void {
-    editor.setDoc(source);
-  }
-
   // --- inspector / center-view / tab subsystem (extracted, src/inspectorController.ts) -------------
   // The center views (Visual / Code / Documentation), the bottom strip, the per-view
   // lazy loaders, the bounded-context scope (#146), and the selection-driven Properties inspector
@@ -1241,7 +1234,6 @@ export function init(hooks: IdeHooks = {}): () => void {
       const line = editor.view.state.doc.lineAt(sel.head);
       return line.text.trim() ? { text: line.text } : null;
     },
-    applyModel: replaceActiveDoc,
     diagnosticsFor: (uri) => editorSession.diagnosticsFor(uri),
     workspace,
     lsp,

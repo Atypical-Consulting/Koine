@@ -83,8 +83,6 @@ export interface AssistantPanelOptions {
   getContext: () => AssistantContext | Promise<AssistantContext>;
   /** The current editor selection (the construct to explain), or null when there's nothing useful. */
   getSelection: () => { text: string } | null;
-  /** Replace the active editor document with a model (the transcript's "Apply to editor"). */
-  onApplyModel: (source: string) => void;
   /** Open Preferences (a transcript notice's "Open Settings" link). */
   onOpenPrefs: () => void;
   /**
@@ -190,7 +188,6 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
     render(
       createElement(AssistantChat, {
         store,
-        onApplyModel: opts.onApplyModel,
         onOpenPrefs: opts.onOpenPrefs,
         notice,
         stoppedPartial,

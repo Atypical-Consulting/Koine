@@ -2,17 +2,6 @@
 // consumes. Stateless — no DOM, no store, no host services. (The raw-LLM system/repair prompts went with
 // the raw chat path in #2229: the agent reads the workspace itself.)
 
-/**
- * The compiled domain structure (contexts/aggregates/relations + glossary coverage), so reviews and
- * answers see the real shape of the model, not just the current file. Built best-effort from the LSP.
- */
-export interface DomainIndex {
-  contexts: string[]; // bounded-context names
-  aggregates: { name: string; root: string }[]; // aggregate → its root entity
-  relations: { upstream: string; downstream: string; kind: string }[];
-  glossaryCoverage: { documented: number; total: number };
-}
-
 /** A snapshot of what's on screen, read when a quick action or Explain builds its prompt. */
 export interface AssistantContext {
   fileName: string;

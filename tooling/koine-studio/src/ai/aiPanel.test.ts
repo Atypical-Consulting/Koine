@@ -73,7 +73,6 @@ describe('explain action (panel integration)', () => {
       store: createAppStore(),
       acp,
       getContext: () => ({ fileName: 'm.koi', source: 'context X {}', diagnostics: [] }),
-      onApplyModel: () => {},
       onOpenPrefs: () => {},
       getWorkspaceKey: () => 'test',
       getSelection: () => ({ text: 'value Money { ... }' }),
@@ -81,7 +80,7 @@ describe('explain action (panel integration)', () => {
     };
   }
 
-  test('explain asks the agent to explain the selection and renders the reply, without Apply', async () => {
+  test('explain asks the agent to explain the selection and renders the reply', async () => {
     acp.turn = (_s, say) => say('Here:\n```koine\ncontext X {}\n```');
     const container = document.createElement('div');
     const panel = createAssistantChat(makeOpts(container));
@@ -89,9 +88,6 @@ describe('explain action (panel integration)', () => {
 
     await vi.waitFor(() => expect(container.querySelector('.koi-msg-assistant .koi-md')).not.toBeNull());
     expect(acp.prompts[0]).toContain('value Money { ... }'); // the selection is what gets explained
-    await settle();
-    // An agent edits through fs writes, so no reply offers "Apply to editor" — even one with a koine block.
-    expect(container.querySelector('.koi-assistant-apply')).toBeNull();
   });
 
   test('a request failure surfaces the JSON "message", not the whole blob', async () => {
@@ -164,7 +160,6 @@ describe('tool-call cards (panel integration)', () => {
       store: createAppStore(),
       acp,
       getContext: () => ({ fileName: 'm.koi', source: 'context X {}', diagnostics: [] }),
-      onApplyModel: () => {},
       onOpenPrefs: () => {},
       getWorkspaceKey: () => 'ws',
       getSelection: () => null,
@@ -259,7 +254,6 @@ describe('multi-file change set (agentic edits)', () => {
       store: createAppStore(),
       acp,
       getContext: () => ({ fileName: 'm.koi', source: 'context X {}', diagnostics: [] }),
-      onApplyModel: () => {},
       onOpenPrefs: () => {},
       getWorkspaceKey: () => 'ws',
       getSelection: () => null,
@@ -750,7 +744,6 @@ describe('multi-file change set (agentic edits)', () => {
     await vi.waitFor(() => expect(container.querySelector('.koi-msg-assistant .koi-md')).not.toBeNull());
     await settle();
     expect(container.querySelector('.koi-changeset')).toBeNull();
-    expect(container.querySelector('.koi-assistant-apply')).toBeNull();
   });
 
   test('a partial-apply failure is surfaced (no false "Applied ✓"), and a successful apply locks the review', async () => {
@@ -1435,7 +1428,6 @@ describe('workspace switching around send (per-workspace transcript integrity)',
       store: createAppStore(),
       acp,
       getContext: () => ({ fileName: 'm.koi', source: 'context X {}', diagnostics: [] }),
-      onApplyModel: () => {},
       onOpenPrefs: () => {},
       getWorkspaceKey: () => 'ws',
       getSelection: () => null,

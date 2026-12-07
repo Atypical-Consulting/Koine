@@ -51,7 +51,6 @@ function makeDeps(): PanelHostDeps {
     closeSettings,
     getSource: () => '',
     getSelection: () => null,
-    applyModel: vi.fn(),
     diagnosticsFor: () => [],
     workspace: {
       activeUri: () => 'file:///a.koi',

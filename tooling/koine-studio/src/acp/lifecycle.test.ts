@@ -174,7 +174,6 @@ describe('assistant panel lifecycle', () => {
       acp,
       getContext: () => ({ fileName: 'billing.koi', source: '', diagnostics: [] }),
       getSelection: () => null,
-      onApplyModel: () => {},
       onOpenPrefs: () => {},
       getWorkspaceKey: () => 'ws',
       getWorkspaceFiles: () => SNAPSHOT,

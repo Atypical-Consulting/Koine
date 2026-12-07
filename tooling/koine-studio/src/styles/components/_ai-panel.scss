@@ -245,7 +245,6 @@
   color: var(--koi-muted);
   font-size: var(--koi-text-2xs);
 }
-.koi-assistant-apply,
 .koi-link-btn {
   margin-top: var(--koi-space-2);
   background: var(--koi-surface);
@@ -257,40 +256,8 @@
   font-size: 0.76rem;
   cursor: pointer;
 }
-.koi-assistant-apply:hover,
 .koi-link-btn:hover {
   border-color: var(--koi-accent);
-}
-.koi-assistant-apply:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-/* Grammar-constraint affordances (#257): the mechanism chip, the live repair counter, and the
-   "couldn't produce valid Koine" notice shown when the apply-gate keeps Apply disabled. */
-.koi-assistant-chip {
-  display: inline-block;
-  margin-top: var(--koi-space-2);
-  margin-right: var(--koi-space-1-5);
-  padding: var(--koi-space-0-5) var(--koi-space-1-5);
-  border: 1px solid color-mix(in srgb, var(--koi-accent) 40%, var(--koi-line));
-  border-radius: var(--koi-radius-pill, 999px);
-  background: color-mix(in srgb, var(--koi-accent) 12%, transparent);
-  color: var(--koi-muted);
-  font-family: var(--koi-font-body);
-  font-size: var(--koi-text-xs);
-  vertical-align: middle;
-}
-.koi-assistant-repair-counter {
-  margin-top: var(--koi-space-1);
-  color: var(--koi-muted);
-  font-family: var(--koi-font-mono, monospace);
-  font-size: var(--koi-text-xs);
-}
-.koi-assistant-invalid {
-  margin-top: var(--koi-space-1-5);
-  color: var(--koi-error);
-  font-family: var(--koi-font-body);
-  font-size: var(--koi-text-xs);
 }
 /* Multi-file change set: a reviewable, per-file accept/apply panel for an agentic turn that staged
    edits across the workspace. New vs modified files are badged distinctly; each row carries an

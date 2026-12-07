@@ -77,7 +77,7 @@ export function buildAssistantSection(
         agentSelect.value = selectedAgent(registry, s.acpAgent).id;
     }
     const agentRow = row(
-        "Coding agent",
+        "Agent",
         "The ACP agent the assistant runs. Studio asks before the first launch of each agent in each workspace. Add your own under ai.customAgents in settings.json.",
         agentSelect,
     );
