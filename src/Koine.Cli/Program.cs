@@ -82,10 +82,12 @@ internal static class Program
                     .WithDescription("Validate an extension folder, or every extension under a folder.")
                     .WithExample("ext", "validate", "./extensions/examples");
                 ext.AddCommand<ExtSearchCommand>("search")
-                    .WithDescription("List catalogue extensions and the capabilities they declare, before installing.")
+                    .WithDescription("List registry (or --from local) extensions and the capabilities they declare, before installing.")
+                    .WithExample("ext", "search", "dark")
                     .WithExample("ext", "search", "dark", "--from", "./extensions/examples");
                 ext.AddCommand<ExtInstallCommand>("install")
-                    .WithDescription("Install an extension folder or archive (--dev registers a folder in place).")
+                    .WithDescription("Install a registry extension by id, or a folder or archive (--dev registers a folder in place).")
+                    .WithExample("ext", "install", "acme-dark")
                     .WithExample("ext", "install", "./acme-dark.zip", "--sha256", "<hex>")
                     .WithExample("ext", "install", "--dev", "./my-extension");
                 ext.AddCommand<ExtUpdateCommand>("update")

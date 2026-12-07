@@ -2191,3 +2191,11 @@ override Koine.Compiler.Extensions.ExtensionState.GetHashCode() -> int
 override Koine.Compiler.Extensions.ExtensionState.ToString() -> string!
 static Koine.Compiler.Extensions.ExtensionState.operator !=(Koine.Compiler.Extensions.ExtensionState? left, Koine.Compiler.Extensions.ExtensionState? right) -> bool
 static Koine.Compiler.Extensions.ExtensionState.operator ==(Koine.Compiler.Extensions.ExtensionState? left, Koine.Compiler.Extensions.ExtensionState? right) -> bool
+const Koine.Compiler.Extensions.RemoteExtensionCatalogue.MaxIndexBytes = 8388608 -> long
+Koine.Compiler.Extensions.RemoteExtensionCatalogue.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>!
+Koine.Compiler.Extensions.RemoteExtensionCatalogue.DownloadAsync(Koine.Compiler.Extensions.CatalogueEntry! entry, System.IO.Stream! destination, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task!
+Koine.Compiler.Extensions.RemoteExtensionCatalogue.GetAsync(string! id, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task<Koine.Compiler.Extensions.CatalogueEntry?>!
+Koine.Compiler.Extensions.RemoteExtensionCatalogue.RemoteExtensionCatalogue(System.Net.Http.HttpClient! http, System.Uri! index) -> void
+Koine.Compiler.Extensions.RemoteExtensionCatalogue.SearchAsync(string! query, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.CatalogueEntry!>!>!
+Koine.Compiler.Extensions.RemoteExtensionCatalogue
+static readonly Koine.Compiler.Extensions.RemoteExtensionCatalogue.DefaultIndex -> System.Uri!

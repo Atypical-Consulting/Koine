@@ -229,15 +229,13 @@ public class TargetCapabilityTests
     }
 
     [Fact]
-    public void An_aggregate_level_spec_is_reported_at_its_line()
+    public void A_use_case_is_reported_at_its_line()
     {
+        // Rust has no application layer yet (A02, #2159), so its use cases are still reported.
         const string src =
             "context Sales {\n" +
-            "  aggregate Orders root Order {\n" +
-            "    entity Order identified by id {\n" +
-            "      total: Int\n" +
-            "    }\n" +
-            "    spec IsBig on Order = total > 100\n" +
+            "  service Pricing {\n" +
+            "    usecase Quote(amount: Int): Int\n" +
             "  }\n" +
             "}\n";
 
@@ -245,28 +243,25 @@ public class TargetCapabilityTests
 
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics));
         var warning = Koi1701(result).ShouldHaveSingleItem();
-        warning.Properties!["construct"].ShouldBe(nameof(EmitConstruct.Specification));
-        warning.Line.ShouldBe(6);
+        warning.Properties!["construct"].ShouldBe(nameof(EmitConstruct.UseCase));
+        warning.Line.ShouldBe(3);
     }
 
     [Fact]
     public void Each_occurrence_is_reported_not_just_each_construct()
     {
-        // Three contexts, each in its own file, each declaring a spec (still unsupported by the Rust target).
+        // Three contexts, each in its own file, each declaring a use case (still unsupported by the Rust target).
         static SourceFile Ctx(string name) => new(name + ".koi",
             "context " + name + " {\n" +
-            "  aggregate Orders root Order {\n" +
-            "    entity Order identified by id {\n" +
-            "      total: Int\n" +
-            "    }\n" +
-            "    spec IsBig on Order = total > 100\n" +
+            "  service Pricing {\n" +
+            "    usecase Quote(amount: Int): Int\n" +
             "  }\n" +
             "}\n");
-        var specs = Koi1701(new KoineCompiler().Compile([Ctx("Sales"), Ctx("Billing"), Ctx("Shipping")], Create("rust")))
-            .Where(d => d.Properties!["construct"] == nameof(EmitConstruct.Specification))
+        var useCases = Koi1701(new KoineCompiler().Compile([Ctx("Sales"), Ctx("Billing"), Ctx("Shipping")], Create("rust")))
+            .Where(d => d.Properties!["construct"] == nameof(EmitConstruct.UseCase))
             .ToList();
 
-        specs.Count.ShouldBe(3);
-        specs.Select(d => d.File).Distinct().Count().ShouldBe(3);
+        useCases.Count.ShouldBe(3);
+        useCases.Select(d => d.File).Distinct().Count().ShouldBe(3);
     }
 }

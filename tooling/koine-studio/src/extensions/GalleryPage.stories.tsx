@@ -60,3 +60,42 @@ export const InstalledNeedsApproval: Story = {
   args: { catalogue: [syncer] },
   render: seeded(() => installExtension(syncer)),
 };
+
+// The registry source (#2237): a published entry merged next to the bundled one, and the notice shown
+// when the registry cannot be reached (the bundled catalogue stays usable).
+const published = entry({ id: 'acme-published', name: 'Acme Published', description: 'Listed from the registry index.' });
+
+export const WithRegistryEntries: Story = {
+  args: { catalogue: [syncer], remote: async () => [published] },
+  render: seeded(),
+};
+
+export const RegistryUnreachable: Story = {
+  args: {
+    catalogue: [syncer],
+    remote: async () => {
+      throw new Error('offline');
+    },
+  },
+  render: seeded(),
+};
+
+// A registry entry (#2257) carries the index's sha256: its only action is "Install disabled" (the archive
+// is downloaded and hash-checked first), and once installed it waits for the user's consent.
+const signed = entry({
+  ...syncer,
+  id: 'acme-signed',
+  name: 'Acme Signed',
+  sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+  artifact: 'https://raw.githubusercontent.com/Atypical-Consulting/koine-extensions/main/artifacts/acme-signed-1.0.0.zip',
+});
+
+export const RegistryEntryInstallsDisabled: Story = {
+  args: { catalogue: [signed] },
+  render: seeded(),
+};
+
+export const RegistryEntryAwaitingConsent: Story = {
+  args: { catalogue: [signed] },
+  render: seeded(() => installExtension(signed)),
+};

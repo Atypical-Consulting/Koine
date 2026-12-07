@@ -18,6 +18,10 @@ import {
 } from '@/extensions/capabilities';
 import type { ContributedSet, ExtensionContributionSet } from '@/extensions/contributions';
 
+/** The oldest extension API this Studio accepts — mirrors Koine.Compiler's KoineExtensionApi.MinVersion,
+ *  a floor that is never raised. */
+export const EXTENSION_API_MIN = '0.1.0';
+
 /** The newest extension API this Studio speaks — mirrors Koine.Compiler's KoineExtensionApi.MaxVersion. */
 export const EXTENSION_API_MAX = '0.1.0';
 
@@ -34,6 +38,10 @@ export interface GalleryEntry {
   capabilities?: readonly CapabilityDeclaration[];
   /** The manifest's `contributes` object, kept verbatim. */
   contributes?: Readonly<Record<string, readonly unknown[] | undefined>>;
+  /** Registry entries only (#2257): the archive's SHA-256 the index pins, checked before install. */
+  sha256?: string;
+  /** Registry entries only: the archive's absolute URL, under the index's own folder. */
+  artifact?: string;
 }
 
 /** What the current host can run (a slice of the `Platform` port). */
@@ -44,7 +52,7 @@ export interface HostSupport {
 /** Whether this host can install an entry, and if not, why. */
 export type Compatibility =
   | { status: 'installable' }
-  | { status: 'incompatible'; requiredApi: string }
+  | { status: 'incompatible'; requiredApi: string; reason: 'newer' | 'older' }
   | { status: 'unsupported'; kind: string };
 
 /** The contribution kinds an entry ships, in manifest order. */
@@ -66,20 +74,25 @@ export function compareVersions(a: string, b: string): number {
   return pre(a) - pre(b);
 }
 
-/** An extension targeting a newer API than this Studio speaks is incompatible; one shipping a kind the
- *  host cannot run (an MCP server where `canHostMcp` is false) is unsupported. Neither is installable. */
+/** An extension targeting an API outside `[EXTENSION_API_MIN, EXTENSION_API_MAX]` is incompatible — the
+ *  compiler's KoineExtensionApi.IsSupported range; one shipping a kind the host cannot run (an MCP server
+ *  where `canHostMcp` is false) is unsupported. Neither is installable. */
 export function compatibility(entry: GalleryEntry, host: HostSupport): Compatibility {
   if (compareVersions(entry.apiVersion, EXTENSION_API_MAX) > 0) {
-    return { status: 'incompatible', requiredApi: entry.apiVersion };
+    return { status: 'incompatible', requiredApi: entry.apiVersion, reason: 'newer' };
+  }
+  if (compareVersions(entry.apiVersion, EXTENSION_API_MIN) < 0) {
+    return { status: 'incompatible', requiredApi: entry.apiVersion, reason: 'older' };
   }
   if (!host.canHostMcp && kindsOf(entry).includes('mcpServers')) return { status: 'unsupported', kind: 'mcpServers' };
   return { status: 'installable' };
 }
 
-/** Does the query match the entry's id, name or description (case-insensitive)? */
+/** Does the query match the entry's id, name or description (case-insensitive)? A field that is not a
+ *  string never matches: an entry recorded in storage is only checked for its id (`isInstalled`). */
 export function matchesQuery(entry: GalleryEntry, query: string): boolean {
   const q = query.trim().toLowerCase();
-  return q === '' || [entry.id, entry.name, entry.description].some((s) => s.toLowerCase().includes(q));
+  return q === '' || [entry.id, entry.name, entry.description].some((s) => typeof s === 'string' && s.toLowerCase().includes(q));
 }
 
 // --- the installed store -------------------------------------------------------------------------
@@ -124,10 +137,13 @@ function grantAll(entry: GalleryEntry): void {
 /**
  * Install `entry`. With `grant` (the user approved the capabilities they were shown) its declared
  * capabilities are granted; without it, an extension declaring any stays disabled until approved.
+ * A registry entry (it carries the index's `sha256`, #2257) always lands disabled with nothing granted:
+ * the user consents afterwards, through the installed extension's capability list or its toggle.
  */
 export function installExtension(entry: GalleryEntry, grant = false): InstalledExtension {
-  if (grant) grantAll(entry);
-  const rec = { entry, enabled: granted(entry) };
+  const remote = entry.sha256 !== undefined;
+  if (grant && !remote) grantAll(entry);
+  const rec = { entry, enabled: !remote && granted(entry) };
   save(entry.id, rec);
   return rec;
 }

@@ -1,0 +1,121 @@
+name: Publish extensions
+
+# The extension registry's publishing pipeline (issue #2237, ADR 0034).
+#
+# `package` (every run, read-only) validates each submission (extensions/examples/*,
+# extensions/registry/*) with `koine ext validate` -- the client's own ExtensionManifestValidator, never a
+# re-implementation -- and packages it into the registry layout (index.json + artifacts/*.zip) through
+# scripts/ci/package-extensions.sh.
+#
+# `publish` is SECRET-GATED: it runs only for a push to main (or a manual dispatch on main) when the
+# KOINE_EXTENSION_REGISTRY_TOKEN secret is set. It alone holds the OIDC/attestation permissions, never
+# runs PR code paths, attests the archives `package` built and pushes them to the registry repository.
+# Without the secret -- forks, PRs, a repository that has not set it up -- the run is a dry run that
+# validates and packages, then publishes nothing.
+
+on:
+  pull_request:
+    paths:
+      - 'extensions/examples/**'
+      - 'extensions/registry/**'
+      - 'scripts/ci/package-extensions.sh'
+      - '.github/workflows/publish-extensions.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'extensions/examples/**'
+      - 'extensions/registry/**'
+      - 'scripts/ci/package-extensions.sh'
+      - '.github/workflows/publish-extensions.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-extensions-${{ github.ref }}
+  cancel-in-progress: false # never cut a registry push in half
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup .NET
+        uses: ./.github/actions/setup-dotnet-wasm
+        with:
+          install-wasm-workloads: 'false'
+
+      - name: Build the CLI
+        run: dotnet build src/Koine.Cli -c Release
+
+      - name: Validate and package every submission
+        env:
+          KOINE: dotnet run --project src/Koine.Cli -c Release --no-build --
+        run: scripts/ci/package-extensions.sh out
+
+      - name: Upload the registry layout
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: extension-registry
+          path: out
+          retention-days: 7
+
+      - name: Decide whether to publish
+        id: gate
+        env:
+          HAS_TOKEN: ${{ secrets.KOINE_EXTENSION_REGISTRY_TOKEN != '' }}
+          ON_MAIN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+        run: |
+          if [ "$HAS_TOKEN" = true ] && [ "$ON_MAIN" = true ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Validated and packaged $(jq '.extensions | length' out/index.json) extension(s); nothing published (dry run)."
+          fi
+
+  publish:
+    needs: package
+    if: needs.package.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # Sigstore signing for the attestation
+      attestations: write
+    env:
+      REGISTRY_REPO: ${{ vars.KOINE_EXTENSION_REGISTRY_REPO || 'Atypical-Consulting/koine-extensions' }}
+    steps:
+      - name: Download the registry layout
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extension-registry
+          path: out
+
+      - name: Attest provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/artifacts/*.zip
+
+      - name: Publish to the registry repository
+        env:
+          TOKEN: ${{ secrets.KOINE_EXTENSION_REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 "https://x-access-token:${TOKEN}@github.com/${REGISTRY_REPO}.git" registry
+          rm -rf registry/artifacts registry/index.json
+          cp -R out/artifacts out/index.json registry/
+          cd registry
+          git add -A
+          if git diff --cached --quiet; then
+            echo "::notice::The registry is already up to date."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Publish extensions from ${GITHUB_REPOSITORY}@${GITHUB_SHA}"
+          git push origin HEAD
