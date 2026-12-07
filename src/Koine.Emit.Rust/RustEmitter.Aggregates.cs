@@ -109,6 +109,7 @@ public sealed partial class RustEmitter
             .Select(a => a.RootEntity())
             .OfType<EntityDecl>()
             .Select(r => RustNaming.ToPascalCase(r.Name))
+            .Distinct(StringComparer.Ordinal)
             .ToList();
         if (roots.Count == 0)
         {
