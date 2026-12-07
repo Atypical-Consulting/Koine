@@ -182,6 +182,7 @@ fn read_frame<R: BufRead>(r: &mut R) -> io::Result<Option<String>> {
 /// Pure so the policy is testable without spawning a real process:
 /// - never restart during an intentional shutdown,
 /// - otherwise restart while attempts already made is below the retry budget.
+///
 /// `attempts_made` is the number of relaunches already tried this supervision
 /// session (0 on the first unexpected exit).
 fn should_restart(shutting_down: bool, attempts_made: u32, max_retries: u32) -> bool {
@@ -1453,8 +1454,8 @@ fn clone_dest_name(url: &str, dir_name: Option<&str>) -> Result<String, String> 
         Some(name) => name.to_string(),
         None => {
             let last = url
-                .trim_end_matches(|c: char| c == '/' || c == '\\')
-                .rsplit(|c: char| c == '/' || c == '\\' || c == ':')
+                .trim_end_matches(['/', '\\'])
+                .rsplit(['/', '\\', ':'])
                 .next()
                 .unwrap_or("");
             last.strip_suffix(".git").unwrap_or(last).to_string()
@@ -3040,10 +3041,10 @@ mod tests {
     #[test]
     fn round_trip_utf8_byte_length() {
         let payload = "{\"msg\":\"caf\u{00e9} \u{2603}\"}"; // é + snowman
-        assert!(payload.as_bytes().len() > payload.chars().count());
+        assert!(payload.len() > payload.chars().count());
         let mut buf = Vec::new();
         write_frame(&mut buf, payload).unwrap();
-        let header = format!("Content-Length: {}\r\n\r\n", payload.as_bytes().len());
+        let header = format!("Content-Length: {}\r\n\r\n", payload.len());
         assert!(String::from_utf8(buf.clone()).unwrap().starts_with(&header));
         let mut cur = Cursor::new(buf);
         assert_eq!(read_frame(&mut cur).unwrap().as_deref(), Some(payload));
