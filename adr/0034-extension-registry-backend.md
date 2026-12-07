@@ -87,6 +87,9 @@ We will:
 * **Never auto-install or auto-run.** Fetching the index lists entries and nothing more. Installing
   stays an explicit user action, and the capability consent from #1941 still applies. In Studio a
   registry install always lands disabled with nothing granted; the user consents afterwards (#2257).
+  An update of an installed registry extension is verified the same way and keeps the existing update
+  rule: one that asks for more access applies only through **Grant access and update**, shown next to
+  the capabilities it adds.
 
 ### Provenance: what the client checks, and what it does not
 
@@ -141,9 +144,14 @@ Nothing below ships yet. It is recorded so the follow-up does not have to re-der
   is rebuilt from the folders on `main`.
 * Bad: takedown removes an extension from the index, and so from future installs, but does not
   uninstall copies already installed. A blocklist the client consults is a follow-up.
-* Good: the CLI and Studio apply the same integrity rule to the same registry. Studio downloads the
-  archive and checks its SHA-256 before it records an entry's `contributes`, even though it installs
-  from the index's copy of them (#2257).
+* Good: the CLI and Studio refuse the same archives. Studio downloads the archive and checks its
+  SHA-256 before it records anything (#2257), so an artifact that does not match its index entry
+  installs on neither client.
+* Bad: Studio still installs the index's copy of `contributes` and `capabilities`, not the manifest
+  inside the archive it just verified. The hash check proves the archive matches the index; it does
+  not prove the index's `contributes` match the archive, so in Studio the installed content is only as
+  trustworthy as the https index. Comparing the archive's `koine-extension.json` with the entry (an
+  in-browser unzip) is a follow-up.
 * Bad: the client trusts the registry's https origin, not a signature. Someone with write access to
   the registry repository could publish an archive the workflow never built. Client-side attestation
   verification would close that gap. It is a follow-up.

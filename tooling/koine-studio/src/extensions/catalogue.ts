@@ -91,6 +91,35 @@ export const MAX_ARCHIVE_BYTES = 128 * 1024 * 1024;
 
 const hex = (digest: ArrayBuffer) => Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 
+const tooLarge = () => new Error(`The response is larger than the ${MAX_ARCHIVE_BYTES}-byte limit.`);
+
+/** Read `res`'s body, refusing it the moment it passes {@link MAX_ARCHIVE_BYTES} — streamed, like the
+ *  CLI's CopyCappedAsync, so a response with no Content-Length is never buffered whole first. */
+async function readCapped(res: Response): Promise<Uint8Array<ArrayBuffer>> {
+  if (Number(res.headers.get('content-length')) > MAX_ARCHIVE_BYTES) throw tooLarge();
+  if (!res.body) return new Uint8Array();
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_ARCHIVE_BYTES) {
+      await reader.cancel();
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    bytes.set(c, at);
+    at += c.byteLength;
+  }
+  return bytes;
+}
+
 /** Download a registry entry's archive and check its SHA-256 against the digest the index pins: the rule
  *  `koine ext install` applies (RemoteExtensionCatalogue.DownloadAsync, then ExtensionInstaller's
  *  integrity check), with the same messages. Rejects on an unreachable archive, a non-OK response, one
@@ -98,14 +127,13 @@ const hex = (digest: ArrayBuffer) => Array.from(new Uint8Array(digest), (b) => b
 export async function verifyArtifact(entry: GalleryEntry, fetchImpl: typeof fetch = fetch): Promise<void> {
   const { id, artifact, sha256 } = entry;
   if (!artifact || !sha256) throw new Error(`Extension '${id}' has no .zip or .tar artifact under the registry's folder.`);
-  let bytes: ArrayBuffer;
+  // Web Crypto exists only in a secure context (https, localhost, the desktop webview).
+  if (!globalThis.crypto?.subtle) throw new Error('Verifying an extension archive needs a secure (https) context.');
+  let bytes: Uint8Array<ArrayBuffer>;
   try {
     const res = await fetchImpl(artifact);
     if (!res.ok) throw new Error(`HTTP ${res.status}.`);
-    const tooLarge = new Error(`The response is larger than the ${MAX_ARCHIVE_BYTES}-byte limit.`);
-    if (Number(res.headers.get('content-length')) > MAX_ARCHIVE_BYTES) throw tooLarge;
-    bytes = await res.arrayBuffer();
-    if (bytes.byteLength > MAX_ARCHIVE_BYTES) throw tooLarge;
+    bytes = await readCapped(res);
   } catch (e) {
     throw new Error(`Downloading '${artifact}' failed: ${e instanceof Error ? e.message : String(e)}`);
   }
