@@ -104,7 +104,9 @@ public sealed partial class PythonEmitter : IEmitter
         var files = new List<EmittedFile>();
 
         // 1. Runtime support and the project-root files, emitted once at the output root.
-        files.Add(new EmittedFile(PyRuntime.FileName, PyRuntime.Source + "\n"));
+        var hasIntegrationEvents = model.Contexts.Any(c => c.Types.Any(t => t is IntegrationEventDecl));
+        files.Add(new EmittedFile(PyRuntime.FileName,
+            PyRuntime.Source + (hasIntegrationEvents ? PyRuntime.IntegrationEventSource : "") + "\n"));
         files.Add(new EmittedFile("mypy.ini", MypyIni));
         files.Add(new EmittedFile("py.typed", PyTyped));
         files.Add(new EmittedFile("pyproject.toml", PyProjectToml));
@@ -117,8 +119,30 @@ public sealed partial class PythonEmitter : IEmitter
         {
             foreach (TypeDecl type in ctx.Types)
             {
+                // A shared-kernel type (R14.2, #2120) is emitted once, by its owning context, into the
+                // dedicated kernel package; every other partner skips it and imports it from there.
+                if (index.IsSharedKernelType(type.Name) && index.KernelOwnerOfType(type.Name) != ctx.Name)
+                {
+                    continue;
+                }
+
                 var ns = ModelIndex.NamespaceOf(ctx.Name, type.ModulePath);
+                var firstNew = files.Count;
                 EmitType(emit, files, type, ns, root: null, typeMapper);
+                if (index.KernelNamespaceOfType(type.Name) is { } kernelNs)
+                {
+                    // Emitted against the owner's namespace (so context-relative resolution stays right),
+                    // then relocated: only the files' package path changes.
+                    var oldPrefix = PackageFolderFor(ns) + "/";
+                    var newPrefix = PackageFolderFor(kernelNs) + "/";
+                    for (var i = firstNew; i < files.Count; i++)
+                    {
+                        if (files[i].RelativePath.StartsWith(oldPrefix, StringComparison.Ordinal))
+                        {
+                            files[i] = files[i] with { RelativePath = newPrefix + files[i].RelativePath[oldPrefix.Length..] };
+                        }
+                    }
+                }
             }
 
             // Application services and pure domain operations: a `service` lives on
@@ -134,6 +158,19 @@ public sealed partial class PythonEmitter : IEmitter
             foreach (PolicyDecl policy in ctx.Policies)
             {
                 files.Add(EmitPolicy(emit, policy, ctx.Name, typeMapper));
+            }
+
+            // The domain unit-of-work contract (#2116): one per context with aggregates.
+            var uowAggregates = ctx.Types.OfType<AggregateDecl>().Where(a => a.RootEntity() is not null).ToList();
+            if (uowAggregates.Count > 0)
+            {
+                files.Add(EmitUnitOfWorkContract(ctx.Name, uowAggregates));
+            }
+
+            // Integration-event subscribers (R14.3, #2118): one `Handle<Event>` Protocol per `subscribes`.
+            foreach (SubscribeDecl sub in ctx.Subscribes)
+            {
+                files.Add(EmitIntegrationEventHandler(emit, sub, ctx.Name));
             }
 
             // ID types referenced but not owned by an entity in this context (e.g. a foreign *Id):
@@ -168,6 +205,13 @@ public sealed partial class PythonEmitter : IEmitter
             EmitInfrastructure(emit, model, files, typeMapper);
         }
 
+        // `@deprecated` (#2115) pulls in the typing_extensions backport: declare it, but only then.
+        if (files.Any(f => f.Contents.Contains("from typing_extensions import deprecated", StringComparison.Ordinal)))
+        {
+            var i = files.FindIndex(f => f.RelativePath == "pyproject.toml");
+            files[i] = files[i] with { Contents = PyProjectToml + "dependencies = [\"typing_extensions\"]\n" };
+        }
+
         // 5. An `__init__.py` for every package directory implied by the emitted module paths, so the
         //    tree imports cleanly and mypy treats each directory as a package.
         EmitPackageInits(files);
@@ -186,6 +230,18 @@ public sealed partial class PythonEmitter : IEmitter
     private void EmitType(
         PyEmitContext emit, List<EmittedFile> files, TypeDecl type, string ns,
         EntityDecl? root, PythonTypeMapper typeMapper, bool versioned = false)
+    {
+        var firstNew = files.Count;
+        EmitTypeCore(emit, files, type, ns, root, typeMapper, versioned);
+        if (type.Deprecated is { } reason && type is not AggregateDecl && files.Count > firstNew)
+        {
+            files[firstNew] = ApplyDeprecated(files[firstNew], PythonNaming.ToPascalCase(type.Name), reason);
+        }
+    }
+
+    private void EmitTypeCore(
+        PyEmitContext emit, List<EmittedFile> files, TypeDecl type, string ns,
+        EntityDecl? root, PythonTypeMapper typeMapper, bool versioned)
     {
         switch (type)
         {
