@@ -184,7 +184,20 @@ public sealed partial class TypeScriptEmitter
     private void WriteAssignment(StringBuilder sb, Member m)
     {
         var field = TypeScriptNaming.ToCamelCase(m.Name);
-        sb.Append(Indent).Append(Indent).Append("this.").Append(field).Append(" = ").Append(field).Append(";\n");
+        // Defensive copy of a collection argument (#2100), mirroring C#'s AppendCopyExpression: the
+        // caller keeps no alias to the instance's backing collection. An optional one stays undefined.
+        var copy = m.Type switch
+        {
+            { Name: ModelIndex.ListTypeName } => $"[...{field}]",
+            { Name: ModelIndex.SetTypeName } => $"new Set({field})",
+            { Name: ModelIndex.MapTypeName } => $"new Map({field})",
+            _ => field,
+        };
+        if (copy != field && m.Type.IsOptional)
+        {
+            copy = $"{field} === undefined ? undefined : {copy}";
+        }
+        sb.Append(Indent).Append(Indent).Append("this.").Append(field).Append(" = ").Append(copy).Append(";\n");
     }
 
     private string FormatParam(Member m, TypeScriptTypeMapper typeMapper, TypeScriptExpressionTranslator translator, string? context)
