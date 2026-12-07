@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/preact';
 import { axe } from 'vitest-axe';
 import { loadExtensionGrants } from '@/extensions/capabilities';
 import { installedContributions, withContributions } from '@/extensions/contributions';
-import { BUNDLED_CATALOGUE, fetchRegistryCatalogue, parseRegistryIndex, verifyArtifact } from '@/extensions/catalogue';
+import { BUNDLED_CATALOGUE, MAX_ARCHIVE_BYTES, fetchRegistryCatalogue, parseRegistryIndex, verifyArtifact } from '@/extensions/catalogue';
 import { GalleryPage } from '@/extensions/GalleryPage';
 import {
   compareVersions,
@@ -357,6 +357,42 @@ describe('registry install integrity (#2257)', () => {
   it('refuses an archive over the CLI\'s size cap without reading it', async () => {
     const huge = vi.fn(async () => new Response('x', { headers: { 'content-length': String(129 * 1024 * 1024) } }));
     await expect(verifyArtifact(published(ABC), huge)).rejects.toThrow('larger than the 134217728-byte limit');
+  });
+
+  it('refuses an archive over the cap that sends no content-length, without reading it to the end', async () => {
+    const chunk = new Uint8Array(16 * 1024 * 1024); // up to 32 × 16 MiB = 512 MiB, one buffer re-sent
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({ pull: (c) => (sent++ < 32 ? c.enqueue(chunk) : c.close()) });
+    const chunked = vi.fn(async () => new Response(body));
+
+    await expect(verifyArtifact(published(ABC), chunked)).rejects.toThrow(`larger than the ${MAX_ARCHIVE_BYTES}-byte limit`);
+    expect(sent).toBeLessThan(16); // it stops just past 128 MiB, never draining the stream
+  });
+
+  it('updates a registry extension only once its archive verifies', async () => {
+    installExtension({ ...published(ABC), version: '1.0.0' });
+    vi.stubGlobal('fetch', serving('tampered'));
+    render(<GalleryPage catalogue={[]} host={desktop} remote={async () => [published(ABC)]} />);
+
+    fireEvent.click(await screen.findByText('Signed'));
+    fireEvent.click(screen.getByRole('button', { name: /update to 2\.0\.0/i }));
+
+    expect((await screen.findByText(/Integrity check failed/)).textContent).toContain('Nothing changed.');
+    expect(loadInstalled().signed.entry.version).toBe('1.0.0');
+  });
+
+  it('starts one download however often the install button is clicked', async () => {
+    const fetchSpy = serving('abc');
+    vi.stubGlobal('fetch', fetchSpy);
+    render(<GalleryPage catalogue={[]} host={desktop} remote={async () => [published(ABC)]} />);
+
+    fireEvent.click(await screen.findByText('Signed'));
+    const install = screen.getByRole('button', { name: 'Install disabled' });
+    fireEvent.click(install);
+    fireEvent.click(install);
+
+    await screen.findByText(/Installed Signed/);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   it('writes nothing from the gallery when the archive does not match', async () => {
