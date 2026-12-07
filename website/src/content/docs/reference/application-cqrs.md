@@ -635,12 +635,12 @@ aggregate Order root Order {
 `koine build … --target csharp --layers realtime` writes `Sales/Realtime/SalesRealtime.cs`:
 
 ```csharp
-public interface ISalesRealtimeClient
+public partial interface ISalesRealtimeClient
 {
     Task OrderPlaced(OrderPlaced domainEvent);
 }
 
-public sealed class SalesHub : Hub<ISalesRealtimeClient>
+public sealed partial class SalesHub : Hub<ISalesRealtimeClient>
 {
     public Task JoinOrder(string id)
         => Groups.AddToGroupAsync(Context.ConnectionId, "Order:" + id);
@@ -664,11 +664,11 @@ public sealed class SalesRealtimeBroadcaster : IDomainEventDispatcher
 }
 ```
 
-- **Events.** One client method per distinct event the context's aggregate roots `emit` (commands and factories), in declaration order. The domain-event record is the payload. A context whose roots emit nothing gets no realtime file.
-- **Groups.** The convention is one group per aggregate instance, named `"<Aggregate>:" + identity`. The broadcaster keys an event by its first required field typed as the recording root's identity (`orderId: OrderId`); a client joins with the identity's string form. An event with no such field goes to `Clients.All`. Custom group keys are not modeled yet.
+- **Events.** One client method per distinct event the context's aggregate roots `emit` — aggregate by aggregate, each root's commands first, then its factories — counting only the behaviors the Application layer emits a handler for (a command needs the `getById` repository operation, a factory `add`). The domain-event record is the payload. A context with nothing to broadcast gets no realtime file.
+- **Groups.** The convention is one group per aggregate instance, named `"<Aggregate>:" + identity`. The broadcaster keys an event by its first required field typed as the recording root's identity (`orderId: OrderId`); a client joins with the identity's string form. When several roots record the same event, it routes to the first whose identity it carries. An event with no such field goes to `Clients.All` — so map the hub behind authorization (`app.MapHub<SalesHub>("/hubs/sales").RequireAuthorization()`) when those payloads are not public. Custom group keys are not modeled yet.
 - **Unknown events** fall through to `Task.CompletedTask`, so the broadcaster never throws on an event it does not route.
 - **Wiring is yours.** Koine emits no csproj and no registration: reference `Microsoft.AspNetCore.App`, call `AddSignalR()`, register `AddScoped<IDomainEventDispatcher, SalesRealtimeBroadcaster>()` and map the hub with `app.MapHub<SalesHub>("/hubs/sales")`. With several contexts, register a dispatcher that fans out to each context's broadcaster.
-- Client-callable methods beyond join/leave, connection lifecycle and hub authorization stay hand-written. Without `--layers realtime`, the emitted C# is unchanged.
+- Client-callable methods beyond join/leave, connection lifecycle and hub authorization stay hand-written — the hub and the client contract are emitted `partial`, so a second file can add members, `OnConnectedAsync` or an `[Authorize]` attribute to the same hub the broadcaster pushes through. Without `--layers realtime`, the emitted C# is unchanged.
 
 ## See also
 

@@ -10,13 +10,13 @@ using Microsoft.AspNetCore.SignalR;
 namespace Sales;
 
 /// <summary>The typed SignalR client contract for Sales: one method per domain event its aggregates record.</summary>
-public interface ISalesRealtimeClient
+public partial interface ISalesRealtimeClient
 {
     Task OrderPlaced(OrderPlaced domainEvent);
 }
 
-/// <summary>The Sales realtime hub: a client joins an aggregate's group to receive its domain events. Map it with app.MapHub for SalesHub.</summary>
-public sealed class SalesHub : Hub<ISalesRealtimeClient>
+/// <summary>The Sales realtime hub: a client joins an aggregate's group to receive its domain events. Map it with app.MapHub for SalesHub; partial, so hand-written hub methods, lifecycle and attributes extend it.</summary>
+public sealed partial class SalesHub : Hub<ISalesRealtimeClient>
 {
     public Task JoinOrder(string id)
         => Groups.AddToGroupAsync(Context.ConnectionId, "Order:" + id);

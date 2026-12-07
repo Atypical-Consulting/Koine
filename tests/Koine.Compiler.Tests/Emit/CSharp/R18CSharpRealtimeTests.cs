@@ -62,14 +62,45 @@ public class R18CSharpRealtimeTests
     }
 
     [Fact]
-    public void Realtime_layer_off_is_byte_identical_and_adds_no_realtime_file()
+    public void Realtime_layer_off_adds_no_realtime_file()
     {
-        var appOnly = Gen(R18CSharpApplicationTests.AppOn);
-        appOnly.ShouldNotContain(f => f.RelativePath.Contains("Realtime", StringComparison.Ordinal));
+        Gen(R18CSharpApplicationTests.AppOn)
+            .ShouldNotContain(f => f.RelativePath.Contains("Realtime", StringComparison.Ordinal));
+    }
 
-        var unconfigured = new KoineCompiler().Compile(
-            new[] { new SourceFile("sales.koi", Fixture) }, new CSharpEmitter()).Files;
-        TestSupport.Render(Gen(CSharpEmitterOptions.Empty)).ShouldBe(TestSupport.Render(unconfigured));
+    [Fact]
+    public void Realtime_layer_adds_only_the_realtime_file_to_the_dispatching_application_output()
+    {
+        // Realtime = application + post-commit dispatch + one new file; every other byte is unchanged.
+        var dispatching = Gen(R18CSharpApplicationTests.AppOn with { DispatchEvents = true });
+        var realtime = Gen(RealtimeOn).Where(f => !f.RelativePath.Contains("/Realtime/", StringComparison.Ordinal));
+
+        TestSupport.Render(realtime).ShouldBe(TestSupport.Render(dispatching));
+    }
+
+    [Fact]
+    public void Realtime_layer_maps_through_the_provider_by_name()
+    {
+        // The CLI/config path: the neutral layer string reaches the C# emitter through ParseLayers.
+        new EmitterRegistry(BuiltInEmitterProviders.All).TryCreate(
+            "csharp", new EmitterOptions(new Dictionary<string, string>(), Layers: "domain,application,realtime"), out var emitter)
+            .ShouldBeTrue();
+
+        var files = new KoineCompiler().Compile(new[] { new SourceFile("sales.koi", Fixture) }, emitter).Files;
+        files.ShouldContain(f => f.RelativePath.EndsWith("Sales/Realtime/SalesRealtime.cs", StringComparison.Ordinal));
+        files.ShouldContain(f => f.RelativePath.EndsWith("/IDomainEventDispatcher.cs", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Realtime_layer_implies_application_when_the_options_omit_it()
+    {
+        var files = Gen(CSharpEmitterOptions.Empty with
+        {
+            Layers = new HashSet<CSharpLayer> { CSharpLayer.Domain, CSharpLayer.Realtime },
+        });
+        files.ShouldContain(f => f.RelativePath.EndsWith("OrderPlaceHandler.cs", StringComparison.Ordinal));
+        var (assembly, errors) = TestSupport.Compile(files);
+        assembly.ShouldNotBeNull(string.Join("\n", errors));
     }
 
     // ------------------------------------------------------------------
@@ -108,11 +139,107 @@ public class R18CSharpRealtimeTests
         }
         """;
 
+    /// <summary>An optional identity field cannot key a group (<c>.Value</c> on null) — broadcast to everyone.</summary>
+    private const string OptionalIdentityEventFixture = """
+        context Sales {
+          aggregate Order root Order {
+            repository {
+              operations: getById, add, update
+            }
+
+            event OrderNoted {
+              orderId: OrderId?
+            }
+
+            entity Order identified by OrderId {
+              command ping {
+                emit OrderNoted(orderId: id)
+              }
+            }
+          }
+        }
+        """;
+
+    /// <summary>One event recorded by two roots: it routes by the root whose identity it carries. The
+    /// third aggregate's command is never handled (no getById), so its event is not broadcast.</summary>
+    private const string SharedEventFixture = """
+        context Stock {
+          event StockChanged {
+            productId: ProductId
+          }
+
+          event Audited {
+            note: String
+          }
+
+          aggregate Inventory root Inventory {
+            repository {
+              operations: getById, add, update
+            }
+
+            entity Inventory identified by InventoryId {
+              product: ProductId
+
+              command recount {
+                emit StockChanged(productId: product)
+              }
+            }
+          }
+
+          aggregate Product root Product {
+            repository {
+              operations: getById, add, update
+            }
+
+            entity Product identified by ProductId {
+              command restock {
+                emit StockChanged(productId: id)
+              }
+            }
+          }
+
+          aggregate Ledger root Ledger {
+            repository {
+              operations: add
+            }
+
+            entity Ledger identified by LedgerId {
+              note: String
+
+              command audit {
+                emit Audited(note: note)
+              }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void Realtime_broadcaster_routes_an_event_with_an_optional_identity_to_all_clients()
+    {
+        var realtime = FileText(Gen(RealtimeOn, OptionalIdentityEventFixture), "SalesRealtime.cs");
+        realtime.ShouldContain("OrderNoted e => _hub.Clients.All.OrderNoted(e),");
+    }
+
+    [Fact]
+    public void Realtime_broadcaster_routes_a_shared_event_by_the_root_whose_identity_it_carries()
+    {
+        var files = Gen(RealtimeOn, SharedEventFixture);
+        var realtime = FileText(files, "StockRealtime.cs");
+        realtime.ShouldContain("StockChanged e => _hub.Clients.Group(\"Product:\" + e.ProductId.Value).StockChanged(e),");
+        realtime.ShouldContain("public Task JoinInventory(string id)");
+        realtime.ShouldContain("public Task JoinProduct(string id)");
+        realtime.ShouldNotContain("Audited");
+        realtime.ShouldNotContain("JoinLedger");
+        var (assembly, errors) = TestSupport.Compile(files);
+        assembly.ShouldNotBeNull(string.Join("\n", errors));
+    }
+
     [Fact]
     public void Realtime_layer_emits_a_typed_client_contract_per_domain_event()
     {
         var realtime = FileText(Gen(RealtimeOn), "Sales/Realtime/SalesRealtime.cs");
-        realtime.ShouldContain("public interface ISalesRealtimeClient");
+        realtime.ShouldContain("public partial interface ISalesRealtimeClient");
         realtime.ShouldContain("Task OrderPlaced(OrderPlaced domainEvent);");
         realtime.ShouldContain("using Microsoft.AspNetCore.SignalR;");
     }
@@ -121,7 +248,7 @@ public class R18CSharpRealtimeTests
     public void Realtime_layer_emits_a_hub_with_join_and_leave_per_aggregate()
     {
         var realtime = FileText(Gen(RealtimeOn), "SalesRealtime.cs");
-        realtime.ShouldContain("public sealed class SalesHub : Hub<ISalesRealtimeClient>");
+        realtime.ShouldContain("public sealed partial class SalesHub : Hub<ISalesRealtimeClient>");
         realtime.ShouldContain("public Task JoinOrder(string id)");
         realtime.ShouldContain("=> Groups.AddToGroupAsync(Context.ConnectionId, \"Order:\" + id);");
         realtime.ShouldContain("public Task LeaveOrder(string id)");

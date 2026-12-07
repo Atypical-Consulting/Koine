@@ -31,28 +31,39 @@ public sealed partial class CSharpEmitter
         var ns = ctx.Name;
         var aggregates = new List<AggregateDecl>();
 
-        // Each event once, in declaration order, with the group expression its broadcast targets.
+        // Each event once (first-seen order: aggregates, then each root's commands, then its factories),
+        // with the group expression its broadcast targets.
         var events = new List<(string Name, string Target)>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (AggregateDecl agg in ctx.Types.OfType<AggregateDecl>().Where(a => a.RootEntity() is not null))
         {
             EntityDecl root = agg.RootEntity()!;
-            if (!EmitsEvents(root))
+            IReadOnlyList<string> repoOps = agg.Repository?.Operations ?? DefaultRepositoryOps;
+
+            // Only behaviors whose Application-layer handler exists ever dispatch — mirror that layer's
+            // gates (commands load by getById, factories add) so the contract never lists an event no
+            // handler can deliver.
+            IEnumerable<CommandStmt> body = (repoOps.Contains("getById") ? root.Commands.SelectMany(c => c.Body) : [])
+                .Concat(repoOps.Contains("add") ? root.Factories.SelectMany(f => f.Body) : []);
+            var names = body.OfType<EmitClause>().Select(e => e.EventName).ToList();
+            if (names.Count == 0)
             {
                 continue;
             }
 
             aggregates.Add(agg);
-            IEnumerable<string> names = root.Commands.SelectMany(c => c.Body)
-                .Concat(root.Factories.SelectMany(f => f.Body))
-                .OfType<EmitClause>()
-                .Select(e => e.EventName);
             foreach (var name in names)
             {
-                if (seen.Add(name))
+                var target = BroadcastTarget(ctx, agg, root, name, index);
+                var at = events.FindIndex(e => e.Name == name);
+                if (at < 0)
                 {
-                    events.Add((name, BroadcastTarget(ctx, agg, root, name, index)));
+                    events.Add((name, target));
+                }
+                else if (events[at].Target == "All")
+                {
+                    // An event several roots record routes to the first root whose identity it carries.
+                    events[at] = (name, target);
                 }
             }
         }
@@ -67,7 +78,7 @@ public sealed partial class CSharpEmitter
         var sb = new StringBuilder();
 
         WriteXmlDoc(sb, $"The typed SignalR client contract for {ns}: one method per domain event its aggregates record.", "");
-        sb.Append("public interface ").Append(client).Append("\n{\n");
+        sb.Append("public partial interface ").Append(client).Append("\n{\n");
         foreach (var (name, _) in events)
         {
             sb.Append(Indent).Append("Task ").Append(name).Append('(').Append(name).Append(" domainEvent);\n");
@@ -76,8 +87,8 @@ public sealed partial class CSharpEmitter
         sb.Append("}\n\n");
 
         WriteXmlDoc(sb, $"The {ns} realtime hub: a client joins an aggregate's group to receive its domain events. " +
-            $"Map it with app.MapHub for {hub}.", "");
-        sb.Append("public sealed class ").Append(hub).Append(" : Hub<").Append(client).Append(">\n{\n");
+            $"Map it with app.MapHub for {hub}; partial, so hand-written hub methods, lifecycle and attributes extend it.", "");
+        sb.Append("public sealed partial class ").Append(hub).Append(" : Hub<").Append(client).Append(">\n{\n");
         for (var i = 0; i < aggregates.Count; i++)
         {
             var name = aggregates[i].Name;
