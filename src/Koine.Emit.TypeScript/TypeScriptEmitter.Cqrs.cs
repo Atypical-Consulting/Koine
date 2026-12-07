@@ -201,6 +201,11 @@ public sealed partial class TypeScriptEmitter
         }
         sb.Append("}\n");
 
+        // The handler seam (#2106): a named alias over the runtime's generic QueryHandler.
+        sb.Append("\n/** The handler contract for ").Append(name).Append(". */\n");
+        sb.Append("export type ").Append(name).Append("Handler = QueryHandler<").Append(name).Append(", ")
+          .Append(resultType).Append(">;\n");
+
         return new EmittedFile(
             PathFor(ns, KindFolder.Queries, name),
             Assemble(emit, ns, KindFolder.Queries, sb.ToString(), name, q.Span),

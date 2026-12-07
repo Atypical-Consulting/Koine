@@ -146,6 +146,10 @@ public sealed partial class TypeScriptEmitter : IEmitter
         {
             runtimeSource += "\n" + TsRuntime.AggregateRootSource;   // #2101: the root marker, only when an aggregate exists
         }
+        if (model.Contexts.Any(c => c.Types.OfType<QueryDecl>().Any()))
+        {
+            runtimeSource += "\n" + TsRuntime.QueryHandlerSource;   // #2106: the generic handler seam
+        }
         files.Add(new EmittedFile(TsRuntime.FileName, runtimeSource + "\n"));
 
         // A tsconfig so the emitted tree type-checks AS SHIPPED: the runtime and enums use

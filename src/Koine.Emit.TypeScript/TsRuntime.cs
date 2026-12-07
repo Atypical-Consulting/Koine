@@ -90,6 +90,19 @@ internal static class TsRuntime
         }
         """;
 
+    /// <summary>
+    /// The generic <c>QueryHandler</c> seam, appended to the runtime only when the model declares a query
+    /// (a model without one stays byte-identical, #2106). The TS analogue of C#'s <c>IQueryHandler</c>.
+    /// </summary>
+    public const string QueryHandlerSource =
+        """
+
+        /** The seam every query handler implements: answer one query with its result. */
+        export interface QueryHandler<TQuery, TResult> {
+          handle(query: TQuery): Promise<TResult>;
+        }
+        """;
+
     /// <summary>The full source of the runtime module.</summary>
     public const string Source =
         """

@@ -29,7 +29,7 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 | Target | ✅ | 🟡 partial | 🟡 in progress | ❌ | n/a | ✅ share |
 |---|---:|---:|---:|---:|---:|---:|
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
-| **TypeScript** | 36 | 3 | 0 | 6 | 0 | 80% |
+| **TypeScript** | 37 | 2 | 0 | 6 | 0 | 82% |
 | **Python** | 32 | 6 | 0 | 7 | 0 | 71% |
 | **PHP** | 25 | 11 | 0 | 9 | 0 | 56% |
 | **Rust** | 16 | 13 | 0 | 16 | 0 | 36% |
@@ -72,7 +72,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [A01](#ev-a01) | Repository & Unit of Work contracts | ✅ | ✅ | 🟡 [#2116](https://github.com/Atypical-Consulting/Koine/issues/2116) | 🟡 [#2134](https://github.com/Atypical-Consulting/Koine/issues/2134) | 🟡 [#2158](https://github.com/Atypical-Consulting/Koine/issues/2158) | 🟡 [#2186](https://github.com/Atypical-Consulting/Koine/issues/2186) | 🟡 [#2205](https://github.com/Atypical-Consulting/Koine/issues/2205) |
 | [A02](#ev-a02) | Application services / use cases | ✅ | ✅ | ✅ | ✅ | ❌ [#2159](https://github.com/Atypical-Consulting/Koine/issues/2159) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A03](#ev-a03) | Read models + projection | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
-| [A04](#ev-a04) | Queries + handler seam | ✅ | 🟡 [#2106](https://github.com/Atypical-Consulting/Koine/issues/2106) | ✅ | ✅ | 🟡 [#2160](https://github.com/Atypical-Consulting/Koine/issues/2160) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
+| [A04](#ev-a04) | Queries + handler seam | ✅ | ✅ | ✅ | ✅ | 🟡 [#2160](https://github.com/Atypical-Consulting/Koine/issues/2160) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A05](#ev-a05) | Policies | ✅ | ✅ | ✅ | ✅ | ❌ [#2161](https://github.com/Atypical-Consulting/Koine/issues/2161) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A06](#ev-a06) | Integration events (+ marker) | ✅ | ✅ | 🟡 [#2117](https://github.com/Atypical-Consulting/Koine/issues/2117) | 🟡 [#2135](https://github.com/Atypical-Consulting/Koine/issues/2135) | 🟡 [#2162](https://github.com/Atypical-Consulting/Koine/issues/2162) | 🟡 [#2187](https://github.com/Atypical-Consulting/Koine/issues/2187) | 🟡 [#2206](https://github.com/Atypical-Consulting/Koine/issues/2206) |
 | [A07](#ev-a07) | Publish clause (`IntegrationEvents`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -417,7 +417,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **A04 · Queries + handler seam**
 
 - **C#**: `CSharpEmitter.Cqrs.cs :: EmitQuery, EmitQueryHandlerInterface`; proven by `R12ApplicationTests.Query_handler_runtime_type_is_emitted_once`.
-- **TypeScript** 🟡 [#2106](https://github.com/Atypical-Consulting/Koine/issues/2106): query DTO interface only; no generic `QueryHandler<TQuery, TResult>` seam.
+- **TypeScript** ✅: `runtime.ts` gains the generic `QueryHandler<TQuery, TResult>` (only when the model has a query) and each query module a `<Query>Handler` alias; `TypeScriptParityBatch1Tests.Query_emits_the_generic_QueryHandler_seam_and_a_handler_alias`.
 - **Python** ✅: PyRuntime `QueryHandler` Protocol.
 - **PHP** ✅: runtime `QueryHandler` (emitted once).
 - **Rust** 🟡 [#2160](https://github.com/Atypical-Consulting/Koine/issues/2160): query DTO struct only; no handler seam.

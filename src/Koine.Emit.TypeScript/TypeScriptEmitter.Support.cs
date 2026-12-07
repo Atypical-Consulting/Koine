@@ -108,7 +108,7 @@ public sealed partial class TypeScriptEmitter
 
     /// <summary>The runtime symbols any file may reference, and the order they import in.</summary>
     private static readonly IReadOnlyList<string> RuntimeSymbols =
-        new[] { "DomainInvariantViolationError", "DomainEvent", "Decimal", "Instant", "structuralEquals", "ValueObject", "AggregateRoot", "Range", "defaultCompare", "regexMatch" };
+        new[] { "DomainInvariantViolationError", "DomainEvent", "Decimal", "Instant", "structuralEquals", "ValueObject", "AggregateRoot", "QueryHandler", "Range", "defaultCompare", "regexMatch" };
 
     private static readonly Regex IdentifierRegex = new(@"\b[A-Za-z_][A-Za-z0-9_]*\b", RegexOptions.Compiled);
 
@@ -397,6 +397,9 @@ public sealed partial class TypeScriptEmitter
                 break;
             case EventDecl ev:
                 Add(locations, context, ev.Name, ns, KindFolder.Events);
+                break;
+            case ReadModelDecl rm:   // a query's result type is imported by the query's handler alias (#2106)
+                Add(locations, context, rm.Name, ns, KindFolder.ReadModels);
                 break;
             case IntegrationEventDecl ie:
                 Add(locations, context, ie.Name, ns, KindFolder.IntegrationEvents);

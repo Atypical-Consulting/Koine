@@ -70,6 +70,43 @@ public class TypeScriptParityBatch1Tests
         Find(result, "runtime.ts").ShouldNotContain("AggregateRoot");
     }
 
+    // ---- #2106 generic QueryHandler seam --------------------------------------------------------
+
+    private const string QueryFixture = """
+        context Shop {
+          value Row { n: Int }
+          aggregate Things root Thing {
+            entity Thing identified by ThingId { n: Int }
+          }
+          readmodel RowSummary from Thing { n }
+          query RowsByN(n: Int): List<RowSummary>
+        }
+        """;
+
+    [Fact]
+    public void Query_emits_the_generic_QueryHandler_seam_and_a_handler_alias()
+    {
+        var result = Compile(QueryFixture);
+        Find(result, "runtime.ts").ShouldContain("export interface QueryHandler<TQuery, TResult>");
+        Find(result, "RowsByN.ts").ShouldContain("export type RowsByNHandler = QueryHandler<RowsByN, readonly RowSummary[]>;");
+
+        const string driver = """
+            import type { RowsByNHandler } from './Shop/queries/RowsByN';
+            const h: RowsByNHandler = { handle: async (q) => [{ n: q.n }] };
+            h.handle({ n: 7 }).then(r => console.log('rows=' + r.length + r[0].n));
+            """;
+        var run = TestSupport.RunTypeScript(result.Files, driver);
+        TestSupport.RequireOrSkip(run.ToolchainAvailable, NoToolchainNotice);
+        run.Ok.ShouldBeTrue(run.Stdout + string.Join("\n", run.Errors));
+        run.Stdout.ShouldContain("rows=17");
+    }
+
+    [Fact]
+    public void Model_without_a_query_emits_no_QueryHandler()
+    {
+        Find(Compile("context Shop { value Plain { n: Int } }"), "runtime.ts").ShouldNotContain("QueryHandler");
+    }
+
     // ---- #2105 @deprecated JSDoc ----------------------------------------------------------------
 
     [Fact]
