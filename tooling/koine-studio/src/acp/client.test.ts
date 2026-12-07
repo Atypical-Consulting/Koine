@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createAcpClient, type PermissionRequest } from '@/acp/client';
+import { FakeAcpAgent } from '@/testUtils/fakeAcpAgent';
 import type { AcpTransport, AgentSpec } from '@/host/types';
 
 // A fake transport standing in for the Tauri broker, plus a scripted agent on the other end of it.
@@ -523,5 +524,32 @@ describe('createAcpClient — session/request_permission (ADR 0027 rule 4)', () 
     });
     expect(await replyFor(t, id)).toEqual(CANCELLED);
     expect(asked).toBe(false);
+  });
+});
+
+describe('createAcpClient fs/* (#2123)', () => {
+  it('advertises fs only when the caller serves it', async () => {
+    const bare = new FakeAcpAgent();
+    await createAcpClient(bare).initialize(SPEC);
+    expect(bare.calls('initialize')[0].params?.clientCapabilities).toMatchObject({ fs: { readTextFile: false, writeTextFile: false } });
+
+    const served = new FakeAcpAgent();
+    await createAcpClient(served, { fs: { read: async () => '', write: () => {} } }).initialize(SPEC);
+    expect(served.calls('initialize')[0].params?.clientCapabilities).toMatchObject({ fs: { readTextFile: true, writeTextFile: true } });
+  });
+
+  it('serves the open session only, and returns a refusal with its reason', async () => {
+    const agent = new FakeAcpAgent();
+    const write = vi.fn(() => {
+      throw new Error('Refused: /etc/x is outside the opened workspace.');
+    });
+    const client = createAcpClient(agent, { fs: { read: async () => 'text', write } });
+    await client.initialize(SPEC);
+    await client.newSession({ cwd: '/w', mcpServers: [] });
+
+    const foreign = await agent.request('fs/read_text_file', { sessionId: 'other', path: '/w/a.koi' });
+    expect(foreign.error?.message).toMatch(/not open/);
+    expect((await agent.request('fs/read_text_file', { path: '/w/a.koi' })).result).toEqual({ content: 'text' });
+    expect((await agent.request('fs/write_text_file', { path: '/etc/x', content: '' })).error?.message).toMatch(/outside the opened workspace/);
   });
 });

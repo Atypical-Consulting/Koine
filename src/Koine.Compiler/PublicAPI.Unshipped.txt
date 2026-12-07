@@ -113,9 +113,11 @@ Koine.Compiler.Emit.EmitterOptions.ApplicationNotFound.get -> string?
 Koine.Compiler.Emit.EmitterOptions.ApplicationNotFound.init -> void
 Koine.Compiler.Emit.EmitterOptions.EmitArchTest.get -> bool
 Koine.Compiler.Emit.EmitterOptions.EmitArchTest.init -> void
+Koine.Compiler.Emit.EmitterOptions.RealtimeBroadcastAll.get -> bool
+Koine.Compiler.Emit.EmitterOptions.RealtimeBroadcastAll.init -> void
 Koine.Compiler.Emit.EmitterOptions.EmitSourceMaps.get -> bool
 Koine.Compiler.Emit.EmitterOptions.EmitSourceMaps.init -> void
-Koine.Compiler.Emit.EmitterOptions.EmitterOptions(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! NamespaceMap, string? InstantMode = null, string? Layout = null, bool EmitSourceMaps = false, bool ReferenceOnly = false, string? Layers = null, bool ApplicationMediatr = false, string? ApplicationMapping = null, int? RegexMatchTimeoutMs = null, string? RegexMode = null, string? ApplicationHandlerResult = null, string? ApplicationNotFound = null, bool ApplicationDispatchEvents = false, bool EmitArchTest = false) -> void
+Koine.Compiler.Emit.EmitterOptions.EmitterOptions(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! NamespaceMap, string? InstantMode = null, string? Layout = null, bool EmitSourceMaps = false, bool ReferenceOnly = false, string? Layers = null, bool ApplicationMediatr = false, string? ApplicationMapping = null, int? RegexMatchTimeoutMs = null, string? RegexMode = null, string? ApplicationHandlerResult = null, string? ApplicationNotFound = null, bool ApplicationDispatchEvents = false, bool EmitArchTest = false, bool RealtimeBroadcastAll = false) -> void
 Koine.Compiler.Emit.EmitterOptions.Layers.get -> string?
 Koine.Compiler.Emit.EmitterOptions.Layers.init -> void
 Koine.Compiler.Emit.EmitterOptions.ReferenceOnly.get -> bool
@@ -652,7 +654,7 @@ Koine.Compiler.Emit.EmittedFile.<Clone>$() -> Koine.Compiler.Emit.EmittedFile!
 Koine.Compiler.Emit.EmittedFile.Deconstruct(out string! RelativePath, out string! Contents, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.Emit.SourceMapSegment!>? SourceMap, out string? Kind) -> void
 Koine.Compiler.Emit.EmittedFile.Equals(Koine.Compiler.Emit.EmittedFile? other) -> bool
 Koine.Compiler.Emit.EmitterOptions.<Clone>$() -> Koine.Compiler.Emit.EmitterOptions!
-Koine.Compiler.Emit.EmitterOptions.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! NamespaceMap, out string? InstantMode, out string? Layout, out bool EmitSourceMaps, out bool ReferenceOnly, out string? Layers, out bool ApplicationMediatr, out string? ApplicationMapping, out int? RegexMatchTimeoutMs, out string? RegexMode, out string? ApplicationHandlerResult, out string? ApplicationNotFound, out bool ApplicationDispatchEvents, out bool EmitArchTest) -> void
+Koine.Compiler.Emit.EmitterOptions.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! NamespaceMap, out string? InstantMode, out string? Layout, out bool EmitSourceMaps, out bool ReferenceOnly, out string? Layers, out bool ApplicationMediatr, out string? ApplicationMapping, out int? RegexMatchTimeoutMs, out string? RegexMode, out string? ApplicationHandlerResult, out string? ApplicationNotFound, out bool ApplicationDispatchEvents, out bool EmitArchTest, out bool RealtimeBroadcastAll) -> void
 Koine.Compiler.Emit.EmitterOptions.Equals(Koine.Compiler.Emit.EmitterOptions? other) -> bool
 Koine.Compiler.Emit.Glossary.GlossaryEntry.<Clone>$() -> Koine.Compiler.Emit.Glossary.GlossaryEntry!
 Koine.Compiler.Emit.Glossary.GlossaryEntry.Deconstruct(out string! Id, out string! Name, out string! Kind, out string! Context, out string! QualifiedName, out string? Doc, out Koine.Compiler.Ast.SourceSpan NameSpan) -> void
@@ -2092,3 +2094,21 @@ static readonly Koine.Compiler.Extensions.KoineExtensionApi.MinVersion -> System
 Koine.Compiler.Extensions.KoineExtensionLoadContext
 Koine.Compiler.Extensions.KoineExtensionLoadContext.Dispose() -> void
 Koine.Compiler.Extensions.KoineExtensionLoadContext.KoineExtensionLoadContext(string! extensionFolder, string? mainAssemblyPath = null) -> void
+const Koine.Compiler.Extensions.AnalyzerContribution.SupportedAbi = 1 -> int
+Koine.Compiler.Extensions.AnalyzerContribution
+Koine.Compiler.Extensions.AnalyzerContribution.<Clone>$() -> Koine.Compiler.Extensions.AnalyzerContribution!
+Koine.Compiler.Extensions.AnalyzerContribution.Abi.get -> int
+Koine.Compiler.Extensions.AnalyzerContribution.Abi.init -> void
+Koine.Compiler.Extensions.AnalyzerContribution.AnalyzerContribution() -> void
+Koine.Compiler.Extensions.AnalyzerContribution.Equals(Koine.Compiler.Extensions.AnalyzerContribution? other) -> bool
+Koine.Compiler.Extensions.AnalyzerContribution.Id.get -> string!
+Koine.Compiler.Extensions.AnalyzerContribution.Id.init -> void
+Koine.Compiler.Extensions.AnalyzerContribution.Path.get -> string!
+Koine.Compiler.Extensions.AnalyzerContribution.Path.init -> void
+Koine.Compiler.Extensions.ExtensionContributions.Analyzers.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.AnalyzerContribution!>!
+Koine.Compiler.Extensions.ExtensionContributions.Analyzers.init -> void
+override Koine.Compiler.Extensions.AnalyzerContribution.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.AnalyzerContribution.GetHashCode() -> int
+override Koine.Compiler.Extensions.AnalyzerContribution.ToString() -> string!
+static Koine.Compiler.Extensions.AnalyzerContribution.operator !=(Koine.Compiler.Extensions.AnalyzerContribution? left, Koine.Compiler.Extensions.AnalyzerContribution? right) -> bool
+static Koine.Compiler.Extensions.AnalyzerContribution.operator ==(Koine.Compiler.Extensions.AnalyzerContribution? left, Koine.Compiler.Extensions.AnalyzerContribution? right) -> bool

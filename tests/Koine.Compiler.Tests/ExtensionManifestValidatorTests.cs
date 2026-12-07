@@ -126,13 +126,50 @@ public sealed class ExtensionManifestValidatorTests : IDisposable
     {
         ExtensionManifest m = ExtensionManifest.Parse("""
             {"id":"acme-dark","name":"A","version":"1.0.0","apiVersion":"0.1.0","description":"d","license":"MIT",
-             "contributes":{"analyzers":[{"id":"a"}]}}
+             "contributes":{"emitters":[{"id":"a"}]}}
             """);
 
         Diagnostic d = Validate(m).ShouldHaveSingleItem();
         d.Code.ShouldBe(DiagnosticCodes.ExtensionUnsupportedContribution);
-        d.Message.ShouldContain("'analyzers'");
+        d.Message.ShouldContain("'emitters'");
         d.Message.ShouldContain("reserved");
+    }
+
+    [Fact]
+    public void AnAnalyzerContributionIsNoLongerReserved()
+    {
+        File.WriteAllBytes(Path.Combine(_folder, "rules.wasm"), [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+        ExtensionManifest m = ExtensionManifest.Parse("""
+            {"id":"acme-dark","name":"A","version":"1.0.0","apiVersion":"0.1.0","description":"d","license":"MIT",
+             "contributes":{"analyzers":[{"id":"unique-names","path":"rules.wasm","abi":1}]}}
+            """);
+
+        m.Contributes.Analyzers.ShouldHaveSingleItem().Abi.ShouldBe(AnalyzerContribution.SupportedAbi);
+        Validate(m).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void AnAnalyzerIsHeldToTheAbiThePathAndTheIdRules()
+    {
+        File.WriteAllText(Path.Combine(_folder, "rules.txt"), "");
+        ExtensionManifest m = Manifest(new()
+        {
+            Analyzers =
+            [
+                new() { Id = "future", Path = "rules.wasm", Abi = 2 },
+                new() { Id = "Not-Kebab", Path = "rules.txt", Abi = 1 },
+                new() { Id = "escapes", Path = "../rules.wasm", Abi = 1 },
+                new() { Id = "future", Path = "rules.wasm", Abi = 1 },
+            ],
+        });
+
+        IReadOnlyList<Diagnostic> diags = Validate(m);
+        diags.ShouldContain(d => d.Code == DiagnosticCodes.ExtensionInvalidValue && d.Message.Contains("ABI 2"));
+        diags.ShouldContain(d => d.Code == DiagnosticCodes.ExtensionInvalidValue && d.Message.Contains("'rules.txt' must name a .wasm module"));
+        diags.ShouldContain(d => d.Code == DiagnosticCodes.ExtensionInvalidValue && d.Message.Contains("analyzers id 'Not-Kebab'"));
+        diags.ShouldContain(d => d.Code == DiagnosticCodes.ExtensionPathEscapes && d.Message.StartsWith("analyzers path '../rules.wasm'"));
+        diags.ShouldContain(d => d.Code == DiagnosticCodes.ExtensionPathMissing && d.Message.StartsWith("analyzers path 'rules.wasm'"));
+        diags.ShouldContain(d => d.Code == DiagnosticCodes.ExtensionDuplicateContribution && d.Message == "analyzers declares 'future' more than once.");
     }
 
     [Fact]
