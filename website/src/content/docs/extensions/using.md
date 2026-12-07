@@ -4,16 +4,19 @@ description: "Browse, install, enable, disable, update and uninstall Koine exten
 ---
 
 :::note
-This is **Stage 3** of Koine's extension system ([#1941](https://github.com/Atypical-Consulting/Koine/issues/1941)).
-It covers the local install path: Studio's gallery and the `koine ext` commands. A hosted registry
-index and a publishing pipeline are tracked separately. Until they land, the gallery browses the
-example extensions bundled with Studio, and the CLI installs from a folder or an archive on disk.
+This is **Stage 3** of Koine's extension system ([#1941](https://github.com/Atypical-Consulting/Koine/issues/1941),
+[#2237](https://github.com/Atypical-Consulting/Koine/issues/2237)). The gallery and `koine ext search`
+list the example extensions bundled with Studio and the extensions published to Koine's registry
+index. To publish your own, see [Publishing an extension](/Koine/extensions/publishing/).
 :::
 
 ## In Studio: Settings → Extensions
 
 Open **Settings → Extensions**, or run **Extensions…** from the ⌘K palette. The gallery lists every
-extension in the catalogue, with a search box that matches the id, the name and the description.
+extension in the catalogue, with a search box that matches the id, the name and the description. The
+catalogue is the bundled examples plus the published registry index. When the registry also lists a
+bundled extension, the registry's entry wins. If the registry cannot be reached, the gallery says so and
+keeps showing the bundled extensions. Fetching the index never installs anything.
 
 Select an extension to open its detail view. The view always shows the same things, in this order:
 
@@ -58,7 +61,9 @@ the CLI, re-run with `--yes`. A silent capability escalation would defeat the wh
 ## From the command line: `koine ext`
 
 ```bash
-koine ext search dark --from ./extensions/examples   # catalogue entries + the capabilities they declare
+koine ext search dark                                # registry entries + the capabilities they declare
+koine ext search dark --from ./extensions/examples   # the same, over a local folder of extensions
+koine ext install acme-dark                          # from the registry: downloaded, then SHA-256 checked
 koine ext install ./acme-dark                        # a folder
 koine ext install ./acme-dark.zip --sha256 <hex>     # an archive, refused unless the digest matches
 koine ext install --dev ./my-extension               # register a folder in place (authoring loop)
@@ -78,6 +83,13 @@ Every install runs the same validator as `koine ext validate` and CI. Archives (
 would land outside the extension's folder, absolute paths and links. A folder holding a symbolic link
 is refused too (see [Path containment](/Koine/extensions/path-containment/)). With `--sha256`, the
 archive is hashed before a single byte is extracted.
+
+`koine ext search` and `koine ext install <id>` read the registry index at
+`https://raw.githubusercontent.com/Atypical-Consulting/koine-extensions/main/index.json`. `--index <url>`
+or `KOINE_EXTENSION_INDEX` points them at another one. A registry install downloads the archive, capped
+at 128 MiB, only from the index's own https origin. It then installs it with the SHA-256 the index
+pins, so a tampered archive is refused before extraction and nothing is written under the extensions
+folder.
 
 ### The authoring loop
 
