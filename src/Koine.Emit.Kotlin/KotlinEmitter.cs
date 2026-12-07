@@ -30,6 +30,13 @@ public sealed partial class KotlinEmitter : IEmitter
     /// <summary>Creates a <see cref="KotlinEmitter"/> with the supplied options.</summary>
     internal KotlinEmitter(KotlinEmitterOptions options)
     {
+        // A non-positive match budget would bound nothing (issue #641): fail fast like the C# emitter.
+        if (options.RegexMatchTimeoutMs <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options), options.RegexMatchTimeoutMs, "RegexMatchTimeoutMs must be a positive integer (milliseconds).");
+        }
+
         _options = options;
     }
 
@@ -50,7 +57,7 @@ public sealed partial class KotlinEmitter : IEmitter
                 _options.PackageMap
                     .OrderBy(kv => kv.Key, StringComparer.Ordinal)
                     .Select(kv => kv.Key + "=" + kv.Value));
-            return string.Join("|", GetType().FullName, "base=" + _options.BasePackage, "packages=" + map);
+            return string.Join("|", GetType().FullName, "base=" + _options.BasePackage, "packages=" + map, "regexTimeout=" + _options.RegexMatchTimeoutMs);
         }
     }
 
@@ -136,6 +143,13 @@ public sealed partial class KotlinEmitter : IEmitter
         // Anti-corruption-layer translator seams (R14.2): one interface per ACL relation carrying a mapping
         // block, in the DOWNSTREAM context. Model-wide, since the relations live on the context map.
         EmitAclTranslators(emit, model, files);
+
+        // The timeout-bounded KoineRegex helper every `matches` guard calls (issue #2196), emitted only when
+        // some file uses it so a regex-free model's output stays byte-identical.
+        if (files.Any(f => f.Contents.Contains(KotlinRuntime.RegexCallPrefix, StringComparison.Ordinal)))
+        {
+            files.Add(new EmittedFile(KotlinRuntime.RegexFileName, KotlinRuntime.RegexSource(_options.RegexMatchTimeoutMs) + "\n"));
+        }
 
         return files;
     }

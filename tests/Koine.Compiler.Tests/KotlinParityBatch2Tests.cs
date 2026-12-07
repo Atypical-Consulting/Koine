@@ -77,4 +77,33 @@ public class KotlinParityBatch2Tests
 
         return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
+
+    internal const string RegexFixture = """
+        context Shop {
+          value Sku {
+            code: String
+            invariant code matches /^[A-Z]{3}$/ "bad sku"
+          }
+          value Evil {
+            raw: String
+            invariant raw matches /^(.*)(.*)(.*)(.*)(.*)(.*)x$/ "bad evil"
+          }
+        }
+        """;
+
+    [Fact]
+    public void Kotlin_regex_runtime_is_emitted_only_for_models_with_a_matches_guard_and_carries_the_budget()
+    {
+        var withRegex = new KoineCompiler().Compile(RegexFixture, new KotlinEmitter());
+        withRegex.Files.Single(f => f.RelativePath == "koine/runtime/KoineRegex.kt").Contents
+            .ShouldContain("const val DEFAULT_TIMEOUT_MS: Long = 1000L");
+
+        var configured = new KoineCompiler().Compile(
+            RegexFixture, new KotlinEmitterProvider().Create(new Koine.Compiler.Emit.EmitterOptions(new Dictionary<string, string>(), RegexMatchTimeoutMs: 250)));
+        configured.Files.Single(f => f.RelativePath == "koine/runtime/KoineRegex.kt").Contents
+            .ShouldContain("DEFAULT_TIMEOUT_MS: Long = 250L");
+
+        var without = new KoineCompiler().Compile("context Shop { value Money { amount: Decimal } }", new KotlinEmitter());
+        without.Files.ShouldNotContain(f => f.RelativePath.Contains("KoineRegex"));
+    }
 }

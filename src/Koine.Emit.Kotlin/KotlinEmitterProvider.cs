@@ -21,7 +21,8 @@ public sealed class KotlinEmitterProvider : IEmitterProvider
     /// </summary>
     private static KotlinEmitterOptions ToKotlinOptions(EmitterOptions options)
     {
-        if (options.NamespaceMap.Count == 0)
+        var timeout = options.RegexMatchTimeoutMs ?? KotlinEmitterOptions.DefaultRegexMatchTimeoutMs;
+        if (options.NamespaceMap.Count == 0 && timeout == KotlinEmitterOptions.DefaultRegexMatchTimeoutMs)
         {
             return KotlinEmitterOptions.Empty;
         }
@@ -32,6 +33,6 @@ public sealed class KotlinEmitterProvider : IEmitterProvider
             packageMap[context.ToLowerInvariant()] = package;
         }
 
-        return new KotlinEmitterOptions(KotlinEmitterOptions.DefaultBasePackage, packageMap);
+        return new KotlinEmitterOptions(KotlinEmitterOptions.DefaultBasePackage, packageMap, timeout);
     }
 }

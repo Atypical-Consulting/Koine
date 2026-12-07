@@ -910,7 +910,7 @@ internal sealed class KotlinExpressionTranslator
         // Unanchored find, matching the Java `.find()` / Rust `regex_is_match` / C# `Regex.IsMatch` semantics
         // — `Regex.containsMatchIn` is Kotlin's unanchored search (NOT `.matches()`, which is full-anchored),
         // so the Kotlin target stays semantically aligned with its siblings (cross-emitter parity).
-        sb.Append("Regex(\"").Append(EscapeKotlinString(m.Pattern)).Append("\").containsMatchIn(");
+        sb.Append(KotlinRuntime.RegexCallPrefix).Append('"').Append(EscapeKotlinString(m.Pattern)).Append("\", ");
         WriteTopLevel(m.Target, sb);
         sb.Append(')');
     }

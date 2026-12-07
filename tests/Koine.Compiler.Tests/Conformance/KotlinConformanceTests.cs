@@ -121,9 +121,9 @@ public class KotlinConformanceTests
     /// <c>Driver.kt</c> (its <c>main</c> prints one line per check), EXECUTES it on the JVM and returns stdout
     /// (issue #2218). Skipped without <c>kotlinc</c>/<c>java</c>.
     /// </summary>
-    private static string RunDriver(string koi, string driver)
+    private static string RunDriver(string koi, string driver, IEmitter? emitter = null)
     {
-        var result = new KoineCompiler().Compile(koi, new KotlinEmitter());
+        var result = new KoineCompiler().Compile(koi, emitter ?? new KotlinEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
         var files = result.Files.Append(new EmittedFile("Driver.kt", driver)).ToList();
@@ -232,6 +232,37 @@ public class KotlinConformanceTests
         output.ShouldContain("LARGE true true");
         output.ShouldContain("HUGE true false");
         output.ShouldContain("REJECTED order must be large");
+    }
+
+    /// <summary>
+    /// The regex match timeout (#2196): a benign <c>matches</c> guard still accepts and rejects normally, and a
+    /// catastrophic-backtracking pattern (a nested-quantifier pattern) is cut off at the configured budget with a contained
+    /// <c>RegexTimeoutException</c> rather than hanging.
+    /// </summary>
+    [Fact]
+    public void Emitted_kotlin_regex_guard_times_out_a_catastrophic_pattern()
+    {
+        IEmitter emitter = new KotlinEmitterProvider().Create(
+            new EmitterOptions(new Dictionary<string, string>(), RegexMatchTimeoutMs: 300));
+        string output = RunDriver(KotlinParityBatch2Tests.RegexFixture, """
+            import koine.generated.shop.*
+            import koine.runtime.DomainException
+            import koine.runtime.RegexTimeoutException
+
+            fun main() {
+                println("SKU ${Sku("ABC").code}")
+                try { Sku("abc") } catch (e: DomainException) { println("REJECTED ${e.message}") }
+                val started = System.nanoTime()
+                try { Evil("a".repeat(400)) } catch (e: RegexTimeoutException) { println("TIMEOUT ${e.timeoutMs}") }
+                val tookMs = (System.nanoTime() - started) / 1_000_000
+                println(if (tookMs < 5000) "BOUNDED" else "UNBOUNDED $tookMs")
+            }
+            """, emitter);
+
+        output.ShouldContain("SKU ABC");
+        output.ShouldContain("REJECTED bad sku");
+        output.ShouldContain("TIMEOUT 300");
+        output.ShouldContain("BOUNDED");
     }
 
     /// <summary>A representative model must emit Kotlin that <c>kotlinc</c> accepts (skipped if no toolchain).</summary>
