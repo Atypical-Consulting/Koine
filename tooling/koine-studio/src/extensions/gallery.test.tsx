@@ -39,7 +39,16 @@ beforeEach(() => localStorage.clear());
 
 describe('compatibility', () => {
   it('names the required API for an extension newer than this host', () => {
-    expect(compatibility(future, desktop)).toEqual({ status: 'incompatible', requiredApi: '0.2.0' });
+    expect(compatibility(future, desktop)).toEqual({ status: 'incompatible', requiredApi: '0.2.0', reason: 'newer' });
+  });
+
+  it('refuses an extension below the never-raised API floor, as the compiler does', () => {
+    const ancient = entry({ id: 'ancient', apiVersion: '0.0.9' });
+
+    expect(compatibility(ancient, desktop)).toEqual({ status: 'incompatible', requiredApi: '0.0.9', reason: 'older' });
+    render(<GalleryPage catalogue={[ancient]} host={desktop} />);
+    expect(screen.getByRole('note').textContent).toContain('older than the oldest');
+    expect(screen.queryByRole('button', { name: /install/i })).toBeNull();
   });
 
   it('marks an MCP-server extension unsupported where the host cannot run MCP', () => {

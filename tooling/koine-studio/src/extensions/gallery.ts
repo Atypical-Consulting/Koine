@@ -18,6 +18,10 @@ import {
 } from '@/extensions/capabilities';
 import type { ContributedSet, ExtensionContributionSet } from '@/extensions/contributions';
 
+/** The oldest extension API this Studio accepts — mirrors Koine.Compiler's KoineExtensionApi.MinVersion,
+ *  a floor that is never raised. */
+export const EXTENSION_API_MIN = '0.1.0';
+
 /** The newest extension API this Studio speaks — mirrors Koine.Compiler's KoineExtensionApi.MaxVersion. */
 export const EXTENSION_API_MAX = '0.1.0';
 
@@ -44,7 +48,7 @@ export interface HostSupport {
 /** Whether this host can install an entry, and if not, why. */
 export type Compatibility =
   | { status: 'installable' }
-  | { status: 'incompatible'; requiredApi: string }
+  | { status: 'incompatible'; requiredApi: string; reason: 'newer' | 'older' }
   | { status: 'unsupported'; kind: string };
 
 /** The contribution kinds an entry ships, in manifest order. */
@@ -66,11 +70,15 @@ export function compareVersions(a: string, b: string): number {
   return pre(a) - pre(b);
 }
 
-/** An extension targeting a newer API than this Studio speaks is incompatible; one shipping a kind the
- *  host cannot run (an MCP server where `canHostMcp` is false) is unsupported. Neither is installable. */
+/** An extension targeting an API outside `[EXTENSION_API_MIN, EXTENSION_API_MAX]` is incompatible — the
+ *  compiler's KoineExtensionApi.IsSupported range; one shipping a kind the host cannot run (an MCP server
+ *  where `canHostMcp` is false) is unsupported. Neither is installable. */
 export function compatibility(entry: GalleryEntry, host: HostSupport): Compatibility {
   if (compareVersions(entry.apiVersion, EXTENSION_API_MAX) > 0) {
-    return { status: 'incompatible', requiredApi: entry.apiVersion };
+    return { status: 'incompatible', requiredApi: entry.apiVersion, reason: 'newer' };
+  }
+  if (compareVersions(entry.apiVersion, EXTENSION_API_MIN) < 0) {
+    return { status: 'incompatible', requiredApi: entry.apiVersion, reason: 'older' };
   }
   if (!host.canHostMcp && kindsOf(entry).includes('mcpServers')) return { status: 'unsupported', kind: 'mcpServers' };
   return { status: 'installable' };
