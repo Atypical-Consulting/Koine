@@ -36,9 +36,11 @@ public sealed partial class KotlinEmitter
             return null;
         }
 
-        // An application package can carry a `domain` segment (a context named Domain, a remap through `….domain.…`):
+        // An application or infrastructure package can carry a `domain` segment (a context named Domain, a remap through `….domain.…`):
         // it is never a domain package, or the arch test would flag the layer's own package line.
-        var applicationPackages = model.Contexts.Select(c => ApplicationPackageFor(c.Name)).ToHashSet(StringComparer.Ordinal);
+        var applicationPackages = model.Contexts
+            .SelectMany(c => new[] { ApplicationPackageFor(c.Name), LayerPackageFor(c.Name, InfrastructureLayer) })
+            .ToHashSet(StringComparer.Ordinal);
         var domainPackages = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var file in files)
         {
