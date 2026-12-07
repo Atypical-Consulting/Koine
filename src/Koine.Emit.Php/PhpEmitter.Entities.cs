@@ -130,6 +130,14 @@ public sealed partial class PhpEmitter
             sb.Append(Indent).Append("public ").Append(typeName).Append(" $").Append(propName).Append(";\n");
         }
 
+        if (emit.VersionedRoots.Contains((contextName, entity.Name)))
+        {
+            // Optimistic-concurrency token of a `versioned` aggregate root (Python/C# parity): assigned by
+            // the persistence layer, so it is not a constructor argument and not part of identity equality.
+            sb.Append(Indent).Append("/** Optimistic-concurrency token, assigned by the persistence layer. */\n");
+            sb.Append(Indent).Append("public int $version = 0;\n");
+        }
+
         sb.Append('\n');
 
         // Constructor: accepts id + all stored fields, assigns properties, checks invariants.
@@ -156,6 +164,11 @@ public sealed partial class PhpEmitter
         // Identity equality: compares id only (the `self` parameter type guarantees the runtime type).
         sb.Append('\n');
         WriteEntityEquals(sb);
+
+        if (emit.VersionedRoots.Contains((contextName, entity.Name)))
+        {
+            WriteAssertVersion(sb, name);
+        }
 
         // checkInvariants() private helper — emitted when any command mutates state (so it can
         // re-check invariants after the transition, before recording events).
@@ -282,6 +295,24 @@ public sealed partial class PhpEmitter
             WriteInvariantGuard(sb, className, inv, translator);
         }
 
+        sb.Append(Indent).Append("}\n");
+    }
+
+    /// <summary>
+    /// The concurrency check of a <c>versioned</c> root: a repository's <c>update</c>/<c>remove</c> calls
+    /// <c>$aggregate-&gt;assertVersion($expected)</c> and a stale write throws the runtime
+    /// <c>ConcurrencyConflictException</c>.
+    /// </summary>
+    private static void WriteAssertVersion(StringBuilder sb, string className)
+    {
+        sb.Append('\n');
+        sb.Append(Indent).Append("/** Throws ConcurrencyConflictException when the stored version is not the expected one. */\n");
+        sb.Append(Indent).Append("public function assertVersion(int $expected): void\n");
+        sb.Append(Indent).Append("{\n");
+        sb.Append(Indent).Append(Indent).Append("if ($this->version !== $expected) {\n");
+        sb.Append(Indent).Append(Indent).Append(Indent).Append("throw new \\Koine\\Runtime\\ConcurrencyConflictException(\"")
+          .Append(className).Append("\", $expected, $this->version);\n");
+        sb.Append(Indent).Append(Indent).Append("}\n");
         sb.Append(Indent).Append("}\n");
     }
 

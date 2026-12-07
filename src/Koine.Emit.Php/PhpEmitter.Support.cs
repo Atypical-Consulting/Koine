@@ -21,7 +21,8 @@ public sealed partial class PhpEmitter
         ModelIndex Index,
         IReadOnlyDictionary<string, string> EnumMemberToType,
         IReadOnlyDictionary<string, OperatorNeedsAnalyzer.ValueObjectOperatorNeeds> OperatorNeeds,
-        IReadOnlySet<(string Context, string Name)> RootEntities);
+        IReadOnlySet<(string Context, string Name)> RootEntities,
+        IReadOnlySet<(string Context, string Name)> VersionedRoots);
 
     /// <summary>
     /// Short class name → every <c>(FQN, declaring context)</c> that name resolves to — e.g.
@@ -88,6 +89,12 @@ public sealed partial class PhpEmitter
     /// under <see cref="KindFolder.Entities"/> like any other entity, so root-ness is looked up here
     /// (rather than read off the folder) to stamp it with the <see cref="DddKind.Aggregate"/> kind.
     /// </summary>
+    /// <summary>The <c>(context, root name)</c> of every <c>versioned</c> aggregate (optimistic concurrency).</summary>
+    private static IReadOnlySet<(string Context, string Name)> BuildVersionedRootNames(KoineModel model) =>
+        model.Contexts
+            .SelectMany(ctx => ctx.AllTypeDecls().OfType<AggregateDecl>().Where(a => a.IsVersioned).Select(a => (ctx.Name, a.RootName)))
+            .ToHashSet();
+
     private static IReadOnlySet<(string Context, string Name)> BuildRootEntityNames(KoineModel model)
     {
         var roots = new HashSet<(string, string)>();
