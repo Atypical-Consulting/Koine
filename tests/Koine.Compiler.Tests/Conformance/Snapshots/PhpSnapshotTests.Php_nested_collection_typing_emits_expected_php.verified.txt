@@ -284,6 +284,13 @@ interface QueryHandler
     public function handle(mixed $query): mixed;
 }
 
+/**
+ * Marker for an aggregate root — the only entity a repository loads and saves.
+ */
+interface AggregateRoot
+{
+}
+
 // ==== composer.json ====
 {
     "name": "koine/generated",
@@ -320,7 +327,7 @@ use Koine\Grouping\ValueObjects\CustomerId;
 use Koine\Grouping\ValueObjects\OrderId;
 use Koine\Grouping\ValueObjects\OrderLine;
 
-class Order
+class Order implements \Koine\Runtime\AggregateRoot
 {
     public OrderId $id;
     public CustomerId $customer;

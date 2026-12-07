@@ -269,6 +269,7 @@ public class ResultHoistRuntimeTests
             require __DIR__ . '/src/Sales/ValueObjects/OrderId.php';
             require __DIR__ . '/src/Sales/Events/ClosedInternally.php';
             require __DIR__ . '/src/Sales/Events/Settled.php';
+            require __DIR__ . '/KoineRuntime.php';
             require __DIR__ . '/src/Sales/Entities/Order.php';
 
             for ($i = 0; $i < {{Iterations}}; $i++) {

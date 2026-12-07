@@ -284,6 +284,13 @@ interface QueryHandler
     public function handle(mixed $query): mixed;
 }
 
+/**
+ * Marker for an aggregate root — the only entity a repository loads and saves.
+ */
+interface AggregateRoot
+{
+}
+
 // ==== composer.json ====
 {
     "name": "koine/generated",
@@ -319,7 +326,7 @@ namespace Koine\Inventory\Entities;
 use Koine\Inventory\Enums\StockStatus;
 use Koine\Inventory\ValueObjects\ProductId;
 
-class Product
+class Product implements \Koine\Runtime\AggregateRoot
 {
     public ProductId $id;
     public string $name;

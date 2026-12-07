@@ -142,7 +142,8 @@ public sealed partial class PhpEmitter
         sb.Append('\n');
 
         // Constructor: accepts id + all stored fields, assigns properties, checks invariants.
-        WriteEntityConstructor(sb, name, idTypeName, fields, entity.Invariants, translator, typeMapper);
+        WriteEntityConstructor(sb, name, idTypeName, fields, entity.Invariants, translator, typeMapper,
+            factoryOnly: entity.Factories.Count > 0);
 
         // Derived (computed) members as public getter methods. Reconciled against the member's OWN
         // declared type (#1888) — the entity half of the same fix applied to a value object's derived
@@ -220,7 +221,8 @@ public sealed partial class PhpEmitter
         IReadOnlyList<Member> fields,
         IReadOnlyList<Invariant> invariants,
         PhpExpressionTranslator translator,
-        PhpTypeMapper typeMapper)
+        PhpTypeMapper typeMapper,
+        bool factoryOnly = false)
     {
         // Defaulted/optional fields move last so PHP never sees a required parameter after an optional
         // one (phpstan `parameter.requiredAfterOptional`). The non-defaulted `$id` parameter still
@@ -235,7 +237,9 @@ public sealed partial class PhpEmitter
             .ToList();
         WriteMethodDoc(sb, Indent, typeMapper, docParams, null, null, translator.Context);
 
-        sb.Append(Indent).Append("public function __construct(\n");
+        // A declared factory is the only way in (#2131): the constructor goes private so it cannot be
+        // bypassed, and `reconstitute()` is the explicit path for infrastructure (hydration).
+        sb.Append(Indent).Append(factoryOnly ? "private" : "public").Append(" function __construct(\n");
 
         // The identity parameter comes first (always required — no default).
         sb.Append(Indent).Append(Indent).Append(idTypeName).Append(" $id");
@@ -291,6 +295,45 @@ public sealed partial class PhpEmitter
         }
 
         sb.Append(Indent).Append("}\n");
+
+        if (factoryOnly)
+        {
+            sb.Append('\n');
+            sb.Append(Indent).Append("/**\n");
+            sb.Append(Indent).Append(" * Rebuilds an instance from stored state (infrastructure only; domain code uses a factory).\n");
+            foreach (Member m in ordered)
+            {
+                var pn = PhpNaming.EscapeIdentifier(PhpNaming.PropertyName(m.Name));
+                var dt = typeMapper.DocType(m.Type, translator.Context);
+                if (dt is not null)
+                {
+                    sb.Append(Indent).Append(" * @param ").Append(dt).Append(" $").Append(pn).Append('\n');
+                }
+            }
+
+            sb.Append(Indent).Append(" */\n");
+            sb.Append(Indent).Append("public static function reconstitute(\n");
+            sb.Append(Indent).Append(Indent).Append(idTypeName).Append(" $id");
+            foreach (Member m in ordered)
+            {
+                var pn = PhpNaming.EscapeIdentifier(PhpNaming.PropertyName(m.Name));
+                sb.Append(",\n").Append(Indent).Append(Indent).Append(typeMapper.Map(m.Type, translator.Context)).Append(" $").Append(pn);
+                if (m.Type.IsOptional)
+                {
+                    sb.Append(" = null");
+                }
+            }
+
+            sb.Append('\n').Append(Indent).Append("): self {\n");
+            sb.Append(Indent).Append(Indent).Append("return new self($id");
+            foreach (Member m in ordered)
+            {
+                sb.Append(", $").Append(PhpNaming.EscapeIdentifier(PhpNaming.PropertyName(m.Name)));
+            }
+
+            sb.Append(");\n");
+            sb.Append(Indent).Append("}\n");
+        }
     }
 
     // -------------------------------------------------------------------------

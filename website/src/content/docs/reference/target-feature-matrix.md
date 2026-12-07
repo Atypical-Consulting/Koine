@@ -31,7 +31,7 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
 | **TypeScript** | 32 | 7 | 0 | 6 | 0 | 71% |
 | **Python** | 32 | 6 | 0 | 7 | 0 | 71% |
-| **PHP** | 27 | 9 | 0 | 9 | 0 | 60% |
+| **PHP** | 28 | 8 | 0 | 9 | 0 | 62% |
 | **Rust** | 17 | 12 | 0 | 16 | 0 | 38% |
 | **Java** | 27 | 11 | 0 | 7 | 0 | 60% |
 | **Kotlin** | 13 | 14 | 8 | 10 | 0 | 29% |
@@ -57,7 +57,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T13](#ev-t13) | Commands (`requires`, `->`, `result`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T14](#ev-t14) | Domain events + `emit` | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2181](https://github.com/Atypical-Consulting/Koine/issues/2181) | 🟡 [#2201](https://github.com/Atypical-Consulting/Koine/issues/2201) |
 | [T15](#ev-t15) | State machines (transition guards) | ✅ | ❌ [#2103](https://github.com/Atypical-Consulting/Koine/issues/2103) | ✅ | ❌ [#2130](https://github.com/Atypical-Consulting/Koine/issues/2130) | ❌ [#2152](https://github.com/Atypical-Consulting/Koine/issues/2152) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
-| [T16](#ev-t16) | Factories (factory-only construction) | ✅ | ✅ | ✅ | 🟡 [#2131](https://github.com/Atypical-Consulting/Koine/issues/2131) | 🟡 [#2153](https://github.com/Atypical-Consulting/Koine/issues/2153) | 🟡 [#2182](https://github.com/Atypical-Consulting/Koine/issues/2182) | 🟡 [#2202](https://github.com/Atypical-Consulting/Koine/issues/2202) |
+| [T16](#ev-t16) | Factories (factory-only construction) | ✅ | ✅ | ✅ | ✅ | 🟡 [#2153](https://github.com/Atypical-Consulting/Koine/issues/2153) | 🟡 [#2182](https://github.com/Atypical-Consulting/Koine/issues/2182) | 🟡 [#2202](https://github.com/Atypical-Consulting/Koine/issues/2202) |
 | [T17](#ev-t17) | Specifications | ✅ | 🟡 [#2104](https://github.com/Atypical-Consulting/Koine/issues/2104) | ❌ [#2113](https://github.com/Atypical-Consulting/Koine/issues/2113) | 🟡 [#2132](https://github.com/Atypical-Consulting/Koine/issues/2132) | ❌ [#2154](https://github.com/Atypical-Consulting/Koine/issues/2154) | ❌ [#2183](https://github.com/Atypical-Consulting/Koine/issues/2183) | ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203) |
 | [T18](#ev-t18) | Domain services (pure + seam) | ✅ | ✅ | 🟡 [#2114](https://github.com/Atypical-Consulting/Koine/issues/2114) | ✅ | ❌ [#2155](https://github.com/Atypical-Consulting/Koine/issues/2155) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [T19](#ev-t19) | Expressions core (arithmetic, strings, `if`, `now`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -299,7 +299,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **C#**: `CSharpEmitter.cs :: WriteFactory, WritePersistenceConstructor`; proven by `R8FactoryTests` (all-args ctor becomes private).
 - **TypeScript** ✅: static factory + private ctor.
 - **Python** ✅: `@classmethod` factory (Python has no private constructors).
-- **PHP** 🟡 [#2131](https://github.com/Atypical-Consulting/Koine/issues/2131): factory OK, but `__construct` stays public, so the factory can be bypassed.
+- **PHP** ✅: an entity with a `create` factory gets a private constructor plus a `reconstitute()` static for infrastructure; PhpParityBatch1Tests.
 - **Rust** 🟡 [#2153](https://github.com/Atypical-Consulting/Koine/issues/2153): factory OK, but `pub fn new` stays public next to the factory.
 - **Java** 🟡 [#2182](https://github.com/Atypical-Consulting/Koine/issues/2182): factory OK, but the entity constructor stays `public` (JavaEmitter.Entities.cs WriteEntityConstructor).
 - **Kotlin** 🟡 [#2202](https://github.com/Atypical-Consulting/Koine/issues/2202): companion factory OK, but the primary constructor stays public.

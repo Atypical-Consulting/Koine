@@ -284,6 +284,13 @@ interface QueryHandler
     public function handle(mixed $query): mixed;
 }
 
+/**
+ * Marker for an aggregate root — the only entity a repository loads and saves.
+ */
+interface AggregateRoot
+{
+}
+
 // ==== composer.json ====
 {
     "name": "koine/generated",
@@ -323,7 +330,7 @@ use Koine\Sales\ValueObjects\CustomerId;
 use Koine\Sales\ValueObjects\OrderId;
 use Koine\Sales\ValueObjects\OrderLine;
 
-class Order
+class Order implements \Koine\Runtime\AggregateRoot
 {
     public OrderId $id;
     public CustomerId $customer;
@@ -332,7 +339,7 @@ class Order
     public OrderStatus $status;
 
     /** @param list<OrderLine> $lines */
-    public function __construct(
+    private function __construct(
         OrderId $id,
         CustomerId $customer,
         array $lines,
@@ -345,6 +352,19 @@ class Order
         if (count($lines) === 0) {
             throw new \Koine\Runtime\DomainInvariantViolationException("Order", 'an order must have at least one line');
         }
+    }
+
+    /**
+     * Rebuilds an instance from stored state (infrastructure only; domain code uses a factory).
+     * @param list<OrderLine> $lines
+     */
+    public static function reconstitute(
+        OrderId $id,
+        CustomerId $customer,
+        array $lines,
+        OrderStatus $status
+    ): self {
+        return new self($id, $customer, $lines, $status);
     }
 
     public function equals(self $other): bool

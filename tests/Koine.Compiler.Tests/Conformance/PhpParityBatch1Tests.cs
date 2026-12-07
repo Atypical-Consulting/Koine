@@ -85,4 +85,31 @@ public class PhpParityBatch1Tests
             """);
         TypeChecks(files);
     }
+
+    // #2131
+    [Fact]
+    public async Task Entity_with_a_factory_has_a_private_constructor_and_a_reconstitute_path()
+    {
+        var files = Emit("""
+            context Shop {
+              aggregate Order root Order {
+                entity Order identified by OrderId {
+                  note: String
+                  create open(note: String) { }
+                }
+              }
+            }
+            """);
+        var text = Render(files);
+        text.ShouldContain("private function __construct(");
+        text.ShouldContain("public static function reconstitute(");
+        await Snapshot.Match(text, "Snapshots");
+        RunDriver(files, """
+            $id = new Koine\Shop\ValueObjects\OrderId('x');
+            try { new Koine\Shop\Entities\Order($id, 'n'); fwrite(STDERR, "ctor is public\n"); exit(1); } catch (Error $e) { }
+            $o = Koine\Shop\Entities\Order::reconstitute($id, 'n');
+            if ($o->note !== 'n') { fwrite(STDERR, "reconstitute failed\n"); exit(1); }
+            """);
+        TypeChecks(files);
+    }
 }
