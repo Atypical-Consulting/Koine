@@ -29,7 +29,7 @@ namespace Koine.Compiler.Extensions;
 public sealed class KoineExtensionLoadContext : AssemblyLoadContext, IDisposable
 {
     private const string PluginLoadingIsTrimUnsafe =
-        "Loads external, user-supplied plugin assemblies named in koine.config. This is a CLI/MCP " +
+        "Loads external, user-supplied plugin assemblies named in koine.config. This is a CLI and MCP " +
         "filesystem feature; the only trimmed build (the browser-wasm publish) does no plugin loading, " +
         "and external plugin assemblies are never part of a trimmed bundle.";
 
@@ -84,8 +84,11 @@ public sealed class KoineExtensionLoadContext : AssemblyLoadContext, IDisposable
         string? path = _resolver?.ResolveAssemblyToPath(assemblyName);
         if (path is null)
         {
-            string candidate = Path.Combine(_folder, name + ".dll");
-            path = File.Exists(candidate) ? candidate : null;
+            // The name comes from the plugin's own metadata, so it goes through the containment
+            // primitive: a dependency is only ever probed inside the extension folder.
+            path = ContainedPath.TryResolve(_folder, name + ".dll", out string candidate, out _) && File.Exists(candidate)
+                ? candidate
+                : null;
         }
 
         return path is null ? null : LoadFromAssemblyPath(path);
