@@ -643,12 +643,14 @@ public class ScenarioSandboxTests
     // ------------------------------------------------------------------------
 
     [Theory]
-    [InlineData(true, true, "MappedNamespace")]
-    [InlineData(true, false, "MappedNamespace")]
-    [InlineData(false, true, "UnmappedNamespace")]
-    [InlineData(false, false, "None")]
-    public void The_uid_map_less_namespace_is_chosen_only_when_the_mapped_one_is_refused(
-        bool mapped, bool unmapped, string expected)
+    [InlineData(true, true, true, "MappedNamespace")]
+    [InlineData(true, false, false, "MappedNamespace")]
+    [InlineData(false, true, true, "UnmappedNamespace")]
+    [InlineData(false, true, false, "UnmappedNamespace")]
+    [InlineData(false, false, true, "Landlock")]
+    [InlineData(false, false, false, "None")]
+    public void Each_network_mechanism_is_chosen_only_when_every_one_before_it_is_refused(
+        bool mapped, bool unmapped, bool landlock, string expected)
     {
         int fallbackProbes = 0;
 
@@ -658,7 +660,8 @@ public class ScenarioSandboxTests
             {
                 fallbackProbes++;
                 return unmapped;
-            });
+            },
+            landlock);
 
         chosen.ToString().ShouldBe(expected);
 
@@ -682,6 +685,44 @@ public class ScenarioSandboxTests
         degradations.ShouldBeEmpty("the fallback IS network confinement — reporting it missing would be a lie");
         file.ShouldBe("/usr/bin/unshare");
         args.ShouldBe(["--user", "--net", "koine", "scenario-exec"]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_linux_plan_without_a_namespace_denies_the_network_through_the_one_Landlock_launcher(
+        bool restrictFilesystem)
+    {
+        var options = ScenarioSandboxOptions.Default with { RestrictFilesystem = restrictFilesystem, CpuLimit = null };
+        string file = "koine";
+        List<string> args = ["scenario-exec"];
+        var degradations = new List<string>();
+
+        ScenarioSandbox.PlanLinux(
+            ref file, args, "/run", options, degradations, (FileName: "/opt/koine", Arguments: ["sandbox-landlock"]),
+            ScenarioSandbox.LinuxNetworkDenial.Landlock, unshare: null);
+
+        degradations.ShouldBeEmpty();
+        file.ShouldBe("/opt/koine");
+        args.ShouldBe(restrictFilesystem
+            ? ["sandbox-landlock", "--run", "/run", ScenarioSandbox.LandlockDenyNetworkOption, "--", "koine", "scenario-exec"]
+            : ["sandbox-landlock", ScenarioSandbox.LandlockDenyNetworkOption, "--", "koine", "scenario-exec"]);
+    }
+
+    [Fact]
+    public void A_linux_plan_that_does_not_deny_the_network_never_asks_Landlock_for_network_rules()
+    {
+        var options = ScenarioSandboxOptions.Default with { DenyNetwork = false, CpuLimit = null };
+        string file = "koine";
+        List<string> args = ["scenario-exec"];
+        var degradations = new List<string>();
+
+        ScenarioSandbox.PlanLinux(
+            ref file, args, "/run", options, degradations, (FileName: "/opt/koine", Arguments: ["sandbox-landlock"]),
+            ScenarioSandbox.LinuxNetworkDenial.Landlock, unshare: null);
+
+        degradations.ShouldBeEmpty();
+        args.ShouldBe(["sandbox-landlock", "--run", "/run", "--", "koine", "scenario-exec"]);
     }
 
     [Fact]
@@ -850,6 +891,50 @@ public class ScenarioSandboxTests
     }
 
     [Fact]
+    public void The_Landlock_launcher_denies_TCP_through_its_network_rules()
+    {
+        var (launcher, arguments) = RequireLandlockLauncher();
+        // IsLinux is already guaranteed by RequireLandlockLauncher; restated for the platform analyzer.
+        if (!OperatingSystem.IsLinux() || LinuxLandlock.AbiVersion < LinuxLandlock.NetworkAbi)
+        {
+            Assert.Skip("This kernel's Landlock ABI has no network rules (needs v4, Linux 6.7+).");
+            return;
+        }
+
+        if (!File.Exists(BashPath))
+        {
+            Assert.Skip("The network probe needs " + BashPath + ".");
+            return;
+        }
+
+        // A listener this test owns, so "denied" cannot be confused with "nothing was listening".
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        string probe = WriteStub(
+            "network=allowed\n"
+            + "if ! (exec 3<>/dev/tcp/127.0.0.1/" + port.ToString(CultureInfo.InvariantCulture)
+            + ") 2>/dev/null; then network=denied; fi\n"
+            + "printf 'network=%s' \"$network\"\n",
+            BashPath);
+
+        try
+        {
+            // The control FIRST: unconfined, the same probe connects.
+            Capture(probe, []).ShouldBe("network=allowed");
+
+            // Network rules alone (no --run): the filesystem is left alone, TCP is not.
+            Capture(launcher, [.. arguments, ScenarioSandbox.LandlockDenyNetworkOption, "--", probe])
+                .ShouldBe("network=denied");
+        }
+        finally
+        {
+            Forget(probe);
+            listener.Stop();
+        }
+    }
+
+    [Fact]
     public void The_Landlock_launcher_refuses_to_run_the_command_when_it_cannot_confine()
     {
         var (launcher, arguments) = RequireLandlockLauncher();
@@ -918,9 +1003,10 @@ public class ScenarioSandboxTests
             launcher.ShouldBeLessThan(command, "the launcher execs INTO the real command");
             argv[argv.ToList().IndexOf("--run") + 1].ShouldBe(runDirectory);
 
-            if (ScenarioSandbox.NetworkConfinementAvailable)
+            if (ScenarioSandbox.NetworkConfinementAvailable && !argv.Contains(ScenarioSandbox.LandlockDenyNetworkOption))
             {
                 // Either namespace shape (#1787) ends in `--net`; the uid map is not what is being ordered.
+                // (Where no namespace can be made, the network rides in the launcher's own ruleset instead.)
                 int unshare = argv.ToList().IndexOf("--net");
                 unshare.ShouldBeGreaterThan(-1, string.Join(' ', argv));
                 unshare.ShouldBeLessThan(launcher,

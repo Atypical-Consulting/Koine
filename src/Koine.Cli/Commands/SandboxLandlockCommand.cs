@@ -36,6 +36,11 @@ internal sealed class SandboxLandlockCommand : Command<SandboxLandlockCommand.Se
     {
         [CommandOption("--run <DIRECTORY>")]
         public string? RunDirectory { get; init; }
+
+        /// <summary>Also forbid every TCP bind and connect (Landlock ABI v4+, issue #1787) — the network
+        /// denial for a Linux host where no namespace can be created.</summary>
+        [CommandOption(ScenarioSandbox.LandlockDenyNetworkOption)]
+        public bool DenyNetwork { get; init; }
     }
 
     public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
@@ -45,9 +50,12 @@ internal sealed class SandboxLandlockCommand : Command<SandboxLandlockCommand.Se
             return Fail("The Landlock launcher is a Linux mechanism; this platform has no ruleset to install.");
         }
 
-        if (settings.RunDirectory is not { Length: > 0 } runDirectory || !Directory.Exists(runDirectory))
+        // --run is optional only when the network is what is being confined; given, it must exist.
+        string? runDirectory = settings.RunDirectory is { Length: > 0 } run ? run : null;
+        if (runDirectory is null ? !settings.DenyNetwork : !Directory.Exists(runDirectory))
         {
-            return Fail("--run must name an existing directory; the confinement has nowhere to allow writes.");
+            return Fail("--run must name an existing directory (or " + ScenarioSandbox.LandlockDenyNetworkOption
+                + " must be given); the confinement has nothing to enforce.");
         }
 
         IReadOnlyList<string> command = context.Remaining.Raw;
@@ -56,7 +64,7 @@ internal sealed class SandboxLandlockCommand : Command<SandboxLandlockCommand.Se
             return Fail("No command was given after `--`; the launcher has nothing to exec into.");
         }
 
-        if (!LinuxLandlock.TryRestrict(runDirectory, out string? failure))
+        if (!LinuxLandlock.TryRestrict(runDirectory, settings.DenyNetwork, out string? failure))
         {
             // Deliberately NOT falling through to the exec: see the class remarks.
             return Fail("The Landlock ruleset was not installed (" + failure
