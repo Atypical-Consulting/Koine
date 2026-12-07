@@ -32,10 +32,8 @@ public class PhpParityBatch1Tests
     private static void TypeChecks(IEnumerable<EmittedFile> files)
     {
         var lint = TestSupport.SyntaxCheckPhp(files);
-        if (lint.ToolchainAvailable)
-        {
-            lint.Ok.ShouldBeTrue(string.Join("\n", lint.Errors));
-        }
+        TestSupport.RequireOrSkip(lint.ToolchainAvailable, "No PHP interpreter available; syntax check not run.");
+        lint.Ok.ShouldBeTrue(string.Join("\n", lint.Errors));
 
         var check = TestSupport.TypeCheckPhp(files);
         TestSupport.RequireOrSkip(check.ToolchainAvailable, NoToolchainNotice);
