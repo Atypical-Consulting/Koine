@@ -442,7 +442,7 @@ describe('createCollabSession — compaction (#1806)', () => {
     }
   }
 
-  function compactingPair(hostMs = 5, guestMs = 0) {
+  function compactingPair(hostMs = 5, guestMs = 0, resyncIntervalMs?: number) {
     const broker = createInMemoryCollabBroker();
     const host = { editor: editor(BASE), transport: broker.createTransport() };
     const guest = { editor: editor('scratch\n'), transport: broker.createTransport() };
@@ -454,6 +454,7 @@ describe('createCollabSession — compaction (#1806)', () => {
       editor: host.editor,
       compactionIntervalMs: hostMs,
       needsCompaction: TIGHT,
+      resyncIntervalMs,
     });
     const guestSession = createCollabSession({
       transport: guest.transport,
@@ -461,9 +462,10 @@ describe('createCollabSession — compaction (#1806)', () => {
       editor: guest.editor,
       compactionIntervalMs: guestMs,
       needsCompaction: TIGHT,
+      resyncIntervalMs,
     });
     sessions.push(hostSession, guestSession);
-    return { host, guest, hostSession, guestSession, hostSpy, guestSpy };
+    return { broker, host, guest, hostSession, guestSession, hostSpy, guestSpy };
   }
 
   async function live(p: ReturnType<typeof compactingPair>) {
@@ -523,8 +525,134 @@ describe('createCollabSession — compaction (#1806)', () => {
     expect(text(p.host.editor)).toContain('TYPED-IN-WINDOW ');
   });
 
-  it('a peer that missed the restart re-hydrates on reconnect instead of diffing against a replica that never saw it', async () => {
+  /** Hold a transport's ordinary updates back (they are "on the wire"), to release them later in order. */
+  function holdUpdates(transport: CollabTransport) {
+    const orig = transport.send.bind(transport);
+    const held: Uint8Array[] = [];
+    transport.send = (update) => {
+      held.push(update);
+      return Promise.resolve();
+    };
+    return async () => {
+      transport.send = orig;
+      for (const update of held.splice(0)) await orig(update);
+    };
+  }
+
+  it('does not duplicate a third party\'s in-window edit that reached a peer before the restart (#2030)', async () => {
     const p = compactingPair();
+    await live(p);
+    const linus = editor('scratch\n');
+    const linusSession = createCollabSession({
+      transport: p.broker.createTransport(),
+      identity: LINUS,
+      editor: linus,
+      compactionIntervalMs: 0,
+    });
+    sessions.push(linusSession);
+    await linusSession.join(p.hostSession.getState().token ?? '');
+    expect(text(linus)).toBe(BASE);
+    p.hostSpy.hold = true; // the restart is on the wire to both peers
+
+    churn(p.host.editor, 70);
+    await sleep(40);
+    expect(p.hostSpy.held.length).toBeGreaterThan(0);
+    // Linus types in the window: it reaches Grace (same old replica) but is stale at the authority.
+    linus.view.dispatch({ changes: { from: 0, insert: 'LINUS-EDIT ' } });
+    expect(text(p.guest.editor)).toContain('LINUS-EDIT ');
+
+    p.hostSpy.hold = false;
+    await p.hostSpy.deliver(p.hostSpy.held[0]);
+
+    const count = (s: string) => s.split('LINUS-EDIT ').length - 1;
+    expect(count(text(p.host.editor))).toBe(1);
+    expect(text(p.guest.editor)).toBe(text(p.host.editor));
+    expect(text(linus)).toBe(text(p.host.editor));
+  });
+
+  it('a peer that is behind the authority replays its own deletions too, and keeps what it had not received (#2030)', async () => {
+    const p = compactingPair();
+    await live(p);
+    p.hostSpy.hold = true;
+    const releaseHostUpdates = holdUpdates(p.host.transport); // Grace falls behind the authority
+
+    p.host.editor.view.dispatch({ changes: { from: 0, insert: 'HOST-EDIT ' } });
+    churn(p.host.editor, 70);
+    await sleep(40);
+    expect(p.hostSpy.held.length).toBeGreaterThan(0);
+    expect(text(p.guest.editor)).not.toContain('HOST-EDIT ');
+    // Grace deletes "Sales " from the first line — an edit the old insert-only replay would have lost.
+    expect(text(p.guest.editor).slice(8, 14)).toBe('Sales ');
+    p.guest.editor.view.dispatch({ changes: { from: 8, to: 14 } });
+
+    p.hostSpy.hold = false;
+    await p.hostSpy.deliver(p.hostSpy.held[0]);
+    await releaseHostUpdates();
+
+    expect(text(p.host.editor).startsWith('HOST-EDIT context { aggregate Order')).toBe(true);
+    expect(text(p.guest.editor)).toBe(text(p.host.editor));
+  });
+
+  it('throttles the authority\'s restart re-sends to a peer typing on the retired replica (#2030)', async () => {
+    const p = compactingPair();
+    await live(p);
+    p.hostSpy.hold = true;
+
+    churn(p.host.editor, 70);
+    await sleep(40);
+    expect(p.hostSpy.sent).toBe(1); // the compaction itself
+    for (let i = 0; i < 20; i++) p.guest.editor.view.dispatch({ changes: { from: 0, insert: 'x' } });
+
+    // Twenty stale updates, one re-send — not a storm fanned out to every peer.
+    expect(p.hostSpy.sent).toBe(2);
+    p.hostSpy.hold = false;
+    await p.hostSpy.deliver(p.hostSpy.held[1]);
+    expect(text(p.guest.editor)).toBe(text(p.host.editor));
+    expect(text(p.host.editor).startsWith('x'.repeat(20))).toBe(true);
+  });
+
+  it('bounds the queue of updates that overtook a missed restart, and asks for the restart again (#2030)', async () => {
+    const p = compactingPair();
+    await live(p);
+    p.hostSpy.hold = true; // the guest never receives the compaction's restart
+
+    churn(p.host.editor, 70);
+    await sleep(40);
+    expect(p.hostSpy.sent).toBe(1);
+    // 300 updates on the new replica reach the guest ahead of a restart it never got.
+    for (let i = 0; i < 300; i++) p.host.editor.view.dispatch({ changes: { from: 0, insert: 'h' } });
+
+    // The guest never typed, so this re-send can only be its resync request — sent once, not per update.
+    expect(p.hostSpy.sent).toBe(2);
+    p.hostSpy.hold = false;
+    // The worst order: the ORIGINAL restart lands first (its snapshot predates the dropped updates), then
+    // the re-send, which carries the authority's current replica — so the dropped updates are not lost.
+    await p.hostSpy.deliver(p.hostSpy.held[0]);
+    await p.hostSpy.deliver(p.hostSpy.held[1]);
+    expect(text(p.guest.editor)).toBe(text(p.host.editor));
+    expect(text(p.host.editor).startsWith('h'.repeat(300))).toBe(true);
+  });
+
+  it('a quiet peer that missed the restart asks for it again after one interval (#2030)', async () => {
+    const p = compactingPair(5, 0, 20);
+    await live(p);
+    p.hostSpy.hold = true;
+
+    churn(p.host.editor, 70);
+    await sleep(40);
+    const sentAfterCompaction = p.hostSpy.sent;
+    p.host.editor.view.dispatch({ changes: { from: 0, insert: 'NEW ' } }); // queued: a generation ahead
+    await sleep(60);
+
+    expect(p.hostSpy.sent).toBe(sentAfterCompaction + 1);
+    p.hostSpy.hold = false;
+    await p.hostSpy.deliver(p.hostSpy.held[p.hostSpy.held.length - 1]);
+    expect(text(p.guest.editor)).toBe(text(p.host.editor));
+    expect(text(p.host.editor).startsWith('NEW ')).toBe(true);
+  });
+
+  it('a peer that missed the restart re-hydrates on reconnect instead of diffing against a replica that never saw it', async () => {
+    const p = compactingPair(5, 0, 20);
     await live(p);
     p.hostSpy.hold = true; // the guest never receives the restart frame
 
@@ -534,7 +662,7 @@ describe('createCollabSession — compaction (#1806)', () => {
     p.hostSpy.hold = false;
 
     await p.guestSession.reconnect();
-    await Promise.resolve();
+    await sleep(40); // the re-send it triggers is throttled behind the one the guest never got
 
     expect(text(p.guest.editor)).toContain('OFFLINE-EDIT ');
     expect(text(p.host.editor)).toBe(text(p.guest.editor));

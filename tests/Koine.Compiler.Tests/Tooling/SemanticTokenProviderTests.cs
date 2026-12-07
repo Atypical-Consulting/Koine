@@ -122,6 +122,34 @@ public class SemanticTokenProviderTests
         tokens.ShouldContain(t => t.Length == "base".Length && t.Type == SemanticTokenType.Parameter);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Same_named_type_is_coloured_by_its_own_enclosing_context_in_either_order(bool enumFirst)
+    {
+        const string enumCtx = "context A {\n  enum Phase { Open, Closed }\n  value Holder { p: Phase }\n}\n";
+        const string valueCtx = "context B {\n  value Phase { n: Int }\n  value Other { p: Phase }\n}\n";
+        var src = enumFirst ? enumCtx + valueCtx : valueCtx + enumCtx;
+        var lines = src.Split('\n');
+        var enumBit = 1 << (int)SemanticTokenModifier.Enumeration;
+        var valueBit = 1 << (int)SemanticTokenModifier.ValueObject;
+
+        foreach (var tok in Tokenize(src).Where(t => t.Length == 5 && lines[t.Line].Substring(t.StartChar, 5) == "Phase"))
+        {
+            var ctx = lines.Take(tok.Line + 1).Last(l => l.StartsWith("context ")).Substring(8, 1);
+            if (ctx == "A")
+            {
+                tok.Type.ShouldBe(SemanticTokenType.Enum);
+                (tok.Modifiers & enumBit).ShouldNotBe(0);
+            }
+            else
+            {
+                tok.Type.ShouldBe(SemanticTokenType.Type);
+                (tok.Modifiers & valueBit).ShouldNotBe(0);
+            }
+        }
+    }
+
     [Fact]
     public void Tokens_are_sorted_by_position()
     {

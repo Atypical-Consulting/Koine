@@ -145,7 +145,9 @@ public sealed partial class JavaEmitter
     {
         if (arg is not null)
         {
-            return translator.Translate(arg);
+            // The validator lets an Int literal ride a Decimal field (#1891): widen it like every sibling site.
+            return ReconcileAgainstDeclared(
+                InferReconcilableValueType(translator, arg), type, translator.Translate(arg));
         }
 
         return type.Name switch

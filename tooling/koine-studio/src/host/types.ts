@@ -235,8 +235,8 @@ export interface CollabTransport {
    * update channel, so a restart can never be mistaken for an ordinary update (or vice versa); the broker
    * fans it out to every participant except the sender (and drops it unless the sender is the document
    * authority) and, exactly like updates, treats it as OPAQUE
-   * bytes. Optional: a transport that omits it (today the desktop sidecar, until its broker learns the
-   * frame) simply never compacts. The Rust broker must match `collab.test.ts`'s reference behaviour.
+   * bytes. Optional: a transport that omits it simply never compacts (the desktop sidecar carries it as
+   * `collab_send_restart` / `collab://restart` since #2030). The Rust broker must match `collab.test.ts`'s reference behaviour.
    */
   sendRestart?(frame: Uint8Array): Promise<void>;
   /** Register the handler for an inbound restart frame. Call before `start`. Optional with `sendRestart`. */
@@ -783,16 +783,29 @@ export interface Platform {
   /** Create a (possibly nested) directory at `relPath` under the folder; returns its folder token. */
   createFolder(folderToken: string, relPath: string): Promise<string>;
 
-  /** Rename a file or directory in place to `newName`; returns the new token. */
-  renameEntry(token: string, newName: string): Promise<string>;
+  /**
+   * Rename a file or directory in place to `newName`; returns the new token. `folderToken` is the
+   * opened folder that owns `token` — the desktop host refuses a token that is not inside it (#1957).
+   */
+  renameEntry(folderToken: string, token: string, newName: string): Promise<string>;
 
-  /** Delete a file, or a directory and everything under it. */
-  deleteEntry(token: string): Promise<void>;
+  /**
+   * Delete a file, or a directory and everything under it. `folderToken` is the opened folder that
+   * owns `token` — the desktop host refuses a token that is not inside it (#1957).
+   */
+  deleteEntry(folderToken: string, token: string): Promise<void>;
 
   /**
    * Move (or, when `copy` is true, duplicate) the entry to `newRelPath` under `destFolderToken`.
-   * Returns the new token. On the browser this is implemented as create-at-destination + copy +
+   * Returns the new token. `srcFolderToken` is the opened folder that owns `token` — the desktop host
+   * refuses a token that is not inside it (#1957), or a destination inside the source (#1958). On the browser this is implemented as create-at-destination + copy +
    * (unless `copy`) delete-source, since the File System Access API has no atomic rename/move.
    */
-  moveEntry(token: string, destFolderToken: string, newRelPath: string, copy?: boolean): Promise<string>;
+  moveEntry(
+    srcFolderToken: string,
+    token: string,
+    destFolderToken: string,
+    newRelPath: string,
+    copy?: boolean,
+  ): Promise<string>;
 }

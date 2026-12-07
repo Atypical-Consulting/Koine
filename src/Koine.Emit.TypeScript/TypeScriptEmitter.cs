@@ -447,7 +447,7 @@ public sealed partial class TypeScriptEmitter : IEmitter
                 for (var j = 0; j < sig.Count && j < member.Args.Count; j++)
                 {
                     sb.Append(", ").Append(TypeScriptNaming.ToCamelCase(sig[j].Name)).Append(": ")
-                      .Append(translator.Translate(member.Args[j]));
+                      .Append(translator.TranslateReconciled(member.Args[j], null, sig[j].Type));
                 }
             }
             sb.Append(" } as ").Append(name).Append("Member,\n");

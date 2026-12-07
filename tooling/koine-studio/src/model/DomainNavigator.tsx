@@ -116,7 +116,7 @@ function ContextRow({
       onClick={() => handlers.onOpenContext(context)}
     >
       <Glyph symbol={scoped ? '◆' : '◈'} />
-      <span class="koi-ctx-name">{context}</span>
+      <span class="koi-ctx-name">{context}</span>{' '}
       <span class="koi-ctx-count">{String(total)}</span>
     </button>
   );
@@ -445,14 +445,13 @@ function TacticalBranch({
 }): VNode {
   const { slug } = constructForKind(node.kind);
   return (
-    // Isolate the accessible name to this node's title — otherwise it concatenates every owned child's
-    // text (the nested role="group" spine) into the node's announced name.
+    // No aria-label: with the spine expanded, the node's visible text is the whole subtree, so any
+    // isolated label would fail WCAG 2.5.3 Label in Name (axe label-content-name-mismatch).
     <div
       class={'koi-agg' + (nested ? ' koi-agg--nested' : '')}
       data-qname={node.qualifiedName}
       role="treeitem"
       aria-expanded="true"
-      aria-label={node.title}
     >
       <button
         type="button"
@@ -563,7 +562,7 @@ function TacticalView({
       <button
         type="button"
         class="koi-breadcrumb-back"
-        aria-label={`Back to all contexts (in ${context})`}
+        aria-label={`${context}, back to all contexts`}
         onClick={() => store.getState().setNavAltitude('strategic')}
       >
         <Glyph symbol="‹" />
@@ -744,7 +743,7 @@ function ContextMapView({
 }): VNode {
   return (
     <div class="koi-domain koi-domain-ctxmap">
-      <button type="button" class="koi-breadcrumb-back" aria-label="Back to all contexts (in Context Map)" onClick={onBack}>
+      <button type="button" class="koi-breadcrumb-back" aria-label="Context Map, back to all contexts" onClick={onBack}>
         <Glyph symbol="‹" />
         <span class="koi-breadcrumb-back-name">Context Map</span>
       </button>

@@ -13,6 +13,32 @@ namespace Koine.Compiler.Semantics;
 internal static class EntityBehaviorValidator
 {
     /// <summary>
+    /// The member names the C# emitter always generates onto <paramref name="entity"/> (#1835):
+    /// <c>Id</c>/<c>Equals</c>/<c>GetHashCode</c>, plus the domain-event API when the entity emits and the
+    /// integration-event API when it publishes. Shape-gated exactly like the emitter's
+    /// <c>EmitsEvents</c>/<c>PublishesEvents</c> (CSharpEmitter.cs) - keep the two in sync - so a name is
+    /// reserved only when it would really collide. Case-insensitive: every guard compares PascalCased names.
+    /// </summary>
+    internal static HashSet<string> GeneratedMemberNamesFor(EntityDecl entity)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Id", "Equals", "GetHashCode" };
+        if (entity.Commands.SelectMany(c => c.Body).OfType<EmitClause>().Any()
+            || entity.Factories.SelectMany(f => f.Body).OfType<EmitClause>().Any())
+        {
+            names.Add("DomainEvents");
+            names.Add("ClearDomainEvents");
+        }
+
+        if (entity.Commands.SelectMany(c => c.Body).OfType<PublishClause>().Any())
+        {
+            names.Add("IntegrationEvents");
+            names.Add("ClearIntegrationEvents");
+        }
+
+        return names;
+    }
+
+    /// <summary>
     /// Validates an entity's commands: parameter type refs, <c>requires</c>
     /// preconditions, and <c>field -&gt; value</c> transitions (target must be a
     /// mutable, non-derived member; value must be type-compatible). Scope for
@@ -58,10 +84,7 @@ internal static class EntityBehaviorValidator
         // members (properties) emit Pascal/camel-cased C# identifiers; a clash there
         // produces uncompilable output (CS0102/CS0111).
         var seenCommands = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var propertyNames = new HashSet<string>(entity.Members.Count + 3, StringComparer.OrdinalIgnoreCase)
-        {
-            "Id", "Equals", "GetHashCode"
-        };
+        var propertyNames = GeneratedMemberNamesFor(entity);
         foreach (var m in entity.Members)
         {
             propertyNames.Add(m.Name);
@@ -77,7 +100,7 @@ internal static class EntityBehaviorValidator
             else if (propertyNames.Contains(cmd.Name))
             {
                 diagnostics.Add(Diagnostic.Error(DiagnosticCodes.CommandNameCollision,
-                    $"command '{cmd.Name}' collides with a property of '{entity.Name}'", cmd.Span));
+                    $"command '{cmd.Name}' collides with a property or generated member of '{entity.Name}'", cmd.Span));
             }
 
             // R19 — the `@route`/verb/`@auth` annotations preceding the command. Shared with queries,
@@ -104,6 +127,7 @@ internal static class EntityBehaviorValidator
                 }
             }
 
+            var narrowed = new Dictionary<string, KoineType>(StringComparer.Ordinal);
             foreach (var stmt in cmd.Body)
             {
                 switch (stmt)
@@ -125,8 +149,22 @@ internal static class EntityBehaviorValidator
                         }
                         else
                         {
+                            var errorsBefore = diagnostics.Count;
                             checker.CheckTransitionValue(tr.Value, target.Type, tr.Field, scope);
                             CheckTransitionReachable(entity, tr, target, index, resolver, diagnostics);
+
+                            // Narrowing (#1840): a valid transition writing a non-optional value into an
+                            // optional member makes a BARE read of that member in a later emit/publish
+                            // payload of THIS body non-optional (nothing leaks to invariants, derived
+                            // members, other commands or factories; the body is a flat statement list, no
+                            // branches). Emitters unwrap exactly that shape via NarrowedOptional.
+                            if (diagnostics.Count == errorsBefore
+                                && target.Type.IsOptional
+                                && checker.EffectiveType(tr.Value, scope) is { IsOptional: false }
+                                && !cmd.Parameters.Any(p => p.Name == tr.Field))
+                            {
+                                narrowed[tr.Field] = KoineType.From(target.Type with { IsOptional = false }, index);
+                            }
                         }
                         break;
 
@@ -138,7 +176,7 @@ internal static class EntityBehaviorValidator
                                 emit.Span));
                         }
 
-                        ValidateEmit(emit, resolver.Context, index, checker, scope, diagnostics);
+                        ValidateEmit(emit, resolver.Context, index, checker, scope, diagnostics, narrowed);
                         break;
 
                     // R19 — `publish` leaves the context, so it is the aggregate ROOT's prerogative:
@@ -154,7 +192,7 @@ internal static class EntityBehaviorValidator
                                 published.Span));
                         }
 
-                        ValidatePublish(published, resolver.Context, index, checker, scope, diagnostics);
+                        ValidatePublish(published, resolver.Context, index, checker, scope, diagnostics, narrowed);
                         break;
 
                     case ResultClause res:
@@ -235,12 +273,7 @@ internal static class EntityBehaviorValidator
         // or an always-generated member (Id, the domain-event API, the integration-event
         // API a publishing root carries (R19), the value-equality members) — any of which
         // would yield uncompilable C# (CS0102/CS0111).
-        var reserved = new HashSet<string>(entity.Members.Count + 7, StringComparer.OrdinalIgnoreCase)
-        {
-            "Id", "DomainEvents", "ClearDomainEvents",
-            "IntegrationEvents", "ClearIntegrationEvents",
-            "Equals", "GetHashCode"
-        };
+        var reserved = GeneratedMemberNamesFor(entity);
         foreach (var m in entity.Members)
         {
             reserved.Add(m.Name);
@@ -263,7 +296,7 @@ internal static class EntityBehaviorValidator
             else if (reserved.Contains(factory.Name))
             {
                 diagnostics.Add(Diagnostic.Error(DiagnosticCodes.FactoryNameCollision,
-                    $"factory '{factory.Name}' collides with a property or command of '{entity.Name}'", factory.Span));
+                    $"factory '{factory.Name}' collides with a property, command or generated member of '{entity.Name}'", factory.Span));
             }
 
             // R19/#1846 — the `@route`/verb/`@auth` annotations preceding the factory, checked by the very
@@ -858,7 +891,8 @@ internal static class EntityBehaviorValidator
         ModelIndex index,
         ExpressionChecker checker,
         TypeScope scope,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        IReadOnlyDictionary<string, KoineType>? narrowed = null)
     {
         if (!index.TryGetDecl(context, emit.EventName, out var decl) || decl is not EventDecl ev)
         {
@@ -881,6 +915,13 @@ internal static class EntityBehaviorValidator
             eventFields[m.Name] = m.Type;
         }
 
+        // A derived member is a computed getter on every target (#1899), not payload: it is neither
+        // required in an emit nor accepted there.
+        var eventMemberNames = new HashSet<string>(ev.Members.Select(m => m.Name), StringComparer.Ordinal);
+        var derivedFields = new HashSet<string>(
+            ev.Members.Where(m => MemberAnalysis.IsDerived(m, eventMemberNames)).Select(m => m.Name),
+            StringComparer.Ordinal);
+
         var provided = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var arg in emit.Args)
@@ -891,9 +932,17 @@ internal static class EntityBehaviorValidator
                     $"duplicate field '{arg.Field}' in emit of '{ev.Name}'", arg.Span));
             }
 
-            if (eventFields.TryGetValue(arg.Field, out var fieldType))
+            if (derivedFields.Contains(arg.Field))
             {
-                checker.CheckEmitArg(arg.Value, fieldType, ev.Name, arg.Field, scope);
+                diagnostics.Add(Diagnostic.Error(DiagnosticCodes.EmitPayloadMismatch,
+                    $"event '{ev.Name}' field '{arg.Field}' is derived (computed) and cannot be supplied in an emit", arg.Span));
+            }
+            else if (eventFields.TryGetValue(arg.Field, out var fieldType))
+            {
+                checker.CheckEmitArg(arg.Value, fieldType, ev.Name, arg.Field,
+                    narrowed is not null && arg.Value is IdentifierExpr id && narrowed.TryGetValue(id.Name, out var nt)
+                        ? scope.With(id.Name, nt)
+                        : scope);
             }
             else
             {
@@ -904,7 +953,7 @@ internal static class EntityBehaviorValidator
 
         foreach (var field in ev.Members)
         {
-            if (!provided.Contains(field.Name))
+            if (!provided.Contains(field.Name) && !derivedFields.Contains(field.Name))
             {
                 diagnostics.Add(Diagnostic.Error(DiagnosticCodes.EmitPayloadMismatch,
                     $"emit of '{ev.Name}' is missing field '{field.Name}'", emit.Span));
@@ -927,7 +976,8 @@ internal static class EntityBehaviorValidator
         ModelIndex index,
         ExpressionChecker checker,
         TypeScope scope,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        IReadOnlyDictionary<string, KoineType>? narrowed = null)
     {
         // The enclosing bounded context. It is always set on the per-context validation path; the
         // empty fallback only guards a context-less (global) resolver, where nothing can be published.
@@ -967,6 +1017,12 @@ internal static class EntityBehaviorValidator
             eventFields[m.Name] = m.Type;
         }
 
+        // A derived member is computed, not payload (#1899): neither required nor accepted. Mirrors ValidateEmit.
+        var eventMemberNames = new HashSet<string>(ev.Members.Select(m => m.Name), StringComparer.Ordinal);
+        var derivedFields = new HashSet<string>(
+            ev.Members.Where(m => MemberAnalysis.IsDerived(m, eventMemberNames)).Select(m => m.Name),
+            StringComparer.Ordinal);
+
         var provided = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var arg in publish.Args)
@@ -977,9 +1033,17 @@ internal static class EntityBehaviorValidator
                     $"duplicate field '{arg.Field}' in publish of '{ev.Name}'", arg.Span));
             }
 
-            if (eventFields.TryGetValue(arg.Field, out var fieldType))
+            if (derivedFields.Contains(arg.Field))
             {
-                checker.CheckEmitArg(arg.Value, fieldType, ev.Name, arg.Field, scope);
+                diagnostics.Add(Diagnostic.Error(DiagnosticCodes.EmitPayloadMismatch,
+                    $"integration event '{ev.Name}' field '{arg.Field}' is derived (computed) and cannot be supplied in a publish", arg.Span));
+            }
+            else if (eventFields.TryGetValue(arg.Field, out var fieldType))
+            {
+                checker.CheckEmitArg(arg.Value, fieldType, ev.Name, arg.Field,
+                    narrowed is not null && arg.Value is IdentifierExpr id && narrowed.TryGetValue(id.Name, out var nt)
+                        ? scope.With(id.Name, nt)
+                        : scope);
             }
             else
             {
@@ -990,7 +1054,7 @@ internal static class EntityBehaviorValidator
 
         foreach (var field in ev.Members)
         {
-            if (!provided.Contains(field.Name))
+            if (!provided.Contains(field.Name) && !derivedFields.Contains(field.Name))
             {
                 diagnostics.Add(Diagnostic.Error(DiagnosticCodes.EmitPayloadMismatch,
                     $"publish of '{ev.Name}' is missing field '{field.Name}'", publish.Span));

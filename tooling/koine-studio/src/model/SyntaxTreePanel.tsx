@@ -687,8 +687,8 @@ export function SyntaxTreePanel(props: {
           >
             {hasChildren ? (isExpanded ? '▾' : '▸') : ''}
           </span>
-          <span class="koi-stree-kind">{node.kind}</span>
-          {node.name != null && <span class="koi-stree-name">{node.name}</span>}
+          <span class="koi-stree-kind">{node.kind}</span>{' '}
+          {node.name != null && <span class="koi-stree-name">{node.name}</span>}{' '}
           {node.isError && (
             <span class="koi-stree-badge koi-stree-badge--error" aria-hidden="true">
               error

@@ -1,6 +1,6 @@
 import type { TargetedDragEvent, TargetedEvent, TargetedFocusEvent, TargetedKeyboardEvent, TargetedMouseEvent } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
-import type { ComponentChildren, JSX } from 'preact';
+import { useEffect } from 'preact/hooks';
+import type { ComponentChildren, JSX, RefObject } from 'preact';
 import type { FsEntry } from '@/host';
 import { koiStem } from '@/shell/explorerModel';
 
@@ -22,8 +22,8 @@ import { koiStem } from '@/shell/explorerModel';
 // listener on the tree itself, purely to catch a right-click on empty background (see its `onTreeContextMenu`).
 //
 // INLINE RENAME (#989 task 5): when `ExplorerPanel` is renaming THIS row (its `editing` state's token
-// matches), it hands down a `renaming` prop bundling the controlled input's value/invalid flag/handlers —
-// `.explorer-name` is swapped for a controlled `<input class="explorer-rename">` (ported from explorer.ts's
+// matches), it hands down a `renaming` prop bundling the uncontrolled input's seed/invalid flag/handlers —
+// `.explorer-name` is swapped for an uncontrolled `<input class="explorer-rename">` (ported from explorer.ts's
 // `startRename`'s DOM-mutation technique, but as a plain conditional render: the surrounding `<li>` keeps
 // its own Preact identity via `key={token}` in `ExplorerPanel`, so nothing here needs to detach/reattach
 // anything). Focus + the stem preselection (`setSelectionRange`) are the one bit of imperative DOM work
@@ -144,7 +144,9 @@ export interface ExplorerItemProps {
 
 /** See {@link ExplorerItemProps.renaming}. */
 export interface ExplorerItemRenamingProps {
-  value: string;
+  /** The shared `useEditableField` ref + seed — the rename input is UNCONTROLLED (#1420). */
+  inputRef: RefObject<HTMLInputElement | null>;
+  defaultValue: string;
   invalid: boolean;
   onInput: (ev: TargetedEvent<HTMLInputElement>) => void;
   onKeyDown: (ev: TargetedKeyboardEvent<HTMLInputElement>) => void;
@@ -197,10 +199,10 @@ export function ExplorerItem(props: ExplorerItemProps): JSX.Element {
   // depending on the object would re-focus/re-select on every character typed, blowing away the user's
   // own cursor position. Ported from explorer.ts's `startRename`'s `input.focus()` +
   // `input.setSelectionRange(0, dot > 0 ? dot : entry.name.length)`.
-  const renameInputRef = useRef<HTMLInputElement>(null);
+  const renameInputRef = renaming?.inputRef;
   useEffect(() => {
     if (!isRenaming) return;
-    const input = renameInputRef.current;
+    const input = renameInputRef?.current;
     if (!input) return;
     input.focus();
     const dot = kind === 'file' ? name.lastIndexOf('.') : -1;
@@ -255,7 +257,7 @@ export function ExplorerItem(props: ExplorerItemProps): JSX.Element {
         <ItemIcon kind={kind} name={name} expanded={expanded} />
         {renaming ? (
           <input
-            ref={renameInputRef}
+            ref={renaming.inputRef}
             type="text"
             class={renaming.invalid ? 'explorer-rename is-invalid' : 'explorer-rename'}
             id="koi-explorer-rename"
@@ -263,7 +265,7 @@ export function ExplorerItem(props: ExplorerItemProps): JSX.Element {
             aria-label={`Rename ${name}`}
             title={renaming.invalid ? INVALID_NAME_TITLE : undefined}
             spellcheck={false}
-            value={renaming.value}
+            defaultValue={renaming.defaultValue}
             onInput={renaming.onInput}
             onKeyDown={renaming.onKeyDown}
             onBlur={renaming.onBlur}

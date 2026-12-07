@@ -229,6 +229,18 @@ internal sealed class CSharpExpressionTranslator
     /// subtree (Commit 6), else re-inferred via the resolver (the unchanged path for non-VO callers). The
     /// bound value is byte-identical to the resolver result (same scope + context).
     /// </summary>
+    /// <summary>
+    /// True when <paramref name="value"/> is a bare read of an optional member passed to a NON-optional
+    /// payload field. The validator only admits that shape after a transition in the same command body
+    /// narrowed the member (#1840), so the caller unwraps it with <see cref="Unwrap"/>.
+    /// </summary>
+    public bool IsNarrowedOptionalRead(Expr value, TypeRef field) =>
+        value is IdentifierExpr && !field.IsOptional && InferType(value) is { IsOptional: true };
+
+    /// <summary>Unwraps a narrowed optional; <c>?? throw</c> is correct for both nullable value and reference types.</summary>
+    public static string Unwrap(string rendered) =>
+        $"({rendered} ?? throw new InvalidOperationException(\"narrowed by transition\"))";
+
     private TypeRef? InferType(Expr expr) =>
         _boundTypes is not null && _boundTypes.TryGetValue(expr, out KoineType? t)
             ? t.ToTypeRef()
@@ -252,6 +264,49 @@ internal sealed class CSharpExpressionTranslator
     // derived members.
     private readonly IReadOnlyDictionary<string, DerivedMember> _derivedBodies;
     private readonly HashSet<string> _inliningDerived = new(StringComparer.Ordinal);
+
+    // Issue #1774: while a guard is being written (BeginHoist..FlushHoist), a derived member is bound
+    // ONCE as a local ahead of the guard and referenced by name, instead of re-inlining its whole body at
+    // every reference (O(2^N) for a chain of clamps). Null outside a guard: inline as before.
+    private List<(string Name, string Value)>? _hoisted;
+
+    private static string HoistedName(string name) => CSharpNaming.ToCamelCase(name) + "Derived";
+
+    // Hoist only a derived member that is cheap to evaluate eagerly: it cannot fault (so evaluation order
+    // vs the guard's short-circuit is unobservable) and is a Copy scalar (no move/`var` inference issues).
+    private bool CanHoist(DerivedMember member) =>
+        InferType(member.Body) is { IsOptional: false, Name: "Int" or "Decimal" or "Bool" }
+        && MemberAnalysis.IsFaultFree(member.Body, n => _derivedBodies.TryGetValue(n, out DerivedMember d) ? d.Body : null);
+
+    /// <summary>Starts collecting hoisted derived-member bindings for one guard (#1774).</summary>
+    internal void BeginHoist()
+    {
+        _hoisted = new();
+        if (!HoistScopeOpen)
+        {
+            _emittedDerived.Clear();
+        }
+    }
+
+    // C# forbids redeclaring a local, so within one constructor (HoistScopeOpen) a derived member is
+    // declared by the first guard that needs it and merely referenced by the later ones.
+    private readonly HashSet<string> _emittedDerived = new(StringComparer.Ordinal);
+
+    internal bool HoistScopeOpen { get; set; }
+
+    internal void ResetHoistScope() => _emittedDerived.Clear();
+
+    /// <summary>Ends the guard: writes one local per distinct derived member it referenced.</summary>
+    internal void FlushHoist(StringBuilder sb, string indent)
+    {
+        foreach (var (name, value) in _hoisted ?? [])
+        {
+            _emittedDerived.Add(name);
+            sb.Append(indent).Append("var ").Append(HoistedName(name)).Append(" = ").Append(value).Append(";\n");
+        }
+
+        _hoisted = null;
+    }
 
     // When set, member identifiers render as `<receiver>.Member` (used inside the
     // generated static specification methods, where members hang off a parameter `x`).
@@ -1043,6 +1098,20 @@ internal sealed class CSharpExpressionTranslator
 
         try
         {
+            if (_hoisted is { } hoisted && CanHoist(member))
+            {
+                // Dependencies hoist while rendering the body, so they land in the list first (topo order).
+                if (!_emittedDerived.Contains(name) && !hoisted.Exists(h => h.Name == name))
+                {
+                    var inner = new StringBuilder();
+                    Write(member.Body, NameMode.Parameter, inner);
+                    hoisted.Add((name, inner.ToString()));
+                }
+
+                sb.Append(HoistedName(name));
+                return true;
+            }
+
             sb.Append('(');
             Write(member.Body, NameMode.Parameter, sb);
             sb.Append(')');

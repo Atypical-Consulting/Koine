@@ -121,6 +121,51 @@ public static class MemberAnalysis
         string.Equals(type.Name, identityName, StringComparison.Ordinal)
         && type.Element is null && type.Value is null && !type.IsOptional;
 
+    /// <summary>
+    /// Whether evaluating <paramref name="expr"/> eagerly can never fault (#1774): only literals,
+    /// identifiers, unary/binary operators other than division, and conditionals — following references to
+    /// derived members via <paramref name="derivedBody"/>. Anything else (division, calls, member access,
+    /// optional unwrap, ...) is treated as possibly faulting, so a hoisted binding is never evaluated ahead
+    /// of the short-circuit that used to guard it.
+    /// </summary>
+    public static bool IsFaultFree(Expr expr, Func<string, Expr?> derivedBody, HashSet<string>? visiting = null)
+    {
+        visiting ??= new HashSet<string>(StringComparer.Ordinal);
+        switch (expr)
+        {
+            case LiteralExpr:
+                return true;
+            case IdentifierExpr id:
+            {
+                if (derivedBody(id.Name) is not { } body)
+                {
+                    return true;
+                }
+
+                // `visiting` is the current derivation path (cycle guard), not a visited set: a diamond
+                // reaches the same member twice and must be judged both times.
+                if (!visiting.Add(id.Name))
+                {
+                    return false;
+                }
+
+                var ok = IsFaultFree(body, derivedBody, visiting);
+                visiting.Remove(id.Name);
+                return ok;
+            }
+            case UnaryExpr u:
+                return IsFaultFree(u.Operand, derivedBody, visiting);
+            case BinaryExpr b:
+                return b.Op != BinaryOp.Div
+                    && IsFaultFree(b.Left, derivedBody, visiting) && IsFaultFree(b.Right, derivedBody, visiting);
+            case ConditionalExpr c:
+                return IsFaultFree(c.Condition, derivedBody, visiting)
+                    && IsFaultFree(c.Then, derivedBody, visiting) && IsFaultFree(c.Else, derivedBody, visiting);
+            default:
+                return false;
+        }
+    }
+
     /// <summary>Enumerates every FREE identifier name referenced inside an expression (in
     /// depth-first, left-to-right order, with duplicates). Lambda parameters and let-bound names
     /// are bound variables, so they are excluded from the body that introduces them.</summary>

@@ -899,7 +899,7 @@ public class RustSnapshotTests
               aggregate Bookings root Booking {
                 entity Booking identified by BookingId {
                   events:       List<String>
-                  domainEvents: List<String>
+                  domain_events: List<String>
                   command reserve {
                     emit TableReserved(bookingId: id)
                   }

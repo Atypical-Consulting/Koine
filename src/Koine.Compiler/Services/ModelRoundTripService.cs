@@ -200,9 +200,12 @@ public static partial class ModelRoundTripService
     private static ModelNode BuildEntity(EntityDecl entity, string qualified)
     {
         var children = new List<ModelNode>();
+        var stateMembers = new List<List<ModelMember>>();
         foreach (StatesDecl states in entity.States)
         {
-            children.Add(BuildStates(entity, states, qualified));
+            var transitions = TransitionMembers(entity, states);
+            stateMembers.Add(transitions);
+            children.Add(BuildStates(states, transitions, qualified));
         }
 
         foreach (CommandDecl command in entity.Commands)
@@ -221,13 +224,13 @@ public static partial class ModelRoundTripService
             children,
             // The flattened per-edge transitions across all the entity's state machines, surfaced
             // on the owner so a consumer needn't parse the nested `.states.<field>` qualifiedName.
-            entity.States.SelectMany(s => TransitionMembers(entity, s)).ToList());
+            stateMembers.SelectMany(m => m).ToList());
     }
 
-    private static ModelNode BuildStates(EntityDecl owner, StatesDecl states, string entityQualified)
+    private static ModelNode BuildStates(StatesDecl states, List<ModelMember> transitions, string entityQualified)
     {
         var qualified = entityQualified + ".states." + states.Field;
-        return new ModelNode("states", qualified, states.Field, TransitionMembers(owner, states), [], []);
+        return new ModelNode("states", qualified, states.Field, transitions, [], []);
     }
 
     /// <summary>
@@ -246,7 +249,7 @@ public static partial class ModelRoundTripService
             foreach (var to in r.To)
             {
                 members.Add(new ModelMember(
-                    "transition", r.From, guard, to, TriggeringCommand(owner, states.Field, to)));
+                    "transition", r.From, guard, to, TriggeringCommands(owner, states.Field, to)));
             }
         }
 
@@ -254,26 +257,19 @@ public static partial class ModelRoundTripService
     }
 
     /// <summary>
-    /// Best-effort correlation of a declared state edge with the command that drives it: the name of the
-    /// <b>first</b> command on <paramref name="owner"/> whose body assigns <paramref name="toState"/> to
+    /// Best-effort correlation of a declared state edge with the commands that drive it: the names (comma-joined, declaration order) of <b>every</b> command on <paramref name="owner"/> whose body assigns <paramref name="toState"/> to
     /// <paramref name="field"/> (a <see cref="Transition"/> <c>field -&gt; toState</c>). Mirrors the
     /// reachability check in <see cref="Semantics.EntityBehaviorValidator"/>. Only literal-state targets
     /// (<see cref="IdentifierExpr"/>) correlate; returns <c>null</c> when no declared command matches.
     /// </summary>
-    private static string? TriggeringCommand(EntityDecl owner, string field, string toState)
+    private static string? TriggeringCommands(EntityDecl owner, string field, string toState)
     {
-        foreach (CommandDecl cmd in owner.Commands)
-        {
-            foreach (Transition tr in cmd.Body.OfType<Transition>())
-            {
-                if (tr.Field == field && tr.Value is IdentifierExpr id && id.Name == toState)
-                {
-                    return cmd.Name;
-                }
-            }
-        }
-
-        return null;
+        var names = owner.Commands
+            .Where(c => c.Body.OfType<Transition>().Any(
+                tr => tr.Field == field && tr.Value is IdentifierExpr id && id.Name == toState))
+            .Select(c => c.Name)
+            .ToList();
+        return names.Count == 0 ? null : string.Join(", ", names);
     }
 
     /// <summary>

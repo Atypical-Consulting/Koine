@@ -169,6 +169,8 @@ public sealed partial class RustEmitter
             LiteralKind.String => "\"" + EscapeRustString(lit.Text) + "\"",
             LiteralKind.Bool => lit.Text == "true" ? "true" : "false",
             LiteralKind.Decimal => "crate::koine_runtime::dec(\"" + lit.Text + "\")",
+            // An Int literal on a Decimal field widens (#1891).
+            LiteralKind.Int when type.Name == "Decimal" => "crate::koine_runtime::dec(\"" + lit.Text + "\")",
             _ => lit.Text,
         };
     }

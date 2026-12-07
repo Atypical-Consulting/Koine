@@ -21,17 +21,14 @@
 //   - Built static assets (<base>assets/* — Vite's content-hashed JS/CSS/fonts): CACHE-FIRST. They are
 //     immutable by name, so a new build emits new names and old ones simply orphan (pruned on a
 //     shell-version bump at activate).
-//   - WASM dotnet.boot.js (the manifest): NETWORK-FIRST — re-read every boot to detect a new generation
+//   - WASM dotnet.js (loader + inlined boot manifest): NETWORK-FIRST — re-read every boot to detect a new generation
 //     even when this SW file is byte-identical; (re)populates the generation cache and evicts stale
 //     ones; falls back to the cached copy offline.
-//   - WASM dotnet.js (the loader): NETWORK-FIRST — imported before the manifest, so a cache-first
-//     loader could be served from a stale generation after a new build (a half-old/half-new runtime).
-//     Small; falls back to the cached loader offline.
 //   - every other _framework/* asset: CACHE-FIRST under the current generation cache.
 //   - everything else (same-origin out-of-scope, cross-origin): PASSES THROUGH untouched.
 //
 // CACHE VERSIONING
-//   - The WASM bundle is keyed on `config.resources.hash` from dotnet.boot.js (one content hash over the
+//   - The WASM bundle is keyed on `config.resources.hash` from dotnet.js (one content hash over the
 //     whole bundle — see website/src/playground/koine-wasm-caching.md). A new build ⇒ new hash ⇒ new
 //     cache generation ⇒ the stale generation is evicted (on the manifest re-read). No half-old/half-new
 //     runtime, no manual cache-busting.
@@ -79,8 +76,9 @@ export const SHELL_CACHE_PREFIX = 'koine-studio-shell-';
 const SHELL_VERSION = 'v1';
 
 const FRAMEWORK_MARKER = '/koine-wasm/_framework/';
-const MANIFEST_NAME = 'dotnet.boot.js';
-const LOADER_NAME = 'dotnet.js';
+// net11 Sdk.WebAssembly inlines the boot config into dotnet.js (no separate dotnet.boot.js), so the
+// loader IS the manifest: one network-first entry that carries the generation hash + asset list (#2026).
+const MANIFEST_NAME = 'dotnet.js';
 const ASSETS_SEGMENT = 'assets/';
 
 // --- pure helpers (unit-tested) --------------------------------------------------------------------
@@ -133,15 +131,6 @@ export function isFrameworkPath(pathname, frameworkPrefix) {
  */
 export function isBootManifestPath(pathname) {
   return pathname.endsWith(FRAMEWORK_MARKER + MANIFEST_NAME);
-}
-
-/**
- * True for the loader entry (handled network-first so it always matches the live generation).
- * @param {string} pathname
- * @returns {boolean}
- */
-export function isLoaderPath(pathname) {
-  return pathname.endsWith(FRAMEWORK_MARKER + LOADER_NAME);
 }
 
 /**
@@ -215,10 +204,10 @@ export function cacheNameFor(generation) {
 }
 
 /**
- * Parse _framework/dotnet.boot.js → { generation, assetUrls }.
+ * Parse _framework/dotnet.js → { generation, assetUrls }.
  *   generation: config.resources.hash — one content hash over the whole bundle.
  *   assetUrls:  every framework file worth precaching, absolute (frameworkBase + name): the loader
- *               (dotnet.js) + the manifest (dotnet.boot.js) + every `name` under the resources.* lists.
+ *               (dotnet.js, which carries the inlined config) + every `name` under the resources.* lists.
  * The manifest wraps its JSON between /*json-start* / … /*json-end* / markers; tolerate their absence.
  * @param {string} text
  * @param {string} frameworkBase
@@ -231,7 +220,7 @@ export function parseBootManifest(text, frameworkBase) {
   /** @type {{ resources?: { hash?: string, [key: string]: unknown } }} */
   const config = JSON.parse(json);
   const resources = config.resources ?? {};
-  const names = new Set([LOADER_NAME, MANIFEST_NAME]);
+  const names = new Set([MANIFEST_NAME]);
   for (const value of Object.values(resources)) {
     if (Array.isArray(value)) {
       for (const asset of value) if (asset && asset.name) names.add(asset.name);
@@ -310,36 +299,6 @@ export async function handleAssetRequest(request, deps) {
  */
 export async function handleShellAssetRequest(request, deps) {
   return cacheFirst(request, shellCacheName(), deps);
-}
-
-/**
- * Network-first for the loader (`dotnet.js`). The worker imports it BEFORE the manifest is fetched, so
- * a cache-first loader could be served from a STALE generation cache after a new build, then read the
- * new manifest — a half-old/half-new runtime. Fetching it fresh keeps it matched to the live build (the
- * heavy hashed assets stay cache-first — the loader is small). Offline → serve the cached loader.
- * @param {Request} request
- * @param {Deps} deps
- * @returns {Promise<Response>}
- */
-export async function handleLoaderRequest(request, deps) {
-  try {
-    const response = await deps.fetch(request);
-    if (response && response.ok) {
-      const cacheName = await existingCacheName(deps);
-      if (cacheName) {
-        const cache = await deps.caches.open(cacheName);
-        try {
-          await cache.put(request, response.clone());
-        } catch {
-          /* ignore — the live response is still returned */
-        }
-      }
-      return response;
-    }
-  } catch {
-    /* offline — fall through to the cached loader */
-  }
-  return (await matchInCurrentCache(request, deps)) ?? deps.fetch(request);
 }
 
 /**
@@ -566,8 +525,6 @@ if (
     if (isFrameworkPath(url.pathname, frameworkPrefix)) {
       if (isBootManifestPath(url.pathname)) {
         event.respondWith(handleManifestRequest(request, frameworkBaseOf(request.url), deps));
-      } else if (isLoaderPath(url.pathname)) {
-        event.respondWith(handleLoaderRequest(request, deps));
       } else {
         event.respondWith(handleAssetRequest(request, deps));
       }

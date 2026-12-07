@@ -434,6 +434,10 @@ public sealed partial class CSharpEmitter : IEmitter
 
         WriteXmlDoc(sb, @enum.Doc ?? "A type-safe smart enum: static instances with value equality.", "");
         WriteObsolete(sb, @enum.Deprecated, "");
+        // System.Text.Json cannot construct a smart enum (private ctor, get-only props), so a JSON
+        // request body with an enum property fails to bind (issue #1966). A self-describing converter
+        // maps it to/from its bare member name, matching the OpenAPI `type: string` contract.
+        sb.Append("[System.Text.Json.Serialization.JsonConverter(typeof(").Append(name).Append("JsonConverter))]\n");
         sb.Append("public sealed class ").Append(name).Append(" : IEquatable<").Append(name).Append(">\n{\n");
 
         // One static readonly instance per member, in declaration order. When the enum
@@ -585,6 +589,15 @@ public sealed partial class CSharpEmitter : IEmitter
           .Append("? right)\n");
         sb.Append(Indent).Append(Indent).Append("=> !(left == right);\n");
 
+        sb.Append("}\n\n");
+
+        sb.Append("public sealed class ").Append(name).Append("JsonConverter : System.Text.Json.Serialization.JsonConverter<").Append(name).Append(">\n{\n");
+        sb.Append(Indent).Append("public override ").Append(name).Append(" Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)\n");
+        sb.Append(Indent).Append(Indent).Append("=> reader.TokenType == System.Text.Json.JsonTokenType.String && ").Append(name).Append(".TryParse(reader.GetString(), out var value)\n");
+        sb.Append(Indent).Append(Indent).Append(Indent).Append("? value\n");
+        sb.Append(Indent).Append(Indent).Append(Indent).Append(": throw new System.Text.Json.JsonException(\"Not a valid ").Append(name).Append(".\");\n\n");
+        sb.Append(Indent).Append("public override void Write(System.Text.Json.Utf8JsonWriter writer, ").Append(name).Append(" value, System.Text.Json.JsonSerializerOptions options)\n");
+        sb.Append(Indent).Append(Indent).Append("=> writer.WriteStringValue(value.Name);\n");
         sb.Append("}\n");
 
         var contents = Assemble(emit, ns, sb.ToString(), usesLinq: true, @enum.Span, out var sourceMap);
@@ -1468,15 +1481,24 @@ public sealed partial class CSharpEmitter : IEmitter
         CSharpExpressionTranslator.NameMode mode = CSharpExpressionTranslator.NameMode.Parameter)
     {
         var first = true;
-        foreach (Invariant inv in invariants)
+        translator.ResetHoistScope();
+        translator.HoistScopeOpen = true;
+        try
         {
-            if (!first)
+            foreach (Invariant inv in invariants)
             {
-                sb.Append('\n');
-            }
+                if (!first)
+                {
+                    sb.Append('\n');
+                }
 
-            first = false;
-            WriteGuard(sb, typeName, inv.Condition, inv.Message ?? SynthesizeMessage(inv.Condition), translator, mode);
+                first = false;
+                WriteGuard(sb, typeName, inv.Condition, inv.Message ?? SynthesizeMessage(inv.Condition), translator, mode);
+            }
+        }
+        finally
+        {
+            translator.HoistScopeOpen = false;
         }
     }
 
@@ -1497,15 +1519,24 @@ public sealed partial class CSharpEmitter : IEmitter
         CSharpExpressionTranslator.NameMode mode = CSharpExpressionTranslator.NameMode.Parameter)
     {
         var first = true;
-        foreach (BoundInvariant inv in invariants)
+        translator.ResetHoistScope();
+        translator.HoistScopeOpen = true;
+        try
         {
-            if (!first)
+            foreach (BoundInvariant inv in invariants)
             {
-                sb.Append('\n');
-            }
+                if (!first)
+                {
+                    sb.Append('\n');
+                }
 
-            first = false;
-            WriteGuard(sb, typeName, inv, translator, mode);
+                first = false;
+                WriteGuard(sb, typeName, inv, translator, mode);
+            }
+        }
+        finally
+        {
+            translator.HoistScopeOpen = false;
         }
     }
 
@@ -1543,6 +1574,35 @@ public sealed partial class CSharpEmitter : IEmitter
     /// preconditions, and post-transition invariant re-checks (Property mode).
     /// </summary>
     private void WriteGuard(
+        StringBuilder sb,
+        string typeName,
+        Expr condition,
+        string rule,
+        CSharpExpressionTranslator translator,
+        CSharpExpressionTranslator.NameMode mode)
+    {
+        if (mode != CSharpExpressionTranslator.NameMode.Parameter)
+        {
+            WriteGuardCore(sb, typeName, condition, rule, translator, mode);
+            return;
+        }
+
+        // Derived members the guard references are bound once, ahead of it (#1774).
+        var guard = new StringBuilder();
+        translator.BeginHoist();
+        try
+        {
+            WriteGuardCore(guard, typeName, condition, rule, translator, mode);
+        }
+        finally
+        {
+            translator.FlushHoist(sb, Indent + Indent);
+        }
+
+        sb.Append(guard);
+    }
+
+    private void WriteGuardCore(
         StringBuilder sb,
         string typeName,
         Expr condition,
@@ -1695,17 +1755,24 @@ public sealed partial class CSharpEmitter : IEmitter
             : translator.TranslateTopLevel(
                 result.Value, CSharpExpressionTranslator.NameMode.Property, cmd.ReturnType?.Name);
 
+        // The hoisted local must not collide with a parameter or member the model spells `__result` (#1857).
+        var hoistLocal = ResultHoist.LocalName(
+            cmd.Parameters.Select(p => CSharpNaming.ToCamelCase(p.Name))
+                .Concat(entity.Members.Select(m => CSharpNaming.ToPascalCase(m.Name)))
+                .Concat(entity.Members.Select(m => CSharpNaming.ToCamelCase(m.Name)))
+                .Append("Id"));
+
         // Translate the emit statements while parameters are still in scope (their
         // payloads may reference parameters); they are written AFTER the re-check so
         // an invalid post-state throws before any event is recorded.
-        var emitStatements = emits.Select(e => BuildEmitStatement(e, translator, index, "", resultExpr)).ToList();
+        var emitStatements = emits.Select(e => BuildEmitStatement(e, translator, index, "", resultExpr, hoistLocal)).ToList();
 
         // Publish payloads are translated in the SAME scope, for the same reason (they may reference
         // the command's parameters), and are written right after the emits (R19). They take part in
         // the SAME `__result` hoist: a non-deterministic expression such as `now` must be evaluated
         // ONCE per command, so `emit Closed(at: now)` and `publish PubClosed(at: now)` in one body
         // record the identical instant instead of two `DateTimeOffset.UtcNow` readings.
-        var publishStatements = publishes.Select(p => BuildPublishStatement(p, translator, index, resultExpr)).ToList();
+        var publishStatements = publishes.Select(p => BuildPublishStatement(p, translator, index, resultExpr, hoistLocal)).ToList();
         bool hoistResult = emitStatements.Any(s => s.Hoisted) || publishStatements.Any(s => s.Hoisted);
 
         // Parameters leave scope BEFORE the re-check: entity invariants reference
@@ -1728,7 +1795,7 @@ public sealed partial class CSharpEmitter : IEmitter
         if (hoistResult)
         {
             sb.Append('\n');
-            sb.Append(Indent).Append(Indent).Append("var ").Append(ResultHoist.LocalName)
+            sb.Append(Indent).Append(Indent).Append("var ").Append(hoistLocal)
               .Append(" = ").Append(resultExpr).Append(";\n");
         }
 
@@ -1760,7 +1827,7 @@ public sealed partial class CSharpEmitter : IEmitter
         {
             sb.Append('\n');
             sb.Append(Indent).Append(Indent).Append("return ")
-              .Append(hoistResult ? ResultHoist.LocalName : resultExpr).Append(";\n");
+              .Append(hoistResult ? hoistLocal : resultExpr).Append(";\n");
         }
 
         sb.Append(Indent).Append("}\n");
@@ -1988,7 +2055,8 @@ public sealed partial class CSharpEmitter : IEmitter
         sb.Append(Indent).Append("}\n");
     }
 
-    /// <summary>True when any command or factory of the entity emits a domain event.</summary>
+    /// <summary>True when any command or factory of the entity emits a domain event. Mirrored by
+    /// <c>EntityBehaviorValidator.GeneratedMemberNamesFor</c> (#1835) - keep in sync.</summary>
     private static bool EmitsEvents(EntityDecl entity) =>
         entity.Commands.SelectMany(c => c.Body).OfType<EmitClause>().Any()
         || entity.Factories.SelectMany(f => f.Body).OfType<EmitClause>().Any();
@@ -2009,7 +2077,7 @@ public sealed partial class CSharpEmitter : IEmitter
     /// </summary>
     private (string Text, bool Hoisted) BuildEmitStatement(
         EmitClause emit, CSharpExpressionTranslator translator, ModelIndex index,
-        string targetPrefix = "", string? hoistedResultExpr = null)
+        string targetPrefix = "", string? hoistedResultExpr = null, string hoistLocal = ResultHoist.DefaultLocalName)
     {
         // Resolved CONTEXT-AWARE, in lockstep with `ValidateEmit` (#1834): two contexts may each
         // legally declare a same-named domain event with DIFFERENT payloads (R13.2/R14), and the flat
@@ -2041,9 +2109,14 @@ public sealed partial class CSharpEmitter : IEmitter
                 ? f.Type.Name
                 : null;
             var rendered = translator.TranslateTopLevel(value, CSharpExpressionTranslator.NameMode.Property, expectedEnum);
+            if (translator.IsNarrowedOptionalRead(value, f.Type))
+            {
+                rendered = CSharpExpressionTranslator.Unwrap(rendered);
+            }
+
             // Substitute the hoisted local only when the WHOLE argument is the result expression; a
             // substring match (a sibling argument sharing a prefix) must NOT be rewritten.
-            return hoist.Substitute(rendered, ResultHoist.LocalName);
+            return hoist.Substitute(rendered, hoistLocal);
         }).ToList(); // Materialise: the tracker only latches while the sequence is enumerated.
 
         return ($"{targetPrefix}_domainEvents.Add(new {ev.Name}({string.Join(", ", args)}));", hoist.Hoisted);
@@ -2072,7 +2145,7 @@ public sealed partial class CSharpEmitter : IEmitter
     /// </summary>
     private (string Text, bool Hoisted) BuildPublishStatement(
         PublishClause publish, CSharpExpressionTranslator translator, ModelIndex index,
-        string? hoistedResultExpr = null)
+        string? hoistedResultExpr = null, string hoistLocal = ResultHoist.DefaultLocalName)
     {
         if (!index.TryGetDecl(translator.Context, publish.EventName, out TypeDecl decl) || decl is not IntegrationEventDecl ev)
         {
@@ -2100,9 +2173,14 @@ public sealed partial class CSharpEmitter : IEmitter
                 ? f.Type.Name
                 : null;
             var rendered = translator.TranslateTopLevel(value, CSharpExpressionTranslator.NameMode.Property, expectedEnum);
+            if (translator.IsNarrowedOptionalRead(value, f.Type))
+            {
+                rendered = CSharpExpressionTranslator.Unwrap(rendered);
+            }
+
             // Substitute the hoisted local only when the WHOLE argument is the result expression; a
             // substring match (a sibling argument sharing a prefix) must NOT be rewritten.
-            return hoist.Substitute(rendered, ResultHoist.LocalName);
+            return hoist.Substitute(rendered, hoistLocal);
         }).ToList(); // Materialise: the tracker only latches while the sequence is enumerated.
 
         return ($"_integrationEvents.Add(new {ev.Name}({string.Join(", ", args)}));", hoist.Hoisted);

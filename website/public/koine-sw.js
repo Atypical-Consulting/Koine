@@ -5,17 +5,14 @@
 //   Cache-first serves the Playground's .NET-wasm runtime under <base>/koine-wasm/_framework/* so a
 //   repeat visit boots the in-browser compiler with ZERO network, and the Playground works offline once
 //   warmed. The cache is named for the bundle generation — config.resources.hash from
-//   _framework/dotnet.boot.js — so a new build's manifest opens a fresh cache and the stale generation is
+//   _framework/dotnet.js (inlined boot config) — so a new build's manifest opens a fresh cache and the stale generation is
 //   evicted: no manual cache-busting, no half-old/half-new runtime. (Asset FILENAMES are not fingerprinted
 //   on GitHub Pages — see the dev note — so the manifest's content hash, not the URL, is what invalidates.)
 //
 // HOW REQUESTS ARE HANDLED
-//   - dotnet.boot.js (the manifest): NETWORK-FIRST — re-read every boot to detect a new generation even
+//   - dotnet.js (loader + inlined boot manifest): NETWORK-FIRST — re-read every boot to detect a new generation even
 //     when this SW file is byte-identical (so no SW update fires); creates/refreshes the generation cache
 //     and evicts stale ones; falls back to the cached copy offline.
-//   - dotnet.js (the loader): NETWORK-FIRST — the worker imports it BEFORE the manifest, so a cache-first
-//     loader could be served from a stale generation after a new build (a half-old/half-new runtime).
-//     It's small; the heavy hashed assets stay cache-first. Falls back to the cached loader offline.
 //   - every other _framework/* asset: CACHE-FIRST under the current generation cache.
 //   - everything else: PASSES THROUGH untouched — the SW never shadows Starlight navigation / SSR.
 //
@@ -31,8 +28,9 @@
 
 export const CACHE_PREFIX = 'koine-wasm-';
 const FRAMEWORK_MARKER = '/koine-wasm/_framework/';
-const MANIFEST_NAME = 'dotnet.boot.js';
-const LOADER_NAME = 'dotnet.js';
+// net11 Sdk.WebAssembly inlines the boot config into dotnet.js (no separate dotnet.boot.js), so the
+// loader IS the manifest: one network-first entry that carries the generation hash + asset list (#2026).
+const MANIFEST_NAME = 'dotnet.js';
 
 // --- pure helpers (unit-tested) --------------------------------------------------------------------
 
@@ -57,11 +55,6 @@ export function isBootManifestPath(pathname) {
   return pathname.endsWith(FRAMEWORK_MARKER + MANIFEST_NAME);
 }
 
-/** True for the loader entry (handled network-first so it always matches the live generation). */
-export function isLoaderPath(pathname) {
-  return pathname.endsWith(FRAMEWORK_MARKER + LOADER_NAME);
-}
-
 /** Absolute framework base (…/koine-wasm/_framework/) for a request URL under it, else null. */
 export function frameworkBaseOf(url) {
   const i = url.indexOf(FRAMEWORK_MARKER);
@@ -79,10 +72,10 @@ export function cacheNameFor(generation) {
 }
 
 /**
- * Parse _framework/dotnet.boot.js → { generation, assetUrls }.
+ * Parse _framework/dotnet.js → { generation, assetUrls }.
  *   generation: config.resources.hash — one content hash over the whole bundle.
  *   assetUrls:  every framework file worth precaching, absolute (frameworkBase + name): the loader
- *               (dotnet.js) + the manifest (dotnet.boot.js) + every `name` under the resources.* lists.
+ *               (dotnet.js, which carries the inlined config) + every `name` under the resources.* lists.
  * The manifest wraps its JSON between /*json-start* / … /*json-end* / markers; tolerate their absence.
  */
 export function parseBootManifest(text, frameworkBase) {
@@ -91,7 +84,7 @@ export function parseBootManifest(text, frameworkBase) {
   const json = open >= 0 && close >= 0 ? text.slice(open + '/*json-start*/'.length, close) : text;
   const config = JSON.parse(json);
   const resources = config.resources ?? {};
-  const names = new Set([LOADER_NAME, MANIFEST_NAME]);
+  const names = new Set([MANIFEST_NAME]);
   for (const value of Object.values(resources)) {
     if (Array.isArray(value)) {
       for (const asset of value) if (asset && asset.name) names.add(asset.name);
@@ -140,33 +133,6 @@ export async function handleAssetRequest(request, deps) {
   const cacheName = await existingCacheName(deps);
   if (!cacheName) return deps.fetch(request); // cold start, before the manifest created a cache
   return cacheFirst(request, cacheName, deps);
-}
-
-/**
- * Network-first for the loader (`dotnet.js`). The worker imports it BEFORE the manifest is fetched, so
- * a cache-first loader could be served from a STALE generation cache after a new build, then read the
- * new manifest — a half-old/half-new runtime. Fetching it fresh keeps it matched to the live build (the
- * heavy hashed assets stay cache-first — the loader is small). Offline → serve the cached loader.
- */
-export async function handleLoaderRequest(request, deps) {
-  try {
-    const response = await deps.fetch(request);
-    if (response && response.ok) {
-      const cacheName = await existingCacheName(deps);
-      if (cacheName) {
-        const cache = await deps.caches.open(cacheName);
-        try {
-          await cache.put(request, response.clone());
-        } catch {
-          /* ignore — the live response is still returned */
-        }
-      }
-      return response;
-    }
-  } catch {
-    /* offline — fall through to the cached loader */
-  }
-  return (await matchInCurrentCache(request, deps)) ?? deps.fetch(request);
 }
 
 /**
@@ -280,8 +246,6 @@ if (
     if (!isFrameworkPath(url.pathname, frameworkPrefix)) return; // pass through — don't shadow nav / Studio
     if (isBootManifestPath(url.pathname)) {
       event.respondWith(handleManifestRequest(request, frameworkBaseOf(request.url), deps));
-    } else if (isLoaderPath(url.pathname)) {
-      event.respondWith(handleLoaderRequest(request, deps));
     } else {
       event.respondWith(handleAssetRequest(request, deps));
     }

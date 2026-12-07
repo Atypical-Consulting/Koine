@@ -912,6 +912,135 @@ public class CrossEmitterConformanceTests
     }
 
     /// <summary>
+    /// Issue #1899 — a derived member declared on an <c>event</c> is a COMPUTED getter on every target, as
+    /// on the C# reference emitter. Before, TypeScript and PHP dropped it silently, and Java, Kotlin and
+    /// Rust stored it as a constructor component (a snapshot that can go stale against its inputs, and one
+    /// the <c>emit</c> clause then had to supply). Pins, per target, that the member is a getter and is NOT
+    /// a stored component, and that the emitted code still compiles where the toolchain is present.
+    /// </summary>
+    [Fact]
+    public void Event_derived_member_is_a_computed_getter_on_every_target()
+    {
+        const string koi =
+            "context Billing {\n" +
+            "  event Charged {\n" +
+            "    amount: Int\n" +
+            "    doubled: Int = amount * 2\n" +
+            "  }\n" +
+            "  entity Invoice identified by InvoiceId {\n" +
+            "    tax: Int\n" +
+            "    command raiseCharge {\n" +
+            "      emit Charged(amount: tax)\n" +
+            "    }\n" +
+            "  }\n" +
+            "}\n";
+
+        CompileResult cs = new KoineCompiler().Compile(koi, new CSharpEmitter());
+        cs.Success.ShouldBeTrue(string.Join("\n", cs.Diagnostics.Select(d => d.ToString())));
+        var (asm, csErrors) = TestSupport.Compile(cs.Files.ToList());
+        (asm is not null).ShouldBeTrue("C# event derived-member model failed to compile:\n" + string.Join("\n", csErrors));
+
+        CompileResult rs = new KoineCompiler().Compile(koi, new RustEmitter());
+        rs.Success.ShouldBeTrue(string.Join("\n", rs.Diagnostics.Select(d => d.ToString())));
+        string rust = rs.Files.Single(f => f.RelativePath.EndsWith("billing.rs", StringComparison.Ordinal)).Contents;
+        rust.ShouldContain("pub fn doubled(&self)");
+        rust.ShouldNotContain("pub doubled:");
+        TestSupport.RustCheck rsCheck = TestSupport.CompileRust(rs.Files);
+        if (rsCheck.ToolchainAvailable)
+        {
+            rsCheck.Ok.ShouldBeTrue("Rust event derived member should compile:\n" + string.Join("\n", rsCheck.Errors));
+        }
+
+        CompileResult java = new KoineCompiler().Compile(koi, new JavaEmitter());
+        java.Success.ShouldBeTrue(string.Join("\n", java.Diagnostics.Select(d => d.ToString())));
+        string javaEvent = java.Files.Single(f => f.RelativePath.EndsWith("Charged.java", StringComparison.Ordinal)).Contents;
+        javaEvent.ShouldContain("public long doubled()");
+        javaEvent.ShouldNotContain("long doubled)");
+        TestSupport.JavaCheck javaCheck = TestSupport.CompileJava(java.Files);
+        if (javaCheck.ToolchainAvailable)
+        {
+            javaCheck.Ok.ShouldBeTrue("Java event derived member should compile:\n" + string.Join("\n", javaCheck.Errors));
+        }
+
+        CompileResult kotlin = new KoineCompiler().Compile(koi, new KotlinEmitter());
+        kotlin.Success.ShouldBeTrue(string.Join("\n", kotlin.Diagnostics.Select(d => d.ToString())));
+        string ktEvent = kotlin.Files.Single(f => f.RelativePath.EndsWith("Charged.kt", StringComparison.Ordinal)).Contents;
+        ktEvent.ShouldContain("val doubled: Long get()");
+        ktEvent.ShouldNotContain("val doubled: Long,");
+        TestSupport.KotlinCheck kotlinCheck = TestSupport.CompileKotlin(kotlin.Files);
+        if (kotlinCheck.ToolchainAvailable)
+        {
+            kotlinCheck.Ok.ShouldBeTrue("Kotlin event derived member should compile:\n" + string.Join("\n", kotlinCheck.Errors));
+        }
+
+        CompileResult ts = new KoineCompiler().Compile(koi, new TypeScriptEmitter());
+        ts.Success.ShouldBeTrue(string.Join("\n", ts.Diagnostics.Select(d => d.ToString())));
+        ts.Files.Single(f => f.RelativePath.EndsWith("Charged.ts", StringComparison.Ordinal)).Contents
+            .ShouldContain("get doubled(): number");
+        TestSupport.TypeScriptCheck tsCheck = TestSupport.TypeCheckTypeScript(ts.Files);
+        if (tsCheck.ToolchainAvailable)
+        {
+            tsCheck.Ok.ShouldBeTrue("TypeScript event derived member should type-check:\n" + string.Join("\n", tsCheck.Errors));
+        }
+
+        CompileResult py = new KoineCompiler().Compile(koi, new PythonEmitter());
+        py.Success.ShouldBeTrue(string.Join("\n", py.Diagnostics.Select(d => d.ToString())));
+        py.Files.Single(f => f.RelativePath.EndsWith("charged.py", StringComparison.Ordinal)).Contents
+            .ShouldContain("def doubled(self) -> int:");
+        TestSupport.PythonCheck pyCheck = TestSupport.TypeCheckPython(py.Files);
+        if (pyCheck.ToolchainAvailable)
+        {
+            pyCheck.Ok.ShouldBeTrue("Python event derived member should type-check:\n" + string.Join("\n", pyCheck.Errors));
+        }
+
+        CompileResult php = new KoineCompiler().Compile(koi, new PhpEmitter());
+        php.Success.ShouldBeTrue(string.Join("\n", php.Diagnostics.Select(d => d.ToString())));
+        php.Files.Single(f => f.RelativePath.EndsWith("Charged.php", StringComparison.Ordinal)).Contents
+            .ShouldContain("public function doubled(): int");
+        TestSupport.PhpCheck phpSyntax = TestSupport.SyntaxCheckPhp(php.Files);
+        TestSupport.PhpCheck phpCheck = TestSupport.TypeCheckPhp(php.Files);
+        if (phpSyntax.ToolchainAvailable)
+        {
+            phpSyntax.Ok.ShouldBeTrue("emitted PHP should parse (php -l):\n" + string.Join("\n", phpSyntax.Errors));
+        }
+        if (phpCheck.ToolchainAvailable)
+        {
+            phpCheck.Ok.ShouldBeTrue("PHP event derived member should type-check:\n" + string.Join("\n", phpCheck.Errors));
+        }
+
+        TestSupport.RequireOrSkip(rsCheck.ToolchainAvailable, NoRustToolchainNotice);
+        TestSupport.RequireOrSkip(javaCheck.ToolchainAvailable, NoJavaToolchainNotice);
+        TestSupport.RequireOrSkip(kotlinCheck.ToolchainAvailable, NoKotlinToolchainNotice);
+        TestSupport.RequireOrSkip(tsCheck.ToolchainAvailable, NoToolchainNotice);
+        TestSupport.RequireOrSkip(pyCheck.ToolchainAvailable, NoPythonToolchainNotice);
+        TestSupport.RequireOrSkip(phpSyntax.ToolchainAvailable, NoPhpInterpreterNotice);
+        TestSupport.RequireOrSkip(phpCheck.ToolchainAvailable, NoPhpToolchainNotice);
+    }
+
+    /// <summary>Issue #1899 — a derived event member is computed, so supplying it in an <c>emit</c> is rejected.</summary>
+    [Fact]
+    public void Emit_supplying_a_derived_event_member_is_rejected()
+    {
+        const string koi =
+            "context Billing {\n" +
+            "  event Charged {\n" +
+            "    amount: Int\n" +
+            "    doubled: Int = amount * 2\n" +
+            "  }\n" +
+            "  entity Invoice identified by InvoiceId {\n" +
+            "    tax: Int\n" +
+            "    command raiseCharge {\n" +
+            "      emit Charged(amount: tax, doubled: tax)\n" +
+            "    }\n" +
+            "  }\n" +
+            "}\n";
+
+        CompileResult r = new KoineCompiler().Compile(koi, new CSharpEmitter());
+        r.Success.ShouldBeFalse();
+        r.Diagnostics.ShouldContain(d => d.Message.Contains("is derived (computed)"));
+    }
+
+    /// <summary>
     /// Issue #1890 — the same cross-target guard pointed at a domain-service <c>operation</c> body, never
     /// reconciled against its declared return type in TypeScript, Python, PHP or Java. C# is transparent
     /// (verified by the Roslyn compile); a matching-type and a non-numeric body must render unchanged.
@@ -1210,6 +1339,64 @@ public class CrossEmitterConformanceTests
         // KOINE_REQUIRE_CONFORMANCE, Failed — instead of silently passing.
         TestSupport.RequireOrSkip(rsCheck.ToolchainAvailable, NoRustToolchainNotice);
         TestSupport.RequireOrSkip(javaCheck.ToolchainAvailable, NoJavaToolchainNotice);
+        TestSupport.RequireOrSkip(tsCheck.ToolchainAvailable, NoToolchainNotice);
+        TestSupport.RequireOrSkip(pyCheck.ToolchainAvailable, NoPythonToolchainNotice);
+        TestSupport.RequireOrSkip(phpSyntax.ToolchainAvailable, NoPhpInterpreterNotice);
+        TestSupport.RequireOrSkip(phpCheck.ToolchainAvailable, NoPhpToolchainNotice);
+    }
+
+    /// <summary>
+    /// Issue #1891 — the SAME guard pointed at a smart-enum associated-data argument (<c>Low(1)</c> on a
+    /// <c>Decimal</c> field). The validator blesses the Int-to-Decimal widening; every code emitter used to
+    /// render the literal unwidened. A decimal-shaped sibling (<c>Mid(0.5)</c>) pins the unchanged path.
+    /// C# is transparent (implicit int-to-decimal), verified by the Roslyn compile.
+    /// </summary>
+    [Fact]
+    public void Smart_enum_decimal_data_int_literal_reconciliation_agrees_across_targets()
+    {
+        const string koi =
+            "context Billing {\n" +
+            "  enum Rate(factor: Decimal) { Low(1) Mid(0.5) }\n" +
+            "}\n";
+
+        (string Name, CompileResult R, string File, string Needle)[] emitted =
+        [
+            ("Java", new KoineCompiler().Compile(koi, new JavaEmitter()), "Rate.java", "Low(java.math.BigDecimal.valueOf(1L))"),
+            ("Kotlin", new KoineCompiler().Compile(koi, new KotlinEmitter()), "Rate.kt", "Low(java.math.BigDecimal.valueOf(1L))"),
+            ("Rust", new KoineCompiler().Compile(koi, new RustEmitter()), "billing.rs", "crate::koine_runtime::dec(\"1\")"),
+            ("TypeScript", new KoineCompiler().Compile(koi, new TypeScriptEmitter()), "Rate.ts", "factor: Decimal.fromInt(1)"),
+            ("Python", new KoineCompiler().Compile(koi, new PythonEmitter()), "rate.py", "Decimal(1)"),
+            ("PHP", new KoineCompiler().Compile(koi, new PhpEmitter()), "Rate.php", @"(new \Koine\Runtime\Decimal('1'))"),
+        ];
+        foreach (var (name, r, file, needle) in emitted)
+        {
+            r.Success.ShouldBeTrue(name + " emit failed:\n" + string.Join("\n", r.Diagnostics.Select(d => d.ToString())));
+            r.Files.Single(f => f.RelativePath.EndsWith(file, StringComparison.Ordinal)).Contents.ShouldContain(needle, customMessage: name);
+        }
+
+        CompileResult cs = new KoineCompiler().Compile(koi, new CSharpEmitter());
+        cs.Success.ShouldBeTrue("C# emit failed");
+        var (asm, csErrors) = TestSupport.Compile(cs.Files.ToList());
+        (asm is not null).ShouldBeTrue("C# smart-enum decimal data failed to compile:\n" + string.Join("\n", csErrors));
+
+        TestSupport.RustCheck rsCheck = TestSupport.CompileRust(emitted[2].R.Files);
+        TestSupport.JavaCheck javaCheck = TestSupport.CompileJava(emitted[0].R.Files);
+        TestSupport.KotlinCheck kotlinCheck = TestSupport.CompileKotlin(emitted[1].R.Files);
+        TestSupport.TypeScriptCheck tsCheck = TestSupport.TypeCheckTypeScript(emitted[3].R.Files);
+        TestSupport.PythonCheck pyCheck = TestSupport.TypeCheckPython(emitted[4].R.Files);
+        TestSupport.PhpCheck phpSyntax = TestSupport.SyntaxCheckPhp(emitted[5].R.Files);
+        TestSupport.PhpCheck phpCheck = TestSupport.TypeCheckPhp(emitted[5].R.Files);
+        if (rsCheck.ToolchainAvailable) { rsCheck.Ok.ShouldBeTrue("Rust:\n" + string.Join("\n", rsCheck.Errors)); }
+        if (javaCheck.ToolchainAvailable) { javaCheck.Ok.ShouldBeTrue("Java:\n" + string.Join("\n", javaCheck.Errors)); }
+        if (kotlinCheck.ToolchainAvailable) { kotlinCheck.Ok.ShouldBeTrue("Kotlin:\n" + string.Join("\n", kotlinCheck.Errors)); }
+        if (tsCheck.ToolchainAvailable) { tsCheck.Ok.ShouldBeTrue("TypeScript:\n" + string.Join("\n", tsCheck.Errors)); }
+        if (pyCheck.ToolchainAvailable) { pyCheck.Ok.ShouldBeTrue("Python:\n" + string.Join("\n", pyCheck.Errors)); }
+        if (phpSyntax.ToolchainAvailable) { phpSyntax.Ok.ShouldBeTrue("PHP syntax:\n" + string.Join("\n", phpSyntax.Errors)); }
+        if (phpCheck.ToolchainAvailable) { phpCheck.Ok.ShouldBeTrue("PHP phpstan:\n" + string.Join("\n", phpCheck.Errors)); }
+
+        TestSupport.RequireOrSkip(rsCheck.ToolchainAvailable, NoRustToolchainNotice);
+        TestSupport.RequireOrSkip(javaCheck.ToolchainAvailable, NoJavaToolchainNotice);
+        TestSupport.RequireOrSkip(kotlinCheck.ToolchainAvailable, NoKotlinToolchainNotice);
         TestSupport.RequireOrSkip(tsCheck.ToolchainAvailable, NoToolchainNotice);
         TestSupport.RequireOrSkip(pyCheck.ToolchainAvailable, NoPythonToolchainNotice);
         TestSupport.RequireOrSkip(phpSyntax.ToolchainAvailable, NoPhpInterpreterNotice);
