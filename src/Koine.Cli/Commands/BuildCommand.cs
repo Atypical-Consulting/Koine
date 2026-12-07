@@ -403,6 +403,22 @@ internal sealed class BuildCommand : Command<BuildSettings>
             return 1;
         }
 
+        // Under --layout layerFirst a context type or module named like an emitted layer namespace
+        // (issue #2087) would fail the generated C# with an unexplained CS0101; name it instead.
+        if (result.Model is not null && string.Equals(r.Target, "csharp", StringComparison.OrdinalIgnoreCase))
+        {
+            var clashes = LayerFirstNameClashes(r.Options, result.Model, r.File);
+            foreach (var clash in clashes)
+            {
+                CliError.Runtime(clash, "rename it, or build with --layout filePerType");
+            }
+
+            if (clashes.Count > 0)
+            {
+                return 1;
+            }
+        }
+
         // A koine.config namespace-map key that matches no real context (issue #1255) silently no-ops
         // otherwise; warn once the model's context names are known, naming the offending key and target.
         if (result.Model is not null)
@@ -458,6 +474,48 @@ internal sealed class BuildCommand : Command<BuildSettings>
 
         Console.WriteLine($"wrote {count} files to {r.OutDir}");
         return 0;
+    }
+
+    /// <summary>The <c>layerFirst</c> namespace suffix each opt-in C# layer emits into.</summary>
+    private static readonly IReadOnlyDictionary<string, string> LayerNamespaces = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["application"] = "Application",
+        ["infrastructure"] = "Infrastructure",
+        ["api"] = "Api",
+        ["realtime"] = "Realtime",
+    };
+
+    /// <summary>
+    /// Under <c>layerFirst</c> each emitted outer layer lives in <c>&lt;Context&gt;.&lt;Layer&gt;</c>, so a
+    /// context-level type or module with that name collides with the namespace (CS0101 in the
+    /// generated C#). Returns one located message per clash (issue #2087); empty for <c>filePerType</c>.
+    /// </summary>
+    internal static IReadOnlyList<string> LayerFirstNameClashes(TargetOptions options, Compiler.Ast.KoineModel model, string fallbackFile)
+    {
+        if (!string.Equals(options.Layout, "layerFirst", StringComparison.OrdinalIgnoreCase) || options.Layers is null)
+        {
+            return [];
+        }
+
+        var reserved = options.Layers.Where(LayerNamespaces.ContainsKey).Select(l => LayerNamespaces[l]).ToHashSet(StringComparer.Ordinal);
+        var clashes = new List<string>();
+        foreach (var ctx in model.Contexts)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var type in ctx.Types)
+            {
+                var isModule = type.ModulePath.Count > 0;
+                var name = isModule ? type.ModulePath[0] : type.Name;
+                if (reserved.Contains(name) && seen.Add(name))
+                {
+                    var at = $"{type.Span.File ?? fallbackFile}:{type.Span.Line}:{type.Span.Column}";
+                    clashes.Add($"{at}: context '{ctx.Name}' declares {(isModule ? "module" : "type")} '{name}', "
+                        + $"which clashes with the layerFirst namespace '{ctx.Name}.{name}'");
+                }
+            }
+        }
+
+        return clashes;
     }
 
     /// <summary>

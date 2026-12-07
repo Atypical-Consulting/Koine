@@ -96,6 +96,33 @@ public class R18CSharpLayoutTests
         BuildCommand.CSharpOnlyOptionsWarning(plan.Target, plan.Options).ShouldNotBeNull().ShouldContain("'python'");
     }
 
+    /// <summary>Issue #2087: under layerFirst a context type or module named like an emitted layer
+    /// namespace is reported by name instead of surfacing as CS0101.</summary>
+    [Fact]
+    public void Layer_first_reports_a_type_or_module_named_like_a_layer_namespace()
+    {
+        const string source = """
+            context Billing {
+              value Application { name: String }
+              module Api { value Money { amount: Decimal } }
+              value Infrastructure { name: String }
+            }
+            """;
+        var model = new KoineCompiler().Compile(source, new CSharpEmitter()).Model!;
+        var options = TargetOptions.Empty with { Layout = "layerFirst", Layers = ["domain", "application", "api"] };
+
+        var clashes = BuildCommand.LayerFirstNameClashes(options, model, "billing.koi");
+
+        // Infrastructure is not an emitted layer here, so it is no clash.
+        clashes.Count.ShouldBe(2);
+        clashes[0].ShouldContain(":2:3: context 'Billing'");
+        clashes[0].ShouldContain("declares type 'Application'");
+        clashes[0].ShouldContain("'Billing.Application'");
+        clashes[1].ShouldContain("declares module 'Api'");
+
+        BuildCommand.LayerFirstNameClashes(options with { Layout = "filePerType" }, model, "billing.koi").ShouldBeEmpty();
+    }
+
     [Fact]
     public void Csharp_target_raises_no_csharp_only_warning()
     {
