@@ -32,11 +32,11 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | **TypeScript** | 42 | 0 | 0 | 3 | 0 | 93% |
 | **Python** | 42 | 0 | 0 | 3 | 0 | 93% |
 | **PHP** | 34 | 2 | 0 | 9 | 0 | 76% |
-| **Rust** | 30 | 2 | 0 | 13 | 0 | 67% |
+| **Rust** | 34 | 2 | 0 | 9 | 0 | 76% |
 | **Java** | 35 | 3 | 0 | 7 | 0 | 78% |
 | **Kotlin** | 31 | 4 | 0 | 10 | 0 | 69% |
 
-Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript**, **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core only: services are dropped. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are module and shared-kernel sub-packages and a few silent drops.
+Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript**, **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core, including versioned aggregates, state-machine guards, specifications and domain services. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are module and shared-kernel sub-packages and a few silent drops.
 
 ## Tactical
 
@@ -53,13 +53,13 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T09](#ev-t09) | Entities (identity equality) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T10](#ev-t10) | Identity strategies (Guid / natural / sequence / declared) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T11](#ev-t11) | Aggregates (root marker, nested types) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T12](#ev-t12) | Optimistic concurrency (`versioned`) | ✅ | ✅ | ✅ | 🟡 [#2129](https://github.com/Atypical-Consulting/Koine/issues/2129) | ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151) | ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180) | ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200) |
+| [T12](#ev-t12) | Optimistic concurrency (`versioned`) | ✅ | ✅ | ✅ | 🟡 [#2129](https://github.com/Atypical-Consulting/Koine/issues/2129) | ✅ | ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180) | ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200) |
 | [T13](#ev-t13) | Commands (`requires`, `->`, `result`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T14](#ev-t14) | Domain events + `emit` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T15](#ev-t15) | State machines (transition guards) | ✅ | ✅ | ✅ | ❌ [#2130](https://github.com/Atypical-Consulting/Koine/issues/2130) | ❌ [#2152](https://github.com/Atypical-Consulting/Koine/issues/2152) | ✅ | ✅ |
+| [T15](#ev-t15) | State machines (transition guards) | ✅ | ✅ | ✅ | ❌ [#2130](https://github.com/Atypical-Consulting/Koine/issues/2130) | ✅ | ✅ | ✅ |
 | [T16](#ev-t16) | Factories (factory-only construction) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T17](#ev-t17) | Specifications | ✅ | ✅ | ✅ | ✅ | ❌ [#2154](https://github.com/Atypical-Consulting/Koine/issues/2154) | ❌ [#2183](https://github.com/Atypical-Consulting/Koine/issues/2183) | ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203) |
-| [T18](#ev-t18) | Domain services (pure + seam) | ✅ | ✅ | ✅ | ✅ | ❌ [#2155](https://github.com/Atypical-Consulting/Koine/issues/2155) | ✅ | ✅ |
+| [T17](#ev-t17) | Specifications | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ [#2183](https://github.com/Atypical-Consulting/Koine/issues/2183) | ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203) |
+| [T18](#ev-t18) | Domain services (pure + seam) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T19](#ev-t19) | Expressions core (arithmetic, strings, `if`, `now`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T20](#ev-t20) | Collection ops + lambdas | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T21](#ev-t21) | Optional narrowing (`??`, `isPresent`, guards) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -252,7 +252,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: root `version` + `advanceVersion()`, `ConcurrencyConflictError` in the infrastructure runtime, and a repository `update`/`remove` that rejects a stale `expectedVersion`; `TypeScriptParityBatch2Tests.Versioned_aggregate_rejects_a_stale_write_at_runtime`.
 - **Python** ✅: `version` + `ConcurrencyConflictError`; Versioned_aggregate_and_repository_typecheck_under_strict.
 - **PHP** 🟡 [#2129](https://github.com/Atypical-Consulting/Koine/issues/2129): only a repository docblock; `ConcurrencyConflictException` exists in PhpRuntime but nothing uses it, no `version` on the root.
-- **Rust** ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151): `IsVersioned` never read: silently dropped.
+- **Rust** ✅: root `version: u64` + `with_version`/`check_version`, `DomainError::ConcurrencyConflict`, and a repository `update`/`remove` taking `expected_version` and returning `Result`; `RustParityBatch3Tests.Versioned_root_rejects_a_stale_write_at_runtime` (cargo test).
 - **Java** ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180): `IsVersioned` never read: silently dropped (pizzeria and library use `versioned`).
 - **Kotlin** ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200): `IsVersioned` never read: silently dropped.
 
@@ -288,7 +288,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: `BuildStateMachineConditions` port in `WriteCommand`; `TypeScriptParityBatch2Tests.Illegal_transition_throws_at_runtime`.
 - **Python** ✅: BuildStateMachineConditions / WriteStateMachineGuard (C# port).
 - **PHP** ❌ [#2130](https://github.com/Atypical-Consulting/Koine/issues/2130): no `States` handling: illegal transitions silently allowed.
-- **Rust** ❌ [#2152](https://github.com/Atypical-Consulting/Koine/issues/2152): `EntityDecl.States` never read: illegal transitions silently allowed.
+- **Rust** ✅: each literal-target `->` is guarded by `matches!` over its legal source states (and rule guards), returning `Err(InvariantViolation)` before the field changes; `RustParityBatch3Tests.State_machine_guard_returns_err_on_a_disallowed_transition` (cargo test).
 - **Java** ✅: JavaEmitter.Behaviors.cs WriteTransitionGuard; Java_state_machine_fixture snapshot.
 - **Kotlin** ✅: `WriteTransitionGuard` (KotlinEmitter.Behaviors.cs); `Harness_accepts_state_machine_guards`, KotlinBehaviorsTests.
 
@@ -312,7 +312,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: `is<Spec>` functions plus spec references inlined into invariants, commands and other specs via `specBodies` in the translator; `TypeScriptParityBatch1Tests.Spec_references_are_inlined_in_invariants_and_other_specs`.
 - **Python** ✅: `<ctx>/specifications.py` of `is_<spec>(target) -> bool` predicates (`PythonEmitter.Specifications.cs`), with spec references inlined into invariants and other specs via `specBodies`; `PythonParityBatch2Tests.Specifications_typecheck_and_accept_or_reject_at_runtime`.
 - **PHP** ✅: a spec call in an expression resolves to `<Ctx>Specifications::is<Spec>($subject)` with the `use` import; PhpParityBatch1Tests.
-- **Rust** ❌ [#2154](https://github.com/Atypical-Consulting/Koine/issues/2154): `Specs` never read: silently dropped.
+- **Rust** ✅: RustEmitter.Specifications.cs emits a free `pub fn <spec>(x: &T) -> bool` per spec; bare references inline into invariants and `o.IsLarge()` calls the function; `RustParityBatch3Tests.Specifications_accept_and_reject_at_runtime` (cargo test).
 - **Java** ❌ [#2183](https://github.com/Atypical-Consulting/Koine/issues/2183): `ctx.Specs` never iterated: silently dropped.
 - **Kotlin** ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203): `ctx.Specs` never read: silently dropped (pizzeria `IsFreeOrder`).
 
@@ -324,7 +324,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: TypeScriptServicesSnapshotTests.
 - **Python** ✅: plain class when every operation has a body, `ABC` + `@abstractmethod` seams otherwise; Domain_service_is_instantiable_and_seams_are_abstract.
 - **PHP** ✅: PhpServicesTests.
-- **Rust** ❌ [#2155](https://github.com/Atypical-Consulting/Koine/issues/2155): no `ServiceDecl` case; `ctx.Services` never read.
+- **Rust** ✅: RustEmitter.Services.cs emits a unit struct for pure services and a trait (seams required, pure operations as default methods) when any operation is bodyless; `RustParityBatch3Tests.Domain_service_struct_and_seam_trait_behave_at_runtime` (cargo test).
 - **Java** ✅: interface with `default` bodies + abstract seams.
 - **Kotlin** ✅: `EmitService` (KotlinEmitter.Cqrs.cs); KotlinCqrsTests, `Harness_accepts_strategic_edge_shapes`.
 

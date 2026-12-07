@@ -119,6 +119,15 @@ internal sealed class RustExpressionTranslator
             StringComparer.Ordinal);
     }
 
+    // Specification bodies by name for the type being translated (#2154): a bare spec reference inside an
+    // invariant/requires/spec renders as its parenthesised body (the spec's single source of truth), the
+    // Rust analogue of the C# SpecBodiesFor inlining. Re-entry is guarded so a (validator-rejected)
+    // cycle cannot recurse forever.
+    private readonly HashSet<string> _inliningSpecs = new(StringComparer.Ordinal);
+
+    /// <summary>The specs declared over the translated type, by name; empty by default.</summary>
+    public IReadOnlyDictionary<string, Expr> SpecBodies { get; set; } = new Dictionary<string, Expr>();
+
     public void PushLocal(string name, TypeRef? type = null) => _locals.PushLocal(name, type);
 
     public void PopLocal(string name) => _locals.PopLocal(name);
@@ -1047,6 +1056,23 @@ internal sealed class RustExpressionTranslator
             return;
         }
 
+        // (4b) A bare specification reference: inline its body in the current scope (#2154).
+        if (SpecBodies.TryGetValue(name, out Expr? specBody) && _inliningSpecs.Add(name))
+        {
+            try
+            {
+                sb.Append('(');
+                Write(specBody, sb, null);
+                sb.Append(')');
+            }
+            finally
+            {
+                _inliningSpecs.Remove(name);
+            }
+
+            return;
+        }
+
         // (5) An enum *type* reference (qualifier of `OrderStatus.Draft`): the PascalCase type,
         // module-qualified when the enum is owned by another bounded context.
         if (_index.Classify(_resolver.Context, name) == TypeKind.Enum)
@@ -1377,6 +1403,15 @@ internal sealed class RustExpressionTranslator
                   .Append(MapProjection(call, t)).Append(".all(|k| seen.insert(k)) }");
                 return;
             default:
+                // A spec call `o.IsLarge()` invokes the module's free `is_large(&o)` predicate (#2154).
+                if (call.Args.Count == 0
+                    && _resolver.Infer(call.Target, EffectiveScope()) is { } receiverType
+                    && _index.TryGetSpec(receiverType.Name, call.Method, out SpecDecl spec))
+                {
+                    sb.Append(RustNaming.SpecFunction(spec)).Append("(&").Append(t).Append(')');
+                    return;
+                }
+
                 // Every call op BuiltinOps admits is handled above; fail loudly rather than emit a
                 // silently-wrong `false` for a gap (#2156).
                 throw new NotSupportedException($"Rust emitter has no lowering for call '{call.Method}'.");

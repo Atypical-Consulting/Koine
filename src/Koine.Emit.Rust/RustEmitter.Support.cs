@@ -119,7 +119,7 @@ public sealed partial class RustEmitter
     /// behavior. One <c>InvariantViolation</c> variant carries the violated type name and rule text;
     /// a <c>UnitMismatch</c> variant supports the unit-checked quantity arithmetic.
     /// </summary>
-    private static void WriteDomainError(StringBuilder sb)
+    private static void WriteDomainError(StringBuilder sb, bool versioned = false)
     {
         sb.Append("/// The errors a domain operation in this context can fail with.\n");
         sb.Append("#[derive(Debug, Clone, PartialEq, Eq)]\n");
@@ -128,6 +128,12 @@ public sealed partial class RustEmitter
         sb.Append(Indent).Append("InvariantViolation { type_name: &'static str, rule: &'static str },\n");
         sb.Append(Indent).Append("/// Two quantities of different units were combined.\n");
         sb.Append(Indent).Append("UnitMismatch { type_name: &'static str },\n");
+        if (versioned)
+        {
+            sb.Append(Indent).Append("/// A versioned aggregate was saved against a stale expected version.\n");
+            sb.Append(Indent).Append("ConcurrencyConflict { type_name: &'static str, expected: u64, actual: u64 },\n");
+        }
+
         sb.Append("}\n\n");
 
         sb.Append("impl std::fmt::Display for DomainError {\n");
@@ -137,6 +143,12 @@ public sealed partial class RustEmitter
           .Append("DomainError::InvariantViolation { type_name, rule } => write!(f, \"{type_name}: {rule}\"),\n");
         sb.Append(Indent).Append(Indent).Append(Indent)
           .Append("DomainError::UnitMismatch { type_name } => write!(f, \"{type_name}: units do not match\"),\n");
+        if (versioned)
+        {
+            sb.Append(Indent).Append(Indent).Append(Indent)
+              .Append("DomainError::ConcurrencyConflict { type_name, expected, actual } => write!(f, \"{type_name}: expected version {expected}, found {actual}\"),\n");
+        }
+
         sb.Append(Indent).Append(Indent).Append("}\n");
         sb.Append(Indent).Append("}\n");
         sb.Append("}\n\n");

@@ -13,7 +13,7 @@ namespace Koine.Compiler;
 /// </summary>
 public sealed partial class RustEmitter
 {
-    private void EmitEntity(StringBuilder body, RustEmitContext emit, EntityDecl entity, string context)
+    private void EmitEntity(StringBuilder body, RustEmitContext emit, EntityDecl entity, string context, bool versioned = false)
     {
         var typeMapper = new RustTypeMapper(emit.Index, context, _options);
 
@@ -56,7 +56,10 @@ public sealed partial class RustEmitter
         var bodyMembers = entity.Members
             .Append(new Member("id", new TypeRef(entity.IdentityName), null))
             .ToList();
-        var translator = new RustExpressionTranslator(emit.Index, bodyMembers, emit.EnumMemberToType, emit.EnumVariants, typeMapper, context);
+        var translator = new RustExpressionTranslator(emit.Index, bodyMembers, emit.EnumMemberToType, emit.EnumVariants, typeMapper, context)
+        {
+            SpecBodies = SpecBodiesFor(entity.Name, emit.Index),
+        };
 
         // The struct (identity equality, so only Debug/Clone are derived).
         body.Append('\n');
@@ -65,6 +68,11 @@ public sealed partial class RustEmitter
         body.Append("#[derive(Debug, Clone)]\n");
         body.Append("pub struct ").Append(name).Append(" {\n");
         body.Append(Indent).Append("id: ").Append(idType).Append(",\n");
+        if (versioned)
+        {
+            body.Append(Indent).Append("version: u64,\n");
+        }
+
         foreach (Member m in stored)
         {
             WriteDoc(body, m.Doc, Indent);
@@ -140,6 +148,11 @@ public sealed partial class RustEmitter
 
         body.Append(Indent).Append(Indent).Append("Ok(Self {\n");
         body.Append(Indent).Append(Indent).Append(Indent).Append("id,\n");
+        if (versioned)
+        {
+            body.Append(Indent).Append(Indent).Append(Indent).Append("version: 0,\n");
+        }
+
         foreach (Member m in stored)
         {
             body.Append(Indent).Append(Indent).Append(Indent).Append(RustNaming.Field(m.Name)).Append(",\n");
@@ -161,6 +174,32 @@ public sealed partial class RustEmitter
         // The id accessor, then member accessors and derived methods.
         body.Append('\n');
         body.Append(Indent).Append("pub fn id(&self) -> &").Append(idType).Append(" { &self.id }\n");
+
+        // Optimistic-concurrency token (#2151, C# `Version { get; init; }`): assigned by the persistence
+        // layer via `with_version`, never by a command, and excluded from identity equality.
+        if (versioned)
+        {
+            body.Append('\n');
+            body.Append(Indent).Append("/// The optimistic-concurrency version, assigned by the persistence layer.\n");
+            body.Append(Indent).Append("pub fn version(&self) -> u64 { self.version }\n");
+            body.Append('\n');
+            body.Append(Indent).Append("/// Returns this aggregate carrying `version` (used when reconstituting from storage).\n");
+            body.Append(Indent).Append("pub fn with_version(mut self, version: u64) -> Self {\n");
+            body.Append(Indent).Append(Indent).Append("self.version = version;\n");
+            body.Append(Indent).Append(Indent).Append("self\n");
+            body.Append(Indent).Append("}\n");
+            body.Append('\n');
+            body.Append(Indent).Append("/// Optimistic-concurrency check for a repository's `update`/`remove`: `Err(ConcurrencyConflict)`\n");
+            body.Append(Indent).Append("/// unless this (stored) aggregate is still at the `expected` version the caller loaded.\n");
+            body.Append(Indent).Append("pub fn check_version(&self, expected: u64) -> Result<(), DomainError> {\n");
+            body.Append(Indent).Append(Indent).Append("if self.version != expected {\n");
+            body.Append(Indent).Append(Indent).Append(Indent).Append("return Err(DomainError::ConcurrencyConflict { type_name: \"")
+                .Append(name).Append("\", expected, actual: self.version });\n");
+            body.Append(Indent).Append(Indent).Append("}\n");
+            body.Append(Indent).Append(Indent).Append("Ok(())\n");
+            body.Append(Indent).Append("}\n");
+        }
+
         foreach (Member m in stored)
         {
             body.Append('\n');
@@ -271,6 +310,12 @@ public sealed partial class RustEmitter
         foreach (Transition t in cmd.Body.OfType<Transition>())
         {
             Member? field = entity.Members.FirstOrDefault(m => m.Name == t.Field);
+
+            // A state machine on this field guards the (literal) target's reachability (#2152).
+            if (TransitionEnum(field, emit.Index, translator.Context) is { } stateEnum)
+            {
+                WriteStateMachineGuard(body, typeName, entity, t, stateEnum, translator, emit.Index, cmd.Parameters);
+            }
 
             // Own the RHS so a non-Copy place (another field) or a String accessor/literal is moved
             // by value into the field rather than borrowed from `&mut self`.
@@ -412,6 +457,59 @@ public sealed partial class RustEmitter
     /// <c>Some(__result)</c> for an optional return, <c>Decimal::from(__result)</c> for a widened one.
     /// </param>
     /// <param name="IsCopy">Whether the bound value's type is <c>Copy</c> — see <see cref="Read"/>.</param>
+    /// <summary>
+    /// Guards a state-machine-governed transition with a literal target (#2152, C#
+    /// <c>BuildStateMachineConditions</c>/<c>WriteStateMachineGuard</c>): the current state must be a source
+    /// that can reach the target (and satisfy that rule's guard), else the command returns
+    /// <c>Err(InvariantViolation)</c> — no panic — before the field is touched.
+    /// </summary>
+    private static void WriteStateMachineGuard(
+        StringBuilder body, string typeName, EntityDecl entity, Transition tr, string enumType,
+        RustExpressionTranslator translator, ModelIndex index, IReadOnlyList<Param> commandParams)
+    {
+        StatesDecl? states = entity.States.FirstOrDefault(s => s.Field == tr.Field);
+        if (states is null || tr.Value is not IdentifierExpr stateRef
+            || !index.EnumsDeclaring(translator.Context, stateRef.Name).Contains(enumType))
+        {
+            return; // no state machine, or a dynamic (non-literal) target
+        }
+
+        var sources = states.Rules.Where(r => r.To.Contains(stateRef.Name)).ToList();
+        if (sources.Count == 0)
+        {
+            return; // unreachable target: already a semantic error (KOI0703)
+        }
+
+        // A state-rule guard is validated against entity members only, so it renders with the command
+        // parameters out of scope (a same-named parameter must not shadow the persisted member).
+        foreach (Param p in commandParams)
+        {
+            translator.PopLocal(p.Name);
+        }
+
+        var field = "self." + RustNaming.Field(tr.Field);
+        List<(string Text, bool Guarded)> positives = sources.Select(r =>
+        {
+            var from = translator.Translate(new IdentifierExpr(r.From), RustExpressionTranslator.NameMode.Property, enumType);
+            var isFrom = $"matches!({field}, {from})";
+            return r.Guard is null
+                ? (isFrom, false)
+                : ($"{isFrom} && {translator.Translate(r.Guard, RustExpressionTranslator.NameMode.Property)}", true);
+        }).ToList();
+
+        foreach (Param p in commandParams)
+        {
+            translator.PushLocal(p.Name, p.Type);
+        }
+
+        var test = positives is [{ Guarded: false } only]
+            ? "!" + only.Text
+            : "!(" + string.Join(" || ", positives.Select(p => positives.Count > 1 && p.Guarded ? "(" + p.Text + ")" : p.Text)) + ")";
+        body.Append(Indent).Append(Indent).Append("if ").Append(test).Append(" {\n");
+        WriteViolationReturn(body, typeName, $"illegal transition of {tr.Field} to {stateRef.Name}", Indent + Indent + Indent);
+        body.Append(Indent).Append(Indent).Append("}\n");
+    }
+
     private readonly record struct HoistedResult(string Inner, string Rendered, string HoistedReturn, bool IsCopy, string Local)
     {
         /// <summary>
