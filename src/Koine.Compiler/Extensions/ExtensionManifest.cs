@@ -341,10 +341,9 @@ public sealed record SeverityProfileContribution
 }
 
 /// <summary>
-/// A template-pack emit target (issue #1938, ADR 0030): an output language contributed as a folder of
+/// A template-pack emit target (issue #1938, ADR 0031): an output language contributed as a folder of
 /// templates rendered over the target-agnostic view model, with no compiled code. The host registers it
-/// as an ordinary emitter provider, so <c>koine build --target</c> and the IDE's target list see it like
-/// a built-in.
+/// as an ordinary emitter provider, so <c>koine build --target</c> sees it like a built-in.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record EmitTargetContribution

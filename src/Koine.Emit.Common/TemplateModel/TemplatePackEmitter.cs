@@ -5,7 +5,7 @@ using Koine.Compiler.Emit;
 namespace Koine.Compiler;
 
 /// <summary>
-/// Emits a model through a template pack (issue #1938, ADR 0030): one file per domain type whose
+/// Emits a model through a template pack (issue #1938, ADR 0031): one file per domain type whose
 /// stereotype has a template, at the path the pack's <c>layout</c> renders. Structure only — the view
 /// model carries no behaviour bodies. A template that fails, or a layout path that would leave the output
 /// directory, is a diagnostic on <see cref="EmitDiagnostics"/>, never an exception or a stray write.

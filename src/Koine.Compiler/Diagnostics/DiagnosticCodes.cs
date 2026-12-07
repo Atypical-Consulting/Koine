@@ -268,7 +268,7 @@ public static class DiagnosticCodes
     public const string ExtensionCapabilityInvalidScope = "KOI5012";
     public const string ExtensionApiVersionUnsupported = "KOI5013";
 
-    // Template-pack emit targets (issue #1938, ADR 0030). A separate sub-range so the manifest's own
+    // Template-pack emit targets (issue #1938, ADR 0031). A separate sub-range so the manifest's own
     // codes above can keep growing without colliding.
     public const string ExtensionEmitTargetCollision = "KOI5050";
     public const string TemplatePackTemplateError = "KOI5051";

@@ -5,7 +5,7 @@ namespace Koine.Compiler;
 
 /// <summary>
 /// The read-only, target-agnostic view of a model that a template-pack emit target renders (issue
-/// #1938, ADR 0030). It is a projection of <see cref="SemanticModel"/>: it describes the domain
+/// #1938, ADR 0031). It is a projection of <see cref="SemanticModel"/>: it describes the domain
 /// (names, types, cardinality, doc comments, the DDD stereotype), never a target's conventions. Naming
 /// conventions are template filters (<c>snake</c>, <c>pascal</c>, …), not properties here.
 /// <para>

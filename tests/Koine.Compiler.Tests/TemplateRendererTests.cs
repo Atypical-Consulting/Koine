@@ -2,7 +2,7 @@ using Koine.Compiler.Diagnostics;
 
 namespace Koine.Compiler.Tests;
 
-/// <summary>The sandbox-safe template renderer behind template-pack emit targets (issue #1938, ADR 0030).</summary>
+/// <summary>The sandbox-safe template renderer behind template-pack emit targets (issue #1938, ADR 0031).</summary>
 public class TemplateRendererTests
 {
     private static readonly TemplateType Order = new(

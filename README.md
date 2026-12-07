@@ -104,8 +104,10 @@ complete target**; the same model also compiles to six other languages and three
 | **AsyncAPI** 3.0 | `--target asyncapi` | Event-API document from the integration-event + context-map graph |
 | **OpenAPI** 3.1 | `--target openapi` | REST contract per bounded context — schemas, paths, parameters |
 
-Every target's output is mapped construct-by-construct in the
-[feature catalogue](https://atypical-consulting.github.io/Koine/guides/feature-catalogue/).
+Every construct and the C# it emits is listed in the
+[feature catalogue](https://atypical-consulting.github.io/Koine/guides/feature-catalogue/); which
+construct each language target supports today is mapped, with evidence, in the
+[target feature matrix](https://atypical-consulting.github.io/Koine/reference/target-feature-matrix/).
 
 ## Features
 
@@ -771,7 +773,7 @@ emitters = ./build/Acme.GoEmitter.dll
   extension folder in `koine.config`'s `emitters` key and `koine build --target <id>` emits through it
   like a built-in. Templates render a read-only, target-agnostic view of the model in a sandboxed
   language with no file, process or reflection access
-  ([ADR 0030](adr/0030-template-pack-emit-targets.md)). v1 emits structure (aggregates, entities, value
+  ([ADR 0031](adr/0031-template-pack-emit-targets.md)). v1 emits structure (aggregates, entities, value
   objects, events, enums) and leaves behaviour bodies as `TODO`s. See
   [Template-pack emit targets](https://atypical-consulting.github.io/Koine/extensions/template-pack-emitters/)
   and the worked Go pack in [`extensions/examples/go-emitter`](extensions/examples/go-emitter).
