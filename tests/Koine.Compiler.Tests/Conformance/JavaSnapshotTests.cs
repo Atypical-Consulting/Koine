@@ -114,7 +114,7 @@ public class JavaSnapshotTests
 
         // Identity-equality entity class with an invariant-guarded behavior that records the event.
         var invoice = result.Files.Single(f => f.RelativePath.EndsWith("Invoice.java", StringComparison.Ordinal)).Contents;
-        invoice.ShouldContain("public final class Invoice {");
+        invoice.ShouldContain("public final class Invoice implements koine.runtime.AggregateRoot<InvoiceId> {");
         invoice.ShouldContain("public void issue() {");
         invoice.ShouldContain("this.domainEvents.add(new InvoiceIssued(this.id, this.total));");
 
