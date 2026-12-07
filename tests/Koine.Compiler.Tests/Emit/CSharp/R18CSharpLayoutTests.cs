@@ -1,8 +1,10 @@
 using Koine.Cli;
 using Koine.Cli.Commands;
 using Koine.Cli.Infrastructure;
-using EmittedFile = Koine.Compiler.Emit.EmittedFile;
 using Koine.Compiler.Services;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using EmittedFile = Koine.Compiler.Emit.EmittedFile;
 
 namespace Koine.Compiler.Tests;
 
@@ -216,6 +218,57 @@ public class R18CSharpLayoutTests
         var (assembly, errors) = TestSupport.Compile(files);
         errors.ShouldBeEmpty("generated C# failed to compile:\n" + string.Join("\n", errors));
         assembly.ShouldNotBeNull();
+    }
+
+    // ----------------------------------------------------------------------
+    // Task 3 — the per-layer assembly split compiles
+    // ----------------------------------------------------------------------
+
+    // Same reference set as Koine.Execution's GeneratedAssemblyCompiler (it exposes no accessor).
+    private static readonly Lazy<MetadataReference[]> FrameworkReferences = new(() =>
+        (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string ?? string.Empty)
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Where(p => p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
+            .ToArray());
+
+    private static (byte[] Image, IReadOnlyList<string> Errors) CompileLayer(
+        string assemblyName, IEnumerable<EmittedFile> files, params MetadataReference[] refs)
+    {
+        var compilation = CSharpCompilation.Create(
+            assemblyName,
+            files.Select(f => CSharpSyntaxTree.ParseText(f.Contents, path: f.RelativePath)),
+            FrameworkReferences.Value.Concat(refs),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
+                nullableContextOptions: NullableContextOptions.Enable));
+        using var ms = new MemoryStream();
+        var result = compilation.Emit(ms);
+        var errors = result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.ToString()).ToList();
+        return (ms.ToArray(), errors);
+    }
+
+    /// <summary>Each layer compiles as its own assembly, referencing only the layers inward of it:
+    /// Domain (+ runtime) ← Application ← Api, and Domain ← Infrastructure.</summary>
+    [Theory]
+    [InlineData(R18CSharpApplicationTests.Fixture)]
+    [InlineData(R18CSharpInfrastructureTests.Fixture)]
+    public void Layer_first_layers_compile_as_separate_assemblies(string source)
+    {
+        var files = EmitLayout(LayerFirstAll, source);
+        IEnumerable<EmittedFile> In(params string[] prefixes) =>
+            files.Where(f => prefixes.Any(p => f.RelativePath.StartsWith(p, StringComparison.Ordinal)));
+
+        MetadataReference Ok(string name, (byte[] Image, IReadOnlyList<string> Errors) r)
+        {
+            r.Errors.ShouldBeEmpty($"{name} layer failed to compile:\n" + string.Join("\n", r.Errors));
+            return MetadataReference.CreateFromImage(r.Image);
+        }
+
+        var domain = Ok("Domain", CompileLayer("Layer.Domain", In("Domain/", "Koine/Runtime/")));
+        var app = Ok("Application", CompileLayer("Layer.Application", In("Application/"), domain));
+        Ok("Infrastructure", CompileLayer("Layer.Infrastructure", In("Infrastructure/"), domain));
+        Ok("Api", CompileLayer("Layer.Api", In("Api/"), domain, app));
     }
 
     [Fact]
