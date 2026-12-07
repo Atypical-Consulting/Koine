@@ -1389,8 +1389,8 @@ internal sealed class PhpExpressionTranslator
                     return;
                 }
 
-                sb.Append("null /* unsupported call '").Append(call.Method).Append("' */");
-                return;
+                // Unreachable for a validated model (every call is a builtin or a declared spec).
+                throw new NotSupportedException($"PHP emitter has no lowering for call '{call.Method}'.");
         }
     }
 
