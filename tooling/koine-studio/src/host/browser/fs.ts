@@ -717,6 +717,13 @@ export async function moveEntry(
 ): Promise<string> {
   assertRelPath(newRelPath);
   const destToken = `${destFolderToken}/${newRelPath}`;
+  // A folder moved or copied into itself (#2058, mirroring the desktop host's #1958 guard): the copy
+  // fallback creates the destination before it reads the source, so it would walk into the copy it is
+  // making. Decided before the destination's parents are created below. Tokens are `/`-joined, so a
+  // segment-boundary prefix test is a component comparison (`a copy` is not inside `a`).
+  if (destToken === token || destToken.startsWith(`${token}/`)) {
+    throw new Error(`cannot move ${token} into itself`);
+  }
   const destSegments = newRelPath.split('/');
   const destLeaf = destSegments.pop()!;
   let destParent = await resolveFolder(destFolderToken);

@@ -12,6 +12,9 @@ import { createScenarioPanel, type ScenarioPanel } from '@/scenarios/scenarioPan
 import { createTerminalPanel, type TerminalPanel } from '@/shell/terminal/terminalPanel';
 import { createReviewPanel, type ReviewPanel } from '@/review/ReviewPanel';
 import { loadSettings } from '@/settings/persistence';
+import { createCollabGate, type CollabGate } from '@/collab/CollabGate';
+import { resolveCollabIdentity } from '@/collab/collabIdentity';
+import { createCollabSession, type CollabEditorPort, type CollabSession } from '@/editor/collab/session';
 import { severityErrorOrWarning } from '@/lsp/severity';
 import { domById } from '@/shared/domById';
 import type { PrefsCallbacks } from '@/settings/prefs';
@@ -53,6 +56,8 @@ export interface PanelHostDeps {
   reviewStore: NonNullable<Parameters<typeof createReviewPanel>[0]>['store'];
   gotoSourceSpan: (span: Pick<SourceSpan, 'file' | 'line' | 'column' | 'endLine' | 'endColumn'>) => void;
   reviewAuthorName(): string;
+  /** The editor whose buffer a collaboration session shares (#1809). */
+  collabEditor: CollabEditorPort;
 }
 
 export interface PanelHost {
@@ -71,6 +76,8 @@ export interface PanelHost {
   ensureTerminal(): TerminalPanel;
   /** The Review panel (built lazily). */
   ensureReview(): void;
+  /** The collaboration panel (built lazily; gated on `Platform.canCollaborate`). */
+  ensureCollab(): void;
   /** Re-resolve the terminal's xterm theme on a theme flip (no-op until the terminal is built). */
   applyTerminalTheme(): void;
   /** Stop the brokered terminal when the page goes away (pagehide) — no-op until built. */
@@ -295,6 +302,24 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
     });
   }
 
+  // The collaboration panel (#1809), created lazily the first time its tab is shown. Everything renders
+  // through createCollabGate, so a host that cannot broker a session (the browser) gets the desktop-only
+  // placeholder; a capable one gets a session over whatever transport the platform supplies.
+  let collab: CollabGate | null = null;
+  let collabSession: CollabSession | null = null;
+  function ensureCollab(): void {
+    if (collab) return;
+    const { platform } = deps;
+    if (platform.canCollaborate && platform.createCollabTransport) {
+      collabSession = createCollabSession({
+        transport: platform.createCollabTransport(),
+        identity: resolveCollabIdentity(loadSettings().displayName),
+        editor: deps.collabEditor,
+      });
+    }
+    collab = createCollabGate({ parent: domById('panel-collab'), platform, session: collabSession ?? undefined });
+  }
+
   return {
     openSettings,
     closeSettings,
@@ -302,6 +327,7 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
     ensureScenarios,
     ensureTerminal,
     ensureReview,
+    ensureCollab,
     applyTerminalTheme() {
       terminal?.applyTheme();
     },
@@ -312,6 +338,8 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
       terminal?.dispose(); // stop the brokered shell + dispose xterm (#256)
       settingsPage?.destroy(); // tear down the Settings center page (pane/editor + header toggle) if it was opened
       review?.dispose(); // unmount the Review panel + release its store subscription (#259)
+      collab?.dispose();
+      void collabSession?.leave(); // peers are told; the local buffer is untouched
     },
   };
 }

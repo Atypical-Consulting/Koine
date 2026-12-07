@@ -42,13 +42,22 @@ fails the build when a sink forgets to call it.
 ```rust
 // tooling/koine-studio/src-tauri/src/paths.rs
 pub fn contained_path(root: &Path, candidate: &Path) -> Result<PathBuf, PathEscape>;
+// Many candidates under one root: canonicalize it once, then resolve against it.
+pub fn contained_path_under(root: &CanonicalRoot, candidate: &Path) -> Result<PathBuf, PathEscape>;
 ```
 
 ```csharp
 // src/Koine.Compiler/Extensions/ContainedPath.cs
 public static bool TryResolve(
     string root, string candidate, out string resolved, out PathEscapeReason reason);
+// Many candidates under one root: CanonicalRoot.TryCreate once, then this overload.
+public static bool TryResolve(
+    CanonicalRoot root, string candidate, out string resolved, out PathEscapeReason reason);
 ```
+
+A `CanonicalRoot` can only be built by canonicalizing, so holding one proves it. The overload gives the
+same answers as the root-taking form (the shared corpus runs through both) and skips re-canonicalizing
+the root for every candidate.
 
 Four steps, each load-bearing:
 
@@ -85,17 +94,20 @@ Four steps, each load-bearing:
 | `file.txt:stream`, `CON`, `NUL.txt` (Windows) | **reject** — an alternate data stream or a device |
 | over 4096 bytes, over 256 components, or containing a NUL | **reject** — malformed, before any `stat` |
 | `trailing. `, `name ` (Windows) | **reject** — malformed; Win32 would rewrite the component |
-| a candidate under a directory the process may not read | **reject** — containment could not be proven |
+| a candidate under a directory the process may not read | **reject** — unresolvable (the environment, not the candidate) |
 
 Rejection is a **typed error carrying the offending path** — `PathEscape::{Traversal, Absolute,
-SymlinkEscape, Malformed}` in Rust, `PathEscapeReason` in .NET with the same four values. Never a
+SymlinkEscape, Malformed, Unresolvable}` in Rust, `PathEscapeReason` in .NET with the same five values.
+`Unresolvable` means the *environment* stopped the proof (the root is missing or unreadable, or a level
+of the tree could not be read), so a caller can tell "the folder is not what you assumed" apart from
+hostile input. Never a
 panic or an exception, and never a silent fallback to the root: a fallback turns a rejected attack
 into a write the caller did not expect and never sees.
 
 ### Things worth knowing before you call it
 
 - **The root must exist.** Containment is proven against the canonical root, so a root that cannot be
-  canonicalized is refused rather than guessed at. Create the root first.
+  canonicalized is refused as `Unresolvable` rather than guessed at. Create the root first.
 - **A dangling symlink is refused.** Its target does not exist, so containment cannot be proven for
   it; treating it as a not-yet-created name hands back a path that writes wherever the link points.
 - **Use the returned path — for the filesystem call.** Symlinks in the existing part are already

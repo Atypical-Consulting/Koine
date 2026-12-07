@@ -1939,3 +1939,8 @@ const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionInvalidValue = "KOI501
 const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionPathMissing = "KOI5011" -> string!
 Koine.Compiler.Extensions.ExtensionManifest.Schema.get -> string?
 Koine.Compiler.Extensions.ExtensionManifest.Schema.init -> void
+Koine.Compiler.Extensions.CanonicalRoot
+Koine.Compiler.Extensions.CanonicalRoot.Path.get -> string!
+Koine.Compiler.Extensions.PathEscapeReason.Unresolvable = 5 -> Koine.Compiler.Extensions.PathEscapeReason
+static Koine.Compiler.Extensions.CanonicalRoot.TryCreate(string! root, out Koine.Compiler.Extensions.CanonicalRoot? canonicalRoot, out Koine.Compiler.Extensions.PathEscapeReason reason) -> bool
+static Koine.Compiler.Extensions.ContainedPath.TryResolve(Koine.Compiler.Extensions.CanonicalRoot! root, string! candidate, out string! resolved, out Koine.Compiler.Extensions.PathEscapeReason reason) -> bool

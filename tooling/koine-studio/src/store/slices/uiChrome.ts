@@ -15,7 +15,7 @@ export type TechView = 'editor' | 'scenarios';
 // model-versioning check ('compatibility'), and the context map (relocated from the bottom panel).
 export type OutputTab = 'generated' | 'compatibility' | 'contextmap';
 export type DocsView = 'glossary' | 'adr' | 'notes';
-export type BottomTab = 'problems' | 'events' | 'relationships' | 'terminal' | 'review';
+export type BottomTab = 'problems' | 'events' | 'relationships' | 'terminal' | 'review' | 'collab';
 // The AI assistant docks in the right rail (a RightView), not the center — it can stay open beside
 // Code/Canvas while you work, rather than competing for the main stage as a center tab. (Rules + Notes
 // were retired in #730: invariants show in Properties, Notes lives in the Deck's Docs surface.)

@@ -78,12 +78,17 @@ pub enum PathEscape {
     /// drive/prefix-qualified, an alternate data stream, or a reserved device name. Carries the
     /// candidate as supplied.
     Absolute(PathBuf),
-    /// Containment could not be established once the filesystem had its say: the candidate resolves
-    /// outside the root through a symlink, the root itself cannot be canonicalized, a component
-    /// cannot be resolved at all (a dangling symlink), or a level of the tree could not be READ.
-    /// Carries the path that could not be proven contained — the resolved path where one exists,
-    /// otherwise the root or the normalized candidate.
+    /// The filesystem proved the candidate does not belong: it resolves outside the root through a
+    /// symlink, or a component is a symlink that cannot be resolved at all (a dangling one — its
+    /// target is wherever a write through it would land). Carries the resolved path where one
+    /// exists, otherwise the normalized candidate.
     SymlinkEscape(PathBuf),
+    /// The ENVIRONMENT, not the candidate, stopped the proof (#1962): the root itself cannot be
+    /// canonicalized (it does not exist, or is unreadable), or a level of the tree could not be READ
+    /// (`EACCES`, `ELOOP`, …). Still a refusal — fail closed — but one a caller can report as "the
+    /// folder is missing or unreadable" rather than "hostile input". Carries the root or the
+    /// normalized candidate.
+    Unresolvable(PathBuf),
     /// The candidate is not a usable relative path in its own right, independently of where it would
     /// land: it is longer, or names more components, than [`MAX_CANDIDATE_BYTES`] /
     /// [`MAX_CANDIDATE_COMPONENTS`] allow; it contains a NUL byte, which no filesystem this ships on
@@ -111,6 +116,9 @@ impl fmt::Display for PathEscape {
             }
             PathEscape::Malformed(p) => {
                 write!(f, "path is not a usable relative path: {}", p.display())
+            }
+            PathEscape::Unresolvable(p) => {
+                write!(f, "path could not be resolved: {}", p.display())
             }
         }
     }
@@ -166,8 +174,9 @@ pub const MAX_CANDIDATE_COMPONENTS: usize = 256;
 /// # Behaviour worth knowing before you call it
 ///
 /// * **The root must exist.** Containment is proven against the canonical root, so a root that
-///   cannot be canonicalized yields `Err(PathEscape::SymlinkEscape(root))` — fail closed rather
-///   than guess. Create the root before resolving paths under it.
+///   cannot be canonicalized yields `Err(PathEscape::Unresolvable(root))` — fail closed rather
+///   than guess. Create the root before resolving paths under it; a caller resolving many
+///   candidates under one root builds a [`CanonicalRoot`] once and calls [`contained_path_under`].
 /// * **A dangling symlink is refused.** Its target does not exist, so no containment can be proven
 ///   for it; treating it as a not-yet-created name would hand back a path that writes wherever the
 ///   link points. That is CVE-2026-27976 in miniature.
@@ -183,7 +192,7 @@ pub const MAX_CANDIDATE_COMPONENTS: usize = 256;
 ///   `\\?\` verbatim prefix that `std::fs::canonicalize` produces.
 /// * **An unreadable level is not an absent one.** The ancestor walk continues only past a level the
 ///   OS reported as *missing*; anything else (`EACCES` on a directory whose mode forbids traversal,
-///   above all) is [`PathEscape::SymlinkEscape`]. A walk that treats "I could not look" as "nothing
+///   above all) is [`PathEscape::Unresolvable`]. A walk that treats "I could not look" as "nothing
 ///   is there" sails straight past the symlink it could not read.
 /// * **The two hosts knowingly differ** on deep symlink chains and on Unicode normalization. Both
 ///   divergences are spelled out in this file's header comment, and in
@@ -194,16 +203,52 @@ pub const MAX_CANDIDATE_COMPONENTS: usize = 256;
 ///   a path-based API can offer; it does not close it.
 pub fn contained_path(root: &Path, candidate: &Path) -> Result<PathBuf, PathEscape> {
     // (1) + (2) — pure lexical work, no filesystem access, so a hostile candidate is rejected
-    // before it can make us stat anything.
+    // before it can make us stat anything (and before a missing root can mask its real reason).
     let relative = lexical_relative_components(candidate)?;
-
     // (4a) The yardstick. Canonicalizing the root first means a root that does not exist fails here
     // rather than after a pile of pointless filesystem probes.
-    let canonical_root =
-        std::fs::canonicalize(root).map_err(|_| PathEscape::SymlinkEscape(root.to_path_buf()))?;
+    let root = CanonicalRoot::new(root)?;
+    resolve_under(&root, &relative)
+}
 
-    let mut normalized = root.to_path_buf();
-    for segment in &relative {
+/// A root that has already been canonicalized. The only way to build one is [`CanonicalRoot::new`],
+/// so holding one IS the proof, and [`contained_path_under`] can skip re-canonicalizing it on every
+/// call (#1962) — for a caller that resolves many candidates under one root, such as the host's
+/// registry of opened workspace folders.
+///
+/// The value describes the root at the moment it was built. A root later renamed, deleted or
+/// replaced by a symlink is not re-checked — rebuild it when that matters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CanonicalRoot(PathBuf);
+
+impl CanonicalRoot {
+    /// Canonicalize `root` (resolving its own symlinks), or refuse with
+    /// [`PathEscape::Unresolvable`] when it does not exist or cannot be read.
+    pub fn new(root: &Path) -> Result<Self, PathEscape> {
+        std::fs::canonicalize(root)
+            .map(CanonicalRoot)
+            .map_err(|_| PathEscape::Unresolvable(root.to_path_buf()))
+    }
+
+    /// The canonical path.
+    pub fn as_path(&self) -> &Path {
+        &self.0
+    }
+}
+
+/// [`contained_path`] against a root canonicalized once up front. Same contract, same answers (the
+/// shared corpus runs through both); it only skips canonicalizing the root again.
+pub fn contained_path_under(root: &CanonicalRoot, candidate: &Path) -> Result<PathBuf, PathEscape> {
+    let relative = lexical_relative_components(candidate)?;
+    resolve_under(root, &relative)
+}
+
+/// Steps 3 and 4: the filesystem half, shared by both entry points.
+fn resolve_under(root: &CanonicalRoot, relative: &[&OsStr]) -> Result<PathBuf, PathEscape> {
+    let canonical_root = root.as_path();
+
+    let mut normalized = canonical_root.to_path_buf();
+    for segment in relative {
         normalized.push(segment);
     }
 
@@ -231,7 +276,7 @@ pub fn contained_path(root: &Path, candidate: &Path) -> Result<PathBuf, PathEsca
         match std::fs::symlink_metadata(ancestor) {
             Ok(_) => break ancestor,
             Err(e) if e.kind() == ErrorKind::NotFound || e.kind() == ErrorKind::NotADirectory => {}
-            Err(_) => return Err(PathEscape::SymlinkEscape(normalized.clone())),
+            Err(_) => return Err(PathEscape::Unresolvable(normalized.clone())),
         }
         match (ancestor.parent(), ancestor.file_name()) {
             (Some(parent), Some(name)) => {
@@ -241,7 +286,7 @@ pub fn contained_path(root: &Path, candidate: &Path) -> Result<PathBuf, PathEsca
             // Ran out of ancestors without finding one that exists. Unreachable in practice (the
             // canonicalized root above proves at least the root exists), but there is no safe
             // guess to make here.
-            _ => return Err(PathEscape::SymlinkEscape(normalized.clone())),
+            _ => return Err(PathEscape::Unresolvable(normalized.clone())),
         }
     };
 
@@ -255,7 +300,7 @@ pub fn contained_path(root: &Path, candidate: &Path) -> Result<PathBuf, PathEsca
     }
 
     // (4b)
-    if !is_contained(&canonical_root, &resolved) {
+    if !is_contained(canonical_root, &resolved) {
         return Err(PathEscape::SymlinkEscape(resolved));
     }
     Ok(resolved)
@@ -709,7 +754,17 @@ mod tests {
 
         assert!(matches!(
             contained_path(&missing, Path::new("a.txt")),
-            Err(PathEscape::SymlinkEscape(_))
+            Err(PathEscape::Unresolvable(_))
+        ));
+        // ...and a CanonicalRoot cannot be built for it, so the overload cannot be reached (#1962).
+        assert!(matches!(
+            CanonicalRoot::new(&missing),
+            Err(PathEscape::Unresolvable(_))
+        ));
+        // A hostile candidate still reports its own reason, not the missing root's.
+        assert!(matches!(
+            contained_path(&missing, Path::new("../x")),
+            Err(PathEscape::Traversal(_))
         ));
     }
 
@@ -1127,11 +1182,32 @@ mod tests {
             None => case.candidate.clone(),
         };
         let actual = contained_path(&root, Path::new(&candidate));
+        // The canonical-root overload is held to the same corpus (#1962): same variant, same path.
+        let via_canonical =
+            CanonicalRoot::new(&root).and_then(|r| contained_path_under(&r, Path::new(&candidate)));
 
         // Undo the modes BEFORE asserting: an assertion that fires unwinds past the TempTree's own
         // `remove_dir_all`, and a `000` directory would defeat it anyway.
         for (path, previous, _) in &restricted {
             restore_mode(path, *previous);
+        }
+
+        match (&actual, &via_canonical) {
+            (Ok(a), Ok(b)) => assert!(
+                paths_eq(a, b),
+                "[{}] overload resolved elsewhere",
+                case.name
+            ),
+            (Err(a), Err(b)) => assert_eq!(
+                std::mem::discriminant(a),
+                std::mem::discriminant(b),
+                "[{}] overload refused differently: {a:?} vs {b:?}",
+                case.name
+            ),
+            _ => panic!(
+                "[{}] the overload disagrees: {actual:?} vs {via_canonical:?}",
+                case.name
+            ),
         }
 
         match case.expect.as_str() {
@@ -1164,6 +1240,7 @@ mod tests {
                     "absolute" => matches!(err, PathEscape::Absolute(_)),
                     "symlink-escape" => matches!(err, PathEscape::SymlinkEscape(_)),
                     "malformed" => matches!(err, PathEscape::Malformed(_)),
+                    "unresolvable" => matches!(err, PathEscape::Unresolvable(_)),
                     other => panic!("[{}] unknown reason {other:?}", case.name),
                 };
                 assert!(matched, "[{}] expected {reason}, got {err:?}", case.name);
@@ -1328,6 +1405,8 @@ mod tests {
         // the ROOT, not a path under one, so there is nothing to contain it against — resolve_in would
         // reject every legitimate call. The issue's Non-goals draw exactly this line: "User-chosen
         // paths from the file dialog are a different trust class."
+        ("adopt_recent_folders", UNROUTED_COMMAND, "`paths: Vec<String>`", "Recents entries adopted as opened roots ONCE, only when no registry store existed (#2058) — registered, never opened or written"),
+        ("pick_folder", UNROUTED_COMMAND, "`title: String`", "the native dialog's window title — display text, never a path"),
         ("list_koi_files", UNROUTED_COMMAND, "`dir: String`", "the opened workspace folder — the root itself"),
         ("list_entries", UNROUTED_COMMAND, "`dir: String`", "the opened workspace folder — the root itself"),
         ("git_log_for_range", UNROUTED_COMMAND, "`dir: String`", "the opened repository — passed to `git -C`"),

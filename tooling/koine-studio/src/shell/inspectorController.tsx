@@ -83,7 +83,7 @@ type CenterView = 'visual' | 'technical' | 'output' | 'docs';
 type TechView = 'editor' | 'scenarios';
 type OutputTab = 'generated' | 'compatibility' | 'contextmap';
 type DocsView = 'glossary' | 'adr' | 'notes';
-type BottomTab = 'problems' | 'events' | 'relationships' | 'terminal' | 'review';
+type BottomTab = 'problems' | 'events' | 'relationships' | 'terminal' | 'review' | 'collab';
 
 /**
  * The slice of {@link import('@/lsp/lsp').KoineLsp} the loaders call (content requests only). A
@@ -204,6 +204,8 @@ export interface InspectorControllerDeps {
 
   /** The Review panel (#259), created lazily by ide.ts the first time its bottom-panel tab is shown. */
   ensureReview?(): void;
+  /** The collaboration session panel (#1809), created lazily the first time its tab is shown. */
+  ensureCollab?(): void;
 
   /** Bind a fixed-height resizer to a panel (ide.ts's resize.ts, injected to keep this DOM-infra-free). */
   initEdgeResizer: (opts: {
@@ -1152,6 +1154,7 @@ export function createInspectorController(deps: InspectorControllerDeps): Inspec
     if (tab === 'relationships' && appStore.getState().isStale('relationships')) void loaders.loadRelationshipsPanel();
     if (tab === 'terminal') deps.ensureTerminal?.().fit();
     if (tab === 'review') deps.ensureReview?.();
+    if (tab === 'collab') deps.ensureCollab?.();
   }
 
   // centerDeckController no longer restores/resets its own deck (#1260 — see the construction-reset block
