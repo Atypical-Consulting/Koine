@@ -18,6 +18,19 @@ public class PhpParityBatch3Tests
         }
         """;
 
+    private const string InvariantEventModel = """
+        context Shop {
+          aggregate Order root Order {
+            entity Order identified by OrderId {
+              qty: Int
+              invariant qty >= 0 "qty must not be negative"
+              command bump { qty -> qty + 1  emit Bumped(qty: qty) }
+            }
+            event Bumped { qty: Int }
+          }
+        }
+        """;
+
     private static IReadOnlyList<EmittedFile> Emit(string source, EmitterOptions? options = null)
     {
         IEmitter emitter = options is null ? new PhpEmitter() : new PhpEmitterProvider().Create(options);
@@ -82,6 +95,50 @@ public class PhpParityBatch3Tests
         TypeChecks(files);
     }
 
+    // Negative arch test (deptrac is not runnable everywhere): prove structurally that the EMITTED rule set
+    // forbids Domain -> Infrastructure, and that a violating Domain file would be caught by it.
+    [Fact]
+    public void Arch_rule_forbids_a_domain_type_referencing_the_infrastructure_layer()
+    {
+        var files = Emit(Model, Options(layout: "layerFirst", archTest: true, layers: "infrastructure"));
+        var yaml = files.Single(f => f.RelativePath == "deptrac.yaml").Contents;
+
+        // ruleset: `Layer: ~` (no dependencies) or `Layer:` followed by `- Allowed` items.
+        var allowed = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var section = yaml[(yaml.IndexOf("ruleset:", StringComparison.Ordinal) + "ruleset:".Length)..];
+        string? current = null;
+        foreach (var raw in section.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
+            if (line.StartsWith("- ", StringComparison.Ordinal))
+            {
+                allowed[current!].Add(line[2..].Trim());
+            }
+            else if (line.EndsWith(':') || line.EndsWith(": ~", StringComparison.Ordinal))
+            {
+                current = line.Split(':')[0];
+                allowed[current] = [];
+            }
+        }
+
+        bool Forbidden(string from, string to) => from != to && !allowed[from].Contains(to);
+
+        Forbidden("Domain", "Infrastructure").ShouldBeTrue("the rule set must forbid Domain -> Infrastructure");
+        Forbidden("Infrastructure", "Domain").ShouldBeFalse("Infrastructure may depend on Domain");
+        yaml.ShouldContain("value: src/Domain/.*");
+        yaml.ShouldContain("value: src/Infrastructure/.*");
+
+        // The layer directories the rule collects are the ones the emitter really roots files under.
+        files.Select(f => f.RelativePath).ShouldContain("src/Infrastructure/Shop/ValidationBehavior.php");
+        files.Single(f => f.RelativePath == "src/Infrastructure/Shop/ValidationBehavior.php").Contents
+            .ShouldContain("namespace Koine\\Infrastructure\\Shop;");
+    }
+
     [Fact]
     public void Layer_first_is_off_by_default_and_the_arch_rule_needs_the_layout()
     {
@@ -103,6 +160,37 @@ public class PhpParityBatch3Tests
             $o = new Koine\Shop\Entities\Order(new Koine\Shop\ValueObjects\OrderId('1'), 'n', 1);
             try { $o->bump(); fwrite(STDERR, "stub did not throw\n"); exit(1); } catch (\LogicException $e) { }
             """);
+        TypeChecks(files);
+    }
+
+    [Fact]
+    public void Reference_only_keeps_an_entity_with_an_invariant_and_an_event_constructible_and_type_clean()
+    {
+        var files = Emit(InvariantEventModel, Options(referenceOnly: true));
+        RunDriver(files, """
+            $o = new Koine\Shop\Entities\Order(new Koine\Shop\ValueObjects\OrderId('1'), 1);
+            try { $o->bump(); fwrite(STDERR, "stub did not throw\n"); exit(1); } catch (\LogicException $e) { }
+            """);
+        TypeChecks(files);
+    }
+
+    // A `T?` operation whose body is never null narrows BOTH the native type and the @return docblock.
+    [Fact]
+    public void A_never_null_optional_collection_operation_narrows_the_return_docblock_too()
+    {
+        const string src = """
+            context Calc {
+              service Lists {
+                operation pair(xs: List<Int>): List<Int>? = xs
+                operation one(a: Int): Int? = a + 1
+              }
+            }
+            """;
+        var files = Emit(src);
+        var lists = files.Single(f => f.RelativePath.EndsWith("Lists.php", StringComparison.Ordinal)).Contents;
+        lists.ShouldNotContain("|null");
+        lists.ShouldContain("public function pair(array $xs): array");
+        lists.ShouldContain("public function one(int $a): int");
         TypeChecks(files);
     }
 

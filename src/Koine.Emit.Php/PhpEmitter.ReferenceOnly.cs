@@ -20,6 +20,35 @@ public sealed partial class PhpEmitter
         @"^(?<indent>\s*)(?:(?:public|protected|private|static|final|abstract)\s+)*function\s+(?<name>\w+)\s*\(",
         RegexOptions.Compiled);
 
+    // The generator's two private event buffers: once every accessor/raise body is stubbed nothing reads them,
+    // and phpstan max reports an unused private property.
+    private static readonly Regex EventBuffer = new(
+        @"^\s*private array \$(?:domainEvents|integrationEvents) = \[\];$", RegexOptions.Compiled);
+
+    private static readonly Regex PrivateMember = new(@"^\s*private\s", RegexOptions.Compiled);
+
+    /// <summary>Drops the docblock lines already written for a declaration that is being removed.</summary>
+    private static void TrimTrailingDocblock(StringBuilder sb)
+    {
+        while (sb.Length > 0 && sb[^1] == '\n')
+        {
+            var end = sb.Length - 1;
+            var start = end;
+            while (start > 0 && sb[start - 1] != '\n')
+            {
+                start--;
+            }
+
+            var last = sb.ToString(start, end - start).TrimStart();
+            if (!last.StartsWith("/**", StringComparison.Ordinal) && !last.StartsWith('*'))
+            {
+                return;
+            }
+
+            sb.Length = start;
+        }
+    }
+
     private static void StubAllBodies(List<EmittedFile> files)
     {
         for (var i = 0; i < files.Count; i++)
@@ -36,7 +65,7 @@ public sealed partial class PhpEmitter
     /// declarations (classes, properties, signatures, docblocks) but each method body becomes
     /// <c>throw new \LogicException('reference-only')</c> - the PHP counterpart of C#'s <c>throw null</c>
     /// stubs, and still <c>phpstan --level max</c>-clean, so a consumer can type-check against the contract
-    /// without the implementation. Abstract/interface seams (no body) and constructors are left untouched: a
+    /// without the implementation. Private helpers (the invariant re-check) and the private event buffers are dropped, since every caller is stubbed and phpstan max would flag them unused. Abstract/interface seams (no body) and constructors are left untouched: a
     /// constructor body only assigns the (possibly <c>readonly</c>) properties, which the declaration needs.
     /// The generator's own layout is relied on: a body closes at the first line that is exactly the
     /// declaration's indent plus <c>}</c>.
@@ -49,6 +78,13 @@ public sealed partial class PhpEmitter
         while (i < lines.Length)
         {
             var line = lines[i];
+            if (EventBuffer.IsMatch(line))
+            {
+                TrimTrailingDocblock(sb);
+                i += i + 1 < lines.Length && lines[i + 1].Length == 0 ? 2 : 1;
+                continue;
+            }
+
             var m = FunctionHeader.Match(line);
             if (!m.Success || m.Groups["name"].Value == "__construct")
             {
@@ -92,6 +128,20 @@ public sealed partial class PhpEmitter
             {
                 sb.Append(line).Append('\n');
                 i++;
+                continue;
+            }
+
+            // A private helper is not part of the contract and, with every caller stubbed, would be unused
+            // (phpstan max): drop it with its docblock and trailing blank line.
+            if (PrivateMember.IsMatch(line))
+            {
+                TrimTrailingDocblock(sb);
+                i = close + 1;
+                if (i < lines.Length && lines[i].Length == 0)
+                {
+                    i++;
+                }
+
                 continue;
             }
 
