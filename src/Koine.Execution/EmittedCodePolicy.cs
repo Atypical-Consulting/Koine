@@ -35,7 +35,9 @@ internal static class EmittedCodePolicy
         "System.Security",
         "System.Data",
         "System.Management",
-        "System.CodeDom",
+        "System.Xml",
+        "System.Formats",
+        "System.Runtime.Serialization",
         "Microsoft.Win32",
         "Microsoft.AspNetCore",
         "Microsoft.CodeAnalysis",
@@ -50,6 +52,7 @@ internal static class EmittedCodePolicy
         "System.AppDomain",
         "System.Type.GetType",
         "System.Threading.Thread",
+        "System.Threading.ThreadPool",
     };
 
     /// <summary>Returns every reference in <paramref name="compilation"/> that binds to a denied API.</summary>
@@ -61,7 +64,7 @@ internal static class EmittedCodePolicy
         foreach (SyntaxTree tree in compilation.SyntaxTrees)
         {
             SemanticModel model = compilation.GetSemanticModel(tree);
-            foreach (IdentifierNameSyntax name in tree.GetRoot().DescendantNodes().OfType<IdentifierNameSyntax>())
+            foreach (SimpleNameSyntax name in tree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
             {
                 // cref/doc references and nameof() never execute anything.
                 if (name.IsPartOfStructuredTrivia() || IsInsideNameof(name))
