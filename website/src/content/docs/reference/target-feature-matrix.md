@@ -30,13 +30,13 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 |---|---:|---:|---:|---:|---:|---:|
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
 | **TypeScript** | 42 | 0 | 0 | 3 | 0 | 93% |
-| **Python** | 44 | 0 | 0 | 1 | 0 | 98% |
+| **Python** | 45 | 0 | 0 | 0 | 0 | 100% |
 | **PHP** | 34 | 2 | 0 | 9 | 0 | 76% |
 | **Rust** | 24 | 5 | 0 | 16 | 0 | 53% |
 | **Java** | 35 | 3 | 0 | 7 | 0 | 78% |
 | **Kotlin** | 31 | 4 | 0 | 10 | 0 | 69% |
 
-Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript**, **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core only: services, policies, subscribers and ACL are dropped. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are module and shared-kernel sub-packages and a few silent drops.
+Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **Python** is complete: batch 3 added the application, API and realtime layers. **TypeScript** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core only: services, policies, subscribers and ACL are dropped. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are module and shared-kernel sub-packages and a few silent drops.
 
 ## Tactical
 
@@ -95,7 +95,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [O01](#ev-o01) | Infrastructure: repositories + unit of work | ✅ | ✅ | ✅ | ❌ [#2139](https://github.com/Atypical-Consulting/Koine/issues/2139) | ❌ [#2169](https://github.com/Atypical-Consulting/Koine/issues/2169) | ✅ | ❌ [#2211](https://github.com/Atypical-Consulting/Koine/issues/2211) |
 | [O02](#ev-o02) | Infrastructure: transactional outbox | ✅ | ✅ | ✅ | ❌ [#2140](https://github.com/Atypical-Consulting/Koine/issues/2140) | ❌ [#2170](https://github.com/Atypical-Consulting/Koine/issues/2170) | ✅ | ❌ [#2212](https://github.com/Atypical-Consulting/Koine/issues/2212) |
 | [O03](#ev-o03) | Infrastructure: pipeline behaviors + composition root | ✅ | ✅ | ✅ | ❌ [#2141](https://github.com/Atypical-Consulting/Koine/issues/2141) | ❌ [#2171](https://github.com/Atypical-Consulting/Koine/issues/2171) | ✅ | ❌ [#2213](https://github.com/Atypical-Consulting/Koine/issues/2213) |
-| [O04](#ev-o04) | API layer (`--layers api`, `@route`/`@auth`) | ✅ | ❌ [#2109](https://github.com/Atypical-Consulting/Koine/issues/2109) | ❌ [#2121](https://github.com/Atypical-Consulting/Koine/issues/2121) | ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142) | ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172) | ❌ [#2191](https://github.com/Atypical-Consulting/Koine/issues/2191) | ❌ [#2214](https://github.com/Atypical-Consulting/Koine/issues/2214) |
+| [O04](#ev-o04) | API layer (`--layers api`, `@route`/`@auth`) | ✅ | ❌ [#2109](https://github.com/Atypical-Consulting/Koine/issues/2109) | ✅ | ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142) | ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172) | ❌ [#2191](https://github.com/Atypical-Consulting/Koine/issues/2191) | ❌ [#2214](https://github.com/Atypical-Consulting/Koine/issues/2214) |
 | [O05](#ev-o05) | Realtime layer (`--layers realtime`) | 🟡 [#2084](https://github.com/Atypical-Consulting/Koine/issues/2084) | ❌ [#2110](https://github.com/Atypical-Consulting/Koine/issues/2110) | ✅ | ❌ [#2143](https://github.com/Atypical-Consulting/Koine/issues/2143) | ❌ [#2173](https://github.com/Atypical-Consulting/Koine/issues/2173) | ❌ [#2192](https://github.com/Atypical-Consulting/Koine/issues/2192) | ❌ [#2215](https://github.com/Atypical-Consulting/Koine/issues/2215) |
 | [O06](#ev-o06) | Layer-first layout + arch test | 🟡 [#2087](https://github.com/Atypical-Consulting/Koine/issues/2087) | ✅ | ✅ | ❌ [#2144](https://github.com/Atypical-Consulting/Koine/issues/2144) | ❌ [#2174](https://github.com/Atypical-Consulting/Koine/issues/2174) | ❌ [#2193](https://github.com/Atypical-Consulting/Koine/issues/2193) | ❌ [#2216](https://github.com/Atypical-Consulting/Koine/issues/2216) |
 | [O07](#ev-o07) | Reference-only emit & source maps | ✅ | ✅ | ✅ | ❌ [#2145](https://github.com/Atypical-Consulting/Koine/issues/2145) | ❌ [#2175](https://github.com/Atypical-Consulting/Koine/issues/2175) | ❌ [#2194](https://github.com/Atypical-Consulting/Koine/issues/2194) | ❌ [#2217](https://github.com/Atypical-Consulting/Koine/issues/2217) |
@@ -574,7 +574,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 
 - **C#**: `CSharpEmitter.Api.cs :: EmitApiLayer, WriteCommandEndpoint, WriteFactoryEndpoint, WriteQueryEndpoint (routes from Koine.Emit.Common/RouteDerivation.cs)`; proven by `R18CSharpApplicationTests.Api_layer_annotated_output_compiles`.
 - **TypeScript** ❌ [#2109](https://github.com/Atypical-Consulting/Koine/issues/2109): `api` dropped by ParseLayers.
-- **Python** ❌ [#2121](https://github.com/Atypical-Consulting/Koine/issues/2121): `api` silently ignored.
+- **Python** ✅: `<ctx>/api/router.py`: `create_<ctx>_router(handlers)` returns one FastAPI `APIRouter` with an endpoint per application handler, verb/path/auth from `RouteDerivation` (`@route`/`@get`…, `@auth` as `Depends(require_role("<role>"))`), registered via `add_api_route`; GET reads the query string (`Annotated[Q, Depends()]`); `{token}` path segments are matched, not rebound (`PythonEmitter.Api.cs`); `PythonParityBatch3Tests.Api_router_binds_verbs_paths_and_auth_to_the_handlers_at_runtime`.
 - **PHP** ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142): none.
 - **Rust** ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172): none; route annotations ignored.
 - **Java** ❌ [#2191](https://github.com/Atypical-Consulting/Koine/issues/2191): `api` dropped by ParseLayers.

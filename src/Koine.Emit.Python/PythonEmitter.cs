@@ -222,7 +222,13 @@ public sealed partial class PythonEmitter : IEmitter
         // 4b. Application layer (gated, #2119): handlers, validators and wiring over the domain contracts.
         if (_options.EmitsApplication)
         {
-            EmitApplicationLayer(emit, model, files, typeMapper);
+            var handlers = EmitApplicationLayer(emit, model, files, typeMapper);
+
+            // 4d. API layer (gated, #2121): one FastAPI router per context over those handlers.
+            if (_options.EmitsApi)
+            {
+                EmitApiLayer(emit, files, typeMapper, handlers);
+            }
         }
 
         // 4c. Realtime layer (gated, #2122): a per-aggregate-group broadcaster of domain events.
@@ -232,10 +238,24 @@ public sealed partial class PythonEmitter : IEmitter
         }
 
         // `@deprecated` (#2115) pulls in the typing_extensions backport: declare it, but only then.
+        // The API layer (#2121) likewise declares FastAPI, and lets mypy check the tree without it installed.
+        var dependencies = new List<string>();
+        if (UsesFastApi(files))
+        {
+            dependencies.Add("\"fastapi\"");
+            var ini = files.FindIndex(f => f.RelativePath == "mypy.ini");
+            files[ini] = files[ini] with { Contents = MypyIni + "\n[mypy-fastapi.*]\nignore_missing_imports = True\n" };
+        }
+
         if (files.Any(f => f.Contents.Contains("from typing_extensions import deprecated", StringComparison.Ordinal)))
         {
+            dependencies.Add("\"typing_extensions\"");
+        }
+
+        if (dependencies.Count > 0)
+        {
             var i = files.FindIndex(f => f.RelativePath == "pyproject.toml");
-            files[i] = files[i] with { Contents = PyProjectToml + "dependencies = [\"typing_extensions\"]\n" };
+            files[i] = files[i] with { Contents = PyProjectToml + "dependencies = [" + string.Join(", ", dependencies) + "]\n" };
         }
 
         // 5. An `__init__.py` for every package directory implied by the emitted module paths, so the

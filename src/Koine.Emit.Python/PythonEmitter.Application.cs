@@ -145,7 +145,12 @@ public sealed partial class PythonEmitter
                 .Concat(at < 0 ? [] : header[at][prefix.Length..].Split(", "))
                 .Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal);
             var line = prefix + string.Join(", ", symbols);
-            if (at < 0)
+            if (at < 0 && IsStdlibImport(line))
+            {
+                var firstLocal = header.FindIndex(l => l.StartsWith("from ", StringComparison.Ordinal) && !IsStdlibImport(l));
+                header.Insert(firstLocal < 0 ? header.Count : firstLocal, line);
+            }
+            else if (at < 0)
             {
                 header.Add(line);
             }

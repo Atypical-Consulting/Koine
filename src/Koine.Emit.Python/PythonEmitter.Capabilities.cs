@@ -8,10 +8,7 @@ namespace Koine.Compiler;
 // TargetCapabilityDeclarationTests keeps the two in step.
 public sealed partial class PythonEmitter
 {
-    private static readonly FrozenSet<EmitConstruct> Unsupported = new[]
-    {
-        EmitConstruct.ApiLayer,         // O04 #2121
-    }.ToFrozenSet();
+    private static readonly FrozenSet<EmitConstruct> Unsupported = FrozenSet<EmitConstruct>.Empty;
 
     /// <inheritdoc />
     public IReadOnlySet<EmitConstruct> UnsupportedConstructs => Unsupported;

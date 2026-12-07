@@ -324,6 +324,99 @@ public class PythonParityBatch3Tests
         Emit(src, "realtime").ShouldNotContain(f => f.RelativePath.Contains("realtime", StringComparison.Ordinal));
     }
 
+    // ---- #2121 API layer ----------------------------------------------------------------------
+
+    private const string ApiFixture = """
+        context Sales {
+          aggregate Order root Order {
+            repository { operations: getById, add }
+            entity Order identified by OrderId {
+              total: Int
+              @route("/orders/{id}/submit")
+              @put
+              @auth("admin")
+              command submit { total -> total + 1 }
+              create open(total: Int) {}
+            }
+          }
+          readmodel OrderSummary from Order { id  total }
+          query OrderById(id: OrderId): OrderSummary
+        }
+        """;
+
+    /// <summary>A stand-in <c>fastapi</c> module recording each route, so the router runs without FastAPI installed.</summary>
+    private const string FakeFastApi = """
+        import sys
+        import types
+
+        fastapi = types.ModuleType("fastapi")
+
+
+        class APIRouter:
+            def __init__(self) -> None:
+                self.routes: dict[tuple[str, str], tuple[object, list[object]]] = {}
+
+            def add_api_route(self, path, endpoint, methods, dependencies=()):
+                self.routes[(methods[0], path)] = (endpoint, list(dependencies))
+
+
+        fastapi.APIRouter = APIRouter
+        fastapi.Depends = lambda dependency=None: ("depends", dependency)
+        sys.modules["fastapi"] = fastapi
+
+        """;
+
+    [Fact]
+    public Task Api_layer_emits_one_router_per_context_from_the_derived_routes()
+    {
+        var files = Emit(ApiFixture, "api");
+        files.Single(f => f.RelativePath == "mypy.ini").Contents.ShouldContain("[mypy-fastapi.*]");
+        files.Single(f => f.RelativePath == "pyproject.toml").Contents.ShouldContain("dependencies = [\"fastapi\"]");
+        return Snapshot.Match(Render(files, "sales/api/router.py"), "Snapshots");
+    }
+
+    [Fact]
+    public void Api_router_binds_verbs_paths_and_auth_to_the_handlers_at_runtime()
+    {
+        var files = Emit(ApiFixture, "api,infrastructure");
+        TypeChecks(files);
+        Runs(files, FakeFastApi + """
+            import asyncio
+
+            from sales.api.router import create_sales_router
+            from sales.application.handlers import OrderOpenRequest, OrderSubmitRequest, create_sales_handlers
+            from sales.infrastructure.unit_of_work import UnitOfWork
+            from sales.queries.order_by_id import OrderById
+
+
+            async def main() -> None:
+                handlers = create_sales_handlers(UnitOfWork())
+                router = create_sales_router(handlers, require_role=lambda role: (lambda: role))
+                assert sorted(router.routes) == [("GET", "/order-by-id"), ("POST", "/order/open"), ("PUT", "/orders/{id}/submit")], sorted(router.routes)
+
+                submit, guards = router.routes[("PUT", "/orders/{id}/submit")]
+                assert len(guards) == 1 and guards[0][1]() == "admin", guards
+                assert router.routes[("POST", "/order/open")][1] == []
+
+                open_order = router.routes[("POST", "/order/open")][0]
+                order = await open_order(OrderOpenRequest(5))
+                await submit(OrderSubmitRequest(order.id))
+                summary = await router.routes[("GET", "/order-by-id")][0](OrderById(order.id))
+                assert summary.total == 6, summary
+
+
+            asyncio.run(main())
+            """);
+    }
+
+    [Fact]
+    public void Without_the_api_layer_no_router_or_fastapi_dependency_is_emitted()
+    {
+        var files = Emit(ApiFixture, "application");
+        files.ShouldNotContain(f => f.RelativePath.Contains("/api/", StringComparison.Ordinal));
+        files.Single(f => f.RelativePath == "mypy.ini").Contents.ShouldNotContain("fastapi");
+    }
+
     [Fact]
     public void Without_the_application_layer_no_handlers_are_emitted()
     {
