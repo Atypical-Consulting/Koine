@@ -35,6 +35,70 @@ public class RustParityBatch1Tests
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
 
+    // ---- #2150 AggregateRoot marker trait, #2153 factory-only construction ----
+
+    private const string FactoryModel = """
+        context Sales {
+          enum OrderStatus { Draft, Placed }
+          aggregate Sales root Order {
+            entity Order identified by OrderId {
+              lines:  Int
+              status: OrderStatus = Draft
+
+              create open(lines: Int) {
+                requires lines >= 1   "an order needs at least one line"
+              }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public Task Aggregate_root_implements_marker_trait_and_factory_restricts_new()
+    {
+        var files = Emit(FactoryModel);
+        var rust = Join(files);
+        rust.ShouldContain("pub trait AggregateRoot");
+        rust.ShouldContain("impl crate::koine_runtime::AggregateRoot for Order {");
+        rust.ShouldContain("type Id = OrderId;");
+        rust.ShouldContain("pub(crate) fn new(id: OrderId, lines: i64, status: Option<OrderStatus>)");
+        rust.ShouldContain("pub fn open(lines: i64) -> Result<Self, DomainError>");
+        return Snapshot.Match(TestSupport.Render(files), "Snapshots");
+    }
+
+    [Fact]
+    public void Aggregate_root_trait_and_factory_behave()
+    {
+        RunOrSkip(Emit(FactoryModel),
+            """
+            use koine_domain::koine_runtime::AggregateRoot;
+            use koine_domain::sales::Order;
+
+            fn id_of<R: AggregateRoot>(r: &R) -> &R::Id { r.id() }
+
+            #[test]
+            fn factory_builds_and_root_exposes_id() {
+                let order = Order::open(2).expect("valid order");
+                let _ = id_of(&order);
+                assert!(Order::open(0).is_err());
+            }
+            """);
+    }
+
+    [Fact]
+    public void Factory_free_entity_keeps_public_new()
+    {
+        var rust = Join(Emit("""
+            context Sales {
+              aggregate Sales root Order {
+                entity Order identified by OrderId { lines: Int }
+              }
+            }
+            """));
+        rust.ShouldContain("pub fn new(id: OrderId, lines: i64)");
+        rust.ShouldNotContain("pub(crate) fn new");
+    }
+
     // ---- #2149 Range start <= end ----
 
     [Fact]

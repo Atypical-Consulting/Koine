@@ -990,7 +990,7 @@ public class RustSnapshotTests
 
         // `status: OrderStatus = Draft` trails the ctor as `Option<OrderStatus>` (#1380); the factory
         // doesn't reference it, so it passes `None` and the ctor applies the declared default.
-        sales.ShouldContain("pub fn new(id: OrderId, lines: i64, status: Option<OrderStatus>) -> Result<Self, DomainError>");
+        sales.ShouldContain("pub(crate) fn new(id: OrderId, lines: i64, status: Option<OrderStatus>) -> Result<Self, DomainError>");
         sales.ShouldContain("let mut instance = Self::new(id, lines, None)?;");
 
         // The uuid crate is pulled in only because the model uses a factory.
