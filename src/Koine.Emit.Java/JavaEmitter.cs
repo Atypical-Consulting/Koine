@@ -25,7 +25,12 @@ public sealed partial class JavaEmitter : IEmitter
     /// Per emit: each context's top-level <c>module</c> package segments, so a layer sub-package never lands on
     /// a module's (<see cref="PackageForLayer"/>). Reset at the start of every <see cref="Emit(KoineModel, SemanticModel)"/>.
     /// </summary>
-    private Dictionary<string, HashSet<string>> _moduleHeads = new(StringComparer.Ordinal);
+    /// <remarks>
+    /// Thread-static, not an instance field: <see cref="Emit(KoineModel, SemanticModel)"/> is synchronous, so the state
+    /// is per call per thread and a shared emitter instance stays safe under concurrent emits (#2280).
+    /// </remarks>
+    [ThreadStatic]
+    private static Dictionary<string, HashSet<string>>? _moduleHeads;
 
     /// <summary>Creates a <see cref="JavaEmitter"/> with default options (<see cref="JavaEmitterOptions.Empty"/>).</summary>
     public JavaEmitter() : this(JavaEmitterOptions.Empty) { }
