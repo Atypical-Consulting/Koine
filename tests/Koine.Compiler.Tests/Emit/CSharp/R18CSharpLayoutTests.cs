@@ -106,21 +106,32 @@ public class R18CSharpLayoutTests
               value Application { name: String }
               module Api { value Money { amount: Decimal } }
               value Infrastructure { name: String }
+              aggregate Invoice root Invoice {
+                repository { operations: getById, add, update }
+                entity Invoice identified by InvoiceId {
+                  paid: Bool = false
+                  command pay { paid -> true }
+                }
+              }
             }
             """;
-        var model = new KoineCompiler().Compile(source, new CSharpEmitter()).Model!;
-        var options = TargetOptions.Empty with { Layout = "layerFirst", Layers = ["domain", "application", "api"] };
+        var result = new KoineCompiler().Compile(source, new CSharpEmitter(LayerFirstAll with
+        {
+            Layers = new HashSet<CSharpLayer> { CSharpLayer.Domain, CSharpLayer.Application, CSharpLayer.Api },
+        }));
+        var model = result.Model!;
+        var options = TargetOptions.Empty with { Layout = "layerFirst" };
 
-        var clashes = BuildCommand.LayerFirstNameClashes(options, model, "billing.koi");
+        var clashes = BuildCommand.LayerFirstNameClashes(options, model, result.Files, "billing.koi");
 
-        // Infrastructure is not an emitted layer here, so it is no clash.
+        // No Infrastructure file is emitted here, so that name is no clash.
         clashes.Count.ShouldBe(2);
         clashes[0].ShouldContain(":2:3: context 'Billing'");
         clashes[0].ShouldContain("declares type 'Application'");
         clashes[0].ShouldContain("'Billing.Application'");
         clashes[1].ShouldContain("declares module 'Api'");
 
-        BuildCommand.LayerFirstNameClashes(options with { Layout = "filePerType" }, model, "billing.koi").ShouldBeEmpty();
+        BuildCommand.LayerFirstNameClashes(options with { Layout = "filePerType" }, model, result.Files, "billing.koi").ShouldBeEmpty();
     }
 
     [Fact]
@@ -337,7 +348,7 @@ public class R18CSharpLayoutTests
     {
         var (assembly, errors) = TestSupport.Compile(files);
         errors.ShouldBeEmpty("generated C# failed to compile:\n" + string.Join("\n", errors));
-        var type = assembly!.GetType("Sales.ArchitectureTests.LayerBoundaryTests", throwOnError: true)!;
+        var type = assembly!.GetType("Koine.ArchitectureTests.Sales.LayerBoundaryTests", throwOnError: true)!;
         type.GetMethod("Domain_does_not_reference_outer_layers")!.Invoke(Activator.CreateInstance(type), null);
     }
 
@@ -346,7 +357,7 @@ public class R18CSharpLayoutTests
     {
         var files = EmitLayout(LayerFirstArch);
         var test = files.Single(f => f.RelativePath == "Tests/LayerBoundaryTests.cs").Contents;
-        test.ShouldContain("namespace Sales.ArchitectureTests;");
+        test.ShouldContain("namespace Koine.ArchitectureTests.Sales;");
         test.ShouldContain("[global::Xunit.Fact]");
 
         RunArchTest(files);
@@ -372,8 +383,8 @@ public class R18CSharpLayoutTests
         string ArchTestOf(string source) =>
             EmitLayout(LayerFirstArch, source).Single(f => f.RelativePath == "Tests/LayerBoundaryTests.cs").Contents;
 
-        ArchTestOf(R18CSharpApplicationTests.Fixture).ShouldContain("namespace Sales.ArchitectureTests;");
-        ArchTestOf(ModuleFixture).ShouldContain("namespace Billing.ArchitectureTests;");
+        ArchTestOf(R18CSharpApplicationTests.Fixture).ShouldContain("namespace Koine.ArchitectureTests.Sales;");
+        ArchTestOf(ModuleFixture).ShouldContain("namespace Koine.ArchitectureTests.Billing;");
     }
 
     [Fact]
@@ -403,20 +414,26 @@ public class R18CSharpLayoutTests
     /// <summary>Issue #2087: the infrastructure unit of work and DI extension name a module-scoped
     /// <c>I&lt;Root&gt;Repository</c> and must import its module namespace, under both layouts.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Module_aggregate_infrastructure_compiles(bool layerFirst)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Module_aggregate_infrastructure_compiles(bool layerFirst, bool remapped)
     {
         var files = EmitLayout(
             CSharpEmitterOptions.Empty with
             {
                 Layers = new HashSet<CSharpLayer> { CSharpLayer.Domain, CSharpLayer.Infrastructure },
                 Layout = layerFirst ? CSharpLayout.LayerFirst : CSharpLayout.FilePerType,
+                NamespaceMap = remapped
+                    ? new Dictionary<string, string>(StringComparer.Ordinal) { ["Billing"] = "Acme.Billing" }
+                    : new Dictionary<string, string>(StringComparer.Ordinal),
             },
             ModuleFixture);
 
+        var moduleNs = remapped ? "Acme.Billing.Invoicing" : "Billing.Invoicing";
         files.Single(f => f.RelativePath.EndsWith("/UnitOfWork.cs", StringComparison.Ordinal))
-            .Contents.ShouldContain("using Billing.Invoicing;");
+            .Contents.ShouldContain($"using {moduleNs};");
         var (_, errors) = TestSupport.Compile(files);
         errors.ShouldBeEmpty(string.Join("\n", errors));
     }

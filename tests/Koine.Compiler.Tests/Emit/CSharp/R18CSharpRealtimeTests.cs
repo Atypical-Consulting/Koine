@@ -370,6 +370,71 @@ public class R18CSharpRealtimeTests
         ex.InnerException.ShouldBeOfType<Microsoft.AspNetCore.SignalR.HubException>();
     }
 
+    /// <summary>A declared identity value object has no TryParse, so its hub keeps the raw key.</summary>
+    [Fact]
+    public void Realtime_hub_keeps_the_raw_group_key_for_a_declared_identity()
+    {
+        const string source = """
+            context Sales {
+              value OrderId { value: String }
+              aggregate Order root Order {
+                repository {
+                  operations: getById, add, update
+                }
+
+                event OrderPlaced {
+                  orderId: OrderId
+                }
+
+                entity Order identified by OrderId {
+                  command place {
+                    emit OrderPlaced(orderId: id)
+                  }
+                }
+              }
+            }
+            """;
+        var files = Gen(RealtimeOn, source);
+        FileText(files, "SalesRealtime.cs").ShouldContain("=> \"Order:\" + id;");
+        var (assembly, errors) = TestSupport.Compile(files);
+        assembly.ShouldNotBeNull(string.Join("\n", errors));
+    }
+
+    /// <summary>Issue #2084: the emitted registration resolves through real SignalR + DI, and the
+    /// broadcasters send through the typed hub proxy with the forwarded token.</summary>
+    [Fact]
+    public void Realtime_registration_dispatches_through_real_signalr()
+    {
+        var (assembly, errors) = TestSupport.Compile(Gen(RealtimeOn, TwoContextFixture));
+        assembly.ShouldNotBeNull(string.Join("\n", errors));
+
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        Microsoft.Extensions.DependencyInjection.LoggingServiceCollectionExtensions.AddLogging(services);
+        // AddSignalR lives in two shared-framework assemblies under one type name; take the full one.
+        typeof(Microsoft.AspNetCore.Builder.HubEndpointConventionBuilder).Assembly
+            .GetType("Microsoft.Extensions.DependencyInjection.SignalRDependencyInjectionExtensions", throwOnError: true)!
+            .GetMethod("AddSignalR", [typeof(Microsoft.Extensions.DependencyInjection.IServiceCollection)])!.Invoke(null, [services]);
+        foreach (var ctx in new[] { "Sales", "Shipping" })
+        {
+            assembly.GetType($"{ctx}.{ctx}RealtimeServiceCollectionExtensions", throwOnError: true)!
+                .GetMethod($"Add{ctx}Realtime")!.Invoke(null, [services]);
+        }
+
+        using var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
+        var dispatcherType = assembly.GetType("Koine.Runtime.IDomainEventDispatcher", throwOnError: true)!;
+        var dispatcher = provider.GetService(dispatcherType).ShouldNotBeNull();
+        dispatcher.GetType().Name.ShouldBe("RealtimeDomainEventDispatcher");
+
+        using var cts = new CancellationTokenSource();
+        foreach (var (eventType, idType) in new[] { ("Sales.OrderPlaced", "Sales.OrderId"), ("Shipping.ShipmentSent", "Shipping.ShipmentId") })
+        {
+            var id = assembly.GetType(idType, throwOnError: true)!.GetMethod("New")!.Invoke(null, null);
+            var ev = Activator.CreateInstance(assembly.GetType(eventType, throwOnError: true)!, id)!;
+            var send = (Task)dispatcherType.GetMethod("DispatchAsync")!.Invoke(dispatcher, [ev, cts.Token])!;
+            Should.NotThrow(() => send.GetAwaiter().GetResult()); // no client connected: the send is a no-op
+        }
+    }
+
     /// <summary>Two contexts, each with a realtime layer and a domain event.</summary>
     private const string TwoContextFixture = """
         context Sales {

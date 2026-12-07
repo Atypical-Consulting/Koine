@@ -53,31 +53,80 @@ internal static class OutputWriter
     /// </summary>
     public static int WriteOutputAtomic(string outDir, IReadOnlyList<EmittedFile> files, bool forceOverwrite = false)
     {
-        Directory.CreateDirectory(outDir);
-
-        // Group emitted files by their owned top-level folder (the namespace root).
-        var byRoot = files
-            .GroupBy(f => f.RelativePath.Replace('\\', '/').Split('/')[0], StringComparer.Ordinal)
-            .ToList();
-
         // Preflight, before any write: never delete-and-replace a folder Koine cannot prove it wrote.
-        var manifestPath = Path.Combine(outDir, ManifestFileName);
-        var recordedRoots = ReadManifestRoots(manifestPath);
-        var unmanaged = byRoot
-            .Select(group => group.Key)
-            .Where(root => !recordedRoots.Contains(root, StringComparer.Ordinal) && Directory.Exists(Path.Combine(outDir, root)))
-            .ToList();
-        if (unmanaged.Count > 0 && !forceOverwrite)
+        if (!forceOverwrite)
         {
-            throw new UnmanagedOutputRootsException(outDir, unmanaged);
+            ThrowIfUnmanaged(outDir, files);
         }
+
+        Directory.CreateDirectory(outDir);
+        var byRoot = files.GroupBy(f => RootOf(f), StringComparer.Ordinal).ToList();
+        var manifestPath = Path.Combine(outDir, ManifestFileName);
+        var recordedRoots = ReadManifestRoots(manifestPath) ?? [];
 
         var count = 0;
         var emittedRoots = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            count = WriteRoots(outDir, byRoot, emittedRoots);
+        }
+        catch
+        {
+            // A run that fails partway still owns the roots it already swapped in: record them, so
+            // the next run replaces them instead of refusing them as hand-written.
+            WriteManifest(manifestPath, recordedRoots.Union(emittedRoots, StringComparer.Ordinal));
+            throw;
+        }
+
+        // Reconcile against the previous run: prune whole top-level roots that this model no
+        // longer emits. Only roots recorded in our own manifest are eligible, so files a user
+        // dropped into outDir by hand are never deleted.
+        foreach (var stale in recordedRoots.Where(root => !emittedRoots.Contains(root)))
+        {
+            var staleDir = Path.Combine(outDir, stale);
+            if (Directory.Exists(staleDir))
+            {
+                Directory.Delete(staleDir, recursive: true);
+            }
+        }
+
+        WriteManifest(manifestPath, emittedRoots);
+
+        return count;
+    }
+
+    /// <summary>
+    /// Throws <see cref="UnmanagedOutputRootsException"/> when a top-level folder these files would
+    /// replace already exists in <paramref name="outDir"/> but its manifest does not record it (issue
+    /// #2087). Exposed so a caller writing several directories can check them all before writing any.
+    /// </summary>
+    public static void ThrowIfUnmanaged(string outDir, IReadOnlyList<EmittedFile> files)
+    {
+        var recordedRoots = ReadManifestRoots(Path.Combine(outDir, ManifestFileName));
+        var unmanaged = files
+            .Select(RootOf)
+            .Distinct(StringComparer.Ordinal)
+            .Where(root => recordedRoots?.Contains(root, StringComparer.Ordinal) != true && Directory.Exists(Path.Combine(outDir, root)))
+            .ToList();
+        if (unmanaged.Count > 0)
+        {
+            throw new UnmanagedOutputRootsException(outDir, unmanaged, manifestUnreadable: recordedRoots is null);
+        }
+    }
+
+    /// <summary>The owned top-level folder (the namespace root) an emitted file lives under.</summary>
+    private static string RootOf(EmittedFile file) => file.RelativePath.Replace('\\', '/').Split('/')[0];
+
+    /// <summary>
+    /// Writes each root into a sibling staging folder and swaps it in, adding each root to
+    /// <paramref name="emittedRoots"/> as soon as it is live. Returns the number of files written.
+    /// </summary>
+    private static int WriteRoots(string outDir, List<IGrouping<string, EmittedFile>> byRoot, HashSet<string> emittedRoots)
+    {
+        var count = 0;
         foreach (var group in byRoot)
         {
             var root = group.Key;
-            emittedRoots.Add(root);
             var finalDir = Path.Combine(outDir, root);
             var stageDir = Path.Combine(outDir, $".{root}.koine-tmp-{Guid.NewGuid():N}");
 
@@ -105,6 +154,7 @@ internal static class OutputWriter
                 }
 
                 Directory.Move(stageDir, finalDir);
+                emittedRoots.Add(root);
             }
             finally
             {
@@ -115,20 +165,6 @@ internal static class OutputWriter
             }
         }
 
-        // Reconcile against the previous run: prune whole top-level roots that this model no
-        // longer emits. Only roots recorded in our own manifest are eligible, so files a user
-        // dropped into outDir by hand are never deleted.
-        foreach (var stale in recordedRoots.Where(root => !emittedRoots.Contains(root)))
-        {
-            var staleDir = Path.Combine(outDir, stale);
-            if (Directory.Exists(staleDir))
-            {
-                Directory.Delete(staleDir, recursive: true);
-            }
-        }
-
-        WriteManifest(manifestPath, emittedRoots);
-
         return count;
     }
 
@@ -136,11 +172,11 @@ internal static class OutputWriter
     private sealed record OutputManifest(IReadOnlyList<string> Roots);
 
     /// <summary>
-    /// Reads the roots recorded by the previous run, or an empty set if there is no manifest. A
-    /// missing or unreadable manifest yields no roots — we never delete a root we cannot prove we
-    /// wrote, so a corrupt manifest simply skips pruning rather than risking a wrong delete.
+    /// Reads the roots recorded by the previous run: empty when there is no manifest, <c>null</c> when
+    /// it is unreadable. Either way no root is proven ours — we never delete a root we cannot prove we
+    /// wrote, so a corrupt manifest skips pruning rather than risking a wrong delete.
     /// </summary>
-    private static IReadOnlyList<string> ReadManifestRoots(string manifestPath)
+    private static IReadOnlyList<string>? ReadManifestRoots(string manifestPath)
     {
         if (!File.Exists(manifestPath))
         {
@@ -154,7 +190,7 @@ internal static class OutputWriter
         }
         catch (JsonException)
         {
-            return [];
+            return null;
         }
     }
 
@@ -187,9 +223,11 @@ internal static class OutputWriter
 /// exists in the output directory but Koine's <c>.koine-output.json</c> manifest never recorded it
 /// (issue #2087), so replacing it could destroy hand-written files. Nothing has been written.
 /// </summary>
-internal sealed class UnmanagedOutputRootsException(string outDir, IReadOnlyList<string> roots)
+internal sealed class UnmanagedOutputRootsException(string outDir, IReadOnlyList<string> roots, bool manifestUnreadable = false)
     : IOException($"refusing to replace {string.Join(", ", roots.Select(r => $"'{r}/'"))} in {outDir}: "
-        + "its .koine-output.json manifest does not record them, so they may hold hand-written files")
+        + (manifestUnreadable
+            ? "its .koine-output.json manifest is unreadable, so Koine cannot prove it wrote them"
+            : "its .koine-output.json manifest does not record them, so they may hold hand-written files"))
 {
     public IReadOnlyList<string> Roots { get; } = roots;
 }

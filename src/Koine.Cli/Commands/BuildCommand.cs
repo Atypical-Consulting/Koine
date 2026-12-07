@@ -416,7 +416,7 @@ internal sealed class BuildCommand : Command<BuildSettings>
         // (issue #2087) would fail the generated C# with an unexplained CS0101; name it instead.
         if (result.Model is not null && string.Equals(r.Target, "csharp", StringComparison.OrdinalIgnoreCase))
         {
-            var clashes = LayerFirstNameClashes(r.Options, result.Model, r.File);
+            var clashes = LayerFirstNameClashes(r.Options, result.Model, result.Files, r.File);
             foreach (var clash in clashes)
             {
                 CliError.Runtime(clash, "rename it, or build with --layout filePerType");
@@ -453,12 +453,20 @@ internal sealed class BuildCommand : Command<BuildSettings>
             Console.WriteLine($"wrote glossary to {r.GlossaryFile}");
         }
 
+        // Check --out for folders Koine never recorded before --docs writes anything (issue #2087), so a
+        // refused build leaves both directories as they were.
+        if (r.OutDir is not null && !r.ForceOverwrite && Refused(() => OutputWriter.ThrowIfUnmanaged(r.OutDir, result.Files)))
+        {
+            return 1;
+        }
+
         // --docs writes living documentation (Mermaid-in-Markdown) to a directory, independent of
         // the chosen --target/--out (so you can emit C# AND living docs in one run).
         if (r.DocsDir is not null && result.Model is not null)
         {
             var docs = new DocsEmitter().Emit(result.Model);
-            if (!TryWriteOutput(r.DocsDir, docs, r.ForceOverwrite, out var docsCount))
+            var docsCount = 0;
+            if (Refused(() => docsCount = OutputWriter.WriteOutputAtomic(r.DocsDir, docs, r.ForceOverwrite)))
             {
                 return 1;
             }
@@ -476,7 +484,8 @@ internal sealed class BuildCommand : Command<BuildSettings>
             return 0;
         }
 
-        if (!TryWriteOutput(r.OutDir, result.Files, r.ForceOverwrite, out var count))
+        var count = 0;
+        if (Refused(() => count = OutputWriter.WriteOutputAtomic(r.OutDir, result.Files, r.ForceOverwrite)))
         {
             return 1;
         }
@@ -485,31 +494,31 @@ internal sealed class BuildCommand : Command<BuildSettings>
         return 0;
     }
 
-    /// <summary>The <c>layerFirst</c> namespace suffix each opt-in C# layer emits into.</summary>
-    private static readonly IReadOnlyDictionary<string, string> LayerNamespaces = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-    {
-        ["application"] = "Application",
-        ["infrastructure"] = "Infrastructure",
-        ["api"] = "Api",
-        ["realtime"] = "Realtime",
-    };
+    /// <summary>The <c>layerFirst</c> namespace segments the opt-in C# layers emit into.</summary>
+    private static readonly string[] LayerNamespaces = ["Application", "Infrastructure", "Api", "Realtime"];
 
     /// <summary>
     /// Under <c>layerFirst</c> each emitted outer layer lives in <c>&lt;Context&gt;.&lt;Layer&gt;</c>, so a
     /// context-level type or module with that name collides with the namespace (CS0101 in the
-    /// generated C#). Returns one located message per clash (issue #2087); empty for <c>filePerType</c>.
+    /// generated C#). Only a layer namespace the <paramref name="files"/> actually declare for that
+    /// context is reserved. Returns one located message per clash (issue #2087); empty for <c>filePerType</c>.
     /// </summary>
-    internal static IReadOnlyList<string> LayerFirstNameClashes(TargetOptions options, Compiler.Ast.KoineModel model, string fallbackFile)
+    internal static IReadOnlyList<string> LayerFirstNameClashes(
+        TargetOptions options, Compiler.Ast.KoineModel model, IReadOnlyList<Compiler.Emit.EmittedFile> files, string fallbackFile)
     {
-        if (!string.Equals(options.Layout, "layerFirst", StringComparison.OrdinalIgnoreCase) || options.Layers is null)
+        if (!string.Equals(options.Layout, "layerFirst", StringComparison.OrdinalIgnoreCase))
         {
             return [];
         }
 
-        var reserved = options.Layers.Where(LayerNamespaces.ContainsKey).Select(l => LayerNamespaces[l]).ToHashSet(StringComparer.Ordinal);
         var clashes = new List<string>();
         foreach (var ctx in model.Contexts)
         {
+            var ns = options.NamespaceMap.TryGetValue(ctx.Name, out var mapped) ? mapped : ctx.Name;
+            var reserved = LayerNamespaces
+                .Where(layer => files.Any(f => f.RelativePath.StartsWith(layer + "/", StringComparison.Ordinal)
+                    && f.Contents.Contains($"\nnamespace {ns}.{layer};", StringComparison.Ordinal)))
+                .ToHashSet(StringComparer.Ordinal);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var type in ctx.Types)
             {
@@ -528,31 +537,31 @@ internal sealed class BuildCommand : Command<BuildSettings>
     }
 
     /// <summary>
-    /// The C# layout options (<c>--layout</c>/<c>--emit-arch-test</c>, or <c>layout</c>/<c>archTest</c> in
-    /// the target's config block) mean nothing to another target; say so instead of ignoring them
+    /// The C#-only options (<c>--layout</c>/<c>--emit-arch-test</c>/<c>--realtime-broadcast-all</c>, or their
+    /// keys in the target's config block) mean nothing to another target; say so instead of ignoring them
     /// silently (issue #2087). <c>null</c> for <c>csharp</c> or when neither is set.
     /// </summary>
     internal static string? CSharpOnlyOptionsWarning(string target, TargetOptions options) =>
-        (options.Layout is not null || options.ArchTest) && !string.Equals(target, "csharp", StringComparison.OrdinalIgnoreCase)
-            ? $"warning: layout/archTest (--layout, --emit-arch-test) apply to the csharp target only; ignored for target '{target}'"
+        (options.Layout is not null || options.ArchTest || options.RealtimeBroadcastAll)
+            && !string.Equals(target, "csharp", StringComparison.OrdinalIgnoreCase)
+            ? $"warning: layout/archTest/realtime.broadcastAll (--layout, --emit-arch-test, --realtime-broadcast-all) apply to the csharp target only; ignored for target '{target}'"
             : null;
 
     /// <summary>
-    /// Writes through <see cref="OutputWriter.WriteOutputAtomic"/>, turning its refusal to replace a
-    /// folder Koine never recorded (issue #2087) into a CLI error instead of an unhandled exception.
+    /// Runs an <see cref="OutputWriter"/> call, turning its refusal to replace a folder Koine never
+    /// recorded (issue #2087) into a CLI error instead of an unhandled exception. True when refused.
     /// </summary>
-    private static bool TryWriteOutput(string dir, IReadOnlyList<Compiler.Emit.EmittedFile> files, bool forceOverwrite, out int count)
+    private static bool Refused(Action write)
     {
         try
         {
-            count = OutputWriter.WriteOutputAtomic(dir, files, forceOverwrite);
-            return true;
+            write();
+            return false;
         }
         catch (UnmanagedOutputRootsException ex)
         {
             CliError.Runtime(ex.Message, "move those folders aside, choose another output directory, or pass --force-overwrite to replace them");
-            count = 0;
-            return false;
+            return true;
         }
     }
 }

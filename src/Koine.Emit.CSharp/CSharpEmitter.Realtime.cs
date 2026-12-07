@@ -114,6 +114,10 @@ public sealed partial class CSharpEmitter
         {
             var name = aggregates[i].Name;
             var idType = aggregates[i].RootEntity()!.IdentityName;
+
+            // Only Koine's synthesized identity has a TryParse; a declared identity value object keeps
+            // the raw string key.
+            var parses = !DeclaredIdentityValueObject.IsDeclaredIn(index, ctx.Name, idType);
             if (i > 0)
             {
                 sb.Append('\n');
@@ -123,6 +127,12 @@ public sealed partial class CSharpEmitter
             sb.Append(Indent).Append(Indent).Append("=> Groups.AddToGroupAsync(Context.ConnectionId, ").Append(name).Append("Group(id));\n\n");
             sb.Append(Indent).Append("public Task Leave").Append(name).Append("(string id)\n");
             sb.Append(Indent).Append(Indent).Append("=> Groups.RemoveFromGroupAsync(Context.ConnectionId, ").Append(name).Append("Group(id));\n\n");
+            if (!parses)
+            {
+                sb.Append(Indent).Append("private static string ").Append(name).Append("Group(string id)\n");
+                sb.Append(Indent).Append(Indent).Append("=> \"").Append(name).Append(":\" + id;\n");
+                continue;
+            }
 
             // The group key is normalised through the identity's own TryParse (issue #2084), so an
             // uppercase or braced Guid joins the same group the broadcaster's `.Value` form targets.
