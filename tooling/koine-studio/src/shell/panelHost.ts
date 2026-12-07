@@ -7,7 +7,7 @@
 import { createElement, render } from 'preact';
 import { createSettingsPage, type SettingsPageHandle } from '@/settings/settingsPage';
 import { createAssistantChat, type AssistantPanel, type AssistantContext } from '@/ai/aiPanel';
-import { createAcpChat } from '@/acp/acpChat';
+import { createAcpChat, type AcpChat } from '@/acp/acpChat';
 import { agentRegistry, selectedAgent, toAgentSpec } from '@/acp/registry';
 import { AssistantView, ASSISTANT_MOUNT_CLASS } from '@atypical/koine-ui';
 import { createScenarioPanel, type ScenarioPanel } from '@/scenarios/scenarioPanel';
@@ -84,7 +84,8 @@ export interface PanelHost {
   applyTerminalTheme(): void;
   /** Stop the brokered terminal when the page goes away (pagehide) — no-op until built. */
   disposeTerminal(): void;
-  /** Full teardown: dispose the terminal + Review panel + Settings page if they were built. */
+  /** Full teardown: dispose the terminal + Review panel + Settings page if they were built, and end
+   *  the assistant's ACP agent session. */
   dispose: () => void;
 }
 
@@ -159,6 +160,8 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
   // The AI assistant panel is created lazily the first time its center pane is shown (the Anthropic SDK
   // is dynamically imported inside ai.ts, so creating the panel does not load it — only sending).
   let assistant: AssistantPanel | null = null;
+  // The panel's agent session, ended on teardown so an open permission prompt resolves `cancelled`.
+  let acpChat: AcpChat | null = null;
   function ensureAssistant(): AssistantPanel {
     if (assistant) return assistant;
     // The #view-assistant host content is owned by the AssistantView Preact island (#759): render it once
@@ -250,7 +253,7 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
       // Desktop (#2123, ADR 0022): the panel drives the agent picked in Settings → Assistant, launched
       // in the opened folder; the host asks for consent before the first launch (ADR 0027).
       acp: deps.platform.createAcpTransport
-        ? createAcpChat({
+        ? (acpChat = createAcpChat({
             createTransport: () => deps.platform.createAcpTransport!(),
             agentSpec: () => {
               const root = deps.workspace.folderRootToken();
@@ -260,7 +263,7 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
             },
             mcpEndpoint: () => deps.platform.mcpEndpoint(),
             readFile: (path) => deps.platform.readTextFile(path),
-          })
+          }))
         : undefined,
       onApplyChangeSet: async (files) => {
         const failed: string[] = [];
@@ -357,6 +360,7 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
       review?.dispose(); // unmount the Review panel + release its store subscription (#259)
       collab?.dispose();
       void collabSession?.leave(); // peers are told; the local buffer is untouched
+      void acpChat?.close(); // stop the agent; an open permission prompt answers `cancelled` (ADR 0027)
     },
   };
 }
