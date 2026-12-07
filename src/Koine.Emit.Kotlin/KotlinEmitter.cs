@@ -57,7 +57,9 @@ public sealed partial class KotlinEmitter : IEmitter
                 _options.PackageMap
                     .OrderBy(kv => kv.Key, StringComparer.Ordinal)
                     .Select(kv => kv.Key + "=" + kv.Value));
-            return string.Join("|", GetType().FullName, "base=" + _options.BasePackage, "packages=" + map, "regexTimeout=" + _options.RegexMatchTimeoutMs);
+            return string.Join("|", GetType().FullName, "base=" + _options.BasePackage, "packages=" + map, "regexTimeout=" + _options.RegexMatchTimeoutMs,
+                "layerFirst=" + _options.LayerFirst, "archTest=" + _options.EmitArchTest,
+                "refOnly=" + _options.ReferenceOnly, "sourceMaps=" + _options.EmitSourceMaps);
         }
     }
 
@@ -113,6 +115,7 @@ public sealed partial class KotlinEmitter : IEmitter
         // The tactical core and the read side (read models, queries) are emitted one top-level type per file
         // by the split partials, dispatched from EmitType. The strategic constructs that live outside `Types`
         // (services, policies, subscriptions) follow per context, mirroring JavaEmitter.Emit's order.
+        var sourceMaps = new List<(int Index, SourceSpan Span, string Context)>();
         foreach (ContextNode ctx in model.Contexts)
         {
             foreach (TypeDecl type in ctx.Types)
@@ -123,7 +126,15 @@ public sealed partial class KotlinEmitter : IEmitter
                     continue;
                 }
 
+                var firstNew = files.Count;
                 EmitType(emit, files, ctx.Name, type);
+                if (_options.EmitSourceMaps && files.Count > firstNew && !type.Span.IsNone && type is not AggregateDecl)
+                {
+                    // An entity emits its generated `<Name>Id` first: map the file that declares the type itself.
+                    var own = "/" + KotlinNaming.ToTypeName(type.Name) + ".kt";
+                    var at = files.FindIndex(firstNew, f => f.RelativePath.EndsWith(own, StringComparison.Ordinal));
+                    sourceMaps.Add((at < 0 ? firstNew : at, type.Span, ctx.Name));
+                }
             }
 
             // A `service` lives on ContextNode.Services: one interface carrying its operations and use cases.
@@ -167,6 +178,23 @@ public sealed partial class KotlinEmitter : IEmitter
         if (files.Any(f => f.Contents.Contains(KotlinRuntime.RegexCallPrefix, StringComparison.Ordinal)))
         {
             files.Add(new EmittedFile(KotlinRuntime.RegexFileName, KotlinRuntime.RegexSource(_options.RegexMatchTimeoutMs) + "\n"));
+        }
+
+        // Reference-only (#2217) stubs every function body FIRST, then source maps are computed over the final
+        // text; the opt-in layer-boundary test (#2216) goes last so it never scans itself.
+        if (_options.ReferenceOnly)
+        {
+            StubAllBodies(files);
+        }
+
+        if (_options.EmitSourceMaps && sourceMaps.Count > 0)
+        {
+            AttachSourceMaps(files, sourceMaps);
+        }
+
+        if (EmitArchTest(files) is { } archTest)
+        {
+            files.Add(archTest);
         }
 
         return files;

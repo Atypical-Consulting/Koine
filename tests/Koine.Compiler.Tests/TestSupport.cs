@@ -1237,32 +1237,11 @@ public static class TestSupport
         }
         finally
         {
-            // The package name is unique per run, so its artifacts are never reused: drop them so the
-            // shared target dir stays bounded (#2261). Best-effort.
-            try
-            {
-                if (UniquePackageName(root) is { } pkg)
-                {
-                    RunProcess(cargo.FileName,
-                        new List<string>(cargo.Arguments) { "clean", "--quiet", "-p", pkg },
-                        root, new Dictionary<string, string> { ["CARGO_TARGET_DIR"] = CargoTargetDir.Value });
-                }
-            }
-            catch { /* best-effort */ }
+            // No per-run `cargo clean -p` here: it glob-deletes by the FIXED lib/test crate names
+            // (koine_domain, koine_conformance), so it removed concurrent tests' binaries and they died
+            // with SIGKILL. The 5 GiB guard in CargoTargetDir bounds the dir instead (#2261).
             try { Directory.Delete(root, recursive: true); } catch { /* best-effort cleanup */ }
         }
-    }
-
-    private static string? UniquePackageName(string root)
-    {
-        string manifest = Path.Combine(root, "Cargo.toml");
-        if (!File.Exists(manifest))
-        {
-            return null;
-        }
-
-        Match m = Regex.Match(File.ReadAllText(manifest), "(?m)^name\\s*=\\s*\"([^\"]+)\"\\s*$");
-        return m.Success ? m.Groups[1].Value : null;
     }
 
     private const long CargoTargetMaxBytes = 5L * 1024 * 1024 * 1024;

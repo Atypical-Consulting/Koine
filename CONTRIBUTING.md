@@ -59,8 +59,7 @@ layers in order: grammar (`.g4`) → builder visitor (`Parsing/`) → semantic m
 - Snapshots are `.verified.txt` files compared by the in-house `Snapshot.Match` helper. When you change
   emitter output, review the `.received.txt` diff — *that diff is the review of the generated code* — and
   accept it deliberately by re-running with `KOINE_ACCEPT_SNAPSHOTS=1`. Don't blindly overwrite.
-- Rust conformance tests share one cargo target dir (`$TMPDIR/koine-cargo-target`). Each run cleans its own
-  crate's artifacts, and the dir is wiped at test-process start if it exceeds 5 GiB. Set
+- Rust conformance tests share one cargo target dir (`$TMPDIR/koine-cargo-target`). The dir is wiped at test-process start if it exceeds 5 GiB. Set
   `KOINE_CARGO_TARGET_DIR` to put it on a roomy volume (like `KOINE_CARGO`, `KOINE_TSC`, `KOINE_PHPSTAN`
   for the other toolchains).
 - This project's tests use plain **xUnit asserts** (not Shouldly) — match the surrounding file.

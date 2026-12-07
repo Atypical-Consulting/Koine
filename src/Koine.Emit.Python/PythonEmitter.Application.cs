@@ -77,6 +77,7 @@ public sealed partial class PythonEmitter
             {
                 taken.Add(PythonNaming.ToPascalCase(q.Name));
                 taken.Add(PythonNaming.ToPascalCase(q.Name) + "Handler");
+                taken.Add(PythonNaming.ToPascalCase(q.Name) + "Body");
             }
 
             foreach (AggregateDecl agg in ctx.Types.OfType<AggregateDecl>().Where(a => a.RootEntity() is not null))
@@ -90,7 +91,8 @@ public sealed partial class PythonEmitter
                 {
                     foreach (CommandDecl cmd in root.Commands)
                     {
-                        handlers.Add((WriteCommandHandler(sb, ctx.Name, root, cmd, repo, dispatches, relays, typeMapper, emit.Index, emit.EnumMemberToType, taken), cmd, root));
+                        handlers.Add((WriteCommandHandler(sb, ctx.Name, root, cmd, repo, dispatches, relays, typeMapper, emit.Index, emit.EnumMemberToType, taken,
+                            agg.IsVersioned && ops.Contains("update")), cmd, root));
                     }
                 }
 
@@ -257,7 +259,7 @@ public sealed partial class PythonEmitter
     /// </summary>
     private static string ClaimBehaviorName(ISet<string> taken, string stem)
     {
-        string[] suffixes = ["Request", "Validator", "Handler"];
+        string[] suffixes = ["Request", "Validator", "Handler", "Body"];
         var candidate = stem;
         for (var n = 2; suffixes.Any(x => taken.Contains(candidate + x)); n++)
         {
@@ -431,7 +433,7 @@ public sealed partial class PythonEmitter
 
     private PyHandler WriteCommandHandler(StringBuilder sb, string context, EntityDecl root, CommandDecl cmd, string repo,
         bool dispatches, bool relays, PythonTypeMapper typeMapper, ModelIndex index, IReadOnlyDictionary<string, string> enumMemberToType,
-        ISet<string> taken)
+        ISet<string> taken, bool persistsThroughUpdate)
     {
         var rootName = PythonNaming.ToPascalCase(root.Name);
         var behavior = ClaimBehaviorName(taken, rootName + PythonNaming.ToPascalCase(cmd.Name));
@@ -463,6 +465,12 @@ public sealed partial class PythonEmitter
             sb.Append(i2).Append("for integration_event in aggregate.integration_events:\n");
             sb.Append(i2).Append(Indent).Append("self._uow.enqueue(integration_event)\n");
             sb.Append(i2).Append("aggregate.clear_integration_events()\n");
+        }
+
+        if (persistsThroughUpdate)
+        {
+            // A versioned aggregate persists through `update`, so a stale writer raises ConcurrencyConflictError (#2263).
+            sb.Append(i2).Append("await self._uow.").Append(repo).Append(".update(aggregate)\n");
         }
 
         WriteCommitAndDispatch(sb, dispatches);

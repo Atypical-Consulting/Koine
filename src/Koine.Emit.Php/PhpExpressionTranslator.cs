@@ -140,6 +140,13 @@ internal sealed class PhpExpressionTranslator
             : declared;
 
     /// <summary>
+    /// True when <paramref name="value"/> is positively inferred as a non-optional type, so a declared
+    /// <c>?T</c> return type can never actually yield null (phpstan 2.4 reports such a return type as
+    /// redundant). Unknown inference answers false, keeping the nullable declaration.
+    /// </summary>
+    internal bool IsDefinitelyNonNull(Expr value) => InferRenderedType(value) is { IsOptional: false };
+
+    /// <summary>
     /// Issue #1732: like <see cref="Translate(Expr,NameMode,string?)"/>, but reconciles
     /// <paramref name="value"/>'s inferred type against the <paramref name="declared"/> type of the
     /// member it initializes — the factory ctor-arg counterpart of the ternary/coalesce reconciliation

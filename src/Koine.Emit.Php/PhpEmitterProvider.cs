@@ -23,11 +23,18 @@ public sealed class PhpEmitterProvider : IEmitterProvider
     {
         // A timeout-only neutral bag must NOT collapse to Empty (issue #812): the configured value has to
         // reach the PHP `matches` lowering, mirroring the C# provider's guard (issue #794).
-        if (options.NamespaceMap.Count == 0 && options.RegexMatchTimeoutMs is null)
+        var layerFirst = string.Equals(options.Layout, "layerFirst", StringComparison.OrdinalIgnoreCase);
+        var infrastructure = (options.Layers ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Contains("infrastructure", StringComparer.OrdinalIgnoreCase);
+        if (options.NamespaceMap.Count == 0 && options.RegexMatchTimeoutMs is null
+            && !layerFirst && !options.EmitArchTest && !options.ReferenceOnly && !options.EmitSourceMaps && !infrastructure)
         {
             return PhpEmitterOptions.Empty;
         }
 
-        return new PhpEmitterOptions(options.NamespaceMap, options.RegexMatchTimeoutMs);
+        return new PhpEmitterOptions(
+            options.NamespaceMap, options.RegexMatchTimeoutMs, layerFirst, options.EmitArchTest,
+            options.ReferenceOnly, options.EmitSourceMaps, infrastructure);
     }
 }

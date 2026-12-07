@@ -97,10 +97,28 @@ public sealed partial class RustEmitter : IEmitter
         // on that field's type.
         var adoptedIdentityNames = HashDerivingValueObjectNames(ctx, emit.Index);
 
+        // A `module` nests its types in a `pub mod` (R13.3, #2165, C# namespace segment): each module
+        // glob-imports its parent and the parent re-exports it, so every type stays reachable by its
+        // bare name across the whole context and cross-context `crate::<ctx>::Type` paths still resolve.
+        var modules = new Dictionary<string, StringBuilder>(StringComparer.Ordinal);
         foreach (TypeDecl type in ctx.Types)
         {
-            EmitType(emit, body, type, ctx.Name, adoptedIdentityNames);
+            if (type.ModulePath.Count == 0)
+            {
+                EmitType(emit, body, type, ctx.Name, adoptedIdentityNames);
+                continue;
+            }
+
+            var key = string.Join("::", type.ModulePath.Select(RustNaming.ToSnakeCase));
+            if (!modules.TryGetValue(key, out StringBuilder? moduleBody))
+            {
+                modules[key] = moduleBody = new StringBuilder();
+            }
+
+            EmitType(emit, moduleBody, type, ctx.Name, adoptedIdentityNames);
         }
+
+        WriteModules(body, modules, string.Empty);
 
         EmitUnitOfWork(body, ctx);
         EmitSpecifications(body, emit, ctx);
@@ -128,6 +146,41 @@ public sealed partial class RustEmitter : IEmitter
         // EmittedFile.Kind stays null here — there is nothing additive to populate for the #1170 rail.
         var moduleDoc = $"//! The `{ctx.Name}` bounded context.";
         return new EmittedFile($"src/{ModuleNameFor(ctx.Name)}.rs", Assemble(body.ToString(), moduleDoc));
+    }
+
+    /// <summary>
+    /// Writes the <c>pub mod</c> blocks whose path is a direct child of <paramref name="parent"/>
+    /// (<c>"a::b"</c> style; empty for the context root), recursing for deeper modules in first-seen order.
+    /// </summary>
+    private static void WriteModules(StringBuilder body, Dictionary<string, StringBuilder> modules, string parent)
+    {
+        var prefix = parent.Length == 0 ? string.Empty : parent + "::";
+        var children = modules.Keys
+            .Where(k => k.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(k => k[prefix.Length..].Split("::")[0])
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        foreach (var child in children)
+        {
+            var path = prefix + child;
+            var inner = new StringBuilder();
+            inner.Append("use super::*;\n");
+            if (modules.TryGetValue(path, out StringBuilder? own))
+            {
+                inner.Append(own);
+            }
+
+            WriteModules(inner, modules, path);
+
+            body.Append('\n').Append("pub mod ").Append(child).Append(" {\n");
+            foreach (var line in inner.ToString().TrimEnd('\n').Split('\n'))
+            {
+                body.Append(line.Length == 0 ? string.Empty : Indent + line).Append('\n');
+            }
+
+            body.Append("}\n");
+            body.Append("pub use ").Append(child).Append("::*;\n");
+        }
     }
 
     /// <summary>

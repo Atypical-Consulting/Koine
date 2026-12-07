@@ -191,7 +191,9 @@ public class TargetCapabilityTests
         var filter = new DiagnosticFilterOptions(BuildSettings.WithStrictTarget(
             new Dictionary<string, string> { [DiagnosticCodes.ConstructUnsupportedByTarget] = "none" }));
 
-        var result = new KoineCompiler().Compile(Pizzeria(), Create("rust"), filter);
+        var options = new EmitterOptions(new Dictionary<string, string>(StringComparer.Ordinal), Layers: "application");
+
+        var result = new KoineCompiler().Compile(Pizzeria(), Create("rust", options), filter, options);
 
         result.Success.ShouldBeFalse();
         result.Files.ShouldBeEmpty();
@@ -231,7 +233,7 @@ public class TargetCapabilityTests
     [Fact]
     public void A_use_case_is_reported_at_its_line()
     {
-        // Rust has no application layer yet (A02, #2159), so its use cases are still reported.
+        // No built-in target lacks use cases any more, so a stub target declares them unsupported.
         const string src =
             "context Sales {\n" +
             "  service Pricing {\n" +
@@ -239,7 +241,7 @@ public class TargetCapabilityTests
             "  }\n" +
             "}\n";
 
-        var result = new KoineCompiler().Compile([new SourceFile("sales.koi", src)], Create("rust"));
+        var result = new KoineCompiler().Compile([new SourceFile("sales.koi", src)], new NoUseCaseEmitter());
 
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics));
         var warning = Koi1701(result).ShouldHaveSingleItem();
@@ -250,18 +252,30 @@ public class TargetCapabilityTests
     [Fact]
     public void Each_occurrence_is_reported_not_just_each_construct()
     {
-        // Three contexts, each in its own file, each declaring a use case (still unsupported by the Rust target).
+        // Three contexts, each in its own file, each declaring a use case (unsupported by the stub target).
         static SourceFile Ctx(string name) => new(name + ".koi",
             "context " + name + " {\n" +
             "  service Pricing {\n" +
             "    usecase Quote(amount: Int): Int\n" +
             "  }\n" +
             "}\n");
-        var useCases = Koi1701(new KoineCompiler().Compile([Ctx("Sales"), Ctx("Billing"), Ctx("Shipping")], Create("rust")))
+        var useCases = Koi1701(new KoineCompiler().Compile([Ctx("Sales"), Ctx("Billing"), Ctx("Shipping")], new NoUseCaseEmitter()))
             .Where(d => d.Properties!["construct"] == nameof(EmitConstruct.UseCase))
             .ToList();
 
         useCases.Count.ShouldBe(3);
         useCases.Select(d => d.File).Distinct().Count().ShouldBe(3);
+    }
+
+    /// <summary>A target whose only gap is <see cref="EmitConstruct.UseCase"/>, to exercise per-occurrence reporting.</summary>
+    private sealed class NoUseCaseEmitter : IEmitter
+    {
+        private readonly RustEmitter _inner = new();
+
+        public string TargetName => "stub";
+
+        public IReadOnlySet<EmitConstruct> UnsupportedConstructs { get; } = new HashSet<EmitConstruct> { EmitConstruct.UseCase };
+
+        public IReadOnlyList<EmittedFile> Emit(KoineModel model) => _inner.Emit(model);
     }
 }

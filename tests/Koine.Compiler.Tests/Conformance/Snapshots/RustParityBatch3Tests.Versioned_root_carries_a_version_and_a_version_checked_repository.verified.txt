@@ -247,12 +247,12 @@ pub trait OrderRepository {
     /// Persists a new aggregate.
     fn save(&mut self, aggregate: Order);
 
-    /// Persists changes, enforcing the aggregate's expected version: an adapter calls
-    /// `stored.check_version(expected_version)?` and returns `DomainError::ConcurrencyConflict` on a stale write.
-    fn update(&mut self, aggregate: Order, expected_version: u64) -> Result<(), DomainError>;
+    /// Persists changes, enforcing the aggregate's version: an adapter calls
+    /// `stored.check_version(aggregate.version())?` and returns `DomainError::ConcurrencyConflict` on a stale write.
+    fn update(&mut self, aggregate: Order) -> Result<(), DomainError>;
 
-    /// Removes the aggregate with the given identity, enforcing its expected version.
-    fn remove(&mut self, id: &OrderId, expected_version: u64) -> Result<(), DomainError>;
+    /// Removes the aggregate, enforcing the version it carries (a stale aggregate is a conflict).
+    fn remove(&mut self, aggregate: &Order) -> Result<(), DomainError>;
 }
 
 /// Transactional boundary over this context's aggregate repositories.
