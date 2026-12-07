@@ -1176,6 +1176,8 @@ export function init(hooks: IdeHooks = {}): () => void {
     hasIntegratedTerminal: platform.canRunShell,
     // Coding-agent picker: only where the host can launch an ACP agent (Tauri desktop, #1970).
     canHostAgents: platform.canHostAgents,
+    // Approved-agent list + revoke (ADR 0027): read-only and delete-only, the desktop host only.
+    approvedAgents: platform,
     // Workspace root: only the browser (File System Access API) can save projects to a root dir.
     canSaveProjects: platform.canSaveProjects,
     workspaceRootName: () => platform.workspaceRootName(),

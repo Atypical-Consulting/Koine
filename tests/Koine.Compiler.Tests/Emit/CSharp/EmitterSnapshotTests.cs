@@ -14,8 +14,7 @@ public class EmitterSnapshotTests
         var result = new KoineCompiler().Compile(TestSupport.BillingFixture, new CSharpEmitter());
         result.Success.ShouldBeTrue();
 
-        return Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -54,8 +53,7 @@ public class EmitterSnapshotTests
         var result = new KoineCompiler().Compile(fixture, new CSharpEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -89,8 +87,7 @@ public class EmitterSnapshotTests
         var result = new KoineCompiler().Compile(fixture, new CSharpEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -123,8 +120,7 @@ public class EmitterSnapshotTests
         var result = new KoineCompiler().Compile(fixture, new CSharpEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -167,8 +163,7 @@ public class EmitterSnapshotTests
         var result = new KoineCompiler().Compile(fixture, new CSharpEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -193,8 +188,7 @@ public class EmitterSnapshotTests
         var result = new KoineCompiler().Compile(fixture, new CSharpEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -236,8 +230,7 @@ public class EmitterSnapshotTests
         var result = new KoineCompiler().Compile(fixture, new CSharpEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -267,8 +260,7 @@ public class EmitterSnapshotTests
         var result = new KoineCompiler().Compile(fixture, new CSharpEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -300,8 +292,7 @@ public class EmitterSnapshotTests
             fixture, new CSharpEmitter(CSharpEmitterOptions.Empty with { RegexMode = RegexMode.SourceGenerated }));
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -324,8 +315,7 @@ public class EmitterSnapshotTests
         var result = new KoineCompiler().Compile(R18CSharpApplicationTests.Fixture, new CSharpEmitter(options));
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -339,7 +329,6 @@ public class EmitterSnapshotTests
         var files = R18CSharpApplicationTests.Emit(R18CSharpRealtimeTests.RealtimeOn)
             .Where(f => f.RelativePath.Contains("/Realtime/", StringComparison.Ordinal));
 
-        return Verify(TestSupport.Render(files))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(files), "Snapshots");
     }
 }

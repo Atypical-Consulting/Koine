@@ -40,6 +40,7 @@ the codebase survives long after the conversation or PR that produced it.
 | [0028](0028-browser-collaboration-over-a-websocket-relay-hosted-by-the-koine-cli.md) | Browser collaboration goes through a WebSocket relay hosted by the koine CLI | Accepted |
 | [0029](0029-csharp-layer-first-layout-with-per-layer-namespaces.md) | C# layerFirst layout with per-layer namespaces and an emitted reflection arch-test | Proposed |
 | [0030](0030-the-integrated-terminal-spawns-only-the-host-resolved-login-shell.md) | The integrated terminal spawns only the host-resolved login shell, in an opened root, with a scrubbed environment | Proposed |
+| [0031](0031-replace-verify-with-an-in-house-text-snapshot-helper.md) | Replace Verify with an in-house text-snapshot helper | Accepted |
 
 ## When to write one
 
