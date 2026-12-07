@@ -16,7 +16,7 @@ import { appStore } from '@/store';
 import { getPlatform } from '@/host';
 import { type Route, routeFromHash, hashFromRoute, resolveInitialRoute } from '@/store/slices/route';
 import { hasPersistedWorkspace, markWorkspaceOpened } from '@/shell/workspaceFlag';
-import { loadSettings, pushRecentFolder } from '@/settings/persistence';
+import { getRecentFolders, loadSettings, pushRecentFolder } from '@/settings/persistence';
 import { setStartIntent, type StartIntent } from '@/shell/bootIntent';
 import { readModelFromHash } from '@/export/share';
 import { connectInstallAffordance, createInstallController } from '@/shell/pwaInstall';
@@ -37,6 +37,15 @@ import {
  * torn down on a later Home↔Editor swap (the shell's LSP/workspace stay alive; only visibility toggles).
  */
 export function bootStudio(homeRoot: HTMLElement | null = document.getElementById('home-root')): () => void { // eslint-disable-line no-restricted-properties -- #home-root is optional by design (typed HTMLElement | null; every use is `if (homeRoot)` guarded), so a hard throw would break boot on a host that omits it
+  // Before anything can open a folder: the desktop host only operates inside folders it saw the user
+  // pick, and on the first launch after that registry shipped it adopts the existing Recents (#2058).
+  try {
+    void getPlatform()
+      .adoptRecentFolders?.(getRecentFolders().map((r) => r.path))
+      ?.catch(() => undefined);
+  } catch {
+    // no platform installed (unit tests that boot without one)
+  }
   const appEl = document.getElementById('app'); // eslint-disable-line no-restricted-properties -- #app is route-hidden chrome read nullably (every use is `if (appEl)` guarded); throwing would wrongly hard-fail boot
 
   // Perceivability signal for the toolbar affordances (#573). The install/update affordances live in the

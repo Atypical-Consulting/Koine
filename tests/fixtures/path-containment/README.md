@@ -105,6 +105,17 @@ filesystem itself guarantees. This is why `windows-containment-is-case-insensiti
 | `absolute` | `PathEscape::Absolute` | `PathEscapeReason.Absolute` |
 | `symlink-escape` | `PathEscape::SymlinkEscape` | `PathEscapeReason.SymlinkEscape` |
 | `malformed` | `PathEscape::Malformed` | `PathEscapeReason.Malformed` |
+| `unresolvable` | `PathEscape::Unresolvable` | `PathEscapeReason.Unresolvable` |
+
+`unresolvable` (#1962) means the *environment* stopped the proof, not the candidate: a level of the
+tree could not be read (`an-unreadable-ancestor-is-not-walked-past`), or the root itself cannot be
+canonicalized. It is still a refusal (both hosts fail closed), but a caller can report "the folder is
+missing or unreadable" instead of "hostile input". A dangling symlink stays `symlink-escape`, because
+the link is the hostile shape.
+
+Every row runs **twice** in each harness: once through the root-taking entry point and once through
+the canonical-root overload (`contained_path_under` / `TryResolve(CanonicalRoot, …)`). The two must
+agree on the variant and on the resolved path.
 
 `malformed` is the candidate being unusable *in its own right*, decided in the lexical step before the
 filesystem is touched: over the size caps (4096 UTF-8 bytes / 256 components, enforced identically by
@@ -169,7 +180,9 @@ Some conditions are about the *root* or about an absolute path only the harness 
 contorting the per-candidate schema to express them would cost more clarity than it buys. Each suite
 tests these itself:
 
-- **A root that does not exist** (must fail closed as a symlink-escape) — there is no candidate involved.
+- **A root that does not exist** (must fail closed as `unresolvable`, and no `CanonicalRoot` can be built
+  for it). There is no candidate involved. `unresolvable` names the condition now, but a row still has no
+  way to say "don't create the root", so each suite tests it itself.
 - **An absolute candidate that happens to point inside the root** (still refused: the contract is "a
   relative path under the root") — the expected value is the harness's own temp path.
 - **A symlink whose target is an absolute path outside the root** (e.g. `/etc`) — machine-specific.

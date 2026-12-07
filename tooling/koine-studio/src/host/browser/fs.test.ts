@@ -311,6 +311,23 @@ describe('browser fs file management', () => {
     expect((movedObj.entries.get('Order.cs') as MockFile).contents).toBe('// generated');
   });
 
+  it('moveEntry refuses to move or copy a folder into itself, before creating anything', async () => {
+    const root = sampleRoot();
+    __setFolderForTest('workspace', root);
+    await listEntries('workspace');
+
+    await expect(moveEntry('workspace/billing', 'workspace', 'billing/inner/billing', true)).rejects.toThrow(
+      'cannot move workspace/billing into itself',
+    );
+    await expect(moveEntry('workspace/billing', 'workspace', 'billing')).rejects.toThrow('into itself');
+    const billing = root.entries.get('billing') as MockDir;
+    expect(billing.entries.has('inner')).toBe(false); // no destination parent was created
+    // A sibling that merely shares the name prefix is not "inside".
+    await expect(moveEntry('workspace/billing', 'workspace', 'billing copy', true)).resolves.toBe(
+      'workspace/billing copy',
+    );
+  });
+
   it('moveEntry rejects an existing destination name instead of overwriting', async () => {
     const root = sampleRoot();
     __setFolderForTest('workspace', root);
