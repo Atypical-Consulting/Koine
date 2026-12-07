@@ -750,6 +750,17 @@ public class PathSinkGuardTests
             "appends the CONSTANT manifest file name (koine-extension.json) to the extension folder the CALLER "
             + "chose (the CLI argument, or a folder Discover enumerated under it); no manifest-supplied path is "
             + "composed here — every contribution path goes through ContainedPath.TryResolve in the validator"),
+        ($"{NetExtensionLayer}/KoineExtensionLoadContext.cs", "Path.GetFullPath(extensionFolder)",
+            "absolutizes the plugin folder the CALLER chose — the directory of an assembly path the user named in "
+            + "their own koine.config — to name and anchor the load context; nothing a plugin supplies is composed "
+            + "(a dependency name from plugin metadata goes through ContainedPath.TryResolve)"),
+        ($"{NetExtensionLayer}/KoineExtensionLoadContext.cs", "Path.GetFullPath(mainAssemblyPath)",
+            "absolutizes the plugin assembly path the user named in their own koine.config, for "
+            + "AssemblyDependencyResolver; no plugin-supplied path is composed here"),
+        ($"{NetExtensionLayer}/KoineExtensionLoadContext.cs", "Path.GetFullPath(assemblyPath)",
+            "absolutizes the plugin assembly path the user named in their own koine.config (it replaces the "
+            + "Assembly.LoadFrom(Path.GetFullPath(path)) the loaders used before #1939); no plugin-supplied path "
+            + "is composed here"),
     ];
 
     private static IReadOnlyList<NetSite> FindNetPathCompositions()

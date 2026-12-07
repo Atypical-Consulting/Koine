@@ -58,9 +58,11 @@ public sealed class SemanticValidator
     /// <see cref="ModelIndex"/> is reused rather than rebuilt) and returns all semantic diagnostics.
     /// Runs each analyzer in order, accumulating its diagnostics through a shared
     /// <see cref="AnalyzerContext"/> (the diagnostic sink and derived artifacts are reused across
-    /// analyzers). Built-in analyzers are trusted and run unguarded; external analyzers are isolated
-    /// in a try/catch so a misbehaving plugin degrades to "no extra diagnostics" instead of crashing
-    /// the host — the guarantee the <see cref="IModelAnalyzer"/> contract makes.
+    /// analyzers). Built-in analyzers run unguarded; each external analyzer runs inside a try/catch,
+    /// so one that throws degrades to "no extra diagnostics" instead of crashing the host. That is the
+    /// whole guarantee: the catch does not bound CPU, memory, files or network, and it cannot stop an
+    /// analyzer that never returns (.NET cannot abort a running managed thread, ADR 0011). External
+    /// analyzers are trusted code — see <see cref="IModelAnalyzer"/>.
     /// </summary>
     public IReadOnlyList<Diagnostic> Validate(SemanticModel semantic) =>
         Validate(semantic, EmitTargetSet.All);
@@ -90,8 +92,9 @@ public sealed class SemanticValidator
             }
             catch (Exception)
             {
-                // A throwing external analyzer is isolated (issue #69 platform contract): skip it and
-                // keep the build / live editor diagnostics alive rather than failing the whole compile.
+                // A throwing external analyzer is skipped (issue #69 platform contract) so the build /
+                // live editor diagnostics stay alive rather than failing the whole compile. This only
+                // catches a throw; it is not a sandbox and does not stop a non-terminating analyzer.
             }
         }
 
