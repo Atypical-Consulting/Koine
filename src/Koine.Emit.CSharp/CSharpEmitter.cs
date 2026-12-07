@@ -1755,17 +1755,24 @@ public sealed partial class CSharpEmitter : IEmitter
             : translator.TranslateTopLevel(
                 result.Value, CSharpExpressionTranslator.NameMode.Property, cmd.ReturnType?.Name);
 
+        // The hoisted local must not collide with a parameter or member the model spells `__result` (#1857).
+        var hoistLocal = ResultHoist.LocalName(
+            cmd.Parameters.Select(p => CSharpNaming.ToCamelCase(p.Name))
+                .Concat(entity.Members.Select(m => CSharpNaming.ToPascalCase(m.Name)))
+                .Concat(entity.Members.Select(m => CSharpNaming.ToCamelCase(m.Name)))
+                .Append("Id"));
+
         // Translate the emit statements while parameters are still in scope (their
         // payloads may reference parameters); they are written AFTER the re-check so
         // an invalid post-state throws before any event is recorded.
-        var emitStatements = emits.Select(e => BuildEmitStatement(e, translator, index, "", resultExpr)).ToList();
+        var emitStatements = emits.Select(e => BuildEmitStatement(e, translator, index, "", resultExpr, hoistLocal)).ToList();
 
         // Publish payloads are translated in the SAME scope, for the same reason (they may reference
         // the command's parameters), and are written right after the emits (R19). They take part in
         // the SAME `__result` hoist: a non-deterministic expression such as `now` must be evaluated
         // ONCE per command, so `emit Closed(at: now)` and `publish PubClosed(at: now)` in one body
         // record the identical instant instead of two `DateTimeOffset.UtcNow` readings.
-        var publishStatements = publishes.Select(p => BuildPublishStatement(p, translator, index, resultExpr)).ToList();
+        var publishStatements = publishes.Select(p => BuildPublishStatement(p, translator, index, resultExpr, hoistLocal)).ToList();
         bool hoistResult = emitStatements.Any(s => s.Hoisted) || publishStatements.Any(s => s.Hoisted);
 
         // Parameters leave scope BEFORE the re-check: entity invariants reference
@@ -1788,7 +1795,7 @@ public sealed partial class CSharpEmitter : IEmitter
         if (hoistResult)
         {
             sb.Append('\n');
-            sb.Append(Indent).Append(Indent).Append("var ").Append(ResultHoist.LocalName)
+            sb.Append(Indent).Append(Indent).Append("var ").Append(hoistLocal)
               .Append(" = ").Append(resultExpr).Append(";\n");
         }
 
@@ -1820,7 +1827,7 @@ public sealed partial class CSharpEmitter : IEmitter
         {
             sb.Append('\n');
             sb.Append(Indent).Append(Indent).Append("return ")
-              .Append(hoistResult ? ResultHoist.LocalName : resultExpr).Append(";\n");
+              .Append(hoistResult ? hoistLocal : resultExpr).Append(";\n");
         }
 
         sb.Append(Indent).Append("}\n");
@@ -2070,7 +2077,7 @@ public sealed partial class CSharpEmitter : IEmitter
     /// </summary>
     private (string Text, bool Hoisted) BuildEmitStatement(
         EmitClause emit, CSharpExpressionTranslator translator, ModelIndex index,
-        string targetPrefix = "", string? hoistedResultExpr = null)
+        string targetPrefix = "", string? hoistedResultExpr = null, string hoistLocal = ResultHoist.DefaultLocalName)
     {
         // Resolved CONTEXT-AWARE, in lockstep with `ValidateEmit` (#1834): two contexts may each
         // legally declare a same-named domain event with DIFFERENT payloads (R13.2/R14), and the flat
@@ -2104,7 +2111,7 @@ public sealed partial class CSharpEmitter : IEmitter
             var rendered = translator.TranslateTopLevel(value, CSharpExpressionTranslator.NameMode.Property, expectedEnum);
             // Substitute the hoisted local only when the WHOLE argument is the result expression; a
             // substring match (a sibling argument sharing a prefix) must NOT be rewritten.
-            return hoist.Substitute(rendered, ResultHoist.LocalName);
+            return hoist.Substitute(rendered, hoistLocal);
         }).ToList(); // Materialise: the tracker only latches while the sequence is enumerated.
 
         return ($"{targetPrefix}_domainEvents.Add(new {ev.Name}({string.Join(", ", args)}));", hoist.Hoisted);
@@ -2133,7 +2140,7 @@ public sealed partial class CSharpEmitter : IEmitter
     /// </summary>
     private (string Text, bool Hoisted) BuildPublishStatement(
         PublishClause publish, CSharpExpressionTranslator translator, ModelIndex index,
-        string? hoistedResultExpr = null)
+        string? hoistedResultExpr = null, string hoistLocal = ResultHoist.DefaultLocalName)
     {
         if (!index.TryGetDecl(translator.Context, publish.EventName, out TypeDecl decl) || decl is not IntegrationEventDecl ev)
         {
@@ -2163,7 +2170,7 @@ public sealed partial class CSharpEmitter : IEmitter
             var rendered = translator.TranslateTopLevel(value, CSharpExpressionTranslator.NameMode.Property, expectedEnum);
             // Substitute the hoisted local only when the WHOLE argument is the result expression; a
             // substring match (a sibling argument sharing a prefix) must NOT be rewritten.
-            return hoist.Substitute(rendered, ResultHoist.LocalName);
+            return hoist.Substitute(rendered, hoistLocal);
         }).ToList(); // Materialise: the tracker only latches while the sequence is enumerated.
 
         return ($"_integrationEvents.Add(new {ev.Name}({string.Join(", ", args)}));", hoist.Hoisted);

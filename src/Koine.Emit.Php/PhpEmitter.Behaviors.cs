@@ -250,13 +250,17 @@ public sealed partial class PhpEmitter
                 : translator.Translate(result.Value, PhpExpressionTranslator.NameMode.Property, cmd.ReturnType?.Name)
             : null;
 
+        // A parameter the model spells `__result` must not collide with the hoisted local (#1857).
+        var hoistLocal = ResultHoist.LocalName(cmd.Parameters.SelectMany(p =>
+            new[] { p.Name, PhpNaming.EscapeIdentifier(p.Name) }));
+
         var emitStatements = emits.Select(e =>
-            BuildEmitStatement(e, translator, index, "$this->", PhpExpressionTranslator.NameMode.Property, resultExpr)).ToList();
+            BuildEmitStatement(e, translator, index, "$this->", PhpExpressionTranslator.NameMode.Property, resultExpr, hoistLocal)).ToList();
         // Publish payloads translate in the SAME scope, for the same reason (R19), and join the SAME
         // `$__result` hoist: a non-deterministic expression such as `now` must be evaluated ONCE per
         // command, so an `emit` and a `publish` of it record the identical instant.
         var publishStatements = publishes.Select(p =>
-            BuildPublishStatement(p, translator, index, PhpExpressionTranslator.NameMode.Property, resultExpr)).ToList();
+            BuildPublishStatement(p, translator, index, PhpExpressionTranslator.NameMode.Property, resultExpr, hoistLocal)).ToList();
         var hoistResult = emitStatements.Any(s => s.Hoisted) || publishStatements.Any(s => s.Hoisted);
 
         // Parameters leave scope BEFORE the re-check.
@@ -276,7 +280,7 @@ public sealed partial class PhpEmitter
         //    throws before anything is computed or recorded.
         if (hoistResult)
         {
-            sb.Append(Indent).Append(Indent).Append('$').Append(ResultHoist.LocalName)
+            sb.Append(Indent).Append(Indent).Append('$').Append(hoistLocal)
               .Append(" = ").Append(resultExpr).Append(";\n");
         }
 
@@ -296,7 +300,7 @@ public sealed partial class PhpEmitter
         if (resultExpr is not null)
         {
             sb.Append(Indent).Append(Indent).Append("return ")
-              .Append(hoistResult ? "$" + ResultHoist.LocalName : resultExpr).Append(";\n");
+              .Append(hoistResult ? "$" + hoistLocal : resultExpr).Append(";\n");
         }
 
         sb.Append(Indent).Append("}\n");
@@ -591,7 +595,8 @@ public sealed partial class PhpEmitter
         ModelIndex index,
         string targetPrefix,
         PhpExpressionTranslator.NameMode mode,
-        string? hoistedResultExpr = null)
+        string? hoistedResultExpr = null,
+        string hoistLocal = ResultHoist.DefaultLocalName)
     {
         // Context-aware, in lockstep with `ValidateEmit` (#1834) — see BuildPublishStatement below:
         // the flat ModelIndex view is last-write-wins across same-named events in sibling contexts.
@@ -618,7 +623,7 @@ public sealed partial class PhpEmitter
                 var rendered = translator.TranslateReconciled(argByField[f.Name], mode, expectedEnum, f.Type);
                 // Substitute the hoisted local only when the WHOLE argument is the result expression;
                 // a substring match (a sibling argument sharing a prefix) must NOT be rewritten.
-                return hoist.Substitute(rendered, "$" + ResultHoist.LocalName);
+                return hoist.Substitute(rendered, "$" + hoistLocal);
             })
             .ToList(); // Materialise: the tracker only latches while the sequence is enumerated.
 
@@ -644,7 +649,8 @@ public sealed partial class PhpEmitter
         PhpExpressionTranslator translator,
         ModelIndex index,
         PhpExpressionTranslator.NameMode mode,
-        string? hoistedResultExpr = null)
+        string? hoistedResultExpr = null,
+        string hoistLocal = ResultHoist.DefaultLocalName)
     {
         if (!index.TryGetDecl(translator.Context, publish.EventName, out TypeDecl decl) || decl is not IntegrationEventDecl ev)
         {
@@ -667,7 +673,7 @@ public sealed partial class PhpEmitter
                 var rendered = translator.TranslateReconciled(argByField[f.Name], mode, expectedEnum, f.Type);
                 // Substitute the hoisted local only when the WHOLE argument is the result expression;
                 // a substring match (a sibling argument sharing a prefix) must NOT be rewritten.
-                return hoist.Substitute(rendered, "$" + ResultHoist.LocalName);
+                return hoist.Substitute(rendered, "$" + hoistLocal);
             })
             .ToList(); // Materialise: the tracker only latches while the sequence is enumerated.
 

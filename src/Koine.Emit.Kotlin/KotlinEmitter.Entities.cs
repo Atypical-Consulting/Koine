@@ -287,6 +287,10 @@ public sealed partial class KotlinEmitter
         // kotlinc rejects. Reuses the same TranslateReconciled decision the factory-ctor-arg (#1732) and
         // event-payload (below, #1866) call sites already apply.
         ResultClause? resultClause = cmd.Body.OfType<ResultClause>().FirstOrDefault();
+
+        // A parameter the model spells `__result` must not collide with the hoisted local (#1857).
+        var hoistLocal = ResultHoist.LocalName(cmd.Parameters.SelectMany(p =>
+            new[] { p.Name, KotlinNaming.ToMemberName(p.Name), KotlinNaming.EscapeIdentifier(KotlinNaming.ToMemberName(p.Name)) }));
         string? resultExpr = resultClause is { } result
             ? cmd.ReturnType is { } returnDecl
                 ? translator.TranslateReconciled(result.Value, KotlinExpressionTranslator.NameMode.Property, cmd.ReturnType?.Name, returnDecl)
@@ -318,7 +322,7 @@ public sealed partial class KotlinEmitter
         var eventStatements = new List<(string Text, bool Hoisted)>();
         foreach (EmitClause em in cmd.Body.OfType<EmitClause>())
         {
-            if (BuildEmitStatement(emit, em, translator, eventsField, "this.", Indent + Indent, resultExpr) is { } stmt)
+            if (BuildEmitStatement(emit, em, translator, eventsField, "this.", Indent + Indent, resultExpr, hoistLocal) is { } stmt)
             {
                 eventStatements.Add(stmt);
             }
@@ -326,7 +330,7 @@ public sealed partial class KotlinEmitter
 
         foreach (PublishClause pub in cmd.Body.OfType<PublishClause>())
         {
-            if (BuildPublishStatement(emit, pub, translator, integrationEventsField, Indent + Indent, resultExpr) is { } stmt)
+            if (BuildPublishStatement(emit, pub, translator, integrationEventsField, Indent + Indent, resultExpr, hoistLocal) is { } stmt)
             {
                 eventStatements.Add(stmt);
             }
@@ -351,7 +355,7 @@ public sealed partial class KotlinEmitter
         if (hoistResult)
         {
             var annotation = resultRenderedType is not null ? ": " + typeMapper.Map(resultRenderedType) : string.Empty;
-            sb.Append(Indent).Append(Indent).Append("val ").Append(ResultHoist.LocalName).Append(annotation)
+            sb.Append(Indent).Append(Indent).Append("val ").Append(hoistLocal).Append(annotation)
               .Append(" = ").Append(resultExpr).Append('\n');
         }
 
@@ -365,7 +369,7 @@ public sealed partial class KotlinEmitter
         if (resultExpr is not null)
         {
             sb.Append(Indent).Append(Indent).Append("return ")
-              .Append(hoistResult ? ResultHoist.LocalName : resultExpr).Append('\n');
+              .Append(hoistResult ? hoistLocal : resultExpr).Append('\n');
         }
 
         sb.Append(Indent).Append("}\n");
@@ -418,13 +422,13 @@ public sealed partial class KotlinEmitter
     /// </summary>
     private static (string Text, bool Hoisted)? BuildEmitStatement(
         KotlinEmitContext emit, EmitClause em, KotlinExpressionTranslator translator,
-        string eventsField, string receiver, string indent, string? hoistedResultExpr = null)
+        string eventsField, string receiver, string indent, string? hoistedResultExpr = null, string hoistLocal = ResultHoist.DefaultLocalName)
     {
         // Passes the context for the same reason `publish` does (#1834): `ValidateEmit` resolves the
         // event name context-aware, so this must too or it builds the payload from another context's
         // same-named declaration. The two halves are one contract.
         (var expr, var hoisted) = BuildEventExpression(
-            emit, em.EventName, em.Args, translator, translator.Context, hoistedResultExpr);
+            emit, em.EventName, em.Args, translator, translator.Context, hoistedResultExpr, hoistLocal);
 
         return expr is null
             ? null
@@ -441,13 +445,13 @@ public sealed partial class KotlinEmitter
     /// </summary>
     private static (string Text, bool Hoisted)? BuildPublishStatement(
         KotlinEmitContext emit, PublishClause pub, KotlinExpressionTranslator translator,
-        string integrationEventsField, string indent, string? hoistedResultExpr = null)
+        string integrationEventsField, string indent, string? hoistedResultExpr = null, string hoistLocal = ResultHoist.DefaultLocalName)
     {
         // Resolved CONTEXT-AWARE (unlike `emit`, whose validator is itself flat): two contexts may each
         // legally publish a same-named integration event with DIFFERENT payloads (R14), and the flat
         // ModelIndex view is last-write-wins — see BuildEventExpression's `context` parameter (#1796 review).
         (var expr, var hoisted) = BuildEventExpression(
-            emit, pub.EventName, pub.Args, translator, translator.Context, hoistedResultExpr);
+            emit, pub.EventName, pub.Args, translator, translator.Context, hoistedResultExpr, hoistLocal);
 
         return expr is null
             ? null
@@ -482,7 +486,7 @@ public sealed partial class KotlinEmitter
     /// </summary>
     private static (string? Expr, bool Hoisted) BuildEventExpression(
         KotlinEmitContext emit, string eventName, IReadOnlyList<EmitArg> clauseArgs, KotlinExpressionTranslator translator,
-        string? context = null, string? hoistedResultExpr = null)
+        string? context = null, string? hoistedResultExpr = null, string hoistLocal = ResultHoist.DefaultLocalName)
     {
         if (!emit.Index.TryGetDecl(context, eventName, out TypeDecl decl))
         {
@@ -513,7 +517,7 @@ public sealed partial class KotlinEmitter
 
             // Substitute the hoisted local only when the WHOLE argument is the result expression; a
             // substring match (a sibling argument sharing a prefix) must NOT be rewritten.
-            return hoist.Substitute(rendered, ResultHoist.LocalName);
+            return hoist.Substitute(rendered, hoistLocal);
         }).ToList(); // Materialise: the tracker only latches while the sequence is enumerated.
 
         return (KotlinNaming.ToTypeName(eventName) + "(" + string.Join(", ", args) + ")", hoist.Hoisted);

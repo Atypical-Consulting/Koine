@@ -219,13 +219,17 @@ public sealed partial class PythonEmitter
                 : translator.Translate(result.Value, PythonExpressionTranslator.NameMode.Property, cmd.ReturnType?.Name)
             : null;
 
+        // A parameter the model spells `__result` must not collide with the hoisted local (#1857).
+        var hoistLocal = ResultHoist.LocalName(cmd.Parameters.SelectMany(p =>
+            new[] { p.Name, PythonNaming.EscapeIdentifier(PythonNaming.ToSnakeCase(p.Name)) }));
+
         // The emit payloads translate while parameters are still in scope (they may reference
         // parameters); they are written AFTER the re-check.
-        var emitStatements = emits.Select(e => BuildEmitStatement(e, translator, index, "self.", resultExpr)).ToList();
+        var emitStatements = emits.Select(e => BuildEmitStatement(e, translator, index, "self.", resultExpr, hoistLocal)).ToList();
         // Publish payloads translate in the SAME scope, for the same reason (R19), and join the SAME
         // `__result` hoist: a non-deterministic expression such as `now` must be evaluated ONCE per
         // command, so an `emit` and a `publish` of it record the identical instant.
-        var publishStatements = publishes.Select(p => BuildPublishStatement(p, translator, index, resultExpr)).ToList();
+        var publishStatements = publishes.Select(p => BuildPublishStatement(p, translator, index, resultExpr, hoistLocal)).ToList();
         var hoistResult = emitStatements.Any(s => s.Hoisted) || publishStatements.Any(s => s.Hoisted);
 
         // Parameters leave scope BEFORE the re-check: entity invariants reference only persisted
@@ -247,7 +251,7 @@ public sealed partial class PythonEmitter
         //    throws before anything is computed or recorded.
         if (hoistResult)
         {
-            sb.Append(Indent).Append(Indent).Append(ResultHoist.LocalName).Append(" = ").Append(resultExpr).Append('\n');
+            sb.Append(Indent).Append(Indent).Append(hoistLocal).Append(" = ").Append(resultExpr).Append('\n');
         }
 
         // 5. Record events (only reached once preconditions + re-check pass): the intra-aggregate
@@ -267,7 +271,7 @@ public sealed partial class PythonEmitter
         if (resultExpr is not null)
         {
             sb.Append(Indent).Append(Indent).Append("return ")
-              .Append(hoistResult ? ResultHoist.LocalName : resultExpr).Append('\n');
+              .Append(hoistResult ? hoistLocal : resultExpr).Append('\n');
         }
     }
 
@@ -564,7 +568,7 @@ public sealed partial class PythonEmitter
     /// </summary>
     private (string Text, bool Hoisted) BuildEmitStatement(
         EmitClause emit, PythonExpressionTranslator translator, ModelIndex index, string targetPrefix,
-        string? hoistedResultExpr = null)
+        string? hoistedResultExpr = null, string hoistLocal = ResultHoist.DefaultLocalName)
     {
         // Context-aware, in lockstep with `ValidateEmit` (#1834) — see BuildPublishStatement below:
         // the flat ModelIndex view is last-write-wins across same-named events in sibling contexts.
@@ -591,7 +595,7 @@ public sealed partial class PythonEmitter
                 // Substitute the hoisted local only when the WHOLE value is the result expression; a
                 // substring match (a sibling argument sharing a prefix) must NOT be rewritten. The
                 // comparison is on the VALUE half alone — the emitted `field=value` pair never matches.
-                return hoist.Substitute(rendered, $"{field}={rendered}", $"{field}={ResultHoist.LocalName}");
+                return hoist.Substitute(rendered, $"{field}={rendered}", $"{field}={hoistLocal}");
             })
             .ToList(); // Materialise: the tracker only latches while the sequence is enumerated.
 
@@ -615,7 +619,7 @@ public sealed partial class PythonEmitter
     /// </summary>
     private (string Text, bool Hoisted) BuildPublishStatement(
         PublishClause publish, PythonExpressionTranslator translator, ModelIndex index,
-        string? hoistedResultExpr = null)
+        string? hoistedResultExpr = null, string hoistLocal = ResultHoist.DefaultLocalName)
     {
         if (!index.TryGetDecl(translator.Context, publish.EventName, out TypeDecl decl) || decl is not IntegrationEventDecl ev)
         {
@@ -640,7 +644,7 @@ public sealed partial class PythonEmitter
                 // Substitute the hoisted local only when the WHOLE value is the result expression; a
                 // substring match (a sibling argument sharing a prefix) must NOT be rewritten. The
                 // comparison is on the VALUE half alone — the emitted `field=value` pair never matches.
-                return hoist.Substitute(rendered, $"{field}={rendered}", $"{field}={ResultHoist.LocalName}");
+                return hoist.Substitute(rendered, $"{field}={rendered}", $"{field}={hoistLocal}");
             })
             .ToList(); // Materialise: the tracker only latches while the sequence is enumerated.
 

@@ -622,16 +622,19 @@ public sealed partial class TypeScriptEmitter
                 : translator.Translate(result.Value, cmd.ReturnType?.Name)
             : null;
 
+        // Members are `this.`-qualified, so only a parameter can collide with the hoisted local (#1857).
+        var hoistLocal = ResultHoist.LocalName(cmd.Parameters.SelectMany(p => new[] { p.Name, TypeScriptNaming.ToCamelCase(p.Name) }));
+
         // Domain events are recorded while parameters are still in scope (their payloads may
         // reference parameters), but rendered AFTER the post-mutation invariant re-check so an
         // invalid state throws before any event is recorded — mirroring the C# emitter's order.
-        var emitStatements = emits.Select(e => BuildEmitStatement(e, translator, index, "this.", context, resultExpr)).ToList();
+        var emitStatements = emits.Select(e => BuildEmitStatement(e, translator, index, "this.", context, resultExpr, hoistLocal)).ToList();
 
         // Publish payloads translate in the SAME scope, for the same reason (they may reference the
         // command's parameters), and render right after the emits (R19). They join the SAME `__result`
         // hoist: a non-deterministic expression such as `now` must be evaluated ONCE per command, so an
         // `emit` and a `publish` of the same expression record the identical instant — mirroring C#.
-        var publishStatements = publishes.Select(p => BuildPublishStatement(p, translator, index, context, resultExpr)).ToList();
+        var publishStatements = publishes.Select(p => BuildPublishStatement(p, translator, index, context, resultExpr, hoistLocal)).ToList();
         bool hoistResult = emitStatements.Any(s => s.Hoisted) || publishStatements.Any(s => s.Hoisted);
 
         foreach (Param p in cmd.Parameters)
@@ -648,7 +651,7 @@ public sealed partial class TypeScriptEmitter
         // same value without recomputing it.
         if (hoistResult)
         {
-            sb.Append(Indent).Append(Indent).Append("const ").Append(ResultHoist.LocalName)
+            sb.Append(Indent).Append(Indent).Append("const ").Append(hoistLocal)
               .Append(" = ").Append(resultExpr).Append(";\n");
         }
 
@@ -666,7 +669,7 @@ public sealed partial class TypeScriptEmitter
         if (resultExpr is not null)
         {
             sb.Append(Indent).Append(Indent).Append("return ")
-              .Append(hoistResult ? ResultHoist.LocalName : resultExpr).Append(";\n");
+              .Append(hoistResult ? hoistLocal : resultExpr).Append(";\n");
         }
 
         sb.Append(Indent).Append("}\n");
@@ -947,7 +950,7 @@ public sealed partial class TypeScriptEmitter
     /// </summary>
     private (string Text, bool Hoisted) BuildPublishStatement(
         PublishClause publish, TypeScriptExpressionTranslator translator, ModelIndex index, string? context,
-        string? hoistedResultExpr = null)
+        string? hoistedResultExpr = null, string hoistLocal = ResultHoist.DefaultLocalName)
     {
         if (!index.TryGetDecl(context, publish.EventName, out TypeDecl decl) || decl is not IntegrationEventDecl ev)
         {
@@ -972,7 +975,7 @@ public sealed partial class TypeScriptEmitter
             var rendered = translator.TranslateReconciled(value, EnumExpected(f, index, context), f.Type);
             // Substitute the hoisted local only on a WHOLE-argument match; a sibling argument that
             // merely shares a prefix must NOT be rewritten.
-            return hoist.Substitute(rendered, ResultHoist.LocalName);
+            return hoist.Substitute(rendered, hoistLocal);
         }).ToList(); // Materialise: the tracker only latches while the sequence is enumerated.
 
         var eventName = TypeScriptNaming.ToPascalCase(ev.Name);
@@ -990,7 +993,8 @@ public sealed partial class TypeScriptEmitter
     /// </summary>
     private (string Text, bool Hoisted) BuildEmitStatement(
         EmitClause emit, TypeScriptExpressionTranslator translator, ModelIndex index,
-        string targetPrefix, string? context, string? hoistedResultExpr = null)
+        string targetPrefix, string? context, string? hoistedResultExpr = null,
+        string hoistLocal = ResultHoist.DefaultLocalName)
     {
         // Context-aware, in lockstep with `ValidateEmit` (#1834) — see BuildPublishStatement above:
         // the flat ModelIndex view is last-write-wins across same-named events in sibling contexts.
@@ -1017,7 +1021,7 @@ public sealed partial class TypeScriptEmitter
             var rendered = translator.TranslateReconciled(value, EnumExpected(f, index, context), f.Type);
             // Substitute the hoisted local only when the WHOLE argument is the result expression; a
             // substring match (a sibling argument sharing a prefix) must NOT be rewritten.
-            return hoist.Substitute(rendered, ResultHoist.LocalName);
+            return hoist.Substitute(rendered, hoistLocal);
         }).ToList(); // Materialise: the tracker only latches while the sequence is enumerated.
 
         var eventName = TypeScriptNaming.ToPascalCase(ev.Name);

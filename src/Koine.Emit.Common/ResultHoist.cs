@@ -71,7 +71,26 @@ public static class ResultHoist
     /// alike (both become <c>_&lt;Class&gt;__result</c>), so a method-local under this name binds and
     /// reads correctly. Verified against CPython 3.14; no target needs a different name.</para>
     /// </summary>
-    public const string LocalName = "__result";
+    public const string DefaultLocalName = "__result";
+
+    /// <summary>
+    /// The hoisted local's name for ONE command: <see cref="DefaultLocalName"/> unless the model already
+    /// uses it. Koine's Identifier rule permits a leading underscore, so a parameter (or, on C#, a
+    /// member) can legally be spelled <c>__result</c>; this walks <c>__result</c>, <c>__result2</c>, …
+    /// to the first spelling absent from <paramref name="usedNames"/> (#1857). Ordinal comparison. The
+    /// caller passes the names AS EMITTED for its target, since that is what the local would collide with.
+    /// </summary>
+    public static string LocalName(IEnumerable<string> usedNames)
+    {
+        var used = usedNames as ISet<string> ?? new HashSet<string>(usedNames, StringComparer.Ordinal);
+        var candidate = DefaultLocalName;
+        for (var n = 2; used.Contains(candidate); n++)
+        {
+            candidate = DefaultLocalName + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return candidate;
+    }
 
     /// <summary>
     /// Whether one rendered payload argument IS the rendered result expression, and so must be
