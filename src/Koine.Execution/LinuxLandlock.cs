@@ -70,8 +70,9 @@ internal static class LinuxLandlock
     /// <c>handled_access_net</c>: it does not know the field and refuses the whole ruleset.</summary>
     internal const int NetworkAbi = 4;
 
-    // LANDLOCK_ACCESS_NET_*: handled and never granted, so the confined process may neither listen on nor
-    // connect to any TCP port. UDP and Unix sockets are outside what ABI v4 governs.
+    // LANDLOCK_ACCESS_NET_*: handled and never granted, so the confined process may neither bind(2) nor
+    // connect(2) a TCP socket. ABI v4 hooks only those two calls: UDP, Unix sockets, and a listen(2) on an
+    // unbound socket (which the kernel auto-binds) are outside it — which is why the plan says so in a note.
     private const ulong AccessNetBindTcp = 1UL << 0;
     private const ulong AccessNetConnectTcp = 1UL << 1;
 

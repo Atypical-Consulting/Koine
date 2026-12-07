@@ -52,10 +52,15 @@ internal sealed class SandboxLandlockCommand : Command<SandboxLandlockCommand.Se
 
         // --run is optional only when the network is what is being confined; given, it must exist.
         string? runDirectory = settings.RunDirectory is { Length: > 0 } run ? run : null;
-        if (runDirectory is null ? !settings.DenyNetwork : !Directory.Exists(runDirectory))
+        if (runDirectory is null && !settings.DenyNetwork)
         {
-            return Fail("--run must name an existing directory (or " + ScenarioSandbox.LandlockDenyNetworkOption
-                + " must be given); the confinement has nothing to enforce.");
+            return Fail("Neither --run nor " + ScenarioSandbox.LandlockDenyNetworkOption
+                + " was given; the confinement has nothing to enforce.");
+        }
+
+        if (runDirectory is not null && !Directory.Exists(runDirectory))
+        {
+            return Fail("--run must name an existing directory; the confinement has nowhere to allow writes.");
         }
 
         IReadOnlyList<string> command = context.Remaining.Raw;

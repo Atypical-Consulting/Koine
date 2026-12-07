@@ -406,9 +406,12 @@ first that works, probed once per host process:
 | 3 | Landlock network rules, `BIND_TCP` + `CONNECT_TCP` handled and never granted (ABI v4, Linux 6.7+) | TCP only | no namespace can be created at all: `unshare` missing, user namespaces disabled, or a container whose seccomp profile refuses `unshare(2)` |
 | — | none | — | the run gets the network note, as before |
 
-- **Namespaces come before Landlock** even though Landlock spawns nothing. A namespace with no interfaces
-  denies every protocol; ABI v4 governs TCP bind and connect only, so UDP and Unix sockets stay open under
-  it. Putting Landlock first would make hosts that already had full denial weaker.
+- **Namespaces come before Landlock** even though Landlock spawns nothing. This departs on purpose
+  from issue #1787's recommendation, which called Landlock "the strictly-better path on kernels ≥ 6.7". A namespace with no interfaces
+  denies every protocol; ABI v4 hooks TCP `bind` and `connect` only, so UDP, Unix sockets and a `listen`
+  on an unbound (auto-bound) socket stay open under it. Putting Landlock first would make hosts that
+  already had full denial weaker, and a run that reaches it carries a note saying the denial was partial
+  rather than counting as fully network-confined.
 - **Landlock rides in the launcher that is already there.** One `koine sandbox-landlock` call with
   `--deny-network` (and `--run` when writes are confined too) installs both halves as one ruleset. The
   ruleset attribute goes out at sixteen bytes only when the network half is asked for, because a pre-v4

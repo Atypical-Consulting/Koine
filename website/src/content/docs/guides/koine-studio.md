@@ -312,9 +312,9 @@ Linux network denial uses an unprivileged network namespace. Where the distribut
 map that namespace normally gets (Ubuntu 23.10 and later, through AppArmor, including this project's own
 CI runners), the sandbox creates the namespace without one, which still denies the network. Where no
 namespace can be created at all (`unshare` missing, user namespaces disabled, or a container that
-forbids them), a kernel of 6.7 or newer falls back to **Landlock's network rules**, which block every
-TCP connection and listener but leave UDP open. On a host with none of these, the run says so in its
-notes rather than pretending otherwise.
+forbids them), a kernel of 6.7 or newer falls back to **Landlock's network rules**, which block TCP
+`bind` and `connect` but leave UDP and Unix sockets open; that run carries a note saying the denial was
+partial. On a host with none of these, the run says so in its notes rather than pretending otherwise.
 
 Linux write confinement uses **Landlock**, which needs no privileges and no user namespace, so it works
 even on the hosts that restrict namespaces. It needs a kernel of 5.13 or newer with Landlock enabled; on

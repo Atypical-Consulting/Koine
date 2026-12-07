@@ -36,7 +36,8 @@ internal static class ScenarioSandbox
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(2);
 
     /// <summary>How many probes one <see cref="Plan"/> can run in the worst case: the filesystem/network
-    /// wrapper for this platform, and the shell for the processor-time ceiling.
+    /// wrapper for this platform (on Linux, up to two network-namespace shapes — see the last paragraph),
+    /// and the shell for the processor-time ceiling.
     ///
     /// <para>Windows fits inside the same bound rather than widening it (issue #1780). Its write
     /// confinement DOES spawn a probe — the first Windows path that ever has — but the shell probe it
@@ -58,7 +59,9 @@ internal static class ScenarioSandbox
     /// <summary>
     /// The longest the confinement probes can add to a run. Callers that advertise a latency ceiling must
     /// include it: probing happens before the child spawns, so it sits OUTSIDE the run's own timeout.
-    /// Paid at most once per host process — every probe result is cached for its lifetime.
+    /// Paid at most once per host process — every probe result is cached for its lifetime. Six seconds
+    /// since issue #1787 added Linux's fallback namespace probe (see <see cref="MaxProbesPerPlan"/>); a host
+    /// whose first namespace probe succeeds never pays the third slot.
     /// </summary>
     public static readonly TimeSpan MaxProbeCost = ProbeTimeout * MaxProbesPerPlan;
 
@@ -450,7 +453,13 @@ internal static class ScenarioSandbox
             Wrap(ref file, args, launcher.FileName, launcherArguments);
         }
 
-        if (!options.DenyNetwork || landlockNetwork)
+        if (landlockNetwork)
+        {
+            degradations.Add(LinuxLandlockNetworkNote);
+            return;
+        }
+
+        if (!options.DenyNetwork)
         {
             return;
         }
@@ -470,6 +479,13 @@ internal static class ScenarioSandbox
 
         Wrap(ref file, args, unshare, namespaceArguments);
     }
+
+    /// <summary>The note a Linux host gets when only Landlock's network rules were available: they are real
+    /// confinement, but of TCP alone, and a run that looked fully network-confined would overstate it.</summary>
+    internal const string LinuxLandlockNetworkNote =
+        "Network confinement was partial: no network namespace could be created here, so the sandbox fell "
+        + "back to Landlock's network rules, which deny explicit TCP bind and connect but leave UDP, Unix "
+        + "sockets and other protocols open to the executed code.";
 
     /// <summary>The note a Linux host gets when no network mechanism the sandbox may use works here.</summary>
     internal const string LinuxNetworkNote =

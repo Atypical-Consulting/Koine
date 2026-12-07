@@ -670,8 +670,11 @@ public class ScenarioSandboxTests
         fallbackProbes.ShouldBe(mapped ? 0 : 1);
     }
 
-    [Fact]
-    public void A_linux_plan_on_an_AppArmor_restricted_host_denies_the_network_through_the_fallback_namespace()
+    [Theory]
+    [InlineData("MappedNamespace", "--user --map-root-user --net koine scenario-exec")]
+    [InlineData("UnmappedNamespace", "--user --net koine scenario-exec")]
+    public void A_linux_plan_denies_the_network_through_the_namespace_shape_probing_chose(
+        string mechanism, string expected)
     {
         var options = ScenarioSandboxOptions.Default with { RestrictFilesystem = false, CpuLimit = null };
         string file = "koine";
@@ -680,11 +683,48 @@ public class ScenarioSandboxTests
 
         ScenarioSandbox.PlanLinux(
             ref file, args, "/run", options, degradations, landlockLauncher: null,
-            ScenarioSandbox.LinuxNetworkDenial.UnmappedNamespace, unshare: "/usr/bin/unshare");
+            Enum.Parse<ScenarioSandbox.LinuxNetworkDenial>(mechanism), unshare: "/usr/bin/unshare");
 
-        degradations.ShouldBeEmpty("the fallback IS network confinement — reporting it missing would be a lie");
+        degradations.ShouldBeEmpty("either namespace IS network confinement — reporting it missing would be a lie");
         file.ShouldBe("/usr/bin/unshare");
-        args.ShouldBe(["--user", "--net", "koine", "scenario-exec"]);
+        string.Join(' ', args).ShouldBe(expected);
+    }
+
+    /// <summary>The wiring the pure tests above cannot see: on a real Linux host where a namespace can be
+    /// created, <see cref="ScenarioSandbox.Plan"/> must actually take one — not fall through to Landlock's
+    /// TCP-only rules because a probe was mis-wired.</summary>
+    [Fact]
+    public void A_linux_host_that_can_create_a_namespace_plans_one_rather_than_the_Landlock_fallback()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Skip("This asserts the LINUX probe wiring; running on " + RuntimeInformation.OSDescription + ".");
+            return;
+        }
+
+        string? unshare = ((string[])["/usr/bin/unshare", "/bin/unshare"]).FirstOrDefault(File.Exists);
+        if (unshare is null
+            || Run(unshare, [.. ScenarioSandbox.UnmappedNamespaceArguments, "/bin/sh", "-c", "exit 0"]).ExitCode != 0)
+        {
+            Assert.Skip("This host cannot create even a uid-map-less namespace, so Landlock is the right answer.");
+            return;
+        }
+
+        string runDirectory = NewDirectory("koine-plan-");
+        try
+        {
+            using ScenarioConfinement plan = ScenarioSandbox.Plan(
+                "koine", ["scenario-exec"], runDirectory, ScenarioSandboxOptions.Default);
+
+            plan.Arguments.ShouldContain("--net", string.Join(' ', plan.Arguments));
+            plan.Arguments.ShouldNotContain(ScenarioSandbox.LandlockDenyNetworkOption);
+            plan.Degradations.ShouldNotContain(ScenarioSandbox.LinuxNetworkNote);
+            plan.Degradations.ShouldNotContain(ScenarioSandbox.LinuxLandlockNetworkNote);
+        }
+        finally
+        {
+            Discard(runDirectory);
+        }
     }
 
     [Theory]
@@ -702,7 +742,8 @@ public class ScenarioSandboxTests
             ref file, args, "/run", options, degradations, (FileName: "/opt/koine", Arguments: ["sandbox-landlock"]),
             ScenarioSandbox.LinuxNetworkDenial.Landlock, unshare: null);
 
-        degradations.ShouldBeEmpty();
+        // TCP is denied, everything else is not — and the run says exactly that, no more and no less.
+        degradations.ShouldBe([ScenarioSandbox.LinuxLandlockNetworkNote]);
         file.ShouldBe("/opt/koine");
         args.ShouldBe(restrictFilesystem
             ? ["sandbox-landlock", "--run", "/run", ScenarioSandbox.LandlockDenyNetworkOption, "--", "koine", "scenario-exec"]
@@ -935,6 +976,29 @@ public class ScenarioSandboxTests
     }
 
     [Fact]
+    public void The_Landlock_launcher_refuses_to_run_the_command_when_asked_to_confine_nothing()
+    {
+        var (launcher, arguments) = RequireLandlockLauncher();
+        string marker = Path.Combine(Path.GetTempPath(), "koine-marker-" + Guid.NewGuid().ToString("N") + ".txt");
+        string probe = WriteStub(": > '" + marker + "'\n");
+
+        try
+        {
+            // Neither --run nor --deny-network: an empty ruleset would be an unconfined run in disguise.
+            (int exitCode, string _, string error) = Run(launcher, [.. arguments, "--", probe]);
+
+            exitCode.ShouldNotBe(0, "the launcher must not report success it did not achieve");
+            error.ShouldContain(ScenarioSandbox.LandlockLauncherVerb);
+            File.Exists(marker).ShouldBeFalse("the command must not have run at all");
+        }
+        finally
+        {
+            Forget(probe);
+            Forget(marker);
+        }
+    }
+
+    [Fact]
     public void The_Landlock_launcher_refuses_to_run_the_command_when_it_cannot_confine()
     {
         var (launcher, arguments) = RequireLandlockLauncher();
@@ -1106,8 +1170,8 @@ public class ScenarioSandboxTests
 
         if (!ScenarioSandbox.NetworkConfinementAvailable)
         {
-            Assert.Skip("This host cannot create an unprivileged network namespace; the degradation "
-                + "reported instead is asserted by "
+            Assert.Skip("This host has no network mechanism the sandbox may use (no namespace of either "
+                + "shape, and no Landlock network rules); the degradation reported instead is asserted by "
                 + nameof(Confinement_this_platform_cannot_provide_is_reported_in_the_tree_and_never_fails_the_run)
                 + ".");
         }
@@ -1125,7 +1189,12 @@ public class ScenarioSandboxTests
 
             bool everything = ScenarioSandbox.FilesystemConfinementAvailable
                 && ScenarioSandbox.NetworkConfinementAvailable;
-            if (everything)
+            if (everything && full.Arguments.Contains(ScenarioSandbox.LandlockDenyNetworkOption))
+            {
+                // Linux's last-resort network rules cover TCP only (#1787), and the plan must say so.
+                full.Degradations.ShouldBe([ScenarioSandbox.LinuxLandlockNetworkNote]);
+            }
+            else if (everything)
             {
                 full.Degradations.ShouldBeEmpty();
             }
