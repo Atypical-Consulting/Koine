@@ -115,11 +115,10 @@ public sealed partial class JavaEmitter
 
         // The published-integration-events collector (R19): a SEPARATE list from the domain events
         // above — the two have distinct delivery (in-process dispatch vs. the transactional outbox).
-        // The element type stays the per-context `DomainEvent` sealed interface, which this emitter
-        // already permits every integration-event record to implement (see EmitDomainEventInterface).
+        // The element type is the runtime `IntegrationEvent` marker every integration-event record implements.
         if (hasPublishes)
         {
-            sb.Append(Indent).Append("private final java.util.List<DomainEvent> ").Append(integrationEventsField)
+            sb.Append(Indent).Append("private final java.util.List<koine.runtime.IntegrationEvent> ").Append(integrationEventsField)
               .Append(" = new java.util.ArrayList<>();\n");
         }
 
@@ -176,7 +175,7 @@ public sealed partial class JavaEmitter
         {
             sb.Append('\n');
             WriteJavadoc(sb, "The integration events published so far, as an unmodifiable snapshot.", Indent);
-            sb.Append(Indent).Append("public java.util.List<DomainEvent> ").Append(integrationEventsField).Append("() {\n");
+            sb.Append(Indent).Append("public java.util.List<koine.runtime.IntegrationEvent> ").Append(integrationEventsField).Append("() {\n");
             sb.Append(Indent).Append(Indent).Append("return java.util.List.copyOf(this.").Append(integrationEventsField).Append(");\n");
             sb.Append(Indent).Append("}\n");
 

@@ -409,4 +409,19 @@ public class JavaSnapshotTests
 
         return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
+
+    [Fact]
+    public Task Java_integration_event_marker_emit_expected_java()
+    {
+        // #2187: an integration event implements koine.runtime.IntegrationEvent, not the sealed DomainEvent.
+        var result = new KoineCompiler().Compile(ClearEventsFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var placed = result.Files.Single(f => f.RelativePath.EndsWith("OrderPlaced.java", StringComparison.Ordinal)).Contents;
+        placed.ShouldContain("implements koine.runtime.IntegrationEvent");
+        var domainEvent = result.Files.Single(f => f.RelativePath.EndsWith("DomainEvent.java", StringComparison.Ordinal)).Contents;
+        domainEvent.ShouldNotContain("OrderPlaced");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
 }

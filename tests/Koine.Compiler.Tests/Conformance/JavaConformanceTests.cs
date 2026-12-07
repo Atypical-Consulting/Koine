@@ -2911,4 +2911,58 @@ public class JavaConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>
+    /// Issue #2187: an integration event implements the runtime <c>IntegrationEvent</c> marker and is NOT part of the
+    /// sealed <c>DomainEvent</c> sum; the entity's published list is typed on the marker. Compiled AND executed.
+    /// </summary>
+    [Fact]
+    public void Integration_event_implements_the_IntegrationEvent_marker_at_runtime()
+    {
+        var result = new KoineCompiler().Compile("""
+            context Shop {
+              publishes OrderPlaced
+              integration event OrderPlaced { at: Instant }
+              aggregate Ordering root Order {
+                event Opened { order: OrderId }
+                entity Order identified by OrderId {
+                  customer: String
+                  command place {
+                    emit Opened(order: id)
+                    publish OrderPlaced(at: now)
+                  }
+                  create open(customer: String) {}
+                }
+              }
+            }
+            """, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var order = result.Files.Single(f => f.RelativePath.EndsWith("shop/Order.java", StringComparison.Ordinal)).Contents;
+        order.ShouldContain("public java.util.List<koine.runtime.IntegrationEvent> integrationEvents()");
+
+        const string driver = """
+            import koine.generated.shop.DomainEvent;
+            import koine.generated.shop.Order;
+            import koine.generated.shop.OrderPlaced;
+            import koine.runtime.IntegrationEvent;
+
+            public class IntegrationEventDriver {
+                public static void main(String[] args) {
+                    Order order = Order.open("ada");
+                    order.place();
+                    IntegrationEvent published = order.integrationEvents().get(0);
+                    if (!(published instanceof OrderPlaced)) throw new AssertionError("OrderPlaced expected");
+                    if (DomainEvent.class.isAssignableFrom(OrderPlaced.class)) throw new AssertionError("an integration event is not a DomainEvent");
+                    if (order.domainEvents().size() != 1) throw new AssertionError("only the domain event is recorded as one");
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("IntegrationEventDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "IntegrationEventDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }

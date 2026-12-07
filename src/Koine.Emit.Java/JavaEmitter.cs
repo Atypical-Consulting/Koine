@@ -98,6 +98,13 @@ public sealed partial class JavaEmitter : IEmitter
             files.Add(new EmittedFile(JavaRuntime.AggregateRootFileName, JavaRuntime.AggregateRootSource + "\n"));
         }
 
+        // The IntegrationEvent marker every `integration event` record implements, gated on the model
+        // declaring one.
+        if (model.Contexts.SelectMany(c => c.AllTypeDecls()).OfType<IntegrationEventDecl>().Any())
+        {
+            files.Add(new EmittedFile(JavaRuntime.IntegrationEventFileName, JavaRuntime.IntegrationEventSource + "\n"));
+        }
+
         // Phase 1 tactical core — value objects, generated IDs, smart enums, entities, aggregates,
         // events, and repositories — is emitted one public type per file by the split partials
         // (JavaEmitter.ValueObjects.cs, .Enums.cs, .Entities.cs, .Aggregates.cs, .Events.cs),
@@ -180,10 +187,10 @@ public sealed partial class JavaEmitter : IEmitter
                 EmitAggregate(emit, files, context, agg);
                 break;
             case EventDecl ev:
-                files.Add(EmitEvent(emit, context, ev.Name, ev.Doc, ev.Deprecated, ev.Members));
+                files.Add(EmitEvent(emit, context, ev.Name, ev.Doc, ev.Deprecated, ev.Members, "DomainEvent"));
                 break;
             case IntegrationEventDecl iev:
-                files.Add(EmitEvent(emit, context, iev.Name, iev.Doc, iev.Deprecated, iev.Members));
+                files.Add(EmitEvent(emit, context, iev.Name, iev.Doc, iev.Deprecated, iev.Members, JavaRuntime.Package + ".IntegrationEvent"));
                 break;
             // The Phase-2 application/CQRS layer (JavaEmitter.Cqrs.cs): a read model emits a record + its
             // static projection; a query emits its criteria record AND a named `<Q>Handler` seam (two
