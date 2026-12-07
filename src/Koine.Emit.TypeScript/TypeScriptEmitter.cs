@@ -162,8 +162,24 @@ public sealed partial class TypeScriptEmitter : IEmitter
         {
             foreach (TypeDecl type in ctx.Types)
             {
-                var ns = ModelIndex.NamespaceOf(ctx.Name, type.ModulePath);
-                EmitType(emit, files, type, ns, root: null, typeMapper);
+                // A shared-kernel type (R14.2, #2108) is emitted once, by its owning context, into the
+                // dedicated kernel module; its partners import it from there.
+                var kernelNs = index.KernelNamespaceOfType(type.Name);
+                if (kernelNs is not null && index.KernelOwnerOfType(type.Name) != ctx.Name)
+                {
+                    continue;
+                }
+
+                var ns = kernelNs ?? ModelIndex.NamespaceOf(ctx.Name, type.ModulePath);
+                _kernelOwnerContext = kernelNs is null ? null : ctx.Name;
+                try
+                {
+                    EmitType(emit, files, type, ns, root: null, typeMapper);
+                }
+                finally
+                {
+                    _kernelOwnerContext = null;
+                }
             }
 
             // ID types referenced but not owned by an entity in this context (e.g. a foreign *Id).

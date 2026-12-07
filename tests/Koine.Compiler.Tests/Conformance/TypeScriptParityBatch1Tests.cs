@@ -70,6 +70,29 @@ public class TypeScriptParityBatch1Tests
         Find(result, "runtime.ts").ShouldNotContain("AggregateRoot");
     }
 
+    // ---- #2108 dedicated shared-kernel module ---------------------------------------------------
+
+    [Fact]
+    public void Shared_kernel_types_emit_once_into_a_dedicated_kernel_module()
+    {
+        var result = Compile("""
+            context Sales {
+              enum Currency { EUR, USD }
+              value Code { text: String invariant text != "" "needs text" }
+              value Price { c: Currency  code: Code }
+            }
+            context Shipping { value Tariff { c: Currency  code: Code } }
+            contextmap { Sales <-> Shipping : shared-kernel { Currency, Code } }
+            """);
+        var paths = result.Files.Select(f => f.RelativePath.Replace('\\', '/')).ToList();
+        paths.ShouldContain("Sales__Shipping/Kernel/enums/Currency.ts");
+        paths.ShouldContain("Sales__Shipping/Kernel/value-objects/Code.ts");
+        paths.ShouldNotContain("Sales/enums/Currency.ts");
+        Find(result, "Tariff.ts").ShouldContain("Kernel/enums/Currency");
+        Find(result, "Price.ts").ShouldContain("Kernel/enums/Currency");
+        TypeChecks(result);
+    }
+
     // ---- #2106 generic QueryHandler seam --------------------------------------------------------
 
     private const string QueryFixture = """

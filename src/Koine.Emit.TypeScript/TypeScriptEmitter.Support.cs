@@ -96,8 +96,20 @@ public sealed partial class TypeScriptEmitter
         return kindFolder.Length == 0 ? $"{folder}/{name}" : $"{folder}/{kindFolder}/{name}";
     }
 
-    private static string ContextOf(string ns)
+    /// <summary>
+    /// The owning context while a shared-kernel type is being emitted (#2108). A kernel namespace
+    /// (<c>A__B.Kernel</c>) is not a real context, so type resolution inside the kernel file must run
+    /// against the context that declares the type. <c>null</c> outside a kernel emission.
+    /// </summary>
+    private string? _kernelOwnerContext;
+
+    private string ContextOf(string ns)
     {
+        if (_kernelOwnerContext is not null)
+        {
+            return _kernelOwnerContext;
+        }
+
         var dot = ns.IndexOf('.');
         return dot < 0 ? ns : ns[..dot];
     }
@@ -358,7 +370,7 @@ public sealed partial class TypeScriptEmitter
             var idsHere = new HashSet<string>(StringComparer.Ordinal);
             foreach (TypeDecl type in ctx.AllTypeDecls())
             {
-                var ns = ModelIndex.NamespaceOf(ctx.Name, type.ModulePath);
+                var ns = index.KernelNamespaceOfType(type.Name) ?? ModelIndex.NamespaceOf(ctx.Name, type.ModulePath);
                 Record(locations, ctx.Name, type, ns, rootEntityNames);
                 if (type is EntityDecl entity)
                 {
