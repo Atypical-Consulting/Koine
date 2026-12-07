@@ -192,3 +192,16 @@ static Koine.Compiler.TemplateRenderer.Filters.get -> System.Collections.Generic
 static Koine.Compiler.TemplateRenderer.Render(string! template, object! viewModel, Koine.Compiler.TemplateRenderOptions! options, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>! diagnostics) -> string!
 static Koine.Compiler.TemplateRenderer.Render(string! template, object! viewModel, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>! diagnostics) -> string!
 static readonly Koine.Compiler.TemplateRenderOptions.Default -> Koine.Compiler.TemplateRenderOptions!
+Koine.Compiler.TemplatePackEmitter
+Koine.Compiler.TemplatePackEmitter.CacheDiscriminator.get -> string!
+Koine.Compiler.TemplatePackEmitter.Emit(Koine.Compiler.Ast.KoineModel! model) -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Emit.EmittedFile!>!
+Koine.Compiler.TemplatePackEmitter.Emit(Koine.Compiler.Ast.KoineModel! model, Koine.Compiler.Ast.SemanticModel? semantic) -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Emit.EmittedFile!>!
+Koine.Compiler.TemplatePackEmitter.EmitDiagnostics.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>!
+Koine.Compiler.TemplatePackEmitter.TargetName.get -> string!
+Koine.Compiler.TemplatePackEmitterProvider
+Koine.Compiler.TemplatePackEmitterProvider.Create(Koine.Compiler.Emit.EmitterOptions! options) -> Koine.Compiler.Emit.IEmitter!
+Koine.Compiler.TemplatePackEmitterProvider.DisplayName.get -> string!
+Koine.Compiler.TemplatePackEmitterProvider.FileExtension.get -> string!
+Koine.Compiler.TemplatePackEmitterProvider.IsEmitTarget.get -> bool
+Koine.Compiler.TemplatePackEmitterProvider.Target.get -> string!
+static Koine.Compiler.TemplatePackEmitterProvider.FromExtensions(System.Collections.Generic.IEnumerable<Koine.Compiler.Extensions.LoadedExtension!>! extensions, System.Collections.Generic.IEnumerable<string!>! reservedTargets, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>! diagnostics) -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.TemplatePackEmitterProvider!>!

@@ -236,7 +236,18 @@ public sealed class KoineCompiler
             return new CompileResult(compilation.Model, diagnostics, Array.Empty<EmittedFile>());
         }
 
-        var emitted = EmitCached(files, emitter, compilation);
+        var emitted = EmitCached(files, emitter, compilation, out var emitDiagnostics);
+        if (emitDiagnostics.Count > 0)
+        {
+            // The emitter's own inputs failed (a template-pack template, issue #1938): report it like
+            // any other diagnostic, and withhold the files when it is an error.
+            diagnostics = [.. diagnostics, .. emitDiagnostics];
+            if (emitDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+            {
+                return new CompileResult(compilation.Model, diagnostics, Array.Empty<EmittedFile>());
+            }
+        }
+
         AssertNoDuplicateEmittedPaths(emitter.TargetName, emitted);
         return new CompileResult(compilation.Model, diagnostics, emitted);
     }
@@ -272,8 +283,9 @@ public sealed class KoineCompiler
     /// The result is byte-identical to a cold emit either way; see <see cref="_emitCache"/>.
     /// </summary>
     private IReadOnlyList<EmittedFile> EmitCached(
-        IReadOnlyList<SourceFile> files, IEmitter emitter, KoineCompilation comp)
+        IReadOnlyList<SourceFile> files, IEmitter emitter, KoineCompilation comp, out IReadOnlyList<Diagnostic> emitDiagnostics)
     {
+        emitDiagnostics = [];
         var key = ComputeCacheKey(files, emitter);
         if (_emitCache.TryGetValue(key, out var cached))
         {
@@ -281,6 +293,15 @@ public sealed class KoineCompiler
         }
 
         var emitted = emitter.Emit(comp.Model, comp.SemanticModel);
+
+        // Read the emitter's diagnostics right after the call that produced them, and cache only a
+        // diagnostic-free result: a cache hit then never needs (stale) diagnostics of its own.
+        if (emitter is IEmitDiagnostics { EmitDiagnostics.Count: > 0 } reporting)
+        {
+            emitDiagnostics = reporting.EmitDiagnostics;
+            return emitted;
+        }
+
         _emitCache[key] = emitted;
         return emitted;
     }

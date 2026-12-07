@@ -1947,3 +1947,29 @@ static Koine.Compiler.Extensions.ContainedPath.TryResolve(Koine.Compiler.Extensi
 const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionEmitTargetCollision = "KOI5050" -> string!
 const Koine.Compiler.Diagnostics.DiagnosticCodes.TemplatePackOutputPathEscapes = "KOI5052" -> string!
 const Koine.Compiler.Diagnostics.DiagnosticCodes.TemplatePackTemplateError = "KOI5051" -> string!
+Koine.Compiler.Emit.IEmitDiagnostics
+Koine.Compiler.Emit.IEmitDiagnostics.EmitDiagnostics.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>!
+Koine.Compiler.Extensions.EmitTargetContribution
+Koine.Compiler.Extensions.EmitTargetContribution.<Clone>$() -> Koine.Compiler.Extensions.EmitTargetContribution!
+Koine.Compiler.Extensions.EmitTargetContribution.DisplayName.get -> string!
+Koine.Compiler.Extensions.EmitTargetContribution.DisplayName.init -> void
+Koine.Compiler.Extensions.EmitTargetContribution.EmitTargetContribution() -> void
+Koine.Compiler.Extensions.EmitTargetContribution.Equals(Koine.Compiler.Extensions.EmitTargetContribution? other) -> bool
+Koine.Compiler.Extensions.EmitTargetContribution.FileExtension.get -> string!
+Koine.Compiler.Extensions.EmitTargetContribution.FileExtension.init -> void
+Koine.Compiler.Extensions.EmitTargetContribution.Layout.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Koine.Compiler.Extensions.EmitTargetContribution.Layout.init -> void
+Koine.Compiler.Extensions.EmitTargetContribution.Target.get -> string!
+Koine.Compiler.Extensions.EmitTargetContribution.Target.init -> void
+Koine.Compiler.Extensions.EmitTargetContribution.Templates.get -> string!
+Koine.Compiler.Extensions.EmitTargetContribution.Templates.init -> void
+Koine.Compiler.Extensions.EmitTargetContribution.TypeMap.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Koine.Compiler.Extensions.EmitTargetContribution.TypeMap.init -> void
+Koine.Compiler.Extensions.ExtensionContributions.EmitTargets.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.EmitTargetContribution!>!
+Koine.Compiler.Extensions.ExtensionContributions.EmitTargets.init -> void
+override Koine.Compiler.Extensions.EmitTargetContribution.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.EmitTargetContribution.GetHashCode() -> int
+override Koine.Compiler.Extensions.EmitTargetContribution.ToString() -> string!
+static Koine.Compiler.Extensions.EmitTargetContribution.operator !=(Koine.Compiler.Extensions.EmitTargetContribution? left, Koine.Compiler.Extensions.EmitTargetContribution? right) -> bool
+static Koine.Compiler.Extensions.EmitTargetContribution.operator ==(Koine.Compiler.Extensions.EmitTargetContribution? left, Koine.Compiler.Extensions.EmitTargetContribution? right) -> bool
+static readonly Koine.Compiler.Extensions.ExtensionManifestValidator.TemplateStereotypes -> System.Collections.Generic.IReadOnlyList<string!>!

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://koine.dev/extensions/koine-extension.schema.json",
   "title": "Koine extension manifest",
-  "description": "Describes a declarative Koine Studio extension (Stage 0 of the extension epic, ADR 0020). One koine-extension.json sits at the root of the extension's folder. The extension contributes data only — themes, snippets, templates, palette commands, settings, MCP servers, export presets and severity profiles — and never executable code. The id must equal the folder name and every path must resolve inside the folder; those and the other cross-field rules are enforced by Koine.Compiler's ExtensionManifestValidator (KOI5001–KOI5011).",
+  "description": "Describes a declarative Koine Studio extension (Stage 0 of the extension epic, ADR 0020). One koine-extension.json sits at the root of the extension's folder. The extension contributes data only — themes, snippets, templates, palette commands, settings, MCP servers, export presets, severity profiles and template-pack emit targets — and never executable code. The id must equal the folder name and every path must resolve inside the folder; those and the other cross-field rules are enforced by Koine.Compiler's ExtensionManifestValidator (KOI5001–KOI5011; template-pack emit targets add KOI5050–KOI5052).",
   "type": "object",
   "required": ["id", "name", "version", "apiVersion", "description", "license"],
   "additionalProperties": false,
@@ -214,6 +214,32 @@
                 "type": "object",
                 "propertyNames": { "pattern": "^KOI[0-9]{4}$" },
                 "additionalProperties": { "enum": ["none", "hidden", "info", "warning", "error"] }
+              }
+            }
+          }
+        },
+        "emitTargets": {
+          "type": "array",
+          "description": "Template-pack emit targets (ADR 0028): a new output language as a folder of templates, no compiled code. One <stereotype>.tmpl per rendered stereotype (aggregate, entity, value-object, event, enum) and _<name>.tmpl partials. A target may not collide with a built-in or another pack (KOI5050); template and layout failures are KOI5051/KOI5052.",
+          "items": {
+            "type": "object",
+            "required": ["target", "displayName", "fileExtension", "templates"],
+            "additionalProperties": false,
+            "properties": {
+              "target": { "$ref": "#/$defs/id", "description": "The --target id." },
+              "displayName": { "$ref": "#/$defs/nonEmptyString", "description": "The human-facing name, e.g. \"Go\"." },
+              "fileExtension": { "type": "string", "pattern": "^\\.[A-Za-z0-9]+(\\.[A-Za-z0-9]+)*$", "description": "The emitted file extension, e.g. \".go\"." },
+              "templates": { "$ref": "#/$defs/relativePath", "description": "The template folder." },
+              "layout": {
+                "type": "object",
+                "description": "Output path patterns per stereotype, rendered like a template. Default: {{ context | snake }}/{{ name | snake }}<fileExtension>.",
+                "propertyNames": { "enum": ["aggregate", "entity", "value-object", "event", "enum"] },
+                "additionalProperties": { "type": "string" }
+              },
+              "typeMap": {
+                "type": "object",
+                "description": "Koine type name to target type spelling, applied by the 'type' filter.",
+                "additionalProperties": { "type": "string" }
               }
             }
           }
