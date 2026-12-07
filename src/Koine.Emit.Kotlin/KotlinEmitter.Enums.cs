@@ -12,7 +12,7 @@ namespace Koine.Compiler;
 /// entry list; a smart enum carrying associated constant data (e.g. <c>EUR("€", 2)</c>) becomes an
 /// <c>enum class</c> whose primary constructor declares one <c>val</c> per signature entry — the <c>val</c>
 /// <em>is</em> the accessor, so unlike the Java sibling there is no private-field-plus-getter boilerplate.
-/// Every enum gains a companion <c>fromKey</c>/<c>tryFromKey</c> pair: the neutral-key lookups (by member
+/// Every enum gains companion <c>fromValue</c>/<c>tryFromValue</c> (declaration index) and <c>fromKey</c>/<c>tryFromKey</c> pairs: the neutral-key lookups (by member
 /// name) that stand in for the C#/Rust <c>TryFromName</c>, throwing <c>DomainException</c> vs returning null.
 /// <para>
 /// Entry identifiers are spelled <see cref="KotlinNaming.EscapeIdentifier"/> of the raw member name —
@@ -106,6 +106,13 @@ public sealed partial class KotlinEmitter
         WriteKdoc(sb, "The member whose key (name) matches " + name + ", throwing if none does.", Indent + Indent);
         sb.Append(Indent).Append(Indent).Append("fun fromKey(key: String): ").Append(name)
           .Append(" = tryFromKey(key) ?: throw koine.runtime.DomainException(\"no ").Append(name).Append(" with key '$key'\")\n");
+        sb.Append('\n');
+        WriteKdoc(sb, "The member at declaration index [value], or null if out of range.", Indent + Indent);
+        sb.Append(Indent).Append(Indent).Append("fun tryFromValue(value: Int): ").Append(name)
+          .Append("? = entries.getOrNull(value)\n\n");
+        WriteKdoc(sb, "The member at declaration index [value], throwing if none exists.", Indent + Indent);
+        sb.Append(Indent).Append(Indent).Append("fun fromValue(value: Int): ").Append(name)
+          .Append(" = tryFromValue(value) ?: throw koine.runtime.DomainException(\"no ").Append(name).Append(" with value $value\")\n");
         sb.Append(Indent).Append("}\n");
     }
 
