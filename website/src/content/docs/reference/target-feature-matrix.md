@@ -33,7 +33,7 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 | **Python** | 32 | 6 | 0 | 7 | 0 | 71% |
 | **PHP** | 25 | 11 | 0 | 9 | 0 | 56% |
 | **Rust** | 17 | 12 | 0 | 16 | 0 | 38% |
-| **Java** | 30 | 8 | 0 | 7 | 0 | 67% |
+| **Java** | 31 | 7 | 0 | 7 | 0 | 69% |
 | **Kotlin** | 13 | 14 | 8 | 10 | 0 | 29% |
 
 Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript**, **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core only: services, policies, subscribers and ACL are dropped. **Kotlin** covers the tactical core, and its strategic/CQRS layer is in review in [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065).
@@ -52,7 +52,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T08](#ev-t08) | Demand-driven VO operators | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T09](#ev-t09) | Entities (identity equality) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T10](#ev-t10) | Identity strategies (Guid / natural / sequence / declared) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T11](#ev-t11) | Aggregates (root marker, nested types) | ✅ | 🟡 [#2101](https://github.com/Atypical-Consulting/Koine/issues/2101) | ✅ | 🟡 [#2128](https://github.com/Atypical-Consulting/Koine/issues/2128) | 🟡 [#2150](https://github.com/Atypical-Consulting/Koine/issues/2150) | 🟡 [#2179](https://github.com/Atypical-Consulting/Koine/issues/2179) | 🟡 [#2199](https://github.com/Atypical-Consulting/Koine/issues/2199) |
+| [T11](#ev-t11) | Aggregates (root marker, nested types) | ✅ | 🟡 [#2101](https://github.com/Atypical-Consulting/Koine/issues/2101) | ✅ | 🟡 [#2128](https://github.com/Atypical-Consulting/Koine/issues/2128) | 🟡 [#2150](https://github.com/Atypical-Consulting/Koine/issues/2150) | ✅ | 🟡 [#2199](https://github.com/Atypical-Consulting/Koine/issues/2199) |
 | [T12](#ev-t12) | Optimistic concurrency (`versioned`) | ✅ | ❌ [#2102](https://github.com/Atypical-Consulting/Koine/issues/2102) | ✅ | 🟡 [#2129](https://github.com/Atypical-Consulting/Koine/issues/2129) | ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151) | ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180) | ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200) |
 | [T13](#ev-t13) | Commands (`requires`, `->`, `result`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T14](#ev-t14) | Domain events + `emit` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2201](https://github.com/Atypical-Consulting/Koine/issues/2201) |
@@ -241,7 +241,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: PyRuntime `AggregateRoot` Protocol.
 - **PHP** 🟡 [#2128](https://github.com/Atypical-Consulting/Koine/issues/2128): nested types recursed, but no `AggregateRoot` marker interface.
 - **Rust** 🟡 [#2150](https://github.com/Atypical-Consulting/Koine/issues/2150): nested types recursed, but no `AggregateRoot` marker trait.
-- **Java** 🟡 [#2179](https://github.com/Atypical-Consulting/Koine/issues/2179): nested types recursed, but no `AggregateRoot` marker interface.
+- **Java** ✅: The aggregate root entity implements `koine.runtime.AggregateRoot<ID>` (JavaRuntime.AggregateRootSource, JavaEmitter.Entities.cs); `Aggregate_root_implements_the_AggregateRoot_marker_at_runtime`.
 - **Kotlin** 🟡 [#2199](https://github.com/Atypical-Consulting/Koine/issues/2199): nested types flattened, but no `AggregateRoot` marker interface.
 
 <a id="ev-t12"></a>

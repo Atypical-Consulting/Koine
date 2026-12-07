@@ -396,4 +396,17 @@ public class JavaSnapshotTests
 
         return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
+
+    [Fact]
+    public Task Java_aggregate_root_marker_emit_expected_java()
+    {
+        // #2179: the aggregate's root entity implements the runtime AggregateRoot<ID> marker.
+        var result = new KoineCompiler().Compile(EntityEventFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var invoice = result.Files.Single(f => f.RelativePath.EndsWith("Invoice.java", StringComparison.Ordinal)).Contents;
+        invoice.ShouldContain("public final class Invoice implements koine.runtime.AggregateRoot<InvoiceId> {");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
 }

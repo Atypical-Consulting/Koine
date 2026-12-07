@@ -91,6 +91,13 @@ public sealed partial class JavaEmitter : IEmitter
             files.Add(new EmittedFile(JavaRuntime.QueryHandlerFileName, JavaRuntime.QueryHandlerSource + "\n"));
         }
 
+        // The AggregateRoot<ID> marker each aggregate's root entity implements — gated on the model
+        // declaring an aggregate, so an aggregate-free model's output stays byte-identical.
+        if (model.Contexts.SelectMany(c => c.AllTypeDecls()).OfType<AggregateDecl>().Any())
+        {
+            files.Add(new EmittedFile(JavaRuntime.AggregateRootFileName, JavaRuntime.AggregateRootSource + "\n"));
+        }
+
         // Phase 1 tactical core — value objects, generated IDs, smart enums, entities, aggregates,
         // events, and repositories — is emitted one public type per file by the split partials
         // (JavaEmitter.ValueObjects.cs, .Enums.cs, .Entities.cs, .Aggregates.cs, .Events.cs),

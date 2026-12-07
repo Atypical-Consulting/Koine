@@ -2862,4 +2862,53 @@ public class JavaConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>
+    /// Issue #2179: the root entity of an aggregate implements <c>koine.runtime.AggregateRoot&lt;ID&gt;</c>; a
+    /// non-root nested entity does not. Compiled AND executed: the root is assignable to the marker.
+    /// </summary>
+    [Fact]
+    public void Aggregate_root_implements_the_AggregateRoot_marker_at_runtime()
+    {
+        var result = new KoineCompiler().Compile("""
+            context Shop {
+              aggregate Ordering root Order {
+                entity Order identified by OrderId {
+                  customer: String
+                  create open(customer: String) {}
+                }
+                entity Line identified by LineId {
+                  sku: String
+                }
+              }
+            }
+            """, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        result.Files.ShouldContain(f => f.RelativePath == "koine/runtime/AggregateRoot.java");
+        var line = result.Files.Single(f => f.RelativePath.EndsWith("shop/Line.java", StringComparison.Ordinal)).Contents;
+        line.ShouldNotContain("AggregateRoot");
+
+        const string driver = """
+            import koine.generated.shop.Line;
+            import koine.generated.shop.Order;
+            import koine.generated.shop.OrderId;
+            import koine.runtime.AggregateRoot;
+
+            public class AggregateRootDriver {
+                public static void main(String[] args) {
+                    Order order = Order.open("ada");
+                    AggregateRoot<OrderId> root = order;
+                    if (!root.id().equals(order.id())) throw new AssertionError("id() must read the root identity");
+                    if (AggregateRoot.class.isAssignableFrom(Line.class)) throw new AssertionError("a nested entity is not a root");
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("AggregateRootDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "AggregateRootDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }

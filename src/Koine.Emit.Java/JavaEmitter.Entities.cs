@@ -41,9 +41,10 @@ public sealed partial class JavaEmitter
     }
 
     /// <summary>Emits an entity as its class file plus its generated identity <c>record</c> file (one public type per file).</summary>
-    private void EmitEntity(JavaEmitContext emit, List<EmittedFile> files, string context, EntityDecl entity)
+    private void EmitEntity(
+        JavaEmitContext emit, List<EmittedFile> files, string context, EntityDecl entity, bool isAggregateRoot = false)
     {
-        files.Add(EmitEntityClass(emit, context, entity));
+        files.Add(EmitEntityClass(emit, context, entity, isAggregateRoot));
         // #1848: an identity type the model ALSO declares explicitly (`value OrderId { … }`) is
         // already emitted via the ValueObjectDecl case elsewhere — synthesizing a second one here
         // would duplicate it under the same RelativePath and fail to compile.
@@ -54,7 +55,7 @@ public sealed partial class JavaEmitter
     }
 
     /// <summary>Builds the entity class file: fields, validating constructor, accessors, behaviors/factories, and identity equality.</summary>
-    private EmittedFile EmitEntityClass(JavaEmitContext emit, string context, EntityDecl entity)
+    private EmittedFile EmitEntityClass(JavaEmitContext emit, string context, EntityDecl entity, bool isAggregateRoot)
     {
         var name = JavaNaming.Type(entity.Name);
         var idType = JavaNaming.Type(entity.IdentityName);
@@ -87,7 +88,13 @@ public sealed partial class JavaEmitter
 
         var sb = new StringBuilder();
         WriteJavadoc(sb, entity.Doc, string.Empty, entity.Deprecated);
-        sb.Append("public final class ").Append(name).Append(" {\n");
+        sb.Append("public final class ").Append(name);
+        if (isAggregateRoot)
+        {
+            sb.Append(" implements ").Append(JavaRuntime.Package).Append(".AggregateRoot<").Append(idType).Append('>');
+        }
+
+        sb.Append(" {\n");
 
         // Fields: identity first (always final), then stored members (final unless a behavior mutates them).
         sb.Append(Indent).Append("private final ").Append(idType).Append(" id;\n");
@@ -129,6 +136,11 @@ public sealed partial class JavaEmitter
 
         // Accessors: id, then each stored member, then each derived (computed) member.
         sb.Append('\n');
+        if (isAggregateRoot)
+        {
+            sb.Append(Indent).Append("@Override\n");
+        }
+
         sb.Append(Indent).Append("public ").Append(idType).Append(" id() {\n");
         sb.Append(Indent).Append(Indent).Append("return this.id;\n");
         sb.Append(Indent).Append("}\n");
