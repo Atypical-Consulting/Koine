@@ -30,6 +30,9 @@ serde_json = "1"
 # The join token is a bearer credential for someone's domain model, so it comes from the OS
 # CSPRNG. `getrandom` is the primitive itself and is already in the lock via Tauri.
 getrandom = "0.4"
+# HMAC-SHA-256 for the ACP consent pins (ADR 0027). Already in the lock via Tauri; HMAC itself is the
+# dozen lines in `acp::hmac_sha256` rather than a new `hmac` crate.
+sha2 = "0.11"
 
 # Cross-platform pseudo-terminal (PTY) for the integrated terminal panel. The Rust
 # sidecar opens a PTY pair, spawns the user's shell into it, and brokers raw bytes

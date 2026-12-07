@@ -70,6 +70,9 @@ const isWindows = process.platform === 'win32';
 // `storybook` project runs every story as a browser test via @storybook/addon-vitest (Playwright/Chromium).
 // More info at: https://storybook.js.org/docs/next/writing-tests/integrations/vitest-addon
 export default defineConfig({
+  // The build-time `__KOINE_WEB__` flag (vite.config.ts, #1970). Tests run the desktop shape by default;
+  // a test of the web shape flips it at runtime with `vi.stubGlobal('__KOINE_WEB__', true)`.
+  define: { __KOINE_WEB__: 'globalThis.__KOINE_WEB__ === true' },
   // Measure 2 (see the header note): no Vite dev-server file watcher for the one-shot `vitest run`.
   // `extends: true` propagates this root server config into both projects below.
   server: isOneShotRun ? { watch: null } : {},

@@ -33,6 +33,7 @@ import {
     textInput,
 } from "@/settings/prefsControls";
 import type { PrefsSection, SectionCtx } from "@/settings/prefsSections/types";
+import { agentRegistry, selectedAgent } from "@/acp/registry";
 
 // Assistant temperature bounds (#750); mirrors the load-time clamp in persistence.ts.
 const TEMP_MIN = 0;
@@ -41,7 +42,39 @@ const TEMP_STEP = 0.1;
 
 export function buildAssistantSection(
     ctx: SectionCtx,
+    deps: {
+        /** Whether this host can launch ACP coding agents (Platform.canHostAgents — the desktop only).
+         *  When false or omitted the "Coding agent" picker is hidden. */
+        canHostAgents?: boolean;
+    } = {},
 ): PrefsSection & { backfillSecret(): void } {
+    // #1970: which ACP coding agent the desktop assistant launches — the three built-in seeds plus any
+    // `ai.customAgents` from settings.json. Picking one launches nothing: the host asks for consent in a
+    // native dialog at the first launch of each exact command line in each workspace (ADR 0027).
+    const agentSelect = select<string>([]);
+    agentSelect.addEventListener("change", () =>
+        ctx.commit({ acpAgent: agentSelect.value }),
+    );
+    function fillAgents(s: Settings): void {
+        const registry = agentRegistry(s.acpCustomAgents);
+        agentSelect.replaceChildren(
+            ...registry.map((e) => {
+                const opt = document.createElement("option");
+                opt.value = e.id;
+                opt.textContent =
+                    e.source === "user" ? `${e.label} (custom)` : e.label;
+                return opt;
+            }),
+        );
+        agentSelect.value = selectedAgent(registry, s.acpAgent).id;
+    }
+    const agentRow = row(
+        "Coding agent",
+        "The ACP agent the assistant runs. Studio asks before the first launch of each agent in each workspace. Add your own under ai.customAgents in settings.json.",
+        agentSelect,
+    );
+    agentRow.hidden = !deps.canHostAgents;
+
     const aiProviderSelect = select([
         { value: "anthropic", label: "Anthropic (Claude)" },
         { value: "openai", label: "OpenAI-compatible" },
@@ -193,6 +226,7 @@ export function buildAssistantSection(
 
     const assistantPanel = panel(
         "assistant",
+        agentRow,
         row("Provider", "Which API the assistant talks to.", aiProviderSelect),
         baseUrlRow,
         row(
@@ -209,6 +243,7 @@ export function buildAssistantSection(
     );
 
     function populate(s: Settings): void {
+        fillAgents(s);
         aiProviderSelect.value = s.aiProvider;
         aiBaseUrlInput.value = s.aiBaseUrl;
         aiKeyInput.value = s.aiApiKey;
