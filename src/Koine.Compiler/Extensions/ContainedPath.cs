@@ -56,9 +56,8 @@
 //   * The root's own symlinks are resolved first, so a root reached through a link (macOS' /var ->
 //     /private/var) is compared, and reported, at its canonical location.
 
-using System.Text;
-
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 
 namespace Koine.Compiler.Extensions;
 

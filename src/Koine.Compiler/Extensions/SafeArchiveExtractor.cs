@@ -19,10 +19,9 @@
 // try/catch will eventually catch too much.
 
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Formats.Tar;
 using System.IO.Compression;
-
-using System.Diagnostics.CodeAnalysis;
 
 namespace Koine.Compiler.Extensions;
 
