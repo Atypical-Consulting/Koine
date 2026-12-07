@@ -3,6 +3,7 @@
 // web page rather than hosted in the Tauri desktop shell.
 import type { EditSession } from '@/ai/editSession';
 import type {
+  CollabTransport,
   FsEntry,
   GitLogEntry,
   GitNumstatEntry,
@@ -22,6 +23,8 @@ import {
 import { loadWasmApi } from '@/host/browser/wasm';
 import * as fs from '@/host/browser/fs';
 import { saveMetaFor } from '@/host/saveMeta';
+import { WebSocketCollabTransport, parseWebSocketRelayUrl } from '@/host/browser/webSocketCollab';
+import { loadSettings } from '@/settings/persistence';
 
 // Injected by Vite's `define` (see vite.config.ts) from package.json's version.
 declare const __APP_VERSION__: string;
@@ -44,12 +47,19 @@ export class BrowserPlatform implements Platform {
   // degrading it: unlike scenario execution, there is no weaker answer to fall back to.
   readonly canHostAgents = false;
 
-  // A browser tab can neither listen as a server nor dial a peer, so it cannot broker a co-editing
-  // session (#481): `createCollabTransport` is deliberately omitted and the collaboration affordance
-  // renders its "desktop only" placeholder (see src/collab/CollabGate.tsx). A CONFIGURED RELAY does not
-  // change this — the desktop reaches one over TCP, which a sandboxed tab still cannot open; a browser
-  // relay path would need a WebSocket client on both ends and is not part of Task 5.
-  readonly canCollaborate = false;
+  // A tab can neither listen as a server nor open the TCP socket the desktop broker speaks, so it
+  // collaborates only through a WebSocket relay (`koine collab-relay`, #1810, ADR 0026): true iff
+  // `collab.relayUrl` is a `wss://` URL (or `ws://` to this machine). Read live, so editing the setting
+  // takes effect without a reload; `createCollabTransport` exists iff this is true (the Platform
+  // convention), and otherwise the gate renders its placeholder (src/collab/CollabGate.tsx).
+  get canCollaborate(): boolean {
+    return parseWebSocketRelayUrl(loadSettings().collabRelayUrl) !== null;
+  }
+
+  get createCollabTransport(): (() => CollabTransport) | undefined {
+    const relayUrl = loadSettings().collabRelayUrl;
+    return parseWebSocketRelayUrl(relayUrl) ? () => new WebSocketCollabTransport(relayUrl) : undefined;
+  }
   // Executed mode (#236) emits, compiles and RUNS the model's code in a sandbox child process (ADR
   // 0011) — a tab has none to spawn, so the in-process WASM backend can only interpret. The panel hides
   // the toggle here; a request that arrives anyway is answered by the interpreter, labelled
