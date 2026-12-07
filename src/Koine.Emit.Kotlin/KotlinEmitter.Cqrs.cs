@@ -25,7 +25,7 @@ public sealed partial class KotlinEmitter
     /// </summary>
     private EmittedFile EmitReadModel(KotlinEmitContext emit, string context, ReadModelDecl rm)
     {
-        var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
+        var typeMapper = NewTypeMapper(emit.Index, context);
         var translator = new KotlinExpressionTranslator(
             emit.Index, ReadModelSourceMembers(context, rm.SourceType, emit.Index), typeMapper,
             context: context, memberReceiver: "src", enumMemberToType: emit.EnumMemberToType);
@@ -72,7 +72,7 @@ public sealed partial class KotlinEmitter
             sb.Append(Indent).Append("fun from(@Suppress(\"UNUSED_PARAMETER\") src: ").Append(sourceName).Append("): ")
               .Append(name).Append(" = ").Append(name).Append('\n');
             sb.Append("}\n");
-            return TypeFile(context, name, sb.ToString());
+            return TypeFile(emit, context, name, sb.ToString(), rm);
         }
 
         sb.Append("data class ").Append(name).Append("(\n");
@@ -95,7 +95,7 @@ public sealed partial class KotlinEmitter
         sb.Append(Indent).Append("}\n");
         sb.Append("}\n");
 
-        return TypeFile(context, name, sb.ToString());
+        return TypeFile(emit, context, name, sb.ToString(), rm);
     }
 
     // #1725: private copy of JavaEmitter.QualifyAgainstSource (itself a port of the C# emitter's) — fold into a
@@ -147,7 +147,7 @@ public sealed partial class KotlinEmitter
     /// </summary>
     private EmittedFile EmitQuery(KotlinEmitContext emit, string context, QueryDecl q)
     {
-        var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
+        var typeMapper = NewTypeMapper(emit.Index, context);
         var name = KotlinNaming.ToTypeName(q.Name);
 
         var sb = new StringBuilder();
@@ -168,7 +168,7 @@ public sealed partial class KotlinEmitter
             sb.Append(")\n");
         }
 
-        return TypeFile(context, name, sb.ToString());
+        return TypeFile(emit, context, name, sb.ToString(), q);
     }
 
     /// <summary>
@@ -178,7 +178,7 @@ public sealed partial class KotlinEmitter
     /// </summary>
     private EmittedFile EmitQueryHandler(KotlinEmitContext emit, string context, QueryDecl q)
     {
-        var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
+        var typeMapper = NewTypeMapper(emit.Index, context);
         var name = KotlinNaming.ToTypeName(q.Name);
         var handlerName = name + "Handler";
         var resultType = typeMapper.Map(q.ResultType);
@@ -188,7 +188,7 @@ public sealed partial class KotlinEmitter
         sb.Append("fun interface ").Append(handlerName).Append(" : ").Append(KotlinRuntime.Package)
           .Append(".QueryHandler<").Append(name).Append(", ").Append(resultType).Append(">\n");
 
-        return TypeFile(context, handlerName, sb.ToString());
+        return TypeFile(emit, context, handlerName, sb.ToString(), q);
     }
 
     /// <summary>True when the model declares any query object — gates the shared <c>QueryHandler</c> runtime seam.</summary>
@@ -210,7 +210,7 @@ public sealed partial class KotlinEmitter
             return null;
         }
 
-        var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
+        var typeMapper = NewTypeMapper(emit.Index, context);
         var name = KotlinNaming.ToTypeName(svc.Name);
 
         var sb = new StringBuilder();
@@ -271,7 +271,7 @@ public sealed partial class KotlinEmitter
         }
 
         sb.Append("}\n");
-        return TypeFile(context, name, sb.ToString());
+        return TypeFile(emit, context, name, sb.ToString());
     }
 
     private static string ParamList(IEnumerable<Param> parameters, KotlinTypeMapper typeMapper) =>

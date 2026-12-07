@@ -20,7 +20,7 @@ public sealed partial class KotlinEmitter
     /// </summary>
     private EmittedFile EmitPolicy(KotlinEmitContext emit, string context, PolicyDecl policy)
     {
-        var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
+        var typeMapper = NewTypeMapper(emit.Index, context);
         var policyType = KotlinNaming.ToTypeName(policy.Name) + "Policy";
         var eventType = typeMapper.QualifyTypeName(new TypeRef(policy.EventName));
 
@@ -46,7 +46,7 @@ public sealed partial class KotlinEmitter
         sb.Append(Indent).Append("fun react(event: ").Append(eventType).Append(")\n");
         sb.Append("}\n");
 
-        return TypeFile(context, policyType, sb.ToString());
+        return TypeFile(emit, context, policyType, sb.ToString());
     }
 
     /// <summary>

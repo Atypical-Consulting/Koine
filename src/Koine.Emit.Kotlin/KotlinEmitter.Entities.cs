@@ -37,12 +37,22 @@ public sealed partial class KotlinEmitter
         files.Add(EmitEntityClass(emit, context, entity, isAggregateRoot));
     }
 
+    /// <summary>The root entities of every <c>versioned</c> aggregate in the model (reference-identity set).</summary>
+    private static IReadOnlySet<EntityDecl> VersionedRootsOf(KoineModel model) =>
+        model.Contexts
+            .SelectMany(c => c.AllTypeDecls())
+            .OfType<AggregateDecl>()
+            .Where(a => a.IsVersioned)
+            .Select(a => a.RootEntity())
+            .OfType<EntityDecl>()
+            .ToHashSet(ReferenceEqualityComparer.Instance as IEqualityComparer<EntityDecl>);
+
     /// <summary>Builds the entity class file: identity + members, invariant guard, accessors, behaviors/factories, and identity equality.</summary>
     private EmittedFile EmitEntityClass(KotlinEmitContext emit, string context, EntityDecl entity, bool isAggregateRoot)
     {
         var name = KotlinNaming.ToTypeName(entity.Name);
         var idType = KotlinNaming.ToTypeName(entity.IdentityName);
-        var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
+        var typeMapper = NewTypeMapper(emit.Index, context);
 
         var memberNames = new HashSet<string>(entity.Members.Select(m => m.Name), StringComparer.Ordinal);
         var stored = entity.Members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).ToList();
@@ -66,7 +76,7 @@ public sealed partial class KotlinEmitter
             .Append(new Member("id", new TypeRef(entity.IdentityName), null))
             .ToList();
         var translator = new KotlinExpressionTranslator(
-            emit.Index, bodyMembers, typeMapper, context, memberReceiver: "this", emit.EnumMemberToType);
+            emit.Index, bodyMembers, typeMapper, context, memberReceiver: "this", emit.EnumMemberToType, ownerType: entity.Name);
 
         var sb = new StringBuilder();
         WriteKdoc(sb, entity.Doc, string.Empty);
@@ -88,6 +98,15 @@ public sealed partial class KotlinEmitter
         // Properties: identity, then each stored member (a `val`, or a `var … private set` when a behavior
         // mutates it), then the recorded-events collector.
         sb.Append(Indent).Append(isAggregateRoot ? "override val id: " : "val id: ").Append(idType).Append(" = id\n");
+
+        // Optimistic-concurrency token on a versioned aggregate's root (R11.4): assigned by the persistence
+        // layer, excluded from identity equality (by id alone), checked by the repository contract.
+        if (emit.VersionedRoots?.Contains(entity) == true)
+        {
+            WriteKdoc(sb, "Optimistic-concurrency token, assigned by the persistence layer.", Indent);
+            sb.Append(Indent).Append("var version: Int = 0\n");
+        }
+
         foreach (Member m in required)
         {
             WriteStoredProperty(sb, m, typeMapper, KotlinNaming.ToMemberName(m.Name), mutated.Contains(m.Name));
@@ -180,7 +199,7 @@ public sealed partial class KotlinEmitter
         }
 
         sb.Append("}\n");
-        return TypeFile(context, name, sb.ToString());
+        return TypeFile(emit, context, name, sb.ToString(), entity);
     }
 
     /// <summary>Writes <c>clear&lt;Accessor&gt;()</c> (e.g. <c>clearDomainEvents</c>), which empties the recorded list once a dispatcher has drained it.</summary>

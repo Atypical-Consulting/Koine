@@ -21,7 +21,7 @@ public sealed partial class KotlinEmitter
     /// </summary>
     private EmittedFile EmitIntegrationEventHandler(KotlinEmitContext emit, string subscriberContext, SubscribeDecl sub)
     {
-        var typeMapper = new KotlinTypeMapper(emit.Index, subscriberContext, PackageFor);
+        var typeMapper = NewTypeMapper(emit.Index, subscriberContext);
         var eventName = KotlinNaming.ToTypeName(sub.EventName);
 
         // Resolved against the PUBLISHER's context: a same-named local event must never be substituted.
@@ -41,6 +41,6 @@ public sealed partial class KotlinEmitter
         sb.Append(Indent).Append("suspend fun handle(event: ").Append(eventType).Append(")\n");
         sb.Append("}\n");
 
-        return TypeFile(subscriberContext, iface, sb.ToString());
+        return TypeFile(emit, subscriberContext, iface, sb.ToString());
     }
 }

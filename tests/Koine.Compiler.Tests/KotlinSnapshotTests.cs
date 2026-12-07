@@ -50,7 +50,8 @@ public class KotlinSnapshotTests
         sku.ShouldContain("throw koine.runtime.DomainException(\"a SKU cannot be blank\")");
         // Invariants translate in Parameter mode (bare property names, inside the init block); the `$`
         // end-anchor is escaped in the Kotlin string; matching is unanchored (containsMatchIn).
-        sku.ShouldContain("Regex(\"^[A-Z]{3}-[0-9]{4}\\$\").containsMatchIn(code)");
+        sku.ShouldContain("koine.runtime.KoineRegex.matches(\"^[A-Z]{3}-[0-9]{4}\\$\", code)");
+        result.Files.ShouldContain(f => f.RelativePath == "koine/runtime/KoineRegex.kt");
 
         var money = result.Files.Single(f => f.RelativePath.EndsWith("Money.kt", StringComparison.Ordinal)).Contents;
         money.ShouldContain("val amount: java.math.BigDecimal");
