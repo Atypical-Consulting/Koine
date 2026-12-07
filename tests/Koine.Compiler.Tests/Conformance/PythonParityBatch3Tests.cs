@@ -437,6 +437,62 @@ public class PythonParityBatch3Tests
             """);
     }
 
+    // ---- #2256 request-name collisions -------------------------------------------------------------
+
+    private const string CollisionFixture = """
+        context Sales {
+          aggregate Order root Order {
+            repository { operations: getById, add }
+            entity Order identified by OrderId {
+              total: Int
+              command placeLine { total -> total + 1 }
+            }
+          }
+          aggregate Shipment root OrderPlace {
+            repository { operations: getById, add }
+            entity OrderPlace identified by OrderPlaceId {
+              lines: Int
+              command line { lines -> lines + 1 }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void Colliding_request_names_are_disambiguated_instead_of_shadowing()
+    {
+        var files = Emit(CollisionFixture, "application,infrastructure");
+        var handlers = files.Single(f => f.RelativePath == "sales/application/handlers.py").Contents;
+        handlers.ShouldContain("class OrderPlaceLineRequest:");
+        handlers.ShouldContain("class OrderPlaceLine2Request:");
+        handlers.Split("class OrderPlaceLineRequest:").Length.ShouldBe(2);
+        TypeChecks(files);
+        Runs(files, """
+            import asyncio
+
+            from sales.application.handlers import OrderPlaceLine2Request, OrderPlaceLineRequest, create_sales_handlers
+            from sales.infrastructure.unit_of_work import UnitOfWork
+            from sales.order import Order
+            from sales.order_place import OrderPlace
+            from sales.value_objects.order_id import OrderId
+            from sales.value_objects.order_place_id import OrderPlaceId
+
+
+            async def main() -> None:
+                uow = UnitOfWork()
+                handlers = create_sales_handlers(uow)
+                order, place = Order(OrderId.new(), 0), OrderPlace(OrderPlaceId.new(), 0)
+                await uow.orders.save(order)
+                await uow.order_places.save(place)
+                await handlers.order_place_line.handle(OrderPlaceLineRequest(order.id))
+                await handlers.order_place_line2.handle(OrderPlaceLine2Request(place.id))
+                assert (order.total, place.lines) == (1, 1)
+
+
+            asyncio.run(main())
+            """);
+    }
+
     // ---- #2122 realtime layer -----------------------------------------------------------------
 
     [Fact]

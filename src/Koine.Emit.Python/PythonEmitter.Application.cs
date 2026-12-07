@@ -69,6 +69,16 @@ public sealed partial class PythonEmitter
             var extra = new List<(string Module, string Symbol)>();
             var uowName = UnitOfWorkContractName(ctx.Name);
 
+            // Class names already taken in this module. A query keeps its declared name, so it claims first; a
+            // command/factory whose PascalCased `<Root><Name>` lands on a taken name (`Order.placeLine` vs
+            // `OrderPlace.line`) is disambiguated with a numeric suffix rather than silently shadowing the other.
+            var taken = new HashSet<string>(StringComparer.Ordinal);
+            foreach (QueryDecl q in ctx.Types.OfType<QueryDecl>())
+            {
+                taken.Add(PythonNaming.ToPascalCase(q.Name));
+                taken.Add(PythonNaming.ToPascalCase(q.Name) + "Handler");
+            }
+
             foreach (AggregateDecl agg in ctx.Types.OfType<AggregateDecl>().Where(a => a.RootEntity() is not null))
             {
                 EntityDecl root = agg.RootEntity()!;
@@ -80,7 +90,7 @@ public sealed partial class PythonEmitter
                 {
                     foreach (CommandDecl cmd in root.Commands)
                     {
-                        handlers.Add((WriteCommandHandler(sb, ctx.Name, root, cmd, repo, dispatches, relays, typeMapper, emit.Index, emit.EnumMemberToType), cmd, root));
+                        handlers.Add((WriteCommandHandler(sb, ctx.Name, root, cmd, repo, dispatches, relays, typeMapper, emit.Index, emit.EnumMemberToType, taken), cmd, root));
                     }
                 }
 
@@ -88,7 +98,7 @@ public sealed partial class PythonEmitter
                 {
                     foreach (FactoryDecl factory in root.Factories)
                     {
-                        handlers.Add((WriteFactoryHandler(sb, ctx.Name, root, factory, repo, dispatches, typeMapper, emit.Index, emit.EnumMemberToType), factory, root));
+                        handlers.Add((WriteFactoryHandler(sb, ctx.Name, root, factory, repo, dispatches, typeMapper, emit.Index, emit.EnumMemberToType, taken), factory, root));
                     }
                 }
             }
@@ -240,6 +250,27 @@ public sealed partial class PythonEmitter
         line.StartsWith("from __future__ ", StringComparison.Ordinal)
         || new[] { "abc", "collections.abc", "dataclasses", "datetime", "decimal", "typing" }
             .Any(m => line.StartsWith("from " + m + " ", StringComparison.Ordinal));
+
+    /// <summary>
+    /// Claims the <c>&lt;stem&gt;Request/Validator/Handler</c> class names for one command or factory, appending
+    /// <c>2</c>, <c>3</c>… to the stem while any of them is already taken in the module.
+    /// </summary>
+    private static string ClaimBehaviorName(ISet<string> taken, string stem)
+    {
+        string[] suffixes = ["Request", "Validator", "Handler"];
+        var candidate = stem;
+        for (var n = 2; suffixes.Any(x => taken.Contains(candidate + x)); n++)
+        {
+            candidate = stem + n;
+        }
+
+        foreach (var x in suffixes)
+        {
+            taken.Add(candidate + x);
+        }
+
+        return candidate;
+    }
 
     /// <summary>The request's id field: <c>id</c>, prefixed with <c>aggregate_</c> while a parameter already takes the name.</summary>
     private static string RequestIdField(IReadOnlyList<Param> parameters)
@@ -399,10 +430,11 @@ public sealed partial class PythonEmitter
     }
 
     private PyHandler WriteCommandHandler(StringBuilder sb, string context, EntityDecl root, CommandDecl cmd, string repo,
-        bool dispatches, bool relays, PythonTypeMapper typeMapper, ModelIndex index, IReadOnlyDictionary<string, string> enumMemberToType)
+        bool dispatches, bool relays, PythonTypeMapper typeMapper, ModelIndex index, IReadOnlyDictionary<string, string> enumMemberToType,
+        ISet<string> taken)
     {
         var rootName = PythonNaming.ToPascalCase(root.Name);
-        var behavior = rootName + PythonNaming.ToPascalCase(cmd.Name);
+        var behavior = ClaimBehaviorName(taken, rootName + PythonNaming.ToPascalCase(cmd.Name));
         var request = behavior + "Request";
         var idField = RequestIdField(cmd.Parameters);
         var returnType = cmd.ReturnType is { } rt ? typeMapper.Map(rt, context) : "None";
@@ -444,10 +476,11 @@ public sealed partial class PythonEmitter
     }
 
     private PyHandler WriteFactoryHandler(StringBuilder sb, string context, EntityDecl root, FactoryDecl factory, string repo,
-        bool dispatches, PythonTypeMapper typeMapper, ModelIndex index, IReadOnlyDictionary<string, string> enumMemberToType)
+        bool dispatches, PythonTypeMapper typeMapper, ModelIndex index, IReadOnlyDictionary<string, string> enumMemberToType,
+        ISet<string> taken)
     {
         var rootName = PythonNaming.ToPascalCase(root.Name);
-        var behavior = rootName + PythonNaming.ToPascalCase(factory.Name);
+        var behavior = ClaimBehaviorName(taken, rootName + PythonNaming.ToPascalCase(factory.Name));
         var request = behavior + "Request";
 
         WriteRequest(sb, request, $"Creates a new {rootName} through `{factory.Name}`.", null, factory.Parameters, context, typeMapper);
