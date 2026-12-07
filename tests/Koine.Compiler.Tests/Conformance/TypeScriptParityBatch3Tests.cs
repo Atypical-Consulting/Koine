@@ -339,6 +339,8 @@ public class TypeScriptParityBatch3Tests
               const found = await dispatchApi(routes, { method: 'GET', path });
               console.log('found=' + found.status + ' ' + (found.body as { status: { name: string } }).status.name);
               console.log('miss=' + (await dispatchApi(routes, { method: 'GET', path: '/orders/nope' })).status);
+              const again = await dispatchApi(routes, { method: 'PUT', path, roles: ['admin'] });
+              console.log('again=' + again.status + ' ' + JSON.stringify(again.body));
             })();
             """;
         var stdout = RunOk(Compile(AnnotatedApiSource, ApiOptions), driver);
@@ -347,6 +349,30 @@ public class TypeScriptParityBatch3Tests
         stdout.ShouldContain("placed=200");
         stdout.ShouldContain("found=200 Placed");
         stdout.ShouldContain("miss=404");
+        stdout.ShouldContain("again=400 {\"errors\":[\"order must be a draft to place\"]}");
+    }
+
+    [Fact]
+    public void Dispatcher_prefers_a_literal_segment_and_honours_optional_and_catch_all_tokens()
+    {
+        const string driver = """
+            import { ApiRoute, dispatchApi } from './runtime';
+            const route = (path: string): ApiRoute => ({
+              method: 'GET', path, handle: (r) => Promise.resolve({ status: 200, body: path + ' ' + JSON.stringify(r.params) }),
+            });
+            const routes = [route('/orders/{id}'), route('/orders/pending'), route('/files/{*rest}'), route('/pages/{page?}')];
+            (async () => {
+              for (const path of ['/orders/pending', '/ORDERS/42', '/files/a/b%20c', '/pages', '/pages/2']) {
+                console.log((await dispatchApi(routes, { method: 'get', path })).body);
+              }
+            })();
+            """;
+        var stdout = RunOk(Compile(R18CSharpApplicationTests.Fixture, ApiOptions), driver);
+        stdout.ShouldContain("/orders/pending {}");
+        stdout.ShouldContain("/orders/{id} {\"id\":\"42\"}");
+        stdout.ShouldContain("/files/{*rest} {\"rest\":\"a/b c\"}");
+        stdout.ShouldContain("/pages/{page?} {}");
+        stdout.ShouldContain("/pages/{page?} {\"page\":\"2\"}");
     }
 
     [Fact]

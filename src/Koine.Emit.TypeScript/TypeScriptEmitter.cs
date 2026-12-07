@@ -150,7 +150,7 @@ public sealed partial class TypeScriptEmitter : IEmitter
         {
             runtimeSource += "\n" + TsRuntime.QueryHandlerSource;   // #2106: the generic handler seam
         }
-        var emitsApi = _options.EmitsApi && model.Contexts.Any(HasApiRoutes);
+        var emitsApi = _options.EmitsApplication && _options.EmitsApi && model.Contexts.Any(HasApiRoutes);
         if ((_options.EmitsApplication && model.Contexts.Any(c => c.Types.OfType<AggregateDecl>().Any(a => a.RootEntity() is not null))) || emitsApi)
         {
             runtimeSource += "\n" + TsRuntime.ApplicationSource;   // #2107: the dispatcher + not-found seams
@@ -289,7 +289,7 @@ public sealed partial class TypeScriptEmitter : IEmitter
 
                 if (_options.EmitsApi)
                 {
-                    EmitApiLayer(emit, files, ctx, typeMapper);
+                    EmitApiLayer(emit, files, ctx);
                 }
             }
         }

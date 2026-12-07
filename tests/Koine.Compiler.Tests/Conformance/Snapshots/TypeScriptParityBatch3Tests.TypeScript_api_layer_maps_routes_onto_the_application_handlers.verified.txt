@@ -11,7 +11,7 @@ import { CustomerId } from '../value-objects/CustomerId';
 import { Money } from '../value-objects/Money';
 import { OrderId } from '../value-objects/OrderId';
 
-/** The Sales HTTP routes: one per command, factory and query, each decoding its request, validating it and calling the generated application handler (from registerSalesApplication). Framework-free: serve them through dispatchApi, or mount each route on your framework. */
+/** The bounded context's HTTP routes: one per command, factory and query, each decoding its request, validating it and calling the generated application handler (from registerSalesApplication). Framework-free: serve them through dispatchApi, or mount each route on your framework. */
 export function salesRoutes(app: SalesApplication): readonly ApiRoute[] {
   return [
     {

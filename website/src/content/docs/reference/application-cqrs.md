@@ -379,7 +379,7 @@ From that single context Koine emits, in the `Ordering/` folder: the `Order` agg
 
 ## 15.9 API annotations
 
-A `command`, a `query` and a `create` [factory (§12)](/Koine/reference/factories/) each already describe one HTTP operation, and two emitters derive it from the same convention: the [`openapi` target](/Koine/guides/cli/#emit-an-openapi-spec) and the C# **api** layer (`koine build … --layers api`). A command is `POST /{entity}/{command}`, a factory `POST /{entity}/{factory}`, a query `GET /{query}` — all kebab-cased. Three optional annotations override that convention one declaration at a time. They precede the declaration, in any order:
+A `command`, a `query` and a `create` [factory (§12)](/Koine/reference/factories/) each already describe one HTTP operation, and three emitters derive it from the same convention: the [`openapi` target](/Koine/guides/cli/#emit-an-openapi-spec), the C# **api** layer (`koine build … --layers api`) and the [TypeScript **api** layer](/Koine/guides/cli/#typescript-api-layer---layers-api). A command is `POST /{entity}/{command}`, a factory `POST /{entity}/{factory}`, a query `GET /{query}` — all kebab-cased. Three optional annotations override that convention one declaration at a time. They precede the declaration, in any order:
 
 | Annotation | What it does | Rule |
 | --- | --- | --- |

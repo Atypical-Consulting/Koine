@@ -250,16 +250,23 @@ internal static class TsRuntime
           return typeof value === 'string' ? new Decimal(value) : apiReject(path, 'a decimal');
         }
 
+        /** An instant, normalized to the ISO-8601 UTC form the runtime compares as a string. */
         export function decodeInstant(value: unknown, path: string): Instant {
-          return typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? Instant.of(value) : apiReject(path, 'an ISO-8601 instant');
+          return typeof value === 'string' && !Number.isNaN(Date.parse(value))
+            ? Instant.of(new Date(value).toISOString())
+            : apiReject(path, 'an ISO-8601 instant');
         }
 
         export function decodeOptional<T>(inner: ApiDecoder<T>): ApiDecoder<T | undefined> {
           return (value, path) => (value === undefined || value === null ? undefined : inner(value, path));
         }
 
+        /** A list: a JSON array, or a lone query-string value (`?ids=a` binds as `['a']`). */
         export function decodeList<T>(inner: ApiDecoder<T>): ApiDecoder<readonly T[]> {
-          return (value, path) => (Array.isArray(value) ? value.map((e, i) => inner(e, `${path}[${i}]`)) : apiReject(path, 'an array'));
+          return (value, path) => {
+            const items = Array.isArray(value) ? value : typeof value === 'string' ? [value] : apiReject(path, 'an array');
+            return items.map((e, i) => inner(e, `${path}[${i}]`));
+          };
         }
 
         export function decodeSet<T>(inner: ApiDecoder<T>): ApiDecoder<ReadonlySet<T>> {
@@ -267,26 +274,15 @@ internal static class TsRuntime
         }
 
         /** A type the generated decoders cannot read from a request (a map, a range, an entity): bind it by hand. */
-        export function decodeUnsupported(typeName: string): ApiDecoder<never> {
+        export function decodeUnsupported(): ApiDecoder<never> {
           return (_value, path) => {
-            throw new Error(`${path}: ${typeName} cannot be decoded from a request; bind it by hand.`);
+            throw new Error(`${path}: this type cannot be decoded from a request; bind it by hand.`);
           };
         }
 
-        /**
-         * Builds a route's application request, then runs its validator. A domain invariant a decoded value
-         * object rejects, a decode failure and a failed validation rule all surface as ApiBadRequestError (400).
-         */
+        /** Builds a route's application request, then runs its validator: a failed rule is an ApiBadRequestError (400). */
         export function apiInput<T>(build: () => T, validate?: (input: T) => readonly string[]): T {
-          let input: T;
-          try {
-            input = build();
-          } catch (e) {
-            if (e instanceof DomainInvariantViolationError) {
-              throw new ApiBadRequestError([e.rule]);
-            }
-            throw e;
-          }
+          const input = build();
           const errors = validate === undefined ? [] : validate(input);
           if (errors.length > 0) {
             throw new ApiBadRequestError(errors);
@@ -304,29 +300,37 @@ internal static class TsRuntime
 
         /**
          * Matches a request path against a route template, returning its route values or undefined. Literal
-         * segments compare case-insensitively (as ASP.NET routing does); `{name}` captures one segment and
-         * `{*name}` the rest of the path; a constraint (`{id:guid}`) is not enforced.
+         * segments compare case-insensitively (as ASP.NET routing does); `{name}` captures one segment,
+         * `{name?}` an optional trailing one and `{*name}` the rest of the path. A constraint (`{id:guid}`) is
+         * not enforced, and a segment mixing literal text and a token (`{name}.{ext}`) is not supported.
          */
         export function matchApiPath(template: string, path: string): ApiParams | undefined {
           const want = template.split('/').filter((s) => s.length > 0);
           const got = path.split('?')[0].split('/').filter((s) => s.length > 0);
           const params: Record<string, string> = {};
           for (let i = 0; i < want.length; i++) {
-            const token = /^\{(\*{0,2})([^}:=?]+)[^}]*\}$/.exec(want[i]);
+            const token = /^\{(\*{0,2})([^{}]*)\}$/.exec(want[i]);
+            // The bare name, as the compiler's RouteTemplate.ParameterName reads it: up to `:`, minus a trailing `?`.
+            const name = token === null ? '' : token[2].split(':')[0].replace(/\?$/, '');
             if (token !== null && token[1].length > 0) {
-              params[token[2]] = got.slice(i).map(apiSegment).join('/');
+              params[name] = got.slice(i).map(apiSegment).join('/');
               return params;
             }
             if (i >= got.length) {
-              return undefined;
+              return token !== null && token[2].endsWith('?') ? params : undefined;
             }
             if (token !== null) {
-              params[token[2]] = apiSegment(got[i]);
+              params[name] = apiSegment(got[i]);
             } else if (want[i].toLowerCase() !== got[i].toLowerCase()) {
               return undefined;
             }
           }
           return got.length === want.length ? params : undefined;
+        }
+
+        /** Lower is more specific: a literal segment beats a token, which beats a catch-all (ASP.NET's precedence). */
+        function apiRouteRank(template: string): number {
+          return template.split('/').reduce((rank, s) => rank + (s.startsWith('{*') ? 1000 : s.startsWith('{') ? 1 : 0), 0);
         }
 
         /** An incoming HTTP call, as a framework adapter hands it to dispatchApi. */
@@ -340,37 +344,45 @@ internal static class TsRuntime
         }
 
         /**
-         * A reference dispatcher over a generated route table: finds the route, enforces its `auth` role
-         * (401 anonymous, 403 missing role), runs it, and maps ApiBadRequestError to 400 and
-         * AggregateNotFoundError to 404. No matching route is a 404; any other error propagates (your
-         * framework's 500).
+         * A reference dispatcher over a generated route table: picks the most specific matching route,
+         * enforces its `auth` role (401 anonymous, 403 without the role; C# reads the same string as a
+         * policy name), runs it, and maps ApiBadRequestError and a violated invariant or precondition to 400
+         * (as the OpenAPI document describes) and AggregateNotFoundError to 404. No matching route is a 404;
+         * any other error propagates (your framework's 500).
          */
         export async function dispatchApi(routes: readonly ApiRoute[], call: ApiCall): Promise<ApiResponse> {
           const method = call.method.toUpperCase();
+          let best: { route: ApiRoute; params: ApiParams } | undefined;
           for (const route of routes) {
             const params = route.method === method ? matchApiPath(route.path, call.path) : undefined;
-            if (params === undefined) {
-              continue;
-            }
-            if (route.auth !== undefined && call.roles === undefined) {
-              return { status: 401 };
-            }
-            if (route.auth !== undefined && !call.roles!.includes(route.auth)) {
-              return { status: 403 };
-            }
-            try {
-              return await route.handle({ params, query: call.query ?? {}, body: call.body });
-            } catch (e) {
-              if (e instanceof ApiBadRequestError) {
-                return { status: 400, body: { errors: e.errors } };
-              }
-              if (e instanceof AggregateNotFoundError) {
-                return { status: 404, body: { error: e.message } };
-              }
-              throw e;
+            if (params !== undefined && (best === undefined || apiRouteRank(route.path) < apiRouteRank(best.route.path))) {
+              best = { route, params };
             }
           }
-          return { status: 404 };
+          if (best === undefined) {
+            return { status: 404 };
+          }
+          const { route, params } = best;
+          if (route.auth !== undefined && call.roles === undefined) {
+            return { status: 401 };
+          }
+          if (route.auth !== undefined && !call.roles!.includes(route.auth)) {
+            return { status: 403 };
+          }
+          try {
+            return await route.handle({ params, query: call.query ?? {}, body: call.body });
+          } catch (e) {
+            if (e instanceof ApiBadRequestError) {
+              return { status: 400, body: { errors: e.errors } };
+            }
+            if (e instanceof DomainInvariantViolationError) {
+              return { status: 400, body: { errors: [e.rule] } };
+            }
+            if (e instanceof AggregateNotFoundError) {
+              return { status: 404, body: { error: e.message } };
+            }
+            throw e;
+          }
         }
         """;
 

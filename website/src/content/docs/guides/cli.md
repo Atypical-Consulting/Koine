@@ -293,7 +293,7 @@ const routes = salesRoutes(registerSalesApplication(unitOfWork, dispatcher));
 const response = await dispatchApi(routes, { method: 'PUT', path: '/orders/42', body: {}, roles: ['admin'] });
 ```
 
-`dispatchApi` is a reference dispatcher: 401/403 for an `@auth` route without the role, 400 for an undecodable or invalid request, 404 for a missing aggregate or route. Any framework can mount the table instead (Express or Hono: register each route under its method, with `{token}` rewritten to `:token`).
+`dispatchApi` is a reference dispatcher: it picks the most specific matching route, answers 401/403 for an `@auth` route without the role (TypeScript reads the `@auth` value as a role, where C# reads it as a policy name), 400 for an undecodable or invalid request or a violated precondition, and 404 for a missing aggregate or route. Any framework can mount the table instead (Express or Hono: register each route under its method, with `{token}` rewritten to `:token`).
 
 ### Java infrastructure (`--layers`)
 

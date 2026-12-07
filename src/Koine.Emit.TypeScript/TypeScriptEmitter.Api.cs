@@ -24,7 +24,7 @@ public sealed partial class TypeScriptEmitter
                 || ((a.Repository?.Operations ?? DefaultRepositoryOps).Contains("add") && root.Factories.Count > 0)));
 
     /// <summary>Emits one context's route table, or nothing when it has no command, factory or query to route.</summary>
-    private void EmitApiLayer(TsEmitContext emit, List<EmittedFile> files, ContextNode ctx, TypeScriptTypeMapper typeMapper)
+    private void EmitApiLayer(TsEmitContext emit, List<EmittedFile> files, ContextNode ctx)
     {
         if (!HasApiRoutes(ctx))
         {
@@ -56,7 +56,7 @@ public sealed partial class TypeScriptEmitter
                     fields.AddRange(cmd.Parameters.Select(p => (TypeScriptNaming.ToCamelCase(p.Name), p.Type)));
                     if (seenRoutes.Add((info.Route, info.Verb)))
                     {
-                        WriteMutationRoute(emit, routes, decoders, extra, ctx, info, behavior, fields, CommandIdProperty(cmd), returnsValue: cmd.ReturnType is not null, typeMapper);
+                        WriteMutationRoute(emit, routes, decoders, extra, ctx, info, behavior, fields, CommandIdProperty(cmd), returnsValue: cmd.ReturnType is not null);
                     }
                 }
             }
@@ -70,7 +70,7 @@ public sealed partial class TypeScriptEmitter
                     var fields = factory.Parameters.Select(p => (TypeScriptNaming.ToCamelCase(p.Name), p.Type)).ToList();
                     if (seenRoutes.Add((info.Route, info.Verb)))
                     {
-                        WriteMutationRoute(emit, routes, decoders, extra, ctx, info, behavior, fields, identityProp: null, returnsValue: true, typeMapper);
+                        WriteMutationRoute(emit, routes, decoders, extra, ctx, info, behavior, fields, identityProp: null, returnsValue: true);
                     }
                 }
             }
@@ -81,13 +81,14 @@ public sealed partial class TypeScriptEmitter
             RouteInfo info = RouteDerivation.ForQuery(query);
             if (seenRoutes.Add((info.Route, info.Verb)))
             {
-                WriteQueryRoute(emit, routes, decoders, extra, ctx, query, info, typeMapper);
+                WriteQueryRoute(emit, routes, decoders, extra, ctx, query, info);
             }
         }
 
         var ctxPascal = TypeScriptNaming.ToPascalCase(context);
         var sb = new StringBuilder();
-        WriteDoc(sb, $"The {context} HTTP routes: one per command, factory and query, each decoding its request, validating it "
+        // The doc names no type (Assemble imports every identifier it sees): not even the context, which a type may share.
+        WriteDoc(sb, "The bounded context's HTTP routes: one per command, factory and query, each decoding its request, validating it "
             + $"and calling the generated application handler (from register{ctxPascal}Application). Framework-free: serve "
             + "them through dispatchApi, or mount each route on your framework.", "");
         sb.Append("export function ").Append(TypeScriptNaming.ToCamelCase(context)).Append("Routes(app: ").Append(ctxPascal)
@@ -127,12 +128,12 @@ public sealed partial class TypeScriptEmitter
     private void WriteMutationRoute(
         TsEmitContext emit, StringBuilder routes, SortedDictionary<string, string> decoders, List<(string, string)> extra,
         ContextNode ctx, RouteInfo info, string behavior, IReadOnlyList<(string Prop, TypeRef Type)> fields, string? identityProp,
-        bool returnsValue, TypeScriptTypeMapper typeMapper)
+        bool returnsValue)
     {
         var requestType = behavior + "Request";
         var prop = TypeScriptNaming.ToCamelCase(behavior);
         extra.Add((requestType, ModulePathFor(ctx.Name, KindFolder.Application, behavior + "Handler")));
-        var decoder = WriteRequestDecoder(emit, decoders, ctx.Name, requestType, "body", fields, info.TokenBindings, identityProp, typeMapper);
+        var decoder = WriteRequestDecoder(emit, decoders, ctx.Name, requestType, "body", fields, info.TokenBindings, identityProp);
 
         WriteRouteOpen(routes, info);
         routes.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("const input = apiInput(() => ").Append(decoder)
@@ -150,24 +151,25 @@ public sealed partial class TypeScriptEmitter
 
     /// <summary>
     /// A query route: its criteria come from the query string for a body-less verb, or the JSON body otherwise
-    /// (C#'s <c>[AsParameters]</c>/<c>[FromBody]</c> split, #1961). An optional result maps a miss to 404 (C#'s
-    /// nullable policy); a required by-identity result's miss is the handler's <c>AggregateNotFoundError</c>.
+    /// (C#'s <c>[AsParameters]</c>/<c>[FromBody]</c> split, #1961). A by-identity query with an optional result
+    /// maps its miss (<c>undefined</c>) to 404, as C#'s <c>--app-not-found nullable</c> does; with a required result
+    /// the miss is the handler's <c>AggregateNotFoundError</c> (404 through <c>dispatchApi</c>).
     /// </summary>
     private void WriteQueryRoute(
         TsEmitContext emit, StringBuilder routes, SortedDictionary<string, string> decoders, List<(string, string)> extra,
-        ContextNode ctx, QueryDecl query, RouteInfo info, TypeScriptTypeMapper typeMapper)
+        ContextNode ctx, QueryDecl query, RouteInfo info)
     {
         var name = TypeScriptNaming.ToPascalCase(query.Name);
         var prop = TypeScriptNaming.ToCamelCase(query.Name);
         extra.Add((name, ModulePathFor(ModelIndex.NamespaceOf(ctx.Name, query.ModulePath), KindFolder.Queries, name)));
         var fields = query.Criteria.Select(c => (TypeScriptNaming.ToCamelCase(c.Name), c.Type)).ToList();
         var source = RouteDerivation.BodylessVerbs.Contains(info.Verb) ? "query" : "body";
-        var decoder = WriteRequestDecoder(emit, decoders, ctx.Name, name, source, fields, info.TokenBindings, identityProp: null, typeMapper);
+        var decoder = WriteRequestDecoder(emit, decoders, ctx.Name, name, source, fields, info.TokenBindings, identityProp: null);
 
         WriteRouteOpen(routes, info);
         var i4 = Indent + Indent + Indent + Indent;
         routes.Append(i4).Append("const query = apiInput(() => ").Append(decoder).Append("(request.").Append(source).Append(", request.params));\n");
-        if (query.ResultType.IsOptional)
+        if (query.ResultType.IsOptional && ResolveByIdentityQuery(query, ctx) is not null)
         {
             routes.Append(i4).Append("const result = await app.").Append(prop).Append(".handle(query);\n");
             routes.Append(i4).Append("return result === undefined ? { status: 404 } : { status: 200, body: result };\n");
@@ -206,8 +208,7 @@ public sealed partial class TypeScriptEmitter
     /// </summary>
     private static string WriteRequestDecoder(
         TsEmitContext emit, SortedDictionary<string, string> decoders, string context, string typeName, string source,
-        IReadOnlyList<(string Prop, TypeRef Type)> fields, IReadOnlyList<RouteTokenBinding> bindings, string? identityProp,
-        TypeScriptTypeMapper typeMapper)
+        IReadOnlyList<(string Prop, TypeRef Type)> fields, IReadOnlyList<RouteTokenBinding> bindings, string? identityProp)
     {
         var fnName = "decode" + typeName;
         var fromRoute = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -216,7 +217,8 @@ public sealed partial class TypeScriptEmitter
         {
             if (emit.Index.Classify(context, binding.Type!.Name) is not (TypeKind.Primitive or TypeKind.Enum or TypeKind.IdValueObject))
             {
-                comments.Add($"// route token '{{{binding.Token}}}': {binding.Type!.Name} is not route-bindable");
+                // No type name in the comment: Assemble imports every identifier it sees.
+                comments.Add($"// route token '{{{binding.Token}}}': its type is not route-bindable, so it binds from the {source}");
                 continue;
             }
 
@@ -245,7 +247,7 @@ public sealed partial class TypeScriptEmitter
             var (value, path) = fromRoute.TryGetValue(prop, out var token)
                 ? ($"params[{RuleLiteral(token)}]", token)
                 : ($"{source}[{RuleLiteral(prop)}]", prop);
-            sb.Append(Indent).Append(Indent).Append(prop).Append(": ").Append(DecoderFor(emit, decoders, context, type, typeMapper))
+            sb.Append(Indent).Append(Indent).Append(prop).Append(": ").Append(DecoderFor(emit, decoders, context, type))
               .Append('(').Append(value).Append(", ").Append(RuleLiteral(path)).Append("),\n");
         }
 
@@ -260,11 +262,11 @@ public sealed partial class TypeScriptEmitter
     /// module-level <c>decode&lt;Type&gt;</c> (written once into <paramref name="decoders"/>) for an enum, an
     /// identity or a value object. Anything else (a map, a range, an entity) decodes as unsupported.
     /// </summary>
-    private static string DecoderFor(TsEmitContext emit, SortedDictionary<string, string> decoders, string context, TypeRef type, TypeScriptTypeMapper typeMapper)
+    private static string DecoderFor(TsEmitContext emit, SortedDictionary<string, string> decoders, string context, TypeRef type)
     {
         if (type.IsOptional)
         {
-            return $"decodeOptional({DecoderFor(emit, decoders, context, type with { IsOptional = false }, typeMapper)})";
+            return $"decodeOptional({DecoderFor(emit, decoders, context, type with { IsOptional = false })})";
         }
 
         switch (type.Name)
@@ -275,9 +277,9 @@ public sealed partial class TypeScriptEmitter
             case "Decimal": return "decodeDecimal";
             case "Instant": return "decodeInstant";
             case ModelIndex.ListTypeName when type.Element is not null:
-                return $"decodeList({DecoderFor(emit, decoders, context, type.Element, typeMapper)})";
+                return $"decodeList({DecoderFor(emit, decoders, context, type.Element)})";
             case ModelIndex.SetTypeName when type.Element is not null:
-                return $"decodeSet({DecoderFor(emit, decoders, context, type.Element, typeMapper)})";
+                return $"decodeSet({DecoderFor(emit, decoders, context, type.Element)})";
         }
 
         var lookup = type.Qualifier ?? context;
@@ -320,7 +322,7 @@ public sealed partial class TypeScriptEmitter
                     var camel = TypeScriptNaming.ToCamelCase(m.Name);
                     // A defaulted member may be omitted: undefined makes the constructor apply its default.
                     var memberType = m.Initializer is not null ? m.Type with { IsOptional = true } : m.Type;
-                    return $"{DecoderFor(emit, decoders, lookup, memberType, typeMapper)}(o[{RuleLiteral(camel)}], `${{path}}.{camel}`)";
+                    return $"{DecoderFor(emit, decoders, lookup, memberType)}(o[{RuleLiteral(camel)}], `${{path}}.{camel}`)";
                 }).ToList();
                 decoders[fnName] =
                     $"function {fnName}(value: unknown, path: string): {tsName} {{\n"
@@ -330,7 +332,7 @@ public sealed partial class TypeScriptEmitter
                 return fnName;
 
             default:
-                return $"decodeUnsupported({RuleLiteral(typeMapper.Map(type, context))})";
+                return "decodeUnsupported()";
         }
     }
 }
