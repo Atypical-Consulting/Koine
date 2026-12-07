@@ -226,10 +226,12 @@ and it is deliberately narrower than the word "sandbox" suggests:
   - *Linux:* a **Landlock** ruleset that **denies writes outside the per-run directory** (kernel 5.13+;
     installed by a hidden `koine sandbox-landlock` launcher that `exec`s the child, since the ruleset has
     to be installed by the process it confines — [#1781](https://github.com/Atypical-Consulting/Koine/issues/1781)),
-    plus an unprivileged user + network namespace (`unshare --user --map-root-user --net`) that **denies
-    the network** — the latter only where the distribution permits unprivileged user namespaces (Ubuntu
-    24.04's AppArmor policy does not, which is why this repo's own CI runner degrades to a note for the
-    network half; Landlock needs no privileges, so the write half holds there).
+    plus network denial, first mechanism that works ([#1787](https://github.com/Atypical-Consulting/Koine/issues/1787)):
+    an unprivileged user + network namespace (`unshare --user --map-root-user --net`); the same without
+    the uid map (`unshare --user --net`) where AppArmor refuses the map, as on Ubuntu 23.10+ and this
+    repo's own CI runner; or, where no namespace can be created at all, Landlock's ABI-4 network rules
+    (kernel 6.7+, TCP only) added to the launcher's ruleset. Only a host with none of these degrades to
+    a note for the network half.
   - *Windows:* a **Job Object** carrying the memory and CPU ceilings (and killing the child if the host
     dies), plus a **low-integrity token** that **denies writes outside the per-run directory** — the run
     directory gets a matching low mandatory label so the child keeps its scratch space

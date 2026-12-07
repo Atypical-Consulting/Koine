@@ -136,8 +136,9 @@ the rest of its content stay as they are — including its trust model, which st
   24.04's AppArmor policy blocks them by default, which is why this repo's own `ubuntu-latest` CI runner
   probes as unable and degrades to a note. So in practice a large share of Linux hosts get the resource
   ceilings and nothing else. The probe is what keeps that honest rather than fatal. **The amendment below
-  records three mechanisms measured to work on exactly those hosts**; the note now names the AppArmor
-  restriction as the likely reason rather than describing the symptom generically.
+  records three mechanisms measured to work on exactly those hosts**, and the issue #1787 amendment
+  implements two of them — so those hosts now deny the network too, and the note is left to hosts where
+  no namespace can be created and the kernel predates Landlock's network rules.
 - **Exit codes are not a portable diagnosis.** `ulimit -t` sets the soft *and* hard `RLIMIT_CPU`, so a
   child that blows the ceiling may be observed as signalled (`SIGXCPU`, 152) or killed outright
   (`SIGKILL`, 137) depending on the shell and kernel — macOS reports the former, Linux the latter. Both
@@ -163,7 +164,7 @@ the rest of its content stay as they are — including its trust model, which st
 - **A degraded platform adds a note to every run.** Before the amendments below, every Linux result
   carried the filesystem-confinement note and every Windows result an all-or-nothing
   filesystem-and-network one; today every Windows result carries the NETWORK note alone (third
-  amendment), and a Linux host that cannot create an unprivileged network namespace carries the same. That is
+  amendment), and a Linux host with no working network mechanism (issue #1787 amendment) carries the same. That is
   deliberate: the
   alternative is a sandbox that looks stronger than it is. It does mean a caller comparing the sandbox's
   tree against another engine's must subtract `ScenarioChildRun.SandboxNotes` — which is why that list is
@@ -213,7 +214,8 @@ implementing PR, rather than reasoned about:
   would let one mechanism serve both halves on kernels ≥ 6.7; seccomp-bpf works everywhere. Recording the
   answer was this issue's deliverable; **choosing and implementing one is deliberately left to a follow-up**,
   because dropping the uid map leaves the child mapped to `nobody` inside the namespace and whether it can
-  still write its own run directory has to be proven, not assumed.
+  still write its own run directory has to be proven, not assumed. (Issue #1787 did both — see its
+  amendment below.)
 - **`bubblewrap` is rejected as a fallback, on evidence.** It is absent from `ubuntu-latest` and, once
   installed, fails there for the same reason `unshare --map-root-user` does. It covers no host Landlock
   does not, so a second mechanism would be maintenance for nothing.
@@ -380,3 +382,50 @@ processes (`System.Diagnostics`), reflection (`System.Reflection`, `Type.GetType
 This is a layer **alongside** the OS confinement, never a substitute: `Type.GetType("System.IO.File")` binds
 only to `System.Type` and a string, so reflection by name still defeats any source-level check. A green
 analysis does not make the sandbox unnecessary.
+
+## Amendment — Linux denies the network on AppArmor-restricted hosts (issue #1787)
+
+*Added 2026-12-07. The **decision** is unchanged — still the platform's native mechanism, still applied by
+becoming the confining launcher, still probed, still degrading to a note. What changes is the issue #1781
+amendment's open question: which of the three measured network mechanisms ships.*
+
+**The precondition, proven rather than assumed.** Without `--map-root-user` the child's uid is unmapped
+inside the namespace and reads as `nobody`, while its run directory is owned by the outer uid. The child
+keeps its scratch space anyway: the kernel checks permissions against the process's real uid, which an
+unmapped namespace does not change. `A_namespace_without_a_uid_map_keeps_the_run_directory_writable` pins
+that against the kernel on every Linux run, with an unwrapped control. Measured on a Linux 7.2 kernel
+(OrbStack); `ubuntu-latest` CI runs the same test on every PR.
+
+**The choice: a preference order, not one mechanism.** `ScenarioSandbox.ChooseLinuxNetworkDenial` takes the
+first that works, probed once per host process:
+
+| # | Mechanism | Covers | Reached when |
+|---|---|---|---|
+| 1 | `unshare --user --map-root-user --net` | every protocol | the host allows the uid map (what already shipped) |
+| 2 | `unshare --user --net` | every protocol | the uid map is refused: Ubuntu 23.10+'s `apparmor_restrict_unprivileged_userns`, this repo's own CI runner |
+| 3 | Landlock network rules, `BIND_TCP` + `CONNECT_TCP` handled and never granted (ABI v4, Linux 6.7+) | TCP only | no namespace can be created at all: `unshare` missing, user namespaces disabled, or a container whose seccomp profile refuses `unshare(2)` |
+| — | none | — | the run gets the network note, as before |
+
+- **Namespaces come before Landlock** even though Landlock spawns nothing. A namespace with no interfaces
+  denies every protocol; ABI v4 governs TCP bind and connect only, so UDP and Unix sockets stay open under
+  it. Putting Landlock first would make hosts that already had full denial weaker.
+- **Landlock rides in the launcher that is already there.** One `koine sandbox-landlock` call with
+  `--deny-network` (and `--run` when writes are confined too) installs both halves as one ruleset. The
+  ruleset attribute goes out at sixteen bytes only when the network half is asked for, because a pre-v4
+  kernel refuses the longer struct outright; a filesystem-only ruleset still goes out at eight bytes, as it
+  always has. `DenyNetwork: false` never adds the option.
+- **seccomp-bpf (the third measured mechanism) is not implemented.** The issue kept it for the case where
+  both other options fail; they don't, and a BPF program would add interop that has to leave the child's own
+  stdio alone. That stays open for a future amendment if a host turns up where neither works.
+- **The probe budget moved, and says so.** The fallback namespace is a second `unshare` probe, run only when
+  the first is refused, so `MaxProbesPerPlan` is now 3 and `MaxProbeCost` grew from 4 s to 6 s. Hosts where
+  the first namespace works pay what they paid before. The Landlock answer is a kernel query that spawns
+  nothing.
+- **What was run where.** `ubuntu-latest` refuses the uid map, so `build-and-test` should pick mechanism 2
+  (the issue #1781 survey measured that exact command denying TCP there), and
+  `A_confined_child_cannot_open_a_network_connection` should run there instead of skipping. That half is
+  confirmed by CI alone. Mechanisms 1 and 3
+  were run end to end in Linux containers: one with seccomp unconfined, and one with Docker's default
+  seccomp, which refuses `unshare` and so falls through to Landlock. Mechanism 2 was also run end to end by
+  forcing it locally. `The_Landlock_launcher_denies_TCP_through_its_network_rules` covers the launcher on
+  any kernel at ABI v4 or later. The choice itself is unit-tested on every OS with injected probes.
