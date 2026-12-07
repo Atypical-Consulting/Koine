@@ -90,6 +90,59 @@ public class KotlinInfrastructureConformanceTests
         output.ShouldContain("GONE true");
     }
 
+    /// <summary>
+    /// The composition root shares its repositories with its unit of work, and its pipeline validates, runs the
+    /// handler, then commits (flushing the outbox the dispatcher drains); a rejected or throwing request commits nothing.
+    /// </summary>
+    [Fact]
+    public void Emitted_kotlin_composition_root_runs_requests_through_the_pipeline_behaviors()
+    {
+        string output = RunDriver(KotlinInfrastructureTests.Emitter(), """
+            import koine.generated.sales.*
+            import koine.generated.sales.infrastructure.*
+            import koine.runtime.ValidationException
+            import koine.runtime.pipeline
+            import kotlin.coroutines.Continuation
+            import kotlin.coroutines.EmptyCoroutineContext
+            import kotlin.coroutines.startCoroutine
+
+            fun <T> await(block: suspend () -> T): T {
+                var outcome: Result<T>? = null
+                block.startCoroutine(Continuation(EmptyCoroutineContext) { outcome = it })
+                return outcome!!.getOrThrow()
+            }
+
+            fun main() {
+                val delivered = mutableListOf<String>()
+                val infra = SalesInfrastructure({ message -> delivered += message.type })
+                val order = Order.open(CustomerId(java.util.UUID.randomUUID()))
+                infra.orders.add(order)
+                println("SHARED ${infra.unitOfWork.orders === infra.orders}")
+
+                val exists: (OrderId) -> List<String> = { id -> if (infra.orders.getById(id) == null) listOf("no such order") else emptyList() }
+                val ship = pipeline(infra.behaviors<OrderId, String>(exists)) { id ->
+                    infra.orders.getById(id)!!.ship()
+                    infra.unitOfWork.enqueue(OrderShipped(id))
+                    "shipped"
+                }
+                println("RUN ${await { ship(order.id) }} ${infra.outbox.unprocessed().size}")
+                try { await { ship(OrderId.generate()) } } catch (e: ValidationException) { println("INVALID ${e.errors} ${infra.outbox.unprocessed().size}") }
+                try { await { ship(order.id) } } catch (e: koine.runtime.DomainException) { println("THROWN ${infra.outbox.unprocessed().size}") }
+                println("DISPATCH ${infra.dispatcher.dispatchPending()} $delivered")
+
+                val stock = koine.generated.stock.infrastructure.StockInfrastructure()
+                println("STOCK ${stock.unitOfWork.items === stock.items} ${await { pipeline(stock.behaviors<Int, Int>()) { it + 1 }(41) }}")
+            }
+            """);
+
+        output.ShouldContain("SHARED true");
+        output.ShouldContain("RUN shipped 1");
+        output.ShouldContain("INVALID [no such order] 1");
+        output.ShouldContain("THROWN 1");
+        output.ShouldContain("DISPATCH 1 [OrderShipped]");
+        output.ShouldContain("STOCK true 42");
+    }
+
     /// <summary>The layer compiles beside the application layer and under the layer-first layout with its arch test.</summary>
     [Fact]
     public void Emitted_kotlin_infrastructure_compiles_with_the_application_layer_under_the_layer_first_layout()

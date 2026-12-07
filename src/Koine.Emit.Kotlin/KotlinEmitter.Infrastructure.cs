@@ -12,7 +12,9 @@ namespace Koine.Compiler;
 /// under the layer-first layout): an <c>InMemory&lt;Root&gt;Repository</c> per aggregate root over an injectable
 /// <c>koine.runtime.AggregateStore</c> (finders realized as in-memory queries), and an <c>InMemoryUnitOfWork</c>
 /// implementing the domain's <c>UnitOfWork</c>. The transactional outbox (<c>KotlinEmitter.Infrastructure.Outbox.cs</c>)
-/// is added for a publishing context. Off by default, so the domain output stays byte-identical.
+/// is added for a publishing context, and a <c>TransactionBehavior</c> plus a <c>&lt;Context&gt;Infrastructure</c>
+/// composition root (<c>KotlinEmitter.Infrastructure.Behaviors.cs</c>) for every one. Off by default, so the domain
+/// output stays byte-identical.
 /// </summary>
 public sealed partial class KotlinEmitter
 {
@@ -117,11 +119,17 @@ public sealed partial class KotlinEmitter
             var unitOfWork = ClaimStem(taken, "InMemoryUnitOfWork", "");
             layerFiles.Add((unitOfWork, WriteInMemoryUnitOfWork(ctx.Name, unitOfWork, repositories, publishes)));
 
+            string? dispatcher = null;
             if (publishes)
             {
-                var dispatcher = ClaimStem(taken, "IntegrationEventDispatcher", "");
+                dispatcher = ClaimStem(taken, "IntegrationEventDispatcher", "");
                 layerFiles.Add((dispatcher, WriteIntegrationEventDispatcher(ctx.Name, dispatcher)));
             }
+
+            var transaction = ClaimStem(taken, "TransactionBehavior", "");
+            layerFiles.Add((transaction, WriteTransactionBehavior(ctx.Name, transaction)));
+            var compositionRoot = ClaimStem(taken, KotlinNaming.ToTypeName(ctx.Name) + "Infrastructure", "");
+            layerFiles.Add((compositionRoot, WriteCompositionRoot(ctx.Name, compositionRoot, unitOfWork, dispatcher, transaction, repositories)));
 
             foreach (var (name, body) in layerFiles)
             {
@@ -138,6 +146,14 @@ public sealed partial class KotlinEmitter
         if (anyPublishes)
         {
             files.Add(new EmittedFile(OutboxRuntimeFileName, OutboxRuntimeSource));
+        }
+
+        files.Add(new EmittedFile(PipelineRuntimeFileName, PipelineRuntimeSource));
+
+        // ValidationBehavior throws the application runtime's ValidationException: ship it unless that layer already did.
+        if (!files.Any(f => f.RelativePath == ApplicationRuntimeFileName))
+        {
+            files.Add(new EmittedFile(ApplicationRuntimeFileName, ApplicationRuntimeSource));
         }
     }
 

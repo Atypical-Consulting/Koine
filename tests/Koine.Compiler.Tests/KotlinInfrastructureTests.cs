@@ -68,7 +68,8 @@ public class KotlinInfrastructureTests
 
     private static bool IsInfrastructureFile(EmittedFile f) =>
         f.RelativePath.Contains("/infrastructure/", StringComparison.Ordinal)
-        || f.RelativePath is "koine/runtime/Infrastructure.kt" or "koine/runtime/Outbox.kt" or "koine/runtime/Pipeline.kt";
+        || f.RelativePath is "koine/runtime/Infrastructure.kt" or "koine/runtime/Outbox.kt" or "koine/runtime/Pipeline.kt"
+            or "koine/runtime/Application.kt";
 
     private static IReadOnlyList<EmittedFile> Compile(string source, IEmitter emitter)
     {
@@ -81,7 +82,7 @@ public class KotlinInfrastructureTests
         files.Single(f => f.RelativePath == path).Contents;
 
     [Fact]
-    public Task Kotlin_infrastructure_layer_emits_repositories_unit_of_work_and_outbox()
+    public Task Kotlin_infrastructure_layer_emits_repositories_unit_of_work_outbox_behaviors_and_composition_root()
     {
         var files = Compile(Fixture, Emitter());
 
@@ -102,6 +103,19 @@ public class KotlinInfrastructureTests
         files.ShouldNotContain(f => f.RelativePath == "koine/generated/stock/infrastructure/IntegrationEventDispatcher.kt");
         File(files, "koine/generated/stock/infrastructure/InMemoryItemRepository.kt")
             .ShouldContain("throw koine.runtime.ConcurrencyConflictException(\"Item\", expected, actual)");
+
+        // The composition root wires the unit of work over its own repositories; only a publishing one takes a handler.
+        var sales = File(files, "koine/generated/sales/infrastructure/SalesInfrastructure.kt");
+        sales.ShouldContain("    handler: koine.runtime.IntegrationEventHandler,\n");
+        sales.ShouldContain("val unitOfWork: UnitOfWork = InMemoryUnitOfWork(orders, outbox)");
+        sales.ShouldContain("val dispatcher: IntegrationEventDispatcher = IntegrationEventDispatcher(outbox, handler)");
+        var stock = File(files, "koine/generated/stock/infrastructure/StockInfrastructure.kt");
+        stock.ShouldNotContain("IntegrationEventHandler");
+        stock.ShouldContain("val unitOfWork: UnitOfWork = InMemoryUnitOfWork(items)");
+        File(files, "koine/generated/stock/infrastructure/TransactionBehavior.kt")
+            .ShouldContain("class TransactionBehavior<C, R>(private val unitOfWork: UnitOfWork) : koine.runtime.PipelineBehavior<C, R>");
+        File(files, "koine/runtime/Pipeline.kt").ShouldContain("fun interface PipelineBehavior<C, R>");
+        File(files, "koine/runtime/Application.kt").ShouldContain("class ValidationException");
 
         return Snapshot.Match(TestSupport.Render(files.Where(IsInfrastructureFile)), "Snapshots");
     }
