@@ -166,7 +166,6 @@ public class PythonSnapshotTests
         var result = new KoineCompiler().Compile(Fixture, new PythonEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 }

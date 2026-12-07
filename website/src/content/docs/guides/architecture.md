@@ -123,7 +123,7 @@ The editor experience is split into two reusable, LSP-free pieces so the same lo
 
 The compiler's correctness rests on two complementary kinds of test in `tests/Koine.Compiler.Tests/`:
 
-- **[Verify](https://github.com/VerifyTests/Verify) snapshots.** Each feature's fixtures emit C# that is snapshotted to a `.verified.cs` file. Any change to the emitted shape shows up as a reviewable diff, so emission is pinned exactly.
+- **Text snapshots.** Each feature's fixtures emit code that is snapshotted to a `.verified.txt` file (compared by the in-house `Snapshot.Match` helper). Any change to the emitted shape shows up as a reviewable diff, so emission is pinned exactly.
 - **A Roslyn compile meta-test.** This is the load-bearing one: it takes the emitted C# and **compiles it in-memory with Roslyn** (and, for several fixtures, executes it). A snapshot can look right and still not compile; this test guarantees every shipped example is real, working C#. It's why every full `.koi` snippet in this documentation is copy-paste valid.
 
 On top of these sit ordinary parsing and semantic unit tests that assert specific diagnostics (codes, messages, positions) for malformed models.
@@ -134,7 +134,7 @@ Because every stage before emission is target-agnostic, adding a backend is a **
 
 1. Write a new class implementing `IEmitter` — say `PythonEmitter` — with `TargetName => "python"` and an `Emit(KoineModel model)` that walks the same `Ast/` model and returns `EmittedFile`s.
 2. Register it in the CLI's `EmitterRegistry` (`src/Koine.Cli/Infrastructure/EmitterRegistry.cs`), next to `"csharp" => new CSharpEmitter()`.
-3. Add a toolchain compile meta-test for the new target (e.g. `mypy --strict` for Python, `tsc --noEmit` for TypeScript, `cargo check` for Rust) plus Verify snapshots.
+3. Add a toolchain compile meta-test for the new target (e.g. `mypy --strict` for Python, `tsc --noEmit` for TypeScript, `cargo check` for Rust) plus text snapshots.
 
 That's the entire surface area. You don't touch the grammar, the model builder, the `Ast/` model, or `SemanticValidator` — they already produce a portable model. The design decisions above (where to put a runtime type, how to escape a reserved word, which operators to synthesize) are re-answered inside the new emitter for its target language; the semantic facts they're answered *from* (`MemberAnalysis`, `BuiltinOps`, `TypeResolver`) are shared.
 

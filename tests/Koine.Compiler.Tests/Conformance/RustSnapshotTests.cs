@@ -53,7 +53,7 @@ public class RustSnapshotTests
         billing.ShouldContain("return Err(DomainError::InvariantViolation { type_name: \"Money\"");
         billing.ShouldContain("regex_is_match");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public class RustSnapshotTests
         var result = new KoineCompiler().Compile(ExpressionFixture, new RustEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public class RustSnapshotTests
         shop.ShouldContain("pub fn new(id: AccountId, balance: i64, status: Option<Status>) -> Result<Self, DomainError>");
         shop.ShouldContain("let status = status.unwrap_or_else(|| Status::Active);");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -214,7 +214,7 @@ public class RustSnapshotTests
         sales.ShouldContain("Currency::Eur => \"€\"");
         sales.ShouldContain("_ => None,");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -592,7 +592,7 @@ public class RustSnapshotTests
         billing.ShouldContain("impl std::ops::Mul<i64> for Money");   // demand-driven scalar op
         billing.ShouldContain("pub struct ProductId(String);");        // unowned id materialized
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -679,7 +679,7 @@ public class RustSnapshotTests
         catalog.ShouldContain("pub struct Sku");
         catalog.ShouldContain("pub enum Grade");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -759,7 +759,7 @@ public class RustSnapshotTests
         sales.ShouldContain("pub fn bump(&mut self, by: i64) -> Result<i64, DomainError>");
         sales.ShouldContain("Ok(self.total)");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -812,7 +812,7 @@ public class RustSnapshotTests
         // `id`/param refs resolve; the event's `new` is wrapped in the context DomainEvent enum.
         sales.ShouldContain("self.events.push(DomainEvent::OrderPlaced(OrderPlaced::new(self.id.clone(), self.status)));");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -870,7 +870,7 @@ public class RustSnapshotTests
         // on the field indentation so this doesn't false-match the renamed `domain_events` field.
         reservations.ShouldNotContain("\n    events: Vec<DomainEvent>");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -997,7 +997,7 @@ public class RustSnapshotTests
         var cargo = result.Files.Single(f => f.RelativePath == "Cargo.toml").Contents;
         cargo.ShouldContain("uuid = { version = \"1\", features = [\"v4\"] }");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -1085,7 +1085,7 @@ public class RustSnapshotTests
         reservations.ShouldContain("OrderOpened::new(id.clone(), domain_events))");
         reservations.ShouldContain("let mut instance = Self::new(id, None, domain_events)?;");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -1133,7 +1133,7 @@ public class RustSnapshotTests
         shop.ShouldContain("pub fn switch(");
         shop.ShouldContain("OrderStatus::Cancelled => cancelled(),");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -1197,7 +1197,7 @@ public class RustSnapshotTests
         sales.ShouldContain("pub status: OrderStatus,");
         sales.ShouldContain("pub fn new(status: OrderStatus) -> Self");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]

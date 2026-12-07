@@ -723,7 +723,7 @@ public class ModelRoundTripTests
         var src = File.ReadAllText(TestSupport.RepoPath("templates/starters/ordering/ordering.koi"));
         ModelNode root = ModelRoundTripService.ModelToJson(Compile(src));
         var json = JsonSerializer.Serialize(root, SnapshotJson);
-        return Verify(json).UseDirectory("Snapshots");
+        return Snapshot.Match(json, "Snapshots");
     }
 
     // ---- Task 2: EmitKoine (structured edit → validated canonical .koi) ----

@@ -289,6 +289,7 @@ public class PhpServicesTests
         var domainSvc = FileContent(files, "src/Loans/Services/FinePolicy.php");
         var appSvc = FileContent(files, "src/Loans/Services/LoanService.php");
 
-        return Verify(new { DomainService = domainSvc, ApplicationService = appSvc });
+        // Same layout the old Verify object snapshot used: one `Name:` header per file, content verbatim.
+        return Snapshot.Match($"{{\n  DomainService:\n{domainSvc},\n  ApplicationService:\n{appSvc}\n}}");
     }
 }
