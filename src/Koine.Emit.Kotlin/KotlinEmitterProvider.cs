@@ -25,7 +25,9 @@ public sealed class KotlinEmitterProvider : IEmitterProvider
     private static KotlinEmitterOptions ToKotlinOptions(EmitterOptions options)
     {
         var timeout = options.RegexMatchTimeoutMs ?? KotlinEmitterOptions.DefaultRegexMatchTimeoutMs;
-        if (options.NamespaceMap.Count == 0 && timeout == KotlinEmitterOptions.DefaultRegexMatchTimeoutMs)
+        var layerFirst = string.Equals(options.Layout, "layerFirst", StringComparison.OrdinalIgnoreCase);
+        if (options.NamespaceMap.Count == 0 && timeout == KotlinEmitterOptions.DefaultRegexMatchTimeoutMs
+            && !layerFirst && !options.EmitArchTest && !options.ReferenceOnly && !options.EmitSourceMaps)
         {
             return KotlinEmitterOptions.Empty;
         }
@@ -46,6 +48,7 @@ public sealed class KotlinEmitterProvider : IEmitterProvider
             }
         }
 
-        return new KotlinEmitterOptions(basePackage, packageMap, timeout);
+        return new KotlinEmitterOptions(
+            basePackage, packageMap, timeout, layerFirst, options.EmitArchTest, options.ReferenceOnly, options.EmitSourceMaps);
     }
 }

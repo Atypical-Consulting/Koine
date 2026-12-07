@@ -235,6 +235,72 @@ public class KotlinConformanceTests
     }
 
     /// <summary>
+    /// Layer-first layout (#2216): the domain types compile and run from their <c>domain</c> package, and the emitted
+    /// layer-boundary test is EXECUTED: clean on a domain-only tree, failing (naming the offender) once a domain
+    /// file references an outer layer.
+    /// </summary>
+    [Fact]
+    public void Emitted_kotlin_layer_first_arch_test_fails_when_a_domain_type_references_an_outer_layer()
+    {
+        IEmitter emitter = KotlinParityBatch3Tests.Emitter(KotlinParityBatch3Tests.LayerFirst);
+        string output = RunDriver(KotlinParityBatch2Tests.SpecFixture, """
+            import koine.archtest.LayerBoundaryTest
+            import koine.generated.domain.shop.*
+            import java.io.File
+
+            fun main() {
+                println("LARGE ${Order(5, 2000).isLarge()}")
+                val dir = kotlin.io.path.createTempDirectory("koine-arch").toFile()
+                File(dir, "Clean.kt").writeText("package koine.generated.domain.shop\n\nclass Clean\n")
+                println("CLEAN ${LayerBoundaryTest.violations(dir).size}")
+                File(dir, "Bad.kt").writeText(
+                    "package koine.generated.domain.shop\n\nimport koine.generated.application.shop.Handler\n\nclass Bad\n")
+                File(dir, "Outer.kt").writeText(
+                    "package koine.generated.application.shop\n\nimport koine.generated.application.shop.Handler\n")
+                val v = LayerBoundaryTest.violations(dir)
+                println("VIOLATIONS ${v.size} ${v.firstOrNull()}")
+                dir.deleteRecursively()
+            }
+            """, emitter);
+
+        output.ShouldContain("LARGE true");
+        output.ShouldContain("CLEAN 0");
+        output.ShouldContain("VIOLATIONS 1 Bad.kt (koine.generated.domain.shop) -> koine.generated.application");
+    }
+
+    /// <summary>
+    /// Reference-only emit (#2217): the stubbed tree still compiles with <c>kotlinc</c> and every stubbed body
+    /// throws <c>NotImplementedError</c> when executed; the invariant guards are omitted.
+    /// </summary>
+    [Fact]
+    public void Emitted_kotlin_reference_only_compiles_and_every_stub_throws()
+    {
+        IEmitter emitter = KotlinParityBatch3Tests.Emitter(KotlinParityBatch3Tests.RefOnlyMaps);
+        string output = RunDriver(KotlinParityBatch2Tests.SpecFixture, """
+            import koine.generated.shop.*
+
+            fun main() {
+                val o = Order(1, 1) // the invariant guard is omitted from a reference-only contract
+                try { o.isLarge() } catch (e: NotImplementedError) { println("STUB ${e.message}") }
+            }
+            """, emitter);
+
+        output.ShouldContain("STUB An operation is not implemented: reference-only");
+    }
+
+    /// <summary>Reference-only output stays compilable for the whole billing template (skipped without a toolchain).</summary>
+    [Fact]
+    public void Kotlin_reference_only_billing_template_compiles()
+    {
+        var result = new KoineCompiler().Compile(
+            TestSupport.BillingFixture, KotlinParityBatch3Tests.Emitter(KotlinParityBatch3Tests.RefOnlyMaps));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+        var r = TestSupport.CompileKotlin(result.Files);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
+
+    /// <summary>
     /// The regex match timeout (#2196): a benign <c>matches</c> guard still accepts and rejects normally, and a
     /// catastrophic-backtracking pattern (a nested-quantifier pattern) is cut off at the configured budget with a contained
     /// <c>RegexTimeoutException</c> rather than hanging.
