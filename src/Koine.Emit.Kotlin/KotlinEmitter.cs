@@ -83,6 +83,12 @@ public sealed partial class KotlinEmitter : IEmitter
             files.Add(new EmittedFile(KotlinRuntime.QueryHandlerFileName, KotlinRuntime.QueryHandlerSource + "\n"));
         }
 
+        // Runtime markers, each emitted only when the model uses the construct (byte-identical otherwise).
+        if (model.Contexts.SelectMany(c => c.AllTypeDecls()).OfType<AggregateDecl>().Any(a => a.RootEntity() is not null))
+        {
+            files.Add(new EmittedFile(KotlinRuntime.AggregateRootFileName, KotlinRuntime.AggregateRootSource + "\n"));
+        }
+
         // The tactical core and the read side (read models, queries) are emitted one top-level type per file
         // by the split partials, dispatched from EmitType. The strategic constructs that live outside `Types`
         // (services, policies, subscriptions) follow per context, mirroring JavaEmitter.Emit's order.

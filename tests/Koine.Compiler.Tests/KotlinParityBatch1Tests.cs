@@ -28,4 +28,46 @@ public class KotlinParityBatch1Tests
         var rt = Src(Emit("context C { value V { r: Range<Int> } }"), "koine/runtime/Runtime.kt");
         rt.ShouldContain("if (start > end) throw DomainException(\"range start must not exceed end\")");
     }
+
+    /// <summary>One context exercising an aggregate root, factory, domain + integration events and a deprecated field.</summary>
+    internal const string Fixture = """
+        context Sales {
+          integration event OrderPlaced { orderId: OrderId }
+
+          publishes OrderPlaced
+
+          aggregate Ordering root Order {
+            event OrderOpened { orderId: OrderId }
+
+            entity Order identified by OrderId {
+              note: String
+              @deprecated("use note") legacyNote: String = ""
+
+              create open(note: String) {
+                emit OrderOpened(orderId: id)
+              }
+
+              command place {
+                publish OrderPlaced(orderId: id)
+              }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void Aggregate_root_implements_the_AggregateRoot_marker()
+    {
+        var files = Emit(Fixture);
+        Src(files, "koine/runtime/AggregateRoot.kt").ShouldContain("interface AggregateRoot<ID>");
+        var order = Src(files, "Order.kt");
+        order.ShouldContain(") : koine.runtime.AggregateRoot<OrderId> {");
+        order.ShouldContain("override val id: OrderId = id");
+    }
+
+    [Fact]
+    public void Aggregate_free_model_emits_no_AggregateRoot_marker()
+    {
+        Emit("context C { enum S { A B } }").ShouldNotContain(f => f.RelativePath.EndsWith("AggregateRoot.kt", StringComparison.Ordinal));
+    }
 }

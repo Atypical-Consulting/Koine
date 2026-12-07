@@ -24,7 +24,7 @@ namespace Koine.Compiler;
 public sealed partial class KotlinEmitter
 {
     /// <summary>Emits an entity as its class file plus its generated identity <c>value class</c> file (one top-level type per file).</summary>
-    private void EmitEntity(KotlinEmitContext emit, List<EmittedFile> files, string context, EntityDecl entity)
+    private void EmitEntity(KotlinEmitContext emit, List<EmittedFile> files, string context, EntityDecl entity, bool isAggregateRoot = false)
     {
         // #1848: an identity type the model ALSO declares explicitly (`value OrderId { … }`) is
         // already emitted via the ValueObjectDecl case elsewhere — synthesizing a second one here
@@ -34,11 +34,11 @@ public sealed partial class KotlinEmitter
             files.Add(EmitId(emit, context, entity));
         }
 
-        files.Add(EmitEntityClass(emit, context, entity));
+        files.Add(EmitEntityClass(emit, context, entity, isAggregateRoot));
     }
 
     /// <summary>Builds the entity class file: identity + members, invariant guard, accessors, behaviors/factories, and identity equality.</summary>
-    private EmittedFile EmitEntityClass(KotlinEmitContext emit, string context, EntityDecl entity)
+    private EmittedFile EmitEntityClass(KotlinEmitContext emit, string context, EntityDecl entity, bool isAggregateRoot)
     {
         var name = KotlinNaming.ToTypeName(entity.Name);
         var idType = KotlinNaming.ToTypeName(entity.IdentityName);
@@ -80,11 +80,11 @@ public sealed partial class KotlinEmitter
             sb.Append(Indent).Append(KotlinNaming.ToMemberName(m.Name)).Append(": ").Append(typeMapper.Map(m.Type)).Append(",\n");
         }
 
-        sb.Append(") {\n");
+        sb.Append(')').Append(isAggregateRoot ? " : koine.runtime.AggregateRoot<" + idType + ">" : string.Empty).Append(" {\n");
 
         // Properties: identity, then each stored member (a `val`, or a `var … private set` when a behavior
         // mutates it), then the recorded-events collector.
-        sb.Append(Indent).Append("val id: ").Append(idType).Append(" = id\n");
+        sb.Append(Indent).Append(isAggregateRoot ? "override val id: " : "val id: ").Append(idType).Append(" = id\n");
         foreach (Member m in required)
         {
             WriteStoredProperty(sb, m, typeMapper, KotlinNaming.ToMemberName(m.Name), mutated.Contains(m.Name));
