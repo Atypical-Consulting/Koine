@@ -31,7 +31,7 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
 | **TypeScript** | 39 | 0 | 0 | 6 | 0 | 87% |
 | **Python** | 39 | 0 | 0 | 6 | 0 | 87% |
-| **PHP** | 26 | 10 | 0 | 9 | 0 | 58% |
+| **PHP** | 28 | 9 | 0 | 8 | 0 | 62% |
 | **Rust** | 17 | 12 | 0 | 16 | 0 | 38% |
 | **Java** | 27 | 11 | 0 | 7 | 0 | 60% |
 | **Kotlin** | 13 | 14 | 8 | 10 | 0 | 29% |
@@ -53,10 +53,10 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T09](#ev-t09) | Entities (identity equality) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T10](#ev-t10) | Identity strategies (Guid / natural / sequence / declared) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T11](#ev-t11) | Aggregates (root marker, nested types) | ✅ | ✅ | ✅ | 🟡 [#2128](https://github.com/Atypical-Consulting/Koine/issues/2128) | 🟡 [#2150](https://github.com/Atypical-Consulting/Koine/issues/2150) | 🟡 [#2179](https://github.com/Atypical-Consulting/Koine/issues/2179) | 🟡 [#2199](https://github.com/Atypical-Consulting/Koine/issues/2199) |
-| [T12](#ev-t12) | Optimistic concurrency (`versioned`) | ✅ | ❌ [#2102](https://github.com/Atypical-Consulting/Koine/issues/2102) | ✅ | 🟡 [#2129](https://github.com/Atypical-Consulting/Koine/issues/2129) | ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151) | ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180) | ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200) |
+| [T12](#ev-t12) | Optimistic concurrency (`versioned`) | ✅ | ❌ [#2102](https://github.com/Atypical-Consulting/Koine/issues/2102) | ✅ | ✅ | ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151) | ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180) | ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200) |
 | [T13](#ev-t13) | Commands (`requires`, `->`, `result`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T14](#ev-t14) | Domain events + `emit` | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2181](https://github.com/Atypical-Consulting/Koine/issues/2181) | 🟡 [#2201](https://github.com/Atypical-Consulting/Koine/issues/2201) |
-| [T15](#ev-t15) | State machines (transition guards) | ✅ | ❌ [#2103](https://github.com/Atypical-Consulting/Koine/issues/2103) | ✅ | ❌ [#2130](https://github.com/Atypical-Consulting/Koine/issues/2130) | ❌ [#2152](https://github.com/Atypical-Consulting/Koine/issues/2152) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
+| [T15](#ev-t15) | State machines (transition guards) | ✅ | ❌ [#2103](https://github.com/Atypical-Consulting/Koine/issues/2103) | ✅ | ✅ | ❌ [#2152](https://github.com/Atypical-Consulting/Koine/issues/2152) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [T16](#ev-t16) | Factories (factory-only construction) | ✅ | ✅ | ✅ | 🟡 [#2131](https://github.com/Atypical-Consulting/Koine/issues/2131) | 🟡 [#2153](https://github.com/Atypical-Consulting/Koine/issues/2153) | 🟡 [#2182](https://github.com/Atypical-Consulting/Koine/issues/2182) | 🟡 [#2202](https://github.com/Atypical-Consulting/Koine/issues/2202) |
 | [T17](#ev-t17) | Specifications | ✅ | ✅ | ❌ [#2113](https://github.com/Atypical-Consulting/Koine/issues/2113) | 🟡 [#2132](https://github.com/Atypical-Consulting/Koine/issues/2132) | ❌ [#2154](https://github.com/Atypical-Consulting/Koine/issues/2154) | ❌ [#2183](https://github.com/Atypical-Consulting/Koine/issues/2183) | ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203) |
 | [T18](#ev-t18) | Domain services (pure + seam) | ✅ | ✅ | ✅ | ✅ | ❌ [#2155](https://github.com/Atypical-Consulting/Koine/issues/2155) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
@@ -251,7 +251,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **C#**: `CSharpEmitter.Entities.cs :: EmitEntity (isVersioned); CSharpEmitter.Runtime.cs :: EmitConcurrencyConflictException`; proven by `R11IdentityRepositoryTests.Versioned_aggregate_and_its_repository_compile`.
 - **TypeScript** ❌ [#2102](https://github.com/Atypical-Consulting/Koine/issues/2102): `IsVersioned` never read in src/Koine.Emit.TypeScript: silently dropped.
 - **Python** ✅: `version` + `ConcurrencyConflictError`; Versioned_aggregate_and_repository_typecheck_under_strict.
-- **PHP** 🟡 [#2129](https://github.com/Atypical-Consulting/Koine/issues/2129): only a repository docblock; `ConcurrencyConflictException` exists in PhpRuntime but nothing uses it, no `version` on the root.
+- **PHP** ✅: `PhpEmitter.Entities.cs :: WriteAssertVersion`; a versioned root carries `version` and `assertVersion()` (throws `ConcurrencyConflictException`); `PhpParityBatch2Tests.Versioned_root_carries_a_version_and_a_concurrency_check`.
 - **Rust** ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151): `IsVersioned` never read: silently dropped.
 - **Java** ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180): `IsVersioned` never read: silently dropped (pizzeria and library use `versioned`).
 - **Kotlin** ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200): `IsVersioned` never read: silently dropped.
@@ -287,7 +287,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **C#**: `CSharpEmitter.cs :: BuildStateMachineConditions, WriteStateMachineGuard`; proven by `R7StateMachineTests.Illegal_transition_throws`.
 - **TypeScript** ❌ [#2103](https://github.com/Atypical-Consulting/Koine/issues/2103): no `States` handling: a `->` transition assigns with no legal-source guard.
 - **Python** ✅: BuildStateMachineConditions / WriteStateMachineGuard (C# port).
-- **PHP** ❌ [#2130](https://github.com/Atypical-Consulting/Koine/issues/2130): no `States` handling: illegal transitions silently allowed.
+- **PHP** ✅: `PhpEmitter.Behaviors.cs :: BuildStateMachineConditions, WriteStateMachineGuard` (C# port); `PhpParityBatch2Tests.State_machine_rejects_illegal_transitions_and_honours_guards_at_runtime`.
 - **Rust** ❌ [#2152](https://github.com/Atypical-Consulting/Koine/issues/2152): `EntityDecl.States` never read: illegal transitions silently allowed.
 - **Java** ✅: JavaEmitter.Behaviors.cs WriteTransitionGuard; Java_state_machine_fixture snapshot.
 - **Kotlin** 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065): dropped on main; WriteTransitionGuard in PR #2065.
