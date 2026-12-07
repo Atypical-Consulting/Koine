@@ -67,6 +67,13 @@
   border-color: var(--koi-error);
   color: var(--koi-error);
 }
+/* An ACP agent's streamed reasoning (#2123): muted and italic, so it never reads as the reply. */
+.koi-msg-thought {
+  align-self: flex-start;
+  border: 1px dashed var(--koi-line);
+  color: var(--koi-muted);
+  font-style: italic;
+}
 .koi-assistant-stopped {
   margin-top: var(--koi-space-1-5);
   color: var(--koi-muted);
