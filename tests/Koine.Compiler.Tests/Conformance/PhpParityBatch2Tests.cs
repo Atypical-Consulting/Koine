@@ -115,6 +115,7 @@ public class PhpParityBatch2Tests
         var files = Emit(Machine);
         var order = files.Single(f => f.RelativePath.EndsWith("Entities/Order.php", StringComparison.Ordinal)).Contents;
         order.ShouldContain("illegal transition of status to Placed");
+        order.ShouldContain("!\\in_array($this->status, [Status::DRAFT, Status::PLACED], true)");
 
         TypeChecks(files);
         Runs(files, """

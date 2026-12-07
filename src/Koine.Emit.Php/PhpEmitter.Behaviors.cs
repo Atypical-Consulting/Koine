@@ -575,7 +575,7 @@ public sealed partial class PhpEmitter
     /// <c>if (&lt;negated condition&gt;) { throw new ...; }</c>.
     /// </summary>
     /// <summary>One legal source state of a state-machine transition: its test and the negation of it.</summary>
-    private readonly record struct StateSource(string Positive, string Negated);
+    private readonly record struct StateSource(string Positive, string Negated, string? Prop = null, string? Case = null);
 
     /// <summary>
     /// The reachability conditions for a state-machine-governed transition with a literal target: one
@@ -612,7 +612,9 @@ public sealed partial class PhpEmitter
             if (r.Guard is null)
             {
                 return new StateSource(
-                    translator.Translate(srcEq, mode, enumType), translator.TranslateNegated(srcEq, mode, enumType));
+                    translator.Translate(srcEq, mode, enumType), translator.TranslateNegated(srcEq, mode, enumType),
+                    translator.Translate(new IdentifierExpr(tr.Field), mode),
+                    translator.Translate(new IdentifierExpr(r.From), mode, enumType));
             }
 
             var positive = translator.Translate(new BinaryExpr(BinaryOp.And, srcEq, r.Guard), mode, enumType);
@@ -634,7 +636,16 @@ public sealed partial class PhpEmitter
     private static void WriteStateMachineGuard(
         StringBuilder sb, string className, IReadOnlyList<StateSource> conditions, string field, string targetState)
     {
-        sb.Append(Indent).Append(Indent).Append("if (").Append(string.Join(" && ", conditions.Select(c => c.Negated))).Append(") {\n");
+        var test = string.Join(" && ", conditions.Select(c => c.Negated));
+
+        // Several bare sources collapse to one `!in_array(...)`: a chain of `!==` after the command's
+        // own `requires` narrowing reads to phpstan as an always-false `&&` (the Python #2126 twin).
+        if (conditions.Count > 1 && conditions.All(c => c.Prop is not null && c.Prop == conditions[0].Prop))
+        {
+            test = $"!\\in_array({conditions[0].Prop}, [{string.Join(", ", conditions.Select(c => c.Case))}], true)";
+        }
+
+        sb.Append(Indent).Append(Indent).Append("if (").Append(test).Append(") {\n");
         sb.Append(Indent).Append(Indent).Append(Indent)
           .Append("throw new \\Koine\\Runtime\\DomainInvariantViolationException(\"").Append(className).Append("\", ")
           .Append(RuleLiteral($"illegal transition of {field} to {targetState}")).Append(");\n");
