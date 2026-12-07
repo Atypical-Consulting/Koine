@@ -1200,7 +1200,7 @@ public static class TestSupport
 
             // Reuse one shared target dir across runs so the (potentially many) dependency builds
             // compile once, not per test — a big speed-up that keeps the harness deterministic.
-            string targetDir = Path.Combine(Path.GetTempPath(), "koine-cargo-target");
+            string targetDir = CargoTargetDir.Value;
             var env = new Dictionary<string, string> { ["CARGO_TARGET_DIR"] = targetDir };
 
             var args = new List<string>(cargo.Arguments) { subcommand, "--quiet" };
@@ -1237,9 +1237,56 @@ public static class TestSupport
         }
         finally
         {
+            // The package name is unique per run, so its artifacts are never reused: drop them so the
+            // shared target dir stays bounded (#2261). Best-effort.
+            try
+            {
+                if (UniquePackageName(root) is { } pkg)
+                {
+                    RunProcess(cargo.FileName,
+                        new List<string>(cargo.Arguments) { "clean", "--quiet", "-p", pkg },
+                        root, new Dictionary<string, string> { ["CARGO_TARGET_DIR"] = CargoTargetDir.Value });
+                }
+            }
+            catch { /* best-effort */ }
             try { Directory.Delete(root, recursive: true); } catch { /* best-effort cleanup */ }
         }
     }
+
+    private static string? UniquePackageName(string root)
+    {
+        string manifest = Path.Combine(root, "Cargo.toml");
+        if (!File.Exists(manifest))
+        {
+            return null;
+        }
+
+        Match m = Regex.Match(File.ReadAllText(manifest), "(?m)^name\\s*=\\s*\"([^\"]+)\"\\s*$");
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
+    private const long CargoTargetMaxBytes = 5L * 1024 * 1024 * 1024;
+
+    /// <summary>
+    /// Shared cargo target dir: <c>KOINE_CARGO_TARGET_DIR</c> or <c>$TMPDIR/koine-cargo-target</c>. Wiped
+    /// once per test process if it already exceeds 5 GiB (it once grew to 79 GiB and filled the disk, #2261).
+    /// </summary>
+    private static readonly Lazy<string> CargoTargetDir = new(() =>
+    {
+        string dir = Environment.GetEnvironmentVariable("KOINE_CARGO_TARGET_DIR") is { Length: > 0 } o
+            ? o
+            : Path.Combine(Path.GetTempPath(), "koine-cargo-target");
+        try
+        {
+            if (Directory.Exists(dir)
+                && new DirectoryInfo(dir).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length) > CargoTargetMaxBytes)
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+        catch { /* best-effort */ }
+        return dir;
+    });
 
     /// <summary>A minimal dependency-free <c>Cargo.toml</c> for a hand-authored Rust fixture.</summary>
     private const string MinimalCargoToml =
