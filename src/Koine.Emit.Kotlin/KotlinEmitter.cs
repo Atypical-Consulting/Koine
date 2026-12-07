@@ -89,6 +89,11 @@ public sealed partial class KotlinEmitter : IEmitter
             files.Add(new EmittedFile(KotlinRuntime.AggregateRootFileName, KotlinRuntime.AggregateRootSource + "\n"));
         }
 
+        if (model.Contexts.SelectMany(c => c.AllTypeDecls()).OfType<IntegrationEventDecl>().Any())
+        {
+            files.Add(new EmittedFile(KotlinRuntime.IntegrationEventFileName, KotlinRuntime.IntegrationEventSource + "\n"));
+        }
+
         // The tactical core and the read side (read models, queries) are emitted one top-level type per file
         // by the split partials, dispatched from EmitType. The strategic constructs that live outside `Types`
         // (services, policies, subscriptions) follow per context, mirroring JavaEmitter.Emit's order.
@@ -157,7 +162,7 @@ public sealed partial class KotlinEmitter : IEmitter
                 files.Add(EmitEvent(emit, context, ev.Name, ev.Members));
                 break;
             case IntegrationEventDecl iev:
-                files.Add(EmitEvent(emit, context, iev.Name, iev.Members));
+                files.Add(EmitEvent(emit, context, iev.Name, iev.Members, "koine.runtime.IntegrationEvent"));
                 break;
             case ReadModelDecl rm:
                 files.Add(EmitReadModel(emit, context, rm));

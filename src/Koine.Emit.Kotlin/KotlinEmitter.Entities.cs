@@ -108,12 +108,11 @@ public sealed partial class KotlinEmitter
 
         // The published-integration-events collector (R19): a SEPARATE list from the domain events
         // above — the two have distinct delivery (in-process dispatch vs. the transactional outbox).
-        // The element type stays the per-context `DomainEvent` sealed interface, which this emitter
-        // already has every integration-event data class implement (see EmitDomainEventInterface).
+        // Typed on the `koine.runtime.IntegrationEvent` marker every integration event implements (#2206).
         if (hasPublishes)
         {
             sb.Append(Indent).Append("private val ").Append(integrationEventsField)
-              .Append(": MutableList<DomainEvent> = mutableListOf()\n");
+              .Append(": MutableList<koine.runtime.IntegrationEvent> = mutableListOf()\n");
         }
 
         // Validating init block + the shared invariant check.
@@ -148,7 +147,7 @@ public sealed partial class KotlinEmitter
         {
             sb.Append('\n');
             WriteKdoc(sb, "The integration events published so far, as a read-only snapshot.", Indent);
-            sb.Append(Indent).Append("fun ").Append(integrationEventsAccessor).Append("(): List<DomainEvent> = this.")
+            sb.Append(Indent).Append("fun ").Append(integrationEventsAccessor).Append("(): List<koine.runtime.IntegrationEvent> = this.")
               .Append(integrationEventsField).Append(".toList()\n");
         }
 

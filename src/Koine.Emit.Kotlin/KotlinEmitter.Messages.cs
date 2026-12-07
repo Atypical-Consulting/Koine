@@ -37,7 +37,7 @@ public sealed partial class KotlinEmitter
     /// interface. A member-less event becomes a plain <c>class</c> (a data class needs at least one component).
     /// The declaration order is load-bearing: the entity slice constructs an emitted event positionally.
     /// </summary>
-    private EmittedFile EmitEvent(KotlinEmitContext emit, string context, string name, IReadOnlyList<Member> members)
+    private EmittedFile EmitEvent(KotlinEmitContext emit, string context, string name, IReadOnlyList<Member> members, string supertype = "DomainEvent")
     {
         var typeName = KotlinNaming.ToTypeName(name);
         var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
@@ -53,7 +53,7 @@ public sealed partial class KotlinEmitter
         {
             // A Kotlin data class needs at least one primary-constructor parameter; a member-less event is a
             // plain class, still constructed positionally as `EventName()` by the entity slice.
-            sb.Append("class ").Append(typeName).Append(" : DomainEvent");
+            sb.Append("class ").Append(typeName).Append(" : ").Append(supertype);
         }
         else
         {
@@ -63,7 +63,7 @@ public sealed partial class KotlinEmitter
                 sb.Append(Indent).Append("val ").Append(KotlinNaming.ToMemberName(m.Name)).Append(": ").Append(typeMapper.Map(m.Type)).Append(",\n");
             }
 
-            sb.Append(") : DomainEvent");
+            sb.Append(") : ").Append(supertype);
         }
 
         if (derived.Count == 0)
@@ -120,7 +120,7 @@ public sealed partial class KotlinEmitter
     /// </summary>
     private EmittedFile? EmitDomainEventInterface(ContextNode ctx)
     {
-        var hasEvents = ctx.AllTypeDecls().Any(t => t is EventDecl or IntegrationEventDecl);
+        var hasEvents = ctx.AllTypeDecls().Any(t => t is EventDecl);
         if (!hasEvents)
         {
             return null;

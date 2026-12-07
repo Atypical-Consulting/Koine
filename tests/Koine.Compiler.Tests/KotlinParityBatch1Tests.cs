@@ -70,4 +70,16 @@ public class KotlinParityBatch1Tests
     {
         Emit("context C { enum S { A B } }").ShouldNotContain(f => f.RelativePath.EndsWith("AggregateRoot.kt", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Integration_event_implements_the_IntegrationEvent_marker_not_DomainEvent()
+    {
+        var files = Emit(Fixture);
+        Src(files, "koine/runtime/IntegrationEvent.kt").ShouldContain("interface IntegrationEvent");
+        Src(files, "OrderPlaced.kt").ShouldContain(") : koine.runtime.IntegrationEvent");
+        Src(files, "OrderOpened.kt").ShouldContain(") : DomainEvent");
+        var order = Src(files, "Order.kt");
+        order.ShouldContain("MutableList<koine.runtime.IntegrationEvent>");
+        order.ShouldContain("fun integrationEvents(): List<koine.runtime.IntegrationEvent>");
+    }
 }
