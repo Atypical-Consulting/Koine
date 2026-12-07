@@ -54,14 +54,16 @@ export function kindsOf(entry: GalleryEntry): string[] {
     .map(([kind]) => kind);
 }
 
-/** Compare two `x.y.z` versions numerically (a pre-release suffix is ignored). */
+/** Compare two semver versions: numerically on `x.y.z`, then a pre-release ranks below its release.
+ *  ponytail: two pre-releases of one version compare equal; full identifier precedence when it matters. */
 export function compareVersions(a: string, b: string): number {
-  const parts = (v: string) => v.split(/[-+]/)[0].split('.').map((n) => Number.parseInt(n, 10) || 0);
-  const [pa, pb] = [parts(a), parts(b)];
+  const core = (v: string) => v.split('+')[0].split('-')[0].split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const [pa, pb] = [core(a), core(b)];
   for (let i = 0; i < 3; i++) {
     if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
   }
-  return 0;
+  const pre = (v: string) => (v.split('+')[0].includes('-') ? 0 : 1);
+  return pre(a) - pre(b);
 }
 
 /** An extension targeting a newer API than this Studio speaks is incompatible; one shipping a kind the
@@ -105,17 +107,8 @@ export function loadInstalled(): Record<string, InstalledExtension> {
   return out;
 }
 
-const listeners = new Set<() => void>();
-
-/** Call `fn` after every install/uninstall/enable/disable/update. Returns the unsubscribe. */
-export function onInstalledChange(fn: () => void): () => void {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-}
-
 function save(id: string, rec: InstalledExtension | null): void {
   patchJsonBlob(INSTALLED_KEY, id, rec);
-  for (const fn of listeners) fn();
 }
 
 /** Is every capability `entry` declares granted (or does it declare none)? */

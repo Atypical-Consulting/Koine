@@ -209,4 +209,25 @@ public sealed class ExtensionInstallerTests : IDisposable
         Installer.InstallDev(Package("dev", "1.0.0"));
         Should.Throw<ExtensionInstallException>(() => Installer.Update("acme", Package("v2", "2.0.0"))).Message.ShouldContain("dev install");
     }
+
+    [Fact]
+    public void UpdateRefusesADowngrade()
+    {
+        Installer.Install(Package("v2", "2.0.0"));
+
+        Should.Throw<ExtensionInstallException>(() => Installer.Update("acme", Package("v1", "1.9.0"))).Message.ShouldContain("older");
+        Installer.GetState("acme")!.Version.ShouldBe("2.0.0");
+    }
+
+    [Fact]
+    public void AnExtensionNamedLikeTheStagingFolderInstalls()
+    {
+        string dir = Path.Combine(_work, "pkg", "package");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, ExtensionManifest.FileName), """
+            {"id":"package","name":"P","version":"1.0.0","apiVersion":"0.1.0","description":"d","license":"MIT"}
+            """);
+
+        Installer.Install(dir).Id.ShouldBe("package");
+    }
 }

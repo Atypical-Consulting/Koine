@@ -50,7 +50,8 @@ presets are read when Studio starts, so they change after a reload.
 ## Updates and capability changes
 
 An update that declares the **same** capabilities applies straight away and keeps the extension's
-enabled state. An update that declares a capability you have **not** granted never applies by itself:
+enabled state, even for one you installed disabled and never approved: it stays disabled. A downgrade
+is refused; uninstall first. An update that declares a capability you have **not** granted never applies by itself:
 nothing changes until you approve it. In Studio the button then reads **Grant access and update**. On
 the CLI, re-run with `--yes`. A silent capability escalation would defeat the whole point of asking.
 
@@ -69,7 +70,7 @@ koine ext uninstall acme-dark
 ```
 
 Extensions install under `~/.koine/extensions` by default; `--root <dir>` or `KOINE_EXTENSIONS_DIR`
-overrides it. Each command prints the declared capabilities. An extension that declares any installs
+overrides it. `install`, `enable` and `update` print the declared capabilities. An extension that declares any installs
 **disabled** until you approve it with `koine ext enable <id> --yes`, or pass `--yes` to `install`.
 
 Every install runs the same validator as `koine ext validate` and CI. Archives (`.zip` or `.tar`, with

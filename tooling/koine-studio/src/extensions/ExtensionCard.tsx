@@ -34,7 +34,7 @@ export function ExtensionCard({ entry, compat, installed, selected, onSelect }: 
       ) : null}
       <span class="koi-welcome-example-body">
         <span class="koi-welcome-example-name">
-          {entry.name} <span class="koi-ext-version">{entry.version}</span>
+          {entry.name} <span class="koi-ext-version">{installed?.entry.version ?? entry.version}</span>
         </span>
         <span class="koi-welcome-example-blurb">{entry.description}</span>
         <span class="koi-ext-status">{statusLabel(compat, installed)}</span>

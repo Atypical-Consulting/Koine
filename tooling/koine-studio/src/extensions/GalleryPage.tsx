@@ -1,7 +1,7 @@
 // The extension gallery (issue #1941): search + a grid of cards (the template gallery's idiom) + the
 // selected extension's detail. All state changes go through gallery.ts's installed store; this
 // component only re-reads it. Settings → Extensions hosts it (prefsSections/extensions.ts).
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { ExtensionCard } from '@/extensions/ExtensionCard';
 import { ExtensionDetail } from '@/extensions/ExtensionDetail';
 import { loadExtensionGrants } from '@/extensions/capabilities';
@@ -10,7 +10,6 @@ import {
   installExtension,
   loadInstalled,
   matchesQuery,
-  onInstalledChange,
   setExtensionEnabled,
   uninstallExtension,
   updateExtension,
@@ -31,14 +30,6 @@ export function GalleryPage({ catalogue, host }: GalleryPageProps) {
   const [grants, setGrants] = useState(loadExtensionGrants);
   const [notice, setNotice] = useState('');
 
-  useEffect(
-    () =>
-      onInstalledChange(() => {
-        setInstalled(loadInstalled());
-        setGrants(loadExtensionGrants());
-      }),
-    [],
-  );
 
   // An installed extension the catalogue no longer lists still shows, from its own recorded manifest.
   const orphans = Object.values(installed)
@@ -47,7 +38,12 @@ export function GalleryPage({ catalogue, host }: GalleryPageProps) {
   const entries = [...catalogue, ...orphans].filter((e) => matchesQuery(e, query));
   const selected = entries.find((e) => e.id === selectedId);
 
-  const act = (message: string, ok = true) => setNotice(ok ? `${message} Some contributions apply after a reload.` : message);
+  // Every action goes through the store, then re-reads it: this view is the only writer while it is open.
+  const act = (message: string, ok = true) => {
+    setInstalled(loadInstalled());
+    setGrants(loadExtensionGrants());
+    setNotice(ok ? `${message} Some contributions apply after a reload.` : message);
+  };
 
   return (
     <div class="koi-ext-gallery">

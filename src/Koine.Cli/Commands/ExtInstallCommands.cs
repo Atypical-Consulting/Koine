@@ -124,12 +124,12 @@ internal static class ExtOutput
         {
             return action();
         }
-        catch (ExtensionInstallException ex)
+        catch (Exception ex) when (ex is ExtensionInstallException or IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"error: {ex.Message}");
-            if (ex.Diagnostics.Count > 0)
+            if (ex is ExtensionInstallException { Diagnostics.Count: > 0 } refusal)
             {
-                DiagnosticPrinter.Print(ex.Diagnostics, [], ExtensionManifest.FileName);
+                DiagnosticPrinter.Print(refusal.Diagnostics, [], ExtensionManifest.FileName);
             }
 
             return 1;
@@ -189,9 +189,16 @@ internal sealed class ExtSearchCommand : AsyncCommand<ExtSearchSettings>
 
         var catalogue = new LocalExtensionCatalogue(settings.From);
         ExtensionInstaller installer = settings.Installer();
-        foreach (CatalogueEntry e in await catalogue.SearchAsync(settings.Query, cancellationToken))
+        IReadOnlyList<CatalogueEntry> entries = await catalogue.SearchAsync(settings.Query, cancellationToken);
+        IReadOnlyList<ExtensionState> installedStates = [];
+        if (ExtOutput.Guard(() => { installedStates = installer.List(); return 0; }) != 0)
         {
-            string installed = installer.GetState(e.Id) is { } s ? $" [installed {s.Version}]" : "";
+            return 1;
+        }
+
+        foreach (CatalogueEntry e in entries)
+        {
+            string installed = installedStates.FirstOrDefault(s => s.Id == e.Id) is { } s ? $" [installed {s.Version}]" : "";
             Console.WriteLine($"{e.Id} {e.Version} - {e.Name}{installed}");
             Console.WriteLine($"  {e.Description}");
             Console.WriteLine($"  install: koine ext install {e.ArtifactUrl}");

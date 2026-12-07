@@ -68,7 +68,7 @@ public sealed class ExtensionInstaller(string root)
         (string staging, string staged, ExtensionManifest manifest) = Stage(source, expectedSha256);
         try
         {
-            string target = Path.Combine(root, manifest.Id);
+            string target = Under(root, manifest.Id);
             if (state.ContainsKey(manifest.Id) || Directory.Exists(target))
             {
                 throw new ExtensionInstallException($"Extension '{manifest.Id}' is already installed; update it instead.");
@@ -127,10 +127,16 @@ public sealed class ExtensionInstaller(string root)
                 return UpdateOutcome.UpToDate;
             }
 
+            if (KoineExtensionApi.ParseApiVersion(manifest.Version) < KoineExtensionApi.ParseApiVersion(current.Version))
+            {
+                throw new ExtensionInstallException(
+                    $"The package is {id} {manifest.Version}, older than the installed {current.Version}; uninstall first to downgrade.");
+            }
+
             // Escalation = a capability the new version declares that is neither granted nor declared by the
             // installed version. An extension installed disabled (never approved) still takes a same-capability
             // update; it simply stays disabled.
-            string target = Path.Combine(root, id);
+            string target = Under(root, id);
             IReadOnlyList<ExtensionCapability> newDeclared = Typed(Stripped(manifest));
             IReadOnlyList<ExtensionCapability> covered = grantCapabilities
                 ? newDeclared
@@ -140,8 +146,18 @@ public sealed class ExtensionInstaller(string root)
                 return UpdateOutcome.NeedsApproval;
             }
 
-            Directory.Move(target, Path.Combine(staging, ".previous"));
-            Directory.Move(staged, target);
+            string previous = Under(staging, ".previous");
+            Directory.Move(target, previous);
+            try
+            {
+                Directory.Move(staged, target);
+            }
+            catch
+            {
+                Directory.Move(previous, target); // a failed swap must not lose the installed version
+                throw;
+            }
+
             IReadOnlyList<ExtensionCapabilityDeclaration> granted = grantCapabilities
                 ? Stripped(manifest)
                 : [.. current.Granted.Where(g => ExtensionCapability.FromDeclaration(g, out _) is { } c && newDeclared.Contains(c))];
@@ -194,16 +210,29 @@ public sealed class ExtensionInstaller(string root)
             return false;
         }
 
-        if (entry.DevPath is null && Directory.Exists(Path.Combine(root, id)))
+        if (entry.DevPath is null && Directory.Exists(Under(root, id)))
         {
-            Directory.Delete(Path.Combine(root, id), recursive: true);
+            Directory.Delete(Under(root, id), recursive: true);
         }
 
         Write(state);
         return true;
     }
 
-    private string FolderOf(string id, Entry e) => e.DevPath ?? Path.Combine(root, id);
+    private string FolderOf(string id, Entry e) => e.DevPath ?? Under(root, id);
+
+    /// <summary>
+    /// <paramref name="name"/> under <paramref name="parent"/>, proven contained by
+    /// <see cref="ContainedPath.TryResolve(string, string, out string, out PathEscapeReason)"/>: an id read
+    /// from a manifest or the state file, or an entry name, never composes a path outside the root.
+    /// </summary>
+    private static string Under(string parent, string name)
+    {
+        Directory.CreateDirectory(parent); // containment is proven against a parent that exists (the root, or a staging folder)
+        return ContainedPath.TryResolve(parent, name, out string resolved, out PathEscapeReason reason)
+            ? resolved
+            : throw new ExtensionInstallException($"'{name}' would land outside '{parent}' ({reason}).");
+    }
 
     private ExtensionState Record(Dictionary<string, Entry> state, ExtensionManifest manifest, bool grant, string? devPath)
     {
@@ -217,8 +246,8 @@ public sealed class ExtensionInstaller(string root)
     /// <summary>Copy or extract <paramref name="source"/> into a private staging folder and validate it there.</summary>
     private (string Staging, string Staged, ExtensionManifest Manifest) Stage(string source, string? expectedSha256)
     {
-        string staging = Path.Combine(root, $".staging-{Guid.NewGuid():N}");
-        string package = Path.Combine(staging, "package");
+        string staging = Under(root, $".staging-{Guid.NewGuid():N}");
+        string package = Under(staging, ".package"); // dot-prefixed: never a valid extension id
         try
         {
             if (Directory.Exists(source))
@@ -247,7 +276,7 @@ public sealed class ExtensionInstaller(string root)
                 throw new ExtensionInstallException("The package's manifest is invalid.", first.Diagnostics);
             }
 
-            string staged = Path.Combine(staging, first.Manifest.Id);
+            string staged = Under(staging, first.Manifest.Id);
             Directory.Move(package, staged);
             return (staging, staged, Validated(ExtensionLoader.Load(staged)));
         }
@@ -300,7 +329,7 @@ public sealed class ExtensionInstaller(string root)
                 throw new ExtensionInstallException($"The extension folder contains a symbolic link ('{item.Name}'), which is never installed.");
             }
 
-            string target = Path.Combine(destination, item.Name);
+            string target = Under(destination, item.Name);
             if (item is DirectoryInfo)
             {
                 CopyFolder(item.FullName, target);

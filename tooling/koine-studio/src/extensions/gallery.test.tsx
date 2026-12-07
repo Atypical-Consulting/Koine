@@ -6,6 +6,7 @@ import { installedContributions, withContributions } from '@/extensions/contribu
 import { BUNDLED_CATALOGUE } from '@/extensions/catalogue';
 import { GalleryPage } from '@/extensions/GalleryPage';
 import {
+  compareVersions,
   compatibility,
   installExtension,
   loadInstalled,
@@ -43,6 +44,14 @@ describe('compatibility', () => {
   it('marks an MCP-server extension unsupported where the host cannot run MCP', () => {
     expect(compatibility(mcp, browser)).toEqual({ status: 'unsupported', kind: 'mcpServers' });
     expect(compatibility(mcp, desktop)).toEqual({ status: 'installable' });
+  });
+});
+
+describe('compareVersions', () => {
+  it('ranks a pre-release below its release', () => {
+    expect(compareVersions('1.0.0-beta.1', '1.0.0')).toBeLessThan(0);
+    expect(compareVersions('1.2.0', '1.10.0')).toBeLessThan(0);
+    expect(compareVersions('2.0.0', '2.0.0+build')).toBe(0);
   });
 });
 
@@ -115,6 +124,13 @@ describe('installed contributions reach their registries', () => {
 });
 
 describe('GalleryPage', () => {
+  it('never offers an update this host cannot run', () => {
+    installExtension(theme);
+    render(<GalleryPage catalogue={[{ ...theme, version: '2.0.0', apiVersion: '0.2.0' }]} host={desktop} />);
+
+    expect(screen.queryByRole('button', { name: /update/i })).toBeNull();
+  });
+
   it('updates through the detail view, approving the capabilities the new version adds', () => {
     installExtension(entry({ id: 'fetcher' }));
     render(<GalleryPage catalogue={[{ ...fetcher, version: '2.0.0' }]} host={desktop} />);

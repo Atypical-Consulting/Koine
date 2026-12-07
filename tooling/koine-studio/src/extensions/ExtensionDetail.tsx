@@ -43,7 +43,8 @@ function Blocked({ compat }: { compat: Compatibility }) {
 export function ExtensionDetail(props: ExtensionDetailProps) {
   const { entry, compat, installed, grants } = props;
   const declares = (entry.capabilities ?? []).length > 0;
-  const newer = installed && compareVersions(entry.version, installed.entry.version) > 0;
+  // An update is offered only when this host can run the newer version.
+  const newer = installed && compat.status === 'installable' && compareVersions(entry.version, installed.entry.version) > 0;
   const asksMore = installed !== undefined && escalates(entry, installed);
   return (
     <section class="koi-ext-detail" aria-label={`${entry.name} details`}>
@@ -56,11 +57,18 @@ export function ExtensionDetail(props: ExtensionDetailProps) {
       </p>
       <p class="koi-ext-detail-description">{entry.description}</p>
 
+      {/* Approve grants what the INSTALLED version declares, so that is the list shown with it. */}
       <CapabilityList
-        extension={entry}
+        extension={installed?.entry ?? entry}
         grants={grants}
         onApprove={installed && !installed.enabled ? props.onApprove : undefined}
       />
+      {newer && asksMore ? (
+        <section class="koi-ext-update-access" aria-label={`What ${entry.name} ${entry.version} asks for`}>
+          <p class="koi-ext-detail-meta">Version {entry.version} asks for more access:</p>
+          <CapabilityList extension={entry} grants={grants} />
+        </section>
+      ) : null}
 
       <div class="koi-ext-actions">
         {installed ? (
