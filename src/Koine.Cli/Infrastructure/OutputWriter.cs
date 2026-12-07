@@ -44,14 +44,33 @@ internal static class OutputWriter
     /// root the manifest recorded but this run no longer emits is pruned, so a removed or renamed
     /// bounded context leaves no dead folder behind. Pruning is scoped to roots Koine itself
     /// recorded — folders dropped into <paramref name="outDir"/> by hand are never touched.
+    /// <para>
+    /// Replacing is scoped the same way (issue #2087): a root this run emits that already exists on
+    /// disk but the manifest never recorded (a hand-written <c>Domain/</c> or <c>Tests/</c> beside a
+    /// <c>layerFirst</c> output, say) is refused before anything is written, with an
+    /// <see cref="UnmanagedOutputRootsException"/>, unless <paramref name="forceOverwrite"/> opts in.
+    /// </para>
     /// </summary>
-    public static int WriteOutputAtomic(string outDir, IReadOnlyList<EmittedFile> files)
+    public static int WriteOutputAtomic(string outDir, IReadOnlyList<EmittedFile> files, bool forceOverwrite = false)
     {
         Directory.CreateDirectory(outDir);
 
         // Group emitted files by their owned top-level folder (the namespace root).
         var byRoot = files
-            .GroupBy(f => f.RelativePath.Replace('\\', '/').Split('/')[0], StringComparer.Ordinal);
+            .GroupBy(f => f.RelativePath.Replace('\\', '/').Split('/')[0], StringComparer.Ordinal)
+            .ToList();
+
+        // Preflight, before any write: never delete-and-replace a folder Koine cannot prove it wrote.
+        var manifestPath = Path.Combine(outDir, ManifestFileName);
+        var recordedRoots = ReadManifestRoots(manifestPath);
+        var unmanaged = byRoot
+            .Select(group => group.Key)
+            .Where(root => !recordedRoots.Contains(root, StringComparer.Ordinal) && Directory.Exists(Path.Combine(outDir, root)))
+            .ToList();
+        if (unmanaged.Count > 0 && !forceOverwrite)
+        {
+            throw new UnmanagedOutputRootsException(outDir, unmanaged);
+        }
 
         var count = 0;
         var emittedRoots = new HashSet<string>(StringComparer.Ordinal);
@@ -99,8 +118,7 @@ internal static class OutputWriter
         // Reconcile against the previous run: prune whole top-level roots that this model no
         // longer emits. Only roots recorded in our own manifest are eligible, so files a user
         // dropped into outDir by hand are never deleted.
-        var manifestPath = Path.Combine(outDir, ManifestFileName);
-        foreach (var stale in ReadManifestRoots(manifestPath).Where(root => !emittedRoots.Contains(root)))
+        foreach (var stale in recordedRoots.Where(root => !emittedRoots.Contains(root)))
         {
             var staleDir = Path.Combine(outDir, stale);
             if (Directory.Exists(staleDir))
@@ -162,4 +180,16 @@ internal static class OutputWriter
 
         File.Move(tmp, path);
     }
+}
+
+/// <summary>
+/// Thrown by <see cref="OutputWriter.WriteOutputAtomic"/> when an emitted top-level folder already
+/// exists in the output directory but Koine's <c>.koine-output.json</c> manifest never recorded it
+/// (issue #2087), so replacing it could destroy hand-written files. Nothing has been written.
+/// </summary>
+internal sealed class UnmanagedOutputRootsException(string outDir, IReadOnlyList<string> roots)
+    : IOException($"refusing to replace {string.Join(", ", roots.Select(r => $"'{r}/'"))} in {outDir}: "
+        + "its .koine-output.json manifest does not record them, so they may hold hand-written files")
+{
+    public IReadOnlyList<string> Roots { get; } = roots;
 }

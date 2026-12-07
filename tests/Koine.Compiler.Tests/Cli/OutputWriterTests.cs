@@ -112,6 +112,48 @@ public class OutputWriterTests
     }
 
     [Fact]
+    public void WriteOutputAtomic_refuses_to_replace_an_existing_root_it_never_recorded()
+    {
+        var dir = FreshDir();
+
+        // A hand-written Domain/ already lives in --out (issue #2087: layerFirst emits a Domain/ root).
+        var userFile = Path.Combine(dir, "Domain", "Handwritten.cs");
+        Directory.CreateDirectory(Path.GetDirectoryName(userFile)!);
+        File.WriteAllText(userFile, "// mine");
+
+        var ex = Should.Throw<UnmanagedOutputRootsException>(() => OutputWriter.WriteOutputAtomic(dir, new[]
+        {
+            new EmittedFile("Domain/Billing/Invoice.cs", "// generated\n"),
+            new EmittedFile("Application/Billing/Handler.cs", "// generated\n"),
+        }));
+
+        ex.Roots.ShouldBe(["Domain"]);
+        ex.Message.ShouldContain("'Domain/'");
+
+        // Refused before anything was written: the user's file survives, no other root, no manifest.
+        File.ReadAllText(userFile).ShouldBe("// mine");
+        Directory.Exists(Path.Combine(dir, "Application")).ShouldBeFalse();
+        File.Exists(Path.Combine(dir, ".koine-output.json")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void WriteOutputAtomic_force_overwrite_replaces_an_unrecorded_root_and_then_owns_it()
+    {
+        var dir = FreshDir();
+        Directory.CreateDirectory(Path.Combine(dir, "Domain"));
+        File.WriteAllText(Path.Combine(dir, "Domain", "Old.cs"), "// old");
+        var files = new[] { new EmittedFile("Domain/Invoice.cs", "// generated\n") };
+
+        OutputWriter.WriteOutputAtomic(dir, files, forceOverwrite: true);
+
+        File.Exists(Path.Combine(dir, "Domain", "Old.cs")).ShouldBeFalse();
+        File.Exists(Path.Combine(dir, "Domain", "Invoice.cs")).ShouldBeTrue();
+
+        // Now recorded in the manifest, so a plain re-run replaces it without the opt-in.
+        Should.NotThrow(() => OutputWriter.WriteOutputAtomic(dir, files));
+    }
+
+    [Fact]
     public void WriteFileAtomic_emits_utf8_without_bom_and_lf_only()
     {
         var path = Path.Combine(FreshDir(), "glossary.md");

@@ -78,6 +78,10 @@ internal class BuildSettings : CommandSettings
     [Description("C# file layout: filePerType (default) or layerFirst (top-level Domain/, Application/, Infrastructure/, Api/ folders). Wins over targets.csharp.layout.")]
     public string? Layout { get; init; }
 
+    [CommandOption("--force-overwrite")]
+    [Description("Replace top-level folders in --out/--docs that Koine's .koine-output.json manifest never recorded (refused by default, so a hand-written folder is never overwritten).")]
+    public bool ForceOverwrite { get; init; }
+
     [CommandOption("--emit-arch-test")]
     [Description("Also emit a layer-boundary architecture test (Tests/LayerBoundaryTests.cs). Requires --layout layerFirst.")]
     public bool EmitArchTest { get; init; }
@@ -209,7 +213,7 @@ internal class BuildSettings : CommandSettings
 
         plan = new BuildPlan(
             Path, resolvedTarget, resolvedOut, Glossary, Docs, targetOptions,
-            config.DiagnosticSeverity, WarningsAsErrors, config.Analyzers, config.Emitters, SourceMaps, ReferenceOnly);
+            config.DiagnosticSeverity, WarningsAsErrors, config.Analyzers, config.Emitters, SourceMaps, ReferenceOnly, ForceOverwrite);
         return true;
     }
 
@@ -424,7 +428,11 @@ internal sealed class BuildCommand : Command<BuildSettings>
         if (r.DocsDir is not null && result.Model is not null)
         {
             var docs = new DocsEmitter().Emit(result.Model);
-            var docsCount = OutputWriter.WriteOutputAtomic(r.DocsDir, docs);
+            if (!TryWriteOutput(r.DocsDir, docs, r.ForceOverwrite, out var docsCount))
+            {
+                return 1;
+            }
+
             Console.WriteLine($"wrote {docsCount} doc files to {r.DocsDir}");
         }
 
@@ -438,8 +446,31 @@ internal sealed class BuildCommand : Command<BuildSettings>
             return 0;
         }
 
-        var count = OutputWriter.WriteOutputAtomic(r.OutDir, result.Files);
+        if (!TryWriteOutput(r.OutDir, result.Files, r.ForceOverwrite, out var count))
+        {
+            return 1;
+        }
+
         Console.WriteLine($"wrote {count} files to {r.OutDir}");
         return 0;
+    }
+
+    /// <summary>
+    /// Writes through <see cref="OutputWriter.WriteOutputAtomic"/>, turning its refusal to replace a
+    /// folder Koine never recorded (issue #2087) into a CLI error instead of an unhandled exception.
+    /// </summary>
+    private static bool TryWriteOutput(string dir, IReadOnlyList<Compiler.Emit.EmittedFile> files, bool forceOverwrite, out int count)
+    {
+        try
+        {
+            count = OutputWriter.WriteOutputAtomic(dir, files, forceOverwrite);
+            return true;
+        }
+        catch (UnmanagedOutputRootsException ex)
+        {
+            CliError.Runtime(ex.Message, "move those folders aside, choose another output directory, or pass --force-overwrite to replace them");
+            count = 0;
+            return false;
+        }
     }
 }
