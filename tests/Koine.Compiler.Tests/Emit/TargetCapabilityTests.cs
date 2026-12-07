@@ -177,7 +177,7 @@ public class TargetCapabilityTests
         const string src = "context C {\n  value Money { amount: Decimal }\n}\n";
 
         var result = new KoineCompiler().Compile(
-            [new SourceFile("c.koi", src)], new NoApiRealtimeEmitter(), DiagnosticFilterOptions.None, options);
+            [new SourceFile("c.koi", src)], new StubEmitter(EmitConstruct.ApiLayer, EmitConstruct.RealtimeLayer), DiagnosticFilterOptions.None, options);
 
         var warnings = Koi1701(result);
         warnings.Select(d => d.Properties!["construct"]).ShouldBe(
@@ -276,19 +276,6 @@ public class TargetCapabilityTests
         public string TargetName => "stub";
 
         public IReadOnlySet<EmitConstruct> UnsupportedConstructs { get; } = unsupported.ToHashSet();
-
-        public IReadOnlyList<EmittedFile> Emit(KoineModel model) => _inner.Emit(model);
-    }
-
-    /// <summary>A target that cannot emit the api or realtime layers, to exercise option-construct reporting.</summary>
-    private sealed class NoApiRealtimeEmitter : IEmitter
-    {
-        private readonly RustEmitter _inner = new();
-
-        public string TargetName => "stub";
-
-        public IReadOnlySet<EmitConstruct> UnsupportedConstructs { get; } =
-            new HashSet<EmitConstruct> { EmitConstruct.ApiLayer, EmitConstruct.RealtimeLayer };
 
         public IReadOnlyList<EmittedFile> Emit(KoineModel model) => _inner.Emit(model);
     }
