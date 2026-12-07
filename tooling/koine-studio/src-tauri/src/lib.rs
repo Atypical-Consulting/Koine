@@ -17,6 +17,7 @@
 mod acp;
 mod collab;
 mod noise;
+mod roots;
 // `pub` unlike its siblings: this module is a self-contained security primitive, and exporting it
 // from the crate root is the honest description — it is the containment rule, meant to be reachable
 // from every module that touches a third-party path. The four workspace-mutation commands below
@@ -792,6 +793,7 @@ fn is_skipped_path(path: &std::path::Path, root: &std::path::Path) -> bool {
 /// stable tree order. Returns `Err` if the root directory cannot be read.
 #[tauri::command]
 fn list_koi_files(dir: String) -> Result<Vec<KoiFile>, String> {
+    roots::require_opened(&dir)?;
     let root = std::path::Path::new(&dir);
     let mut out: Vec<KoiFile> = Vec::new();
     // Explicit stack to avoid recursion-depth limits and a walkdir dependency.
@@ -856,6 +858,7 @@ fn git_log_for_range(dir: String, args: Vec<String>) -> Result<String, String> {
     if args.first().map(String::as_str) != Some("log") {
         return Err("unsupported git operation".to_string());
     }
+    roots::require_opened(&dir)?;
     let output = Command::new("git")
         .arg("-C")
         .arg(&dir)
@@ -954,6 +957,8 @@ struct GitNumstatEntry {
 /// network command that would ask for credentials (push/clone against an authed remote) FAIL FAST
 /// with a surfaced `Err` instead of hanging forever on a prompt no terminal will ever answer.
 fn run_git(dir: &str, args: &[&str]) -> Result<String, String> {
+    // Every source-control command funnels through here with a webview-supplied `dir` (#2058).
+    roots::require_opened(dir)?;
     let output = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -1650,6 +1655,7 @@ fn build_entries(dir: &std::path::Path, root: &std::path::Path) -> Result<Vec<Fs
 /// `Err` if the root directory cannot be read.
 #[tauri::command]
 fn list_entries(dir: String) -> Result<Vec<FsEntry>, String> {
+    roots::require_opened(&dir)?;
     let root = std::path::Path::new(&dir);
     build_entries(root, root)
 }
@@ -1663,6 +1669,7 @@ fn list_entries(dir: String) -> Result<Vec<FsEntry>, String> {
 /// docs yet").
 #[tauri::command]
 fn list_dir(dir: String, rel_path: String) -> Result<Vec<FsEntry>, String> {
+    roots::require_opened(&dir)?;
     let target = resolve_in(&dir, &rel_path)?;
     // `target` is RESOLVED (symlinks followed), and every `rel_path`/skip decision below is made by
     // stripping the root prefix off an entry — so the yardstick has to be the resolved root too, or
@@ -1728,6 +1735,7 @@ fn list_dir(dir: String, rel_path: String) -> Result<Vec<FsEntry>, String> {
 /// return its absolute path. Errors if the file already exists.
 #[tauri::command]
 fn create_file(folder: String, rel_path: String, contents: String) -> Result<String, String> {
+    roots::require_opened(&folder)?;
     let target = resolve_in(&folder, &rel_path)?;
     if target.exists() {
         return Err(format!("already exists: {}", target.display()));
@@ -1745,6 +1753,7 @@ fn create_file(folder: String, rel_path: String, contents: String) -> Result<Str
 /// its absolute path.
 #[tauri::command]
 fn create_folder(folder: String, rel_path: String) -> Result<String, String> {
+    roots::require_opened(&folder)?;
     let target = resolve_in(&folder, &rel_path)?;
     std::fs::create_dir_all(&target)
         .map_err(|e| format!("failed to create {}: {e}", target.display()))?;
@@ -1807,6 +1816,7 @@ fn resolve_token(root: &str, token: &str) -> Result<PathBuf, String> {
 /// contained in `root` (#1957).
 #[tauri::command]
 fn rename_entry(root: String, token: String, new_name: String) -> Result<String, String> {
+    roots::require_opened(&root)?;
     if !is_safe_name(&new_name) {
         return Err(format!("invalid name: {new_name}"));
     }
@@ -1832,6 +1842,7 @@ fn rename_entry(root: String, token: String, new_name: String) -> Result<String,
 /// [`resolve_token`] leaves the leaf unresolved and `remove_dir_all` does not follow a top-level link.
 #[tauri::command]
 fn delete_entry(root: String, token: String) -> Result<(), String> {
+    roots::require_opened(&root)?;
     let path = resolve_token(&root, &token)?;
     let result = if path.is_dir() {
         std::fs::remove_dir_all(&path)
@@ -1874,6 +1885,8 @@ fn move_entry(
     new_rel_path: String,
     copy: bool,
 ) -> Result<String, String> {
+    roots::require_opened(&src_root)?;
+    roots::require_opened(&dest_folder)?;
     // The entry itself (a symlink moves as a link)...
     let src = resolve_token(&src_root, &token)?;
     let src = src.as_path();
@@ -1914,6 +1927,20 @@ fn move_entry(
         &dest_folder,
         std::path::Path::new(&new_rel_path),
     ))
+}
+
+/// Open the NATIVE folder picker and register the folder the user chose as an opened workspace root
+/// (#2058). The host opens the dialog itself — rather than trusting a path the webview reports back —
+/// so a folder becomes a workspace only because the user picked it. `None` when the user cancels.
+#[tauri::command]
+async fn pick_folder(app: AppHandle, title: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(picked) = app.dialog().file().set_title(title).blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    roots::register_opened(&path)?;
+    Ok(Some(path.to_string_lossy().into_owned()))
 }
 
 /// Write raw bytes to `path`, replacing any existing file. Used to save a generated-project zip
@@ -2705,6 +2732,16 @@ pub fn run() {
         .manage(CollabState::default())
         .manage(acp::AcpState::default())
         .setup(|app| {
+            // The opened-roots registry (#2058): persisted picks plus the host's own workspace
+            // locations, all derived from the app's standard directories.
+            {
+                let paths = app.path();
+                roots::init_host(
+                    paths.document_dir().ok(),
+                    paths.app_data_dir().ok(),
+                    paths.app_config_dir().ok(),
+                );
+            }
             // Make the Koine logo show in the macOS Dock even under `tauri dev`
             // (an unbundled run has no Info.plist/icns to source it from).
             #[cfg(target_os = "macos")]
@@ -2752,6 +2789,7 @@ pub fn run() {
             collab_send_presence,
             collab_leave,
             app_version,
+            pick_folder,
             list_koi_files,
             read_text_file,
             write_text_file,
@@ -2815,6 +2853,34 @@ pub fn run() {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn workspace_commands_refuse_a_root_that_was_never_opened() {
+        // The test registry seeds only the temp dir, so its PARENT is a folder nobody opened (#2058).
+        let forged = std::env::temp_dir()
+            .parent()
+            .expect("temp dir has a parent")
+            .to_string_lossy()
+            .into_owned();
+        let token = std::env::temp_dir()
+            .join("x.koi")
+            .to_string_lossy()
+            .into_owned();
+        let refused = |r: Result<(), String>| {
+            let e = r.expect_err("a forged root must be refused");
+            assert!(e.contains("not an opened workspace folder"), "{e}");
+        };
+        refused(list_entries(forged.clone()).map(|_| ()));
+        refused(list_koi_files(forged.clone()).map(|_| ()));
+        refused(create_file(forged.clone(), "a.koi".into(), String::new()).map(|_| ()));
+        refused(create_folder(forged.clone(), "d".into()).map(|_| ()));
+        refused(delete_entry(forged.clone(), token.clone()));
+        refused(rename_entry(forged.clone(), token.clone(), "y.koi".into()).map(|_| ()));
+        refused(
+            move_entry(forged.clone(), token, forged.clone(), "z.koi".into(), true).map(|_| ()),
+        );
+        refused(run_git(&forged, &["status"]).map(|_| ()));
+    }
     use std::path::PathBuf;
 
     #[test]

@@ -7,7 +7,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { appDataDir, documentDir, join } from '@tauri-apps/api/path';
-import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
+import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import type {
   AcpTransport,
@@ -459,14 +459,10 @@ export class TauriPlatform implements Platform {
   }
 
   async pickFolder(title: string): Promise<string | null> {
-    // openDialog resolves to `any` here, and `Array.isArray()` on an `any` narrows to `any[]` — so
-    // without pinning the type at the seam, `picked[0]` is an `any` leaking straight out of this
-    // method. The plugin types `{ directory: true }` without `multiple` as `string | null`; the array
-    // branch below stays as a tolerance for a host that hands one back anyway. It must be an
-    // assertion, not an annotation: a declared type on an `any` initializer is checked but does not
-    // become the variable's flow type.
-    const picked = (await openDialog({ directory: true, title })) as string | string[] | null;
-    return Array.isArray(picked) ? picked[0] ?? null : picked;
+    // The HOST opens the native dialog and registers the picked folder as an opened workspace root
+    // (#2058): every workspace command refuses a folder the host never saw the user pick, so the pick
+    // has to happen host-side rather than be reported back by the webview.
+    return invoke<string | null>('pick_folder', { title });
   }
 
   // Browser-first: desktop keeps "Open folder…". A ~/koine-style root here is a follow-up.
@@ -563,9 +559,11 @@ export class TauriPlatform implements Platform {
 
       // Move the legacy default scratch workspace to <documentDir>/Koine/Untitled if it holds anything.
       const legacyUntitled = await join(appData, 'Untitled');
+      // Child by child, with the legacy folder itself as the source root: the host only operates
+      // inside registered roots (#2058), and `<appData>/Untitled` is one while `<appData>` is not.
       const untitled = await this.listEntries(legacyUntitled).catch(() => [] as FsEntry[]);
-      if (untitled.length > 0)
-        await this.moveEntry(appData, legacyUntitled, root, 'Untitled', false).catch(() => undefined);
+      for (const entry of untitled)
+        await this.moveEntry(legacyUntitled, entry.token, root, `Untitled/${entry.name}`, false).catch(() => undefined);
     } catch {
       // best effort — never block boot on a migration failure; legacy tokens remain restorable
     }

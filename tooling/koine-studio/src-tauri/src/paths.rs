@@ -1405,6 +1405,7 @@ mod tests {
         // the ROOT, not a path under one, so there is nothing to contain it against — resolve_in would
         // reject every legitimate call. The issue's Non-goals draw exactly this line: "User-chosen
         // paths from the file dialog are a different trust class."
+        ("pick_folder", UNROUTED_COMMAND, "`title: String`", "the native dialog's window title — display text, never a path"),
         ("list_koi_files", UNROUTED_COMMAND, "`dir: String`", "the opened workspace folder — the root itself"),
         ("list_entries", UNROUTED_COMMAND, "`dir: String`", "the opened workspace folder — the root itself"),
         ("git_log_for_range", UNROUTED_COMMAND, "`dir: String`", "the opened repository — passed to `git -C`"),
