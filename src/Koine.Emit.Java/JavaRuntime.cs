@@ -70,6 +70,8 @@ internal static class JavaRuntime
          */
         public final class KoineRegex {
             private static final long DEFAULT_TIMEOUT_MS = @TIMEOUT_MS@L;
+            // About 31 years: large enough to mean "no bound", small enough that timeoutMs * 1_000_000 stays in a long.
+            private static final long MAX_TIMEOUT_MS = 1_000_000_000_000L;
             private static final java.util.concurrent.ConcurrentHashMap<String, java.util.regex.Pattern> CACHE =
                     new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -90,7 +92,7 @@ internal static class JavaRuntime
             /** Unanchored find of {@code pattern} in {@code input}, failing after {@code timeoutMs}. */
             public static boolean matches(String pattern, CharSequence input, long timeoutMs) {
                 java.util.regex.Pattern compiled = CACHE.computeIfAbsent(pattern, java.util.regex.Pattern::compile);
-                long deadline = System.nanoTime() + timeoutMs * 1_000_000L;
+                long deadline = System.nanoTime() + Math.max(0L, Math.min(timeoutMs, MAX_TIMEOUT_MS)) * 1_000_000L;
                 try {
                     return compiled.matcher(new Deadline(input, deadline)).find();
                 } catch (DeadlineExceeded e) {
