@@ -113,7 +113,7 @@ public sealed partial class PhpEmitter
         }
 
         var sb = new StringBuilder();
-        WriteDoc(sb, rm.Doc, "");
+        WriteDoc(sb, DocWithDeprecated(rm.Doc, rm.Deprecated), "");
 
         // final readonly class with promoted properties in the constructor.
         sb.Append("final readonly class ").Append(name).Append('\n');
@@ -340,5 +340,54 @@ public sealed partial class PhpEmitter
                 : e.Members.Append(new Member("id", new TypeRef(e.IdentityName), null)).ToList(),
             _ => Array.Empty<Member>()
         };
+    }
+
+    // -------------------------------------------------------------------------
+    // Unit of Work (R12.1) — a per-context transactional seam over its repositories (#2134)
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Emits <c>&lt;Context&gt;UnitOfWork</c>: one repository accessor per aggregate (declaration
+    /// order, named by the pluralised root) plus <c>commit()</c>. A pure abstraction, mirroring the
+    /// C# <c>IUnitOfWork</c>.
+    /// </summary>
+    private EmittedFile EmitUnitOfWork(IReadOnlyList<AggregateDecl> aggregates, string contextName)
+    {
+        var name = PhpNaming.ToPascalCase(contextName) + "UnitOfWork";
+        var sb = new StringBuilder();
+        WriteDoc(sb, "Transactional boundary over this context's aggregate repositories.", "");
+        sb.Append("interface ").Append(name).Append("\n{\n");
+        foreach (AggregateDecl agg in aggregates)
+        {
+            var root = PhpNaming.ClassName(agg.RootName);
+            sb.Append(Indent).Append("public function ").Append(PhpNaming.MethodName(PluralizeName(agg.RootName)))
+              .Append("(): ").Append(root).Append("Repository;\n\n");
+        }
+
+        sb.Append(Indent).Append("public function commit(): void;\n");
+        sb.Append("}\n");
+
+        return new EmittedFile(
+            PathFor(contextName, KindFolder.Abstractions, name),
+            Assemble(contextName, KindFolder.Abstractions, sb.ToString(), name));
+    }
+
+    /// <summary>A small English pluralizer for repository accessor names (Order -&gt; Orders, Category -&gt; Categories).</summary>
+    private static string PluralizeName(string name)
+    {
+        if (name.EndsWith("s", StringComparison.Ordinal) || name.EndsWith("x", StringComparison.Ordinal)
+            || name.EndsWith("z", StringComparison.Ordinal) || name.EndsWith("ch", StringComparison.Ordinal)
+            || name.EndsWith("sh", StringComparison.Ordinal))
+        {
+            return name + "es";
+        }
+
+        if (name.Length >= 2 && char.ToLowerInvariant(name[^1]) == 'y'
+            && "aeiou".IndexOf(char.ToLowerInvariant(name[^2])) < 0)
+        {
+            return name[..^1] + "ies";
+        }
+
+        return name + "s";
     }
 }

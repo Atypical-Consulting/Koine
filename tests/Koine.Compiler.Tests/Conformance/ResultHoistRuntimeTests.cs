@@ -266,6 +266,7 @@ public class ResultHoistRuntimeTests
         string driver = $$"""
             <?php
             declare(strict_types=1);
+            require __DIR__ . '/KoineRuntime.php';
             require __DIR__ . '/src/Sales/ValueObjects/OrderId.php';
             require __DIR__ . '/src/Sales/Events/ClosedInternally.php';
             require __DIR__ . '/src/Sales/Events/Settled.php';

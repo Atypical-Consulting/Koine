@@ -545,6 +545,15 @@ Three things make these diagnostics worth reading:
 
 Diagnostics go to **stderr**; success messages (`OK: …`, `wrote N files to …`) go to **stdout**. Any error diagnostic makes `build` exit `1`.
 
+### Constructs the target cannot emit (`KOI1701`)
+
+Not every target emits every construct yet (see the [target feature matrix](/Koine/reference/target-feature-matrix/)). When the model uses one the chosen `--target` would leave out, such as a `spec` or a `versioned` aggregate on Rust, `build` reports a `KOI1701` warning at the construct's source line instead of dropping it silently. The same goes for a `--layers` value, the `layerFirst` layout, `--reference-only` or `--source-maps` the target cannot honour; those come from the command line, not the source, so they carry no line and only the config can silence them. The check runs whether or not `--out` is given. `--warnings-as-errors` promotes these warnings too; set `diagnostics.KOI1701` to `info` to keep them visible without failing such a build. To make the build fail on these, pass `--strict-target`, or set the code to `error` in `koine.config`:
+
+```bash
+koine build ordering.koi --target rust --strict-target
+# ordering.koi:39:3: error KOI1701: The 'rust' target cannot emit the optimistic concurrency of versioned aggregate 'Sales' yet; it is left out of the generated code (see the target feature matrix).
+```
+
 ## Exit codes, summarised
 
 | Code | When |
