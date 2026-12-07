@@ -137,6 +137,12 @@ public sealed partial class PhpEmitter
                     ? op.ReturnType.Name
                     : null;
                 var body = translator.TranslateReconciled(op.Body, PhpExpressionTranslator.NameMode.Property, expectedEnum, op.ReturnType);
+                // A `T?` operation whose body can never be null narrows to `T` (PHP return types are
+                // covariant): phpstan 2.4 rejects a nullable return type the body never produces.
+                if (op.ReturnType.IsOptional && translator.IsDefinitelyNonNull(op.Body) && ret.StartsWith('?'))
+                {
+                    ret = ret[1..];
+                }
 
                 foreach (Param p in op.Parameters)
                 {
