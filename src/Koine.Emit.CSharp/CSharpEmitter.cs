@@ -2476,20 +2476,52 @@ public sealed partial class CSharpEmitter : IEmitter
     private static string FolderFor(string ns) => ns.Replace('.', '/');
 
     /// <summary>
-    /// Builds the output path for a generated file: the namespace folder, an
-    /// optional DDD building-block subfolder (e.g. "Entities", "ValueObjects"),
-    /// and the file name. An empty <paramref name="kindFolder"/> places the file
-    /// at the namespace root — used for aggregate roots (the aggregate is the
-    /// context's entry point) and for runtime support types. The folder reflects any
-    /// configured context→namespace remap (R16.1), staying in step with the declaration.
+    /// Builds the output path for a generated file: the namespace folder, an optional DDD building-block
+    /// subfolder (e.g. "Entities", "ValueObjects"), and the file name. An empty <paramref name="kindFolder"/>
+    /// places the file at the namespace root — used for aggregate roots (the aggregate is the context's
+    /// entry point) and for runtime support types. The folder reflects any configured context→namespace
+    /// remap (R16.1), staying in step with the declaration.
+    /// <para>Under the opt-in <see cref="CSharpLayout.LayerFirst"/> layout (issue #1040) the tree is
+    /// rooted by layer instead: application/infrastructure/endpoint files go to
+    /// <c>Application/</c>, <c>Infrastructure/</c>, <c>Api/</c> + the namespace folder (the layer is the
+    /// root, so the layer kind folder is dropped), and every other file to <c>Domain/</c> + the
+    /// file-per-type path.</para>
     /// </summary>
     private static string PathFor(EmitContext emit, string ns, string kindFolder, string fileName)
     {
         var folder = FolderFor(emit.RemapNamespace(ns));
+        if (emit.Options.IsLayerFirst)
+        {
+            switch (kindFolder)
+            {
+                case KindFolder.Application: return $"Application/{folder}/{fileName}";
+                case KindFolder.Infrastructure: return $"Infrastructure/{folder}/{fileName}";
+                case KindFolder.Endpoints: return $"Api/{folder}/{fileName}";
+                default: folder = $"Domain/{folder}"; break;
+            }
+        }
+
         return kindFolder.Length == 0
             ? $"{folder}/{fileName}"
             : $"{folder}/{kindFolder}/{fileName}";
     }
+
+    /// <summary>
+    /// The namespace a layer file of <paramref name="kindFolder"/> declares (issue #1040): under
+    /// <see cref="CSharpLayout.LayerFirst"/> the application/infrastructure/endpoint layers get their own
+    /// <c>.Application</c>/<c>.Infrastructure</c>/<c>.Api</c> child namespace of the context (remapped by
+    /// prefix like any other namespace); otherwise — and for every domain file — <paramref name="ns"/>
+    /// unchanged, so the default layout stays byte-identical.
+    /// </summary>
+    private string LayerNs(string ns, string kindFolder) => ns + LayerNamespaceSuffix(kindFolder);
+
+    private string LayerNamespaceSuffix(string kindFolder) => !_options.IsLayerFirst ? "" : kindFolder switch
+    {
+        KindFolder.Application => ".Application",
+        KindFolder.Infrastructure => ".Infrastructure",
+        KindFolder.Endpoints => ".Api",
+        _ => "",
+    };
 
     /// <summary>The DDD building-block subfolders generated files are grouped into.</summary>
     private static class KindFolder

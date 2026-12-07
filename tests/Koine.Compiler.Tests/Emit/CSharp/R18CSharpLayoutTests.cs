@@ -1,6 +1,8 @@
 using Koine.Cli;
 using Koine.Cli.Commands;
 using Koine.Cli.Infrastructure;
+using EmittedFile = Koine.Compiler.Emit.EmittedFile;
+using Koine.Compiler.Services;
 
 namespace Koine.Compiler.Tests;
 
@@ -111,5 +113,116 @@ public class R18CSharpLayoutTests
         var filePerType = KoineConfig.Parse("targets.csharp.layout = filePerType\n").OptionsFor("csharp");
         EmitterRegistry.TryCreate("csharp", filePerType, out var explicitDefault).ShouldBeTrue();
         explicitDefault.CacheDiscriminator.ShouldBe(expected);
+    }
+
+    // ----------------------------------------------------------------------
+    // Task 2 — layerFirst paths and per-layer namespaces
+    // ----------------------------------------------------------------------
+
+    private static readonly HashSet<CSharpLayer> AllLayers = new()
+    {
+        CSharpLayer.Domain, CSharpLayer.Application, CSharpLayer.Infrastructure, CSharpLayer.Api,
+    };
+
+    private static readonly CSharpEmitterOptions LayerFirstAll =
+        CSharpEmitterOptions.Empty with { Layers = AllLayers, Layout = CSharpLayout.LayerFirst };
+
+    private static IReadOnlyList<EmittedFile> EmitLayout(
+        CSharpEmitterOptions options, string source = R18CSharpApplicationTests.Fixture)
+    {
+        var result = new KoineCompiler().Compile(source, new CSharpEmitter(options));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+        return result.Files;
+    }
+
+    private static string[] Under(IReadOnlyList<EmittedFile> files, string prefix) =>
+        files.Where(f => f.RelativePath.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(f => f.Contents).ToArray();
+
+    [Fact]
+    public void Layer_first_roots_every_non_runtime_file_under_a_layer_folder()
+    {
+        var files = EmitLayout(LayerFirstAll);
+
+        foreach (var f in files.Where(f => !f.RelativePath.StartsWith("Koine/Runtime/", StringComparison.Ordinal)))
+        {
+            new[] { "Domain/", "Application/", "Infrastructure/", "Api/" }
+                .ShouldContain(p => f.RelativePath.StartsWith(p, StringComparison.Ordinal), f.RelativePath);
+        }
+
+        // Domain kind subfolders survive under Domain/.
+        files.ShouldContain(f => f.RelativePath.StartsWith("Domain/Sales/ValueObjects/", StringComparison.Ordinal));
+        files.ShouldContain(f => f.RelativePath == "Domain/Sales/Order.cs");
+        files.ShouldContain(f => f.RelativePath.StartsWith("Application/Sales/", StringComparison.Ordinal));
+        files.ShouldContain(f => f.RelativePath.StartsWith("Infrastructure/Sales/", StringComparison.Ordinal));
+        files.ShouldContain(f => f.RelativePath == "Api/Sales/SalesEndpoints.cs");
+    }
+
+    [Fact]
+    public void Layer_first_gives_each_layer_its_own_namespace()
+    {
+        var files = EmitLayout(LayerFirstAll);
+
+        var domain = Under(files, "Domain/");
+        domain.ShouldNotBeEmpty();
+        domain.ShouldAllBe(c => c.Contains("namespace Sales;"));
+
+        var app = Under(files, "Application/");
+        app.ShouldNotBeEmpty();
+        app.ShouldAllBe(c => c.Contains("namespace Sales.Application;"));
+
+        var infra = Under(files, "Infrastructure/");
+        infra.ShouldNotBeEmpty();
+        infra.ShouldAllBe(c => c.Contains("namespace Sales.Infrastructure;"));
+
+        var api = Under(files, "Api/");
+        api.ShouldNotBeEmpty();
+        api.ShouldAllBe(c => c.Contains("namespace Sales.Api;") && c.Contains("using Sales.Application;"));
+    }
+
+    [Fact]
+    public void Layer_first_follows_the_namespace_map()
+    {
+        var files = EmitLayout(LayerFirstAll with
+        {
+            NamespaceMap = new Dictionary<string, string> { ["Sales"] = "Acme.Sales" },
+        });
+
+        var app = files.Where(f => f.RelativePath.StartsWith("Application/", StringComparison.Ordinal)).ToList();
+        app.ShouldNotBeEmpty();
+        app.ShouldAllBe(f => f.RelativePath.StartsWith("Application/Acme/Sales/", StringComparison.Ordinal)
+                             && f.Contents.Contains("namespace Acme.Sales.Application;"));
+        files.Single(f => f.RelativePath.StartsWith("Api/", StringComparison.Ordinal))
+            .Contents.ShouldContain("using Acme.Sales.Application;");
+        TestSupport.Compile(files).Errors.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Layer_first_output_compiles()
+    {
+        var (assembly, errors) = TestSupport.Compile(EmitLayout(LayerFirstAll));
+        errors.ShouldBeEmpty("generated C# failed to compile:\n" + string.Join("\n", errors));
+        assembly.ShouldNotBeNull();
+    }
+
+    /// <summary>Two contexts with an outbox, an integration-event dispatcher and a cross-context
+    /// subscriber: the infrastructure paths the single-context fixture never reaches.</summary>
+    [Fact]
+    public void Layer_first_cross_context_outbox_output_compiles()
+    {
+        var files = EmitLayout(LayerFirstAll, R18CSharpInfrastructureTests.Fixture);
+        files.ShouldContain(f => f.RelativePath == "Infrastructure/Sales/IntegrationEventDispatcher.cs"
+                                 || f.RelativePath == "Infrastructure/Shipping/IntegrationEventDispatcher.cs");
+        var (assembly, errors) = TestSupport.Compile(files);
+        errors.ShouldBeEmpty("generated C# failed to compile:\n" + string.Join("\n", errors));
+        assembly.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void File_per_type_is_byte_identical_to_the_unset_layout()
+    {
+        var unset = EmitLayout(CSharpEmitterOptions.Empty with { Layers = AllLayers });
+        var filePerType = EmitLayout(CSharpEmitterOptions.Empty with { Layers = AllLayers, Layout = CSharpLayout.FilePerType });
+        TestSupport.Render(filePerType).ShouldBe(TestSupport.Render(unset));
     }
 }
