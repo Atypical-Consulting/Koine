@@ -209,6 +209,79 @@ public class RustParityBatch5Tests
         RunOrSkip(Emit(ShopModel, LayerFirst with { ReferenceOnly = true, EmitSourceMaps = true }), NoopTest);
     }
 
+    private const string VersionedModel = """
+        context Sales {
+          aggregate Orders root Order versioned {
+            entity Order identified by OrderId {
+              total: Int
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void Reference_only_keeps_a_versioned_roots_version_check_real()
+    {
+        const string integrationTest =
+            """
+            use koine_domain::sales::{Order, OrderId};
+
+            #[test]
+            fn the_version_builder_and_check_still_work() {
+                let order = Order::new(OrderId::new("o1"), 3).expect("valid Order").with_version(2);
+                assert_eq!(order.version(), 2);
+                assert!(order.check_version(2).is_ok());
+                assert!(order.check_version(1).is_err());
+            }
+            """;
+
+        RunOrSkip(Emit(VersionedModel, RefOnlyMaps), integrationTest);
+    }
+
+    [Theory]
+    [InlineData("pizzeria", false)]
+    [InlineData("pizzeria", true)]
+    [InlineData("ticketing", false)]
+    [InlineData("ticketing", true)]
+    public void A_real_template_compiles_reference_only_and_layer_first(string template, bool layerFirst)
+    {
+        if (FindTemplateDir(template) is not { } sources)
+        {
+            Assert.Skip($"{template} template not found from the test assembly; cargo check not run.");
+            return;
+        }
+
+        var options = (layerFirst ? LayerFirst : EmitterOptions.Empty) with { ReferenceOnly = true, EmitSourceMaps = true };
+        var result = new KoineCompiler().Compile(sources, new RustEmitterProvider().Create(options));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var check = TestSupport.CompileRust(result.Files);
+        TestSupport.RequireOrSkip(check.ToolchainAvailable, NoToolchainNotice);
+        check.Ok.ShouldBeTrue(string.Join("\n", check.Errors));
+    }
+
+    private static IReadOnlyList<SourceFile>? FindTemplateDir(string folder)
+    {
+        for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (!Directory.Exists(Path.Combine(dir.FullName, ".git")) && !System.IO.File.Exists(Path.Combine(dir.FullName, ".git")))
+            {
+                continue;
+            }
+
+            var templateDir = Path.Combine(dir.FullName, "templates", folder);
+            return Directory.Exists(templateDir)
+                ? Directory
+                    .EnumerateFiles(templateDir, "*.koi", SearchOption.AllDirectories)
+                    .OrderBy(p => p, StringComparer.Ordinal)
+                    .Select(p => new SourceFile(p, System.IO.File.ReadAllText(p)))
+                    .ToList()
+                : null;
+        }
+
+        return null;
+    }
+
     // ---- #2167 shared-kernel module ----
 
     private const string KernelModel = """
