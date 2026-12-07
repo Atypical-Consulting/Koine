@@ -46,20 +46,26 @@ public sealed partial class PythonEmitter
                     continue;
                 }
 
-                // A bodyless verb (GET, DELETE…) reads its fields from the query string, the C# [AsParameters].
-                var param = RouteDerivation.BodylessVerbs.Contains(route.Verb)
-                    ? $"Annotated[{requestType}, Depends()]"
-                    : requestType;
-                if (decl is not QueryDecl)
+                // A query's criteria are the endpoint's own parameters (the C# [AsParameters]): their annotations
+                // resolve in this module, so FastAPI reads scalars from the query string. Commands take the request body.
+                var i2 = Indent + Indent;
+                string parameters, argument;
+                if (decl is QueryDecl query)
+                {
+                    parameters = string.Join(", ", query.Criteria.Select(c => Snake(c.Name) + ": " + typeMapper.Map(c.Type, context)));
+                    argument = requestType + "(" + string.Join(", ", query.Criteria.Select(c => Snake(c.Name))) + ")";
+                }
+                else
                 {
                     requestTypes.Add(requestType);
+                    parameters = "request: " + requestType;
+                    argument = "request";
                 }
 
-                var i2 = Indent + Indent;
-                endpoints.Append(Indent).Append("async def ").Append(handler.Attr).Append("(request: ").Append(param).Append(") -> ")
+                endpoints.Append(Indent).Append("async def ").Append(handler.Attr).Append('(').Append(parameters).Append(") -> ")
                          .Append(returnType).Append(":\n");
                 endpoints.Append(i2).Append(returnType == "None" ? "await " : "return await ").Append("handlers.").Append(handler.Attr)
-                         .Append(".handle(request)\n\n");
+                         .Append(".handle(").Append(argument).Append(")\n\n");
                 // ponytail: `{token}` path segments of an @route are matched but not rebound; the value travels in the
                 // request. Bind path parameters into the request when an API needs them in the URL only.
                 endpoints.Append(Indent).Append("router.add_api_route(").Append(PyString(route.Route)).Append(", ").Append(handler.Attr)
@@ -96,11 +102,6 @@ public sealed partial class PythonEmitter
             if (body.Contains("Depends(", StringComparison.Ordinal))
             {
                 extra.Add(("fastapi", "Depends"));
-            }
-
-            if (body.Contains("Annotated[", StringComparison.Ordinal))
-            {
-                extra.Add(("typing", "Annotated"));
             }
 
             files.Add(new EmittedFile(

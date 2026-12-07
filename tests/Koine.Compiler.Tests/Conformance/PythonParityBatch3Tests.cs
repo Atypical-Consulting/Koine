@@ -386,7 +386,6 @@ public class PythonParityBatch3Tests
             from sales.api.router import create_sales_router
             from sales.application.handlers import OrderOpenRequest, OrderSubmitRequest, create_sales_handlers
             from sales.infrastructure.unit_of_work import UnitOfWork
-            from sales.queries.order_by_id import OrderById
 
 
             async def main() -> None:
@@ -401,7 +400,7 @@ public class PythonParityBatch3Tests
                 open_order = router.routes[("POST", "/order/open")][0]
                 order = await open_order(OrderOpenRequest(5))
                 await submit(OrderSubmitRequest(order.id))
-                summary = await router.routes[("GET", "/order-by-id")][0](OrderById(order.id))
+                summary = await router.routes[("GET", "/order-by-id")][0](order.id)
                 assert summary.total == 6, summary
 
 

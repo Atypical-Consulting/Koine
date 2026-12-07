@@ -574,7 +574,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 
 - **C#**: `CSharpEmitter.Api.cs :: EmitApiLayer, WriteCommandEndpoint, WriteFactoryEndpoint, WriteQueryEndpoint (routes from Koine.Emit.Common/RouteDerivation.cs)`; proven by `R18CSharpApplicationTests.Api_layer_annotated_output_compiles`.
 - **TypeScript** ❌ [#2109](https://github.com/Atypical-Consulting/Koine/issues/2109): `api` dropped by ParseLayers.
-- **Python** ✅: `<ctx>/api/router.py`: `create_<ctx>_router(handlers)` returns one FastAPI `APIRouter` with an endpoint per application handler, verb/path/auth from `RouteDerivation` (`@route`/`@get`…, `@auth` as `Depends(require_role("<role>"))`), registered via `add_api_route`; GET reads the query string (`Annotated[Q, Depends()]`); `{token}` path segments are matched, not rebound (`PythonEmitter.Api.cs`); `PythonParityBatch3Tests.Api_router_binds_verbs_paths_and_auth_to_the_handlers_at_runtime`.
+- **Python** ✅: `<ctx>/api/router.py`: `create_<ctx>_router(handlers)` returns one FastAPI `APIRouter` with an endpoint per application handler, verb/path/auth from `RouteDerivation` (`@route`/`@get`…, `@auth` as `Depends(require_role("<role>"))`), registered via `add_api_route`; a query's criteria are the endpoint's own parameters; `{token}` path segments are matched, not rebound (`PythonEmitter.Api.cs`); `PythonParityBatch3Tests.Api_router_binds_verbs_paths_and_auth_to_the_handlers_at_runtime`.
 - **PHP** ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142): none.
 - **Rust** ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172): none; route annotations ignored.
 - **Java** ❌ [#2191](https://github.com/Atypical-Consulting/Koine/issues/2191): `api` dropped by ParseLayers.

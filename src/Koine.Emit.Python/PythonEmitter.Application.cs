@@ -173,7 +173,7 @@ public sealed partial class PythonEmitter
 
     private static bool IsStdlibImport(string line) =>
         line.StartsWith("from __future__ ", StringComparison.Ordinal)
-        || new[] { "abc", "collections.abc", "dataclasses", "datetime", "decimal", "typing", "enum", "re", "uuid" }
+        || new[] { "abc", "collections.abc", "dataclasses", "datetime", "decimal", "typing" }
             .Any(m => line.StartsWith("from " + m + " ", StringComparison.Ordinal));
 
     /// <summary>The request's id field: <c>id</c>, prefixed with <c>aggregate_</c> while a parameter already takes the name.</summary>
@@ -396,10 +396,13 @@ public sealed partial class PythonEmitter
         ReadModelDecl? readModel = query.ResultType.Name == ModelIndex.ListTypeName
             ? null
             : ctx.Types.OfType<ReadModelDecl>().FirstOrDefault(r => r.Name == query.ResultType.Name);
-        EntityDecl? root = readModel is null
+        // Loading by id needs the repository's `get` (only emitted with `getById`) and a non-optional id criterion.
+        AggregateDecl? owner = readModel is null
             ? null
-            : ctx.Types.OfType<AggregateDecl>().Select(a => a.RootEntity()).FirstOrDefault(r => r is not null && r.Name == readModel.SourceType);
-        Param? criterion = root is null ? null : query.Criteria.FirstOrDefault(c => c.Type.Name == root.IdentityName);
+            : ctx.Types.OfType<AggregateDecl>().FirstOrDefault(a => a.RootEntity()?.Name == readModel.SourceType
+                && (a.Repository?.Operations ?? DefaultRepositoryOps).Contains("getById"));
+        EntityDecl? root = owner?.RootEntity();
+        Param? criterion = root is null ? null : query.Criteria.FirstOrDefault(c => c.Type.Name == root.IdentityName && !c.Type.IsOptional);
 
         if (criterion is null)
         {
