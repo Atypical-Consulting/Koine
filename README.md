@@ -754,7 +754,7 @@ emitters = ./build/Acme.GoEmitter.dll
   ([schema](extensions/koine-extension.schema.json)) lets a third party contribute themes, snippets,
   starter templates, palette commands, settings, MCP servers, export presets and severity profiles as
   pure data, with no code. `koine ext validate <folder>` checks it (id equals folder, semver, path
-  containment, namespaced settings, `KOI5001`–`KOI5009`), and Studio's registries merge the
+  containment, namespaced settings, `KOI5001`–`KOI5011`), and Studio's registries merge the
   contributions after their built-ins. Executable kinds are reserved and rejected for now. See
   [Authoring an extension](https://atypical-consulting.github.io/Koine/extensions/authoring/) and the
   worked example in [`extensions/examples/acme-dark`](extensions/examples/acme-dark).

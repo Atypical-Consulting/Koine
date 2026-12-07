@@ -82,6 +82,24 @@ public class ExtensionManifestTests
         ExtensionManifest.Parse(json).Contributes.UnrecognizedKeys.ShouldBe(["analyzers"]);
     }
 
+    [Theory]
+    [InlineData("""{"id":"x","name":"X","version":"1.0.0","apiVersion":"0.1.0","description":"d","license":"MIT","contribute":{}}""")]
+    [InlineData("""{"id":"x","name":"X","version":"1.0.0","apiVersion":"0.1.0","description":"d","license":"MIT","contributes":{"themes":[{"id":"t","lable":"T","path":"t.json"}]}}""")]
+    public void UnknownPropertiesOutsideContributesAreRejected(string json) =>
+        Should.Throw<JsonException>(() => ExtensionManifest.Parse(json));
+
+    [Theory]
+    [InlineData("""{"id":"x","name":"X","version":"1.0.0","apiVersion":"0.1.0","description":"d","license":"MIT","contributes":{"themes":[null]}}""")]
+    [InlineData("""{"id":"x","name":"X","version":"1.0.0","apiVersion":"0.1.0","description":"d","license":"MIT","capabilities":[null]}""")]
+    [InlineData("""{"id":"x","name":"X","version":"1.0.0","apiVersion":"0.1.0","description":"d","license":"MIT","tags":[null]}""")]
+    public void NullElementsAreRejected(string json) =>
+        Should.Throw<JsonException>(() => ExtensionManifest.Parse(json));
+
+    [Fact]
+    public void SchemaPropertyIsAccepted() =>
+        ExtensionManifest.Parse("""{"$schema":"https://koine.dev/extensions/koine-extension.schema.json","id":"x","name":"X","version":"1.0.0","apiVersion":"0.1.0","description":"d","license":"MIT"}""")
+            .Schema.ShouldNotBeNull();
+
     [Fact]
     public void MissingRequiredFieldThrowsJsonException()
     {

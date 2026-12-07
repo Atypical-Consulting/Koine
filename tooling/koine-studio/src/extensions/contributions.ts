@@ -74,10 +74,20 @@ export const NO_CONTRIBUTIONS: ExtensionContributionSet = {
 
 const KINDS = Object.keys(NO_CONTRIBUTIONS) as (keyof ExtensionContributionSet)[];
 
+/** The identity an entry is deduplicated on: settings by runtime key, snippets by file, the rest by id. */
+function keyOf(kind: keyof ExtensionContributionSet, entry: unknown): string {
+  const e = entry as { id?: string; runtimeKey?: string; language?: string; path?: string };
+  if (kind === 'settings') return String(e.runtimeKey);
+  if (kind === 'snippets') return `${e.language}:${e.path}`;
+  return String(e.id);
+}
+
 /**
  * Merge enabled extensions' contributions into the built-ins: built-ins first, in their own order,
  * then each enabled extension's entries in extension-id order (deterministic whatever the install
- * order). Disabled extensions contribute nothing. Never mutates its inputs.
+ * order). Additive only: an entry whose identity a built-in (or an earlier extension) already holds is
+ * dropped, so a contribution can never shadow or duplicate one. Disabled extensions contribute
+ * nothing. Never mutates its inputs.
  */
 export function mergeContributions(
   builtIns: ExtensionContributionSet,
@@ -88,10 +98,16 @@ export function mergeContributions(
     .sort((a, b) => (a.extensionId < b.extensionId ? -1 : a.extensionId > b.extensionId ? 1 : 0));
   const merged = { ...builtIns };
   for (const kind of KINDS) {
-    (merged as Record<string, readonly unknown[]>)[kind] = [
-      ...builtIns[kind],
-      ...enabled.flatMap((c): readonly unknown[] => c.contributes[kind] ?? []),
-    ];
+    const seen = new Set(builtIns[kind].map((entry) => keyOf(kind, entry)));
+    const added = enabled
+      .flatMap((c): readonly unknown[] => c.contributes[kind] ?? [])
+      .filter((entry) => {
+        const key = keyOf(kind, entry);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    (merged as Record<string, readonly unknown[]>)[kind] = [...builtIns[kind], ...added];
   }
   return merged;
 }

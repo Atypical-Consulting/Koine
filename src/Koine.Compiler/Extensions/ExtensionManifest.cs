@@ -16,10 +16,14 @@ namespace Koine.Compiler.Extensions;
 /// host-agnostic. <see cref="ApiVersion"/> and <see cref="Capabilities"/> are parsed but not yet
 /// negotiated or granted — that is Stage 1 (#1939).
 /// </remarks>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ExtensionManifest
 {
     /// <summary>The file name a manifest is read from inside its extension folder.</summary>
     public const string FileName = "koine-extension.json";
+
+    /// <summary>The optional <c>$schema</c> URL, for editor completion; not interpreted.</summary>
+    [JsonPropertyName("$schema")] public string? Schema { get; init; }
 
     /// <summary>Stable id, <c>^[a-z0-9][a-z0-9-]*$</c>; must equal the extension's folder name.</summary>
     [JsonPropertyName("id")] public required string Id { get; init; }
@@ -69,9 +73,57 @@ public sealed record ExtensionManifest
     /// field, or a <c>null</c> where a value is required — callers that must never crash
     /// (<see cref="ExtensionLoader"/>) turn that into a diagnostic.
     /// </summary>
-    public static ExtensionManifest Parse(string json) =>
-        JsonSerializer.Deserialize<ExtensionManifest>(json, Options)
-        ?? throw new JsonException("The manifest is the JSON literal null.");
+    public static ExtensionManifest Parse(string json)
+    {
+        ExtensionManifest manifest = JsonSerializer.Deserialize<ExtensionManifest>(json, Options)
+            ?? throw new JsonException("The manifest is the JSON literal null.");
+
+        // RespectNullableAnnotations does not reach collection ELEMENTS, so `"themes": [null]` would
+        // otherwise parse into a list holding null and crash whatever reads it.
+        ExtensionContributions c = manifest.Contributes;
+        RejectNulls("tags", manifest.Tags);
+        RejectNulls("capabilities", manifest.Capabilities);
+        RejectNulls("contributes.themes", c.Themes);
+        RejectNulls("contributes.snippets", c.Snippets);
+        RejectNulls("contributes.templates", c.Templates);
+        RejectNulls("contributes.commands", c.Commands);
+        RejectNulls("contributes.settings", c.Settings);
+        RejectNulls("contributes.mcpServers", c.McpServers);
+        RejectNulls("contributes.exportPresets", c.ExportPresets);
+        RejectNulls("contributes.severityProfiles", c.SeverityProfiles);
+        foreach (ExtensionCapabilityDeclaration cap in manifest.Capabilities)
+        {
+            RejectNulls("capabilities[].paths", cap.Paths);
+            RejectNulls("capabilities[].hosts", cap.Hosts);
+            RejectNulls("capabilities[].args", cap.Args);
+            RejectNulls("capabilities[].keyPrefixes", cap.KeyPrefixes);
+        }
+
+        foreach (McpServerContribution server in c.McpServers)
+        {
+            RejectNulls("contributes.mcpServers[].args", server.Args);
+        }
+
+        foreach (SettingContribution setting in c.Settings)
+        {
+            RejectNulls("contributes.settings[].enum", setting.Enum);
+        }
+
+        foreach (SeverityProfileContribution profile in c.SeverityProfiles)
+        {
+            RejectNulls("contributes.severityProfiles[].rules", profile.Rules.Values);
+        }
+
+        return manifest;
+    }
+
+    private static void RejectNulls<T>(string where, IEnumerable<T?>? items)
+    {
+        if (items is not null && items.Any(item => item is null))
+        {
+            throw new JsonException($"'{where}' holds a null element.");
+        }
+    }
 }
 
 /// <summary>
@@ -79,6 +131,7 @@ public sealed record ExtensionManifest
 /// <see cref="Kind"/> is one of <see cref="KnownKinds"/>; Stage 1 (#1939) maps a declaration onto its
 /// typed, default-deny capability and decides whether it is granted.
 /// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ExtensionCapabilityDeclaration
 {
     /// <summary>The capability kinds the contract recognizes (the #1939 taxonomy).</summary>
@@ -148,6 +201,7 @@ public sealed record ExtensionContributions
 }
 
 /// <summary>A colour theme: <see cref="Path"/> names a token file inside the extension folder.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ThemeContribution
 {
     /// <summary>Theme id, unique within the manifest.</summary>
@@ -161,6 +215,7 @@ public sealed record ThemeContribution
 }
 
 /// <summary>An editor snippet file for one language.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SnippetContribution
 {
     /// <summary>The editor language the snippets apply to (e.g. <c>koine</c>).</summary>
@@ -171,6 +226,7 @@ public sealed record SnippetContribution
 }
 
 /// <summary>A project template: <see cref="Path"/> names a folder holding an unmodified <c>template.json</c>.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TemplateContribution
 {
     /// <summary>Relative path to the template folder.</summary>
@@ -181,6 +237,7 @@ public sealed record TemplateContribution
 /// A palette entry. It carries no code: <see cref="Runs"/> names an <b>existing</b> command id and
 /// <see cref="Args"/> is a JSON object handed to it — the boundary that keeps this tier declarative.
 /// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CommandContribution
 {
     /// <summary>Entry id, unique within the manifest.</summary>
@@ -200,6 +257,7 @@ public sealed record CommandContribution
 }
 
 /// <summary>A setting; <see cref="Key"/> must be prefixed with the extension id.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SettingContribution
 {
     /// <summary>The setting key, <c>&lt;extension-id&gt;.&lt;name&gt;</c>.</summary>
@@ -225,6 +283,7 @@ public sealed record SettingContribution
 }
 
 /// <summary>An MCP server, launched as <see cref="Command"/> with <see cref="Args"/>.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record McpServerContribution
 {
     /// <summary>Server id, unique within the manifest.</summary>
@@ -241,6 +300,7 @@ public sealed record McpServerContribution
 }
 
 /// <summary>A named option bundle over an existing diagram export format.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ExportPresetContribution
 {
     /// <summary>Preset id, unique within the manifest.</summary>
@@ -257,6 +317,7 @@ public sealed record ExportPresetContribution
 }
 
 /// <summary>A diagnostic severity profile, applied like <c>koine.config</c>'s <c>[diagnostics]</c> section.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SeverityProfileContribution
 {
     /// <summary>Profile id, unique within the manifest.</summary>

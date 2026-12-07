@@ -1,6 +1,6 @@
 ---
 title: "Authoring a declarative extension"
-description: "The koine-extension.json manifest: what a declarative Koine extension can contribute, the rules it is validated against, and the KOI5001–KOI5009 diagnostics."
+description: "The koine-extension.json manifest: what a declarative Koine extension can contribute, the rules it is validated against, and the KOI5001–KOI5011 diagnostics."
 ---
 
 :::note
@@ -93,8 +93,10 @@ its `.koi` files, exactly like a folder under the repository's `templates/`.
 ```
 
 A ⌘K palette entry. It carries no code: `runs` names an **existing** Studio command (`check`,
-`format`, `toggle-theme`, `export-diagram-svg`, …) and `args` is an optional object passed to it. That
-boundary keeps the tier declarative.
+`format`, `toggle-theme`, `export-diagram-svg`, …). That boundary keeps the tier declarative. The
+entry inherits the gating of the command it runs, so it is hidden or disabled whenever that command
+is. `args` must be a JSON object. The contract reserves it for commands that take arguments, but no
+built-in command does yet, so Studio does not pass it on today.
 
 ### `settings`
 
@@ -163,27 +165,30 @@ the approval UI belong to Stage 1 ([#1939](https://github.com/Atypical-Consultin
 
 ## Validation
 
-Run the validator on one extension folder, or on a folder of extension folders:
+Run the validator on one extension folder (or its `koine-extension.json`), or on a folder of
+extension folders. Hidden folders such as `.git` are skipped:
 
 ```bash
 koine ext validate ./acme-dark
-koine ext validate ./extensions
+koine ext validate ./my-extensions
 ```
 
 It prints each problem as `file:line:column: error KOI50xx: message` and exits `1` if there is any
-error. These are the rules:
+error, or if it finds no extension at all. These are the rules:
 
 | Code | Rule |
 |---|---|
 | `KOI5001` | `id` must be lowercase kebab-case and equal the folder name. |
 | `KOI5002` | `version` and `apiVersion` must be valid semantic versions. |
-| `KOI5003` | Every `path` must resolve **inside** the extension folder. `..` traversal, absolute paths and symlinks that lead out are rejected, through the same [containment primitive](/Koine/extensions/path-containment/) the rest of Koine uses. |
+| `KOI5003` | Every `path` (and a path-shaped `icon`) must resolve **inside** the extension folder. `..` traversal, absolute paths and symlinks that lead out are rejected, through the same [containment primitive](/Koine/extensions/path-containment/) the rest of Koine uses. |
 | `KOI5004` | A command's `runs` must name an existing command. |
 | `KOI5005` | A setting's `key` must be prefixed with `<id>.`. |
-| `KOI5006` | A `contributes` key must be one of the eight kinds above. Reserved executable kinds say so. |
+| `KOI5006` | A `contributes` key must be one of the eight kinds above. A reserved executable kind is reported as reserved; any other key is reported by name as not a contribution kind. |
 | `KOI5007` | Two contributions of the same kind cannot share an `id` (or a setting `key`). |
 | `KOI5008` | A capability's `kind` must be one of the five kinds above. |
-| `KOI5009` | The folder must hold a readable `koine-extension.json` that parses and has every required field. |
+| `KOI5009` | The folder must hold a readable `koine-extension.json` that parses, has every required field, has no property the schema does not list, and has no `null` array element. |
+| `KOI5010` | Values must obey the schema: no blank required strings, kebab-case contribution ids, a setting `type` and an export `format` from their lists, severity rules of the form `KOIxxxx` → `none`…`error`, and `args`/`options` that are objects. |
+| `KOI5011` | A contained `path` must name something: a file for themes and snippets, a folder holding a `template.json` for templates. |
 
 ## A complete example
 

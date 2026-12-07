@@ -9,7 +9,7 @@ namespace Koine.Cli.Commands;
 internal sealed class ExtValidateSettings : CommandSettings
 {
     [CommandArgument(0, "<path>")]
-    [Description("An extension folder (holding koine-extension.json), or a folder of extension folders.")]
+    [Description("An extension folder (or its koine-extension.json), or a folder of extension folders.")]
     public string Path { get; init; } = "";
 }
 
@@ -21,7 +21,10 @@ internal sealed class ExtValidateCommand : Command<ExtValidateSettings>
 {
     public override int Execute(CommandContext context, ExtValidateSettings settings, CancellationToken cancellationToken)
     {
-        string path = settings.Path;
+        // Pointing at the manifest file itself means its folder.
+        string path = System.IO.Path.GetFileName(settings.Path) == ExtensionManifest.FileName && File.Exists(settings.Path)
+            ? System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(settings.Path))!
+            : settings.Path;
         IReadOnlyList<LoadedExtension> extensions = File.Exists(System.IO.Path.Combine(path, ExtensionManifest.FileName))
             ? [ExtensionLoader.Load(path)]
             : ExtensionLoader.Discover(path);

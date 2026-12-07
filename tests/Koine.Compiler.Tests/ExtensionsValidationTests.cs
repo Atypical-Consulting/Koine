@@ -135,7 +135,7 @@ public class ExtensionsValidationTests
 
     [Fact]
     public void Schema_top_level_properties_equal_the_manifest_model() =>
-        JsonNames(typeof(ExtensionManifest)).Append("$schema").Order(StringComparer.Ordinal).ShouldBe(
+        JsonNames(typeof(ExtensionManifest)).ShouldBe(
             Schema().GetProperty("properties").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
 
     private static IEnumerable<string> JsonNames(Type type) =>

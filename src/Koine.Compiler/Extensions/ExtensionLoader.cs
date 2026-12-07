@@ -19,17 +19,30 @@ public static class ExtensionLoader
 {
     /// <summary>
     /// Load every immediate subfolder of <paramref name="extensionsRoot"/> as an extension, in ordinal
-    /// folder-name order. A missing root yields an empty list.
+    /// folder-name order. Hidden (dot-prefixed) folders such as <c>.git</c> are skipped; a missing
+    /// root yields an empty list.
     /// </summary>
     public static IReadOnlyList<LoadedExtension> Discover(string extensionsRoot) =>
         Directory.Exists(extensionsRoot)
-            ? [.. Directory.EnumerateDirectories(extensionsRoot).Order(StringComparer.Ordinal).Select(Load)]
+            ?
+            [
+                .. Directory.EnumerateDirectories(extensionsRoot)
+                    .Where(dir => !Path.GetFileName(dir).StartsWith('.'))
+                    .Order(StringComparer.Ordinal)
+                    .Select(Load),
+            ]
             : [];
+
+    /// <summary>
+    /// The manifest's path inside <paramref name="extensionFolder"/>: a constant file name on the folder
+    /// the CALLER chose — no third-party input is composed here.
+    /// </summary>
+    internal static string ManifestPathOf(string extensionFolder) => Path.Combine(extensionFolder, ExtensionManifest.FileName);
 
     /// <summary>Read, parse and validate the <c>koine-extension.json</c> in <paramref name="extensionFolder"/>.</summary>
     public static LoadedExtension Load(string extensionFolder)
     {
-        string manifestPath = Path.Combine(extensionFolder, ExtensionManifest.FileName);
+        string manifestPath = ManifestPathOf(extensionFolder);
         ExtensionManifest manifest;
         try
         {

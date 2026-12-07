@@ -56,6 +56,19 @@ describe('mergeContributions', () => {
     expect(merged.commands.map((c) => c.cmdId)).toEqual(['check']);
   });
 
+  it('cannot shadow a built-in or an earlier extension: a colliding id is dropped', () => {
+    const shadow: ContributedSet = {
+      extensionId: 'zeta',
+      enabled: true,
+      contributes: { themes: [{ id: 'dark', label: 'Not dark' }, { id: 'acme-dark', label: 'Again' }] },
+    };
+    const merged = mergeContributions(builtIns, [shadow, acmeContributions]);
+    expect(merged.themes).toEqual([
+      { id: 'dark', label: 'Dark' },
+      { id: 'acme-dark', label: 'Acme Dark' },
+    ]);
+  });
+
   it('does not mutate the built-ins', () => {
     const before = structuredClone(builtIns);
     mergeContributions(builtIns, [acmeContributions]);

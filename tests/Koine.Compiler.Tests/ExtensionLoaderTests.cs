@@ -60,6 +60,15 @@ public sealed class ExtensionLoaderTests : IDisposable
     }
 
     [Fact]
+    public void HiddenFoldersAreNotExtensions()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, ".git"));
+        WriteExtension(_root, "acme-dark", "acme-dark");
+
+        ExtensionLoader.Discover(_root).ShouldHaveSingleItem().Manifest!.Id.ShouldBe("acme-dark");
+    }
+
+    [Fact]
     public void MissingRootYieldsNothing() =>
         ExtensionLoader.Discover(Path.Combine(_root, "nope")).ShouldBeEmpty();
 }
@@ -99,6 +108,25 @@ public sealed class CliExtValidateTests : IDisposable
 
         code.ShouldBe(0);
         stdout.ShouldContain("acme-dark");
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/koine-extension.json")]
+    public void ExtensionFolderWithTrailingSeparatorOrTheManifestFileItselfExitsZero(string suffix)
+    {
+        ExtensionLoaderTests.WriteExtension(_root, "acme-dark", "acme-dark");
+
+        Run("ext", "validate", Path.Combine(_root, "acme-dark") + suffix).Code.ShouldBe(0);
+    }
+
+    [Fact]
+    public void MissingOrEmptyRootExitsOne()
+    {
+        (int code, _, string stderr) = Run("ext", "validate", Path.Combine(_root, "nope"));
+
+        code.ShouldBe(1);
+        stderr.ShouldContain("no extensions found");
     }
 
     [Fact]

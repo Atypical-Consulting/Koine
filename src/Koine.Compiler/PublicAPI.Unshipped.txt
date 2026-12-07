@@ -1932,3 +1932,7 @@ static Koine.Compiler.Extensions.ExtensionLoader.Discover(string! extensionsRoot
 static Koine.Compiler.Extensions.ExtensionLoader.Load(string! extensionFolder) -> Koine.Compiler.Extensions.LoadedExtension!
 static Koine.Compiler.Extensions.LoadedExtension.operator !=(Koine.Compiler.Extensions.LoadedExtension? left, Koine.Compiler.Extensions.LoadedExtension? right) -> bool
 static Koine.Compiler.Extensions.LoadedExtension.operator ==(Koine.Compiler.Extensions.LoadedExtension? left, Koine.Compiler.Extensions.LoadedExtension? right) -> bool
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionInvalidValue = "KOI5010" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionPathMissing = "KOI5011" -> string!
+Koine.Compiler.Extensions.ExtensionManifest.Schema.get -> string?
+Koine.Compiler.Extensions.ExtensionManifest.Schema.init -> void

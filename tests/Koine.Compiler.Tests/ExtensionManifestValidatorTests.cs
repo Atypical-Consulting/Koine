@@ -20,7 +20,10 @@ public sealed class ExtensionManifestValidatorTests : IDisposable
     public ExtensionManifestValidatorTests()
     {
         _folder = Path.Combine(_root, "acme-dark");
-        Directory.CreateDirectory(_folder);
+        Directory.CreateDirectory(Path.Combine(_folder, "themes"));
+        Directory.CreateDirectory(Path.Combine(_folder, "templates", "subscriptions"));
+        File.WriteAllText(Path.Combine(_folder, "themes", "acme-dark.json"), "{}");
+        File.WriteAllText(Path.Combine(_folder, "templates", "subscriptions", "template.json"), "{}");
     }
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
@@ -156,6 +159,68 @@ public sealed class ExtensionManifestValidatorTests : IDisposable
         });
 
         Validate(m).ShouldHaveSingleItem().Code.ShouldBe(DiagnosticCodes.ExtensionDuplicateContribution);
+    }
+
+    [Fact]
+    public void DuplicateIdsAreCaughtForEveryIdentifiedKind()
+    {
+        ExtensionManifest m = Manifest(new()
+        {
+            Themes = [new() { Id = "t", Label = "A", Path = "themes/acme-dark.json" }, new() { Id = "t", Label = "B", Path = "themes/acme-dark.json" }],
+            Commands = [new() { Id = "c", Title = "A", Runs = "check" }, new() { Id = "c", Title = "B", Runs = "check" }],
+            Settings = [new() { Key = "acme-dark.s", Type = "string", Label = "A" }, new() { Key = "acme-dark.s", Type = "string", Label = "B" }],
+            McpServers = [new() { Id = "m", Label = "A", Command = "x" }, new() { Id = "m", Label = "B", Command = "x" }],
+            ExportPresets = [new() { Id = "e", Label = "A", Format = "svg" }, new() { Id = "e", Label = "B", Format = "svg" }],
+            SeverityProfiles = [new() { Id = "p", Label = "A" }, new() { Id = "p", Label = "B" }],
+        });
+
+        Validate(m).Where(d => d.Code == DiagnosticCodes.ExtensionDuplicateContribution)
+            .Select(d => d.Message.Split(' ')[0])
+            .ShouldBe(["themes", "commands", "settings", "mcpServers", "exportPresets", "severityProfiles"]);
+    }
+
+    [Fact]
+    public void PathThatStaysInsideButNamesNothingIsMissing()
+    {
+        ExtensionManifest m = Manifest(new()
+        {
+            Themes = [new() { Id = "t", Label = "T", Path = "themes/nope.json" }],
+            Snippets = [new() { Language = "koine", Path = "." }],
+            Templates = [new() { Path = "themes" }, new() { Path = "." }],
+        });
+
+        Validate(m).Count(d => d.Code == DiagnosticCodes.ExtensionPathMissing).ShouldBe(4);
+    }
+
+    [Fact]
+    public void PathShapedIconIsContainedButAnEmojiIsNot()
+    {
+        Validate(Manifest() with { Icon = "🌒" }).ShouldBeEmpty();
+        Validate(Manifest() with { Icon = "../icon.png" }).ShouldContain(d => d.Code == DiagnosticCodes.ExtensionPathEscapes);
+    }
+
+    [Fact]
+    public void SchemaValuesAreCheckedAtRuntime()
+    {
+        ExtensionManifest m = Manifest(new()
+        {
+            Themes = [new() { Id = "Not Kebab", Label = "T", Path = "themes/acme-dark.json" }],
+            Settings = [new() { Key = "acme-dark.x", Type = "banana", Label = " " }],
+            ExportPresets = [new() { Id = "gif", Label = "G", Format = "gif", Options = System.Text.Json.JsonDocument.Parse("[]").RootElement }],
+            SeverityProfiles = [new() { Id = "p", Label = "P", Rules = new Dictionary<string, string> { ["FOO"] = "fatal" } }],
+        });
+
+        Validate(m).Count(d => d.Code == DiagnosticCodes.ExtensionInvalidValue).ShouldBe(6);
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/.")]
+    public void FolderNameIsReadFromTheFullPath(string suffix)
+    {
+        IReadOnlyList<Diagnostic> diags = ExtensionManifestValidator.Validate(Manifest(), _folder + suffix, KnownCommands);
+
+        diags.ShouldBeEmpty();
     }
 
     [Fact]

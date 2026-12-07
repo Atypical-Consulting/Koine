@@ -263,6 +263,8 @@ public static class DiagnosticCodes
     public const string ExtensionDuplicateContribution = "KOI5007";
     public const string ExtensionUnknownCapability = "KOI5008";
     public const string ExtensionManifestMalformed = "KOI5009";
+    public const string ExtensionInvalidValue = "KOI5010";
+    public const string ExtensionPathMissing = "KOI5011";
 
     // Helper: build a descriptor that carries the existing one-line description into both Title and
     // MessageFormat, so no information is lost while the richer shape is adopted incrementally.
@@ -489,5 +491,7 @@ public static class DiagnosticCodes
             [ExtensionDuplicateContribution] = D(ExtensionDuplicateContribution, "Two contributions of the same kind in one manifest share an id (or a setting key).", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
             [ExtensionUnknownCapability] = D(ExtensionUnknownCapability, "A declared capability's 'kind' is not one of fs:read, fs:write, net:fetch, process:exec, settings:write.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
             [ExtensionManifestMalformed] = D(ExtensionManifestMalformed, "An extension folder's koine-extension.json is missing, unreadable, not valid JSON, or lacks a required field.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [ExtensionInvalidValue] = D(ExtensionInvalidValue, "A manifest value breaks the published schema: a blank required string, a contribution id that is not kebab-case, a setting type or export format outside its enum, a severity rule that is not KOIxxxx → none|hidden|info|warning|error, or an 'args'/'options' that is not an object.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [ExtensionPathMissing] = D(ExtensionPathMissing, "A contribution 'path' stays inside the extension folder but names nothing there (or a template folder lacks its template.json).", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
         };
 }

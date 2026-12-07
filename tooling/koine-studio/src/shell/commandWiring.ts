@@ -252,7 +252,12 @@ export function createCommandWiring(deps: CommandWiringDeps): CommandWiring {
     gitLog: () => (deps.canUseGit ? deps.gitLog() : null),
     canUseGit: deps.canUseGit,
     glossary: () => cachedGlossary,
-    contributedCommands: () => withContributions('commands', []),
+    // An extension's palette entry wraps an EXISTING command (issue #1937), so it inherits that command's
+    // gating: hidden while the target's when() is false, busy-gated by the target's enabled().
+    contributedCommands: () =>
+      withContributions('commands', [])
+        .filter((e) => e.cmdId !== undefined && registry.isEnabled(e.cmdId))
+        .map((e) => ({ ...e, enabled: registry.get(e.cmdId!)?.enabled })),
   };
 
   // Resolve a symbol / event / rule entry to its declaring file + 0-based range. Prefers the joined diagram
