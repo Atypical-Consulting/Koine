@@ -22,7 +22,11 @@ public sealed partial class CSharpEmitter
     /// Emits <c>Tests/LayerBoundaryTests.cs</c>, or <c>null</c> unless the layout is layer-first, the
     /// arch test is on and at least one domain type was emitted. The domain namespaces are read off the
     /// already-emitted <c>Domain/</c> files (so they carry every namespace remap, module and kernel), and
-    /// the anchor — whose assembly the test scans — is the first domain type in path order.
+    /// the anchor — whose assembly the test scans — is the first domain type in path order. The test's own
+    /// namespace is <c>Koine.ArchitectureTests.&lt;first domain namespace&gt;</c> (issue #2087), so two models'
+    /// arch tests can share one test project without a duplicate <c>LayerBoundaryTests</c>. It stays outside
+    /// the domain's own namespace tree, so a domain type named <c>Type</c> or <c>List</c> cannot shadow the
+    /// BCL types the test uses.
     /// </summary>
     private EmittedFile? EmitArchTest(IReadOnlyList<EmittedFile> files)
     {
@@ -71,7 +75,7 @@ public sealed partial class CSharpEmitter
         sb.Append("using System.Collections.Generic;\n");
         sb.Append("using System.Linq;\n");
         sb.Append("using System.Reflection;\n\n");
-        sb.Append("namespace Koine.ArchitectureTests;\n\n");
+        sb.Append("namespace Koine.ArchitectureTests.").Append(domainNamespaces.Min).Append(";\n\n");
         sb.Append("/// <summary>\n");
         sb.Append("/// Fails when a domain type references the Application, Infrastructure or Api layer: its base type,\n");
         sb.Append("/// interfaces, fields, properties, constructor/method signatures, attributes and generic arguments\n");

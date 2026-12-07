@@ -17,4 +17,5 @@ internal readonly record struct BuildPlan(
     IReadOnlyList<string>? Analyzers = null,
     IReadOnlyList<string>? Emitters = null,
     bool SourceMaps = false,
-    bool ReferenceOnly = false);
+    bool ReferenceOnly = false,
+    bool ForceOverwrite = false);

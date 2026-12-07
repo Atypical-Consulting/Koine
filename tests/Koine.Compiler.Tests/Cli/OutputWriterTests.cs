@@ -112,6 +112,76 @@ public class OutputWriterTests
     }
 
     [Fact]
+    public void WriteOutputAtomic_refuses_to_replace_an_existing_root_it_never_recorded()
+    {
+        var dir = FreshDir();
+
+        // A hand-written Domain/ already lives in --out (issue #2087: layerFirst emits a Domain/ root).
+        var userFile = Path.Combine(dir, "Domain", "Handwritten.cs");
+        Directory.CreateDirectory(Path.GetDirectoryName(userFile)!);
+        File.WriteAllText(userFile, "// mine");
+
+        var ex = Should.Throw<UnmanagedOutputRootsException>(() => OutputWriter.WriteOutputAtomic(dir, new[]
+        {
+            new EmittedFile("Domain/Billing/Invoice.cs", "// generated\n"),
+            new EmittedFile("Application/Billing/Handler.cs", "// generated\n"),
+        }));
+
+        ex.Roots.ShouldBe(["Domain"]);
+        ex.Message.ShouldContain("'Domain/'");
+
+        // Refused before anything was written: the user's file survives, no other root, no manifest.
+        File.ReadAllText(userFile).ShouldBe("// mine");
+        Directory.Exists(Path.Combine(dir, "Application")).ShouldBeFalse();
+        File.Exists(Path.Combine(dir, ".koine-output.json")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void WriteOutputAtomic_force_overwrite_replaces_an_unrecorded_root_and_then_owns_it()
+    {
+        var dir = FreshDir();
+        Directory.CreateDirectory(Path.Combine(dir, "Domain"));
+        File.WriteAllText(Path.Combine(dir, "Domain", "Old.cs"), "// old");
+        var files = new[] { new EmittedFile("Domain/Invoice.cs", "// generated\n") };
+
+        OutputWriter.WriteOutputAtomic(dir, files, forceOverwrite: true);
+
+        File.Exists(Path.Combine(dir, "Domain", "Old.cs")).ShouldBeFalse();
+        File.Exists(Path.Combine(dir, "Domain", "Invoice.cs")).ShouldBeTrue();
+
+        // Now recorded in the manifest, so a plain re-run replaces it without the opt-in.
+        Should.NotThrow(() => OutputWriter.WriteOutputAtomic(dir, files));
+    }
+
+    [Fact]
+    public void WriteOutputAtomic_records_the_roots_a_failed_run_already_wrote()
+    {
+        var dir = FreshDir();
+        // A plain file where root `B/` must go makes the second swap fail after `A/` is live.
+        File.WriteAllText(Path.Combine(dir, "B"), "blocker");
+        var files = new[] { new EmittedFile("A/a.cs", "// a\n"), new EmittedFile("B/b.cs", "// b\n") };
+
+        Should.Throw<IOException>(() => OutputWriter.WriteOutputAtomic(dir, files));
+        Directory.Exists(Path.Combine(dir, "A")).ShouldBeTrue();
+
+        // A/ is recorded as Koine's, so the retry replaces it rather than refusing it.
+        File.Delete(Path.Combine(dir, "B"));
+        Should.NotThrow(() => OutputWriter.WriteOutputAtomic(dir, files));
+    }
+
+    [Fact]
+    public void WriteOutputAtomic_names_an_unreadable_manifest_when_refusing()
+    {
+        var dir = FreshDir();
+        Directory.CreateDirectory(Path.Combine(dir, "Catalog"));
+        File.WriteAllText(Path.Combine(dir, ".koine-output.json"), "{ not json");
+
+        var ex = Should.Throw<UnmanagedOutputRootsException>(() =>
+            OutputWriter.WriteOutputAtomic(dir, new[] { new EmittedFile("Catalog/A.cs", "// a\n") }));
+        ex.Message.ShouldContain("manifest is unreadable");
+    }
+
+    [Fact]
     public void WriteFileAtomic_emits_utf8_without_bom_and_lf_only()
     {
         var path = Path.Combine(FreshDir(), "glossary.md");

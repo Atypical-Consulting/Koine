@@ -47,7 +47,7 @@ public class DemoBuildTests
     /// </summary>
     [Fact]
     public void TypeScript_demo_builds_runs_and_asserts() =>
-        RunDemo("typescript", TypeScriptToolchainAvailable, NoTypeScriptToolchainNotice);
+        RunDemo("typescript", TypeScriptToolchainAvailable, NoTypeScriptToolchainNotice, TypeScriptEnv());
 
     /// <summary>
     /// R#1073 acceptance for the Python target: <c>demo/python/run.sh</c> regenerates
@@ -96,13 +96,14 @@ public class DemoBuildTests
     /// every per-language demo fact in this file (and every later-added one): each language only
     /// supplies its own toolchain probe and notice.
     /// </summary>
-    private static void RunDemo(string demoDir, Func<bool> toolchainAvailable, string notice)
+    private static void RunDemo(string demoDir, Func<bool> toolchainAvailable, string notice,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         string repoRoot = TestSupport.RepoPath(".");
         string script = Path.Combine(repoRoot, "demo", demoDir, "run.sh");
         File.Exists(script).ShouldBeTrue($"expected a run.sh for the '{demoDir}' demo at {script}");
 
-        TestSupport.ProcessRun? run = TestSupport.RunProcess("bash", new[] { script }, workingDirectory: repoRoot);
+        TestSupport.ProcessRun? run = TestSupport.RunProcess("bash", new[] { script }, workingDirectory: repoRoot, environment: environment);
 
         TestSupport.RequireOrSkip(toolchainAvailable() && run is not null, notice);
 
@@ -120,7 +121,13 @@ public class DemoBuildTests
     /// tests (and CI) actually resolve.
     /// </summary>
     private static bool TypeScriptToolchainAvailable() =>
-        TestSupport.ResolveTsc() is not null && TestSupport.ResolveNode() is not null;
+        TestSupport.ResolveTsc() is { Arguments.Count: 0 } && TestSupport.ResolveNode() is not null;
+
+    /// <summary>Hands run.sh the exact tsc the shared resolver found (e.g. repo node_modules/.bin), so both agree.</summary>
+    private static Dictionary<string, string>? TypeScriptEnv() =>
+        TestSupport.ResolveTsc() is { Arguments.Count: 0 } tsc
+            ? new() { ["KOINE_TSC"] = tsc.FileName }
+            : null;
 
     /// <summary>
     /// Whether a Python toolchain (mypy + a Python 3.11+ interpreter) is available, resolved by calling

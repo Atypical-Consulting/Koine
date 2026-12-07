@@ -132,8 +132,23 @@ public sealed partial class CSharpEmitter
 
         return new EmittedFile(
             PathFor(emit, context, KindFolder.Infrastructure, $"{className}.cs"),
-            Assemble(emit, LayerNs(context, KindFolder.Infrastructure), sb.ToString(), usesLinq: false, DiExtensionUsings));
+            Assemble(emit, LayerNs(context, KindFolder.Infrastructure), sb.ToString(), usesLinq: false,
+                DiExtensionUsings.Concat(ModuleRepositoryUsings(emit, context, aggregates))));
     }
+
+    /// <summary>
+    /// The (remapped) module namespaces of the aggregates declared inside a <c>module</c> (R13.3). Their
+    /// <c>I&lt;Root&gt;Repository</c> contracts live there, which the context's infrastructure namespace
+    /// does not enclose, so a file naming only the contract (the unit of work, the DI extension) needs
+    /// an explicit <c>using</c> for it (issue #2087). Empty for a module-free context, so its output is
+    /// unchanged.
+    /// </summary>
+    private static IEnumerable<string> ModuleRepositoryUsings(EmitContext emit, string context, IEnumerable<AggregateDecl> aggregates) =>
+        aggregates
+            .Select(a => ModelIndex.NamespaceOf(context, a.ModulePath))
+            .Where(ns => ns != context)
+            .Distinct(StringComparer.Ordinal)
+            .Select(emit.RemapNamespace);
 
     // ----------------------------------------------------------------------
     // DbContext

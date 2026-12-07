@@ -141,7 +141,16 @@ public sealed partial class TypeScriptEmitter : IEmitter
         // 1. Runtime support, emitted once at the output root. The `regexMatch` seam gains an advisory
         //    `timeoutMs?` parameter only when the neutral RegexMatchTimeoutMs key is set (#794/#812);
         //    unset ⇒ byte-identical to the historical runtime.
-        files.Add(new EmittedFile(TsRuntime.FileName, TsRuntime.SourceFor(_options.RegexMatchTimeoutMs) + "\n"));
+        var runtimeSource = TsRuntime.SourceFor(_options.RegexMatchTimeoutMs);
+        if (model.Contexts.Any(c => c.Types.OfType<AggregateDecl>().Any()))
+        {
+            runtimeSource += "\n" + TsRuntime.AggregateRootSource;   // #2101: the root marker, only when an aggregate exists
+        }
+        if (model.Contexts.Any(c => c.Types.OfType<QueryDecl>().Any()))
+        {
+            runtimeSource += "\n" + TsRuntime.QueryHandlerSource;   // #2106: the generic handler seam
+        }
+        files.Add(new EmittedFile(TsRuntime.FileName, runtimeSource + "\n"));
 
         // A tsconfig so the emitted tree type-checks AS SHIPPED: the runtime and enums use
         // Set/Map/iterables/Array.find, which need a modern lib/target — a bare `tsc` (ES5 default)
@@ -153,8 +162,24 @@ public sealed partial class TypeScriptEmitter : IEmitter
         {
             foreach (TypeDecl type in ctx.Types)
             {
-                var ns = ModelIndex.NamespaceOf(ctx.Name, type.ModulePath);
-                EmitType(emit, files, type, ns, root: null, typeMapper);
+                // A shared-kernel type (R14.2, #2108) is emitted once, by its owning context, into the
+                // dedicated kernel module; its partners import it from there.
+                var kernelNs = index.KernelNamespaceOfType(type.Name);
+                if (kernelNs is not null && index.KernelOwnerOfType(type.Name) != ctx.Name)
+                {
+                    continue;
+                }
+
+                var ns = kernelNs ?? ModelIndex.NamespaceOf(ctx.Name, type.ModulePath);
+                _kernelOwnerContext = kernelNs is null ? null : ctx.Name;
+                try
+                {
+                    EmitType(emit, files, type, ns, root: null, typeMapper);
+                }
+                finally
+                {
+                    _kernelOwnerContext = null;
+                }
             }
 
             // ID types referenced but not owned by an entity in this context (e.g. a foreign *Id).
@@ -412,7 +437,7 @@ public sealed partial class TypeScriptEmitter : IEmitter
         var hasData = @enum.HasAssociatedData;
         var sb = new StringBuilder();
 
-        WriteDoc(sb, @enum.Doc ?? "A type-safe smart enum: members, value equality, exhaustive Match/Switch.", "");
+        WriteDoc(sb, @enum.Doc ?? "A type-safe smart enum: members, value equality, exhaustive Match/Switch.", "", @enum.Deprecated);
 
         // The union of member name string literals — the public, structural enum name type.
         sb.Append("export type ").Append(name).Append("Name =\n");

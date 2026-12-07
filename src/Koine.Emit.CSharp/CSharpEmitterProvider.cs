@@ -38,7 +38,8 @@ public sealed class CSharpEmitterProvider : IEmitterProvider
             && !options.ApplicationMediatr && options.ApplicationMapping is null
             && options.RegexMatchTimeoutMs is null && !isSourceGeneratedRegex
             && options.ApplicationHandlerResult is null && options.ApplicationNotFound is null
-            && !options.ApplicationDispatchEvents && !isLayerFirst && !options.EmitArchTest)
+            && !options.ApplicationDispatchEvents && !isLayerFirst && !options.EmitArchTest
+            && !options.RealtimeBroadcastAll)
         {
             return CSharpEmitterOptions.Empty;
         }
@@ -66,7 +67,8 @@ public sealed class CSharpEmitterProvider : IEmitterProvider
             options.RegexMatchTimeoutMs ?? 1000, regexMode, handlerResult, notFound,
             options.ApplicationDispatchEvents,
             isLayerFirst ? CSharpLayout.LayerFirst : CSharpLayout.FilePerType,
-            options.EmitArchTest);
+            options.EmitArchTest,
+            options.RealtimeBroadcastAll);
     }
 
     /// <summary>

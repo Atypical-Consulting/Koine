@@ -25,7 +25,7 @@ public class R18CSharpLayoutTests
 
         opts.Layout.ShouldBe("layerFirst");
         opts.ArchTest.ShouldBeTrue();
-        opts.TryValidate(out var error).ShouldBeTrue(error);
+        opts.TryValidate("csharp", out var error).ShouldBeTrue(error);
     }
 
     [Fact]
@@ -79,9 +79,67 @@ public class R18CSharpLayoutTests
     public void Config_arch_test_without_layer_first_is_a_hard_error()
     {
         var opts = KoineConfig.Parse("targets.csharp.archTest = true\n").OptionsFor("csharp");
-        opts.TryValidate(out var error).ShouldBeFalse();
+        opts.TryValidate("csharp", out var error).ShouldBeFalse();
         error.ShouldNotBeNull();
         error.ShouldContain("requires --layout layerFirst");
+    }
+
+    /// <summary>Issue #2087: layout/archTest are C#-only, so another target's block or flags never fail.</summary>
+    [Fact]
+    public void Layout_options_are_validated_for_the_csharp_target_only()
+    {
+        var ts = KoineConfig.Parse("targets.typescript.layout = x\ntargets.typescript.archTest = true\n").OptionsFor("typescript");
+        ts.TryValidate("typescript", out var error).ShouldBeTrue(error);
+
+        new BuildSettings { Path = "x.koi", Target = "python", Layout = "layerFirst", EmitArchTest = true }
+            .TryResolve(out var plan, out var e2).ShouldBeTrue(e2);
+        BuildCommand.CSharpOnlyOptionsWarning(plan.Target, plan.Options).ShouldNotBeNull().ShouldContain("'python'");
+    }
+
+    /// <summary>Issue #2087: under layerFirst a context type or module named like an emitted layer
+    /// namespace is reported by name instead of surfacing as CS0101.</summary>
+    [Fact]
+    public void Layer_first_reports_a_type_or_module_named_like_a_layer_namespace()
+    {
+        const string source = """
+            context Billing {
+              value Application { name: String }
+              module Api { value Money { amount: Decimal } }
+              value Infrastructure { name: String }
+              aggregate Invoice root Invoice {
+                repository { operations: getById, add, update }
+                entity Invoice identified by InvoiceId {
+                  paid: Bool = false
+                  command pay { paid -> true }
+                }
+              }
+            }
+            """;
+        var result = new KoineCompiler().Compile(source, new CSharpEmitter(LayerFirstAll with
+        {
+            Layers = new HashSet<CSharpLayer> { CSharpLayer.Domain, CSharpLayer.Application, CSharpLayer.Api },
+        }));
+        var model = result.Model!;
+        var options = TargetOptions.Empty with { Layout = "layerFirst" };
+
+        var clashes = BuildCommand.LayerFirstNameClashes(options, model, result.Files, "billing.koi");
+
+        // No Infrastructure file is emitted here, so that name is no clash.
+        clashes.Count.ShouldBe(2);
+        clashes[0].ShouldContain(":2:3: context 'Billing'");
+        clashes[0].ShouldContain("declares type 'Application'");
+        clashes[0].ShouldContain("'Billing.Application'");
+        clashes[1].ShouldContain("declares module 'Api'");
+
+        BuildCommand.LayerFirstNameClashes(options with { Layout = "filePerType" }, model, result.Files, "billing.koi").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Csharp_target_raises_no_csharp_only_warning()
+    {
+        new BuildSettings { Path = "x.koi", Layout = "layerFirst" }.TryResolve(out var plan, out _).ShouldBeTrue();
+        BuildCommand.CSharpOnlyOptionsWarning(plan.Target, plan.Options).ShouldBeNull();
+        BuildCommand.CSharpOnlyOptionsWarning("python", TargetOptions.Empty).ShouldBeNull();
     }
 
     [Fact]
@@ -290,7 +348,7 @@ public class R18CSharpLayoutTests
     {
         var (assembly, errors) = TestSupport.Compile(files);
         errors.ShouldBeEmpty("generated C# failed to compile:\n" + string.Join("\n", errors));
-        var type = assembly!.GetType("Koine.ArchitectureTests.LayerBoundaryTests", throwOnError: true)!;
+        var type = assembly!.GetType("Koine.ArchitectureTests.Sales.LayerBoundaryTests", throwOnError: true)!;
         type.GetMethod("Domain_does_not_reference_outer_layers")!.Invoke(Activator.CreateInstance(type), null);
     }
 
@@ -299,7 +357,7 @@ public class R18CSharpLayoutTests
     {
         var files = EmitLayout(LayerFirstArch);
         var test = files.Single(f => f.RelativePath == "Tests/LayerBoundaryTests.cs").Contents;
-        test.ShouldContain("namespace Koine.ArchitectureTests;");
+        test.ShouldContain("namespace Koine.ArchitectureTests.Sales;");
         test.ShouldContain("[global::Xunit.Fact]");
 
         RunArchTest(files);
@@ -317,6 +375,18 @@ public class R18CSharpLayoutTests
         ex.InnerException.Message.ShouldContain("Sales.Leak -> Sales.Application.OrderPlaceHandler");
     }
 
+    /// <summary>Issue #2087: the arch test's namespace follows the model, so two models' tests can
+    /// share one test project.</summary>
+    [Fact]
+    public void Arch_test_namespace_is_derived_from_the_model()
+    {
+        string ArchTestOf(string source) =>
+            EmitLayout(LayerFirstArch, source).Single(f => f.RelativePath == "Tests/LayerBoundaryTests.cs").Contents;
+
+        ArchTestOf(R18CSharpApplicationTests.Fixture).ShouldContain("namespace Koine.ArchitectureTests.Sales;");
+        ArchTestOf(ModuleFixture).ShouldContain("namespace Koine.ArchitectureTests.Billing;");
+    }
+
     [Fact]
     public void Arch_test_is_not_emitted_for_file_per_type()
     {
@@ -324,10 +394,8 @@ public class R18CSharpLayoutTests
         files.ShouldNotContain(f => f.RelativePath.StartsWith("Tests/", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void Layer_first_keeps_module_folders_in_the_domain_tree()
-    {
-        const string fixture = """
+    /// <summary>A context whose aggregate lives in a module (R13.3), with a value object in another.</summary>
+    private const string ModuleFixture = """
             context Billing {
               module Pricing { value Money { amount: Decimal } }
               module Invoicing {
@@ -342,11 +410,38 @@ public class R18CSharpLayoutTests
               }
             }
             """;
-        // Infrastructure is left out: its UnitOfWork misses the `using` for a module-scoped repository
-        // interface under every layout (a pre-existing gap, tracked separately).
+
+    /// <summary>Issue #2087: the infrastructure unit of work and DI extension name a module-scoped
+    /// <c>I&lt;Root&gt;Repository</c> and must import its module namespace, under both layouts.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Module_aggregate_infrastructure_compiles(bool layerFirst, bool remapped)
+    {
         var files = EmitLayout(
-            LayerFirstAll with { Layers = new HashSet<CSharpLayer> { CSharpLayer.Domain, CSharpLayer.Application, CSharpLayer.Api } },
-            fixture);
+            CSharpEmitterOptions.Empty with
+            {
+                Layers = new HashSet<CSharpLayer> { CSharpLayer.Domain, CSharpLayer.Infrastructure },
+                Layout = layerFirst ? CSharpLayout.LayerFirst : CSharpLayout.FilePerType,
+                NamespaceMap = remapped
+                    ? new Dictionary<string, string>(StringComparer.Ordinal) { ["Billing"] = "Acme.Billing" }
+                    : new Dictionary<string, string>(StringComparer.Ordinal),
+            },
+            ModuleFixture);
+
+        var moduleNs = remapped ? "Acme.Billing.Invoicing" : "Billing.Invoicing";
+        files.Single(f => f.RelativePath.EndsWith("/UnitOfWork.cs", StringComparison.Ordinal))
+            .Contents.ShouldContain($"using {moduleNs};");
+        var (_, errors) = TestSupport.Compile(files);
+        errors.ShouldBeEmpty(string.Join("\n", errors));
+    }
+
+    [Fact]
+    public void Layer_first_keeps_module_folders_in_the_domain_tree()
+    {
+        var files = EmitLayout(LayerFirstAll, ModuleFixture);
 
         var money = files.Single(f => f.RelativePath.EndsWith("/Money.cs", StringComparison.Ordinal));
         money.RelativePath.ShouldStartWith("Domain/Billing/Pricing/");
