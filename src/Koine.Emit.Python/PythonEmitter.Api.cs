@@ -23,7 +23,7 @@ public sealed partial class PythonEmitter
 
     // Names an endpoint already uses (its request, the closure over the handlers, the router, `replace`).
     private static readonly HashSet<string> ReservedEndpointNames =
-        new(StringComparer.Ordinal) { "request", "handlers", "router", "replace", "require_role", "uuid", "error", "Depends", "HTTPException", "ValidationError" };
+        new(StringComparer.Ordinal) { "request", "handlers", "router", "require_role", "uuid", "error", "Depends", "HTTPException", "ValidationError" };
 
     /// <summary>
     /// Resolves each bound <c>{token}</c> to a path parameter. Only scalar, enum and identity tokens are route-bindable
@@ -76,7 +76,8 @@ public sealed partial class PythonEmitter
             var seen = new HashSet<(string, string)>();
             var requestTypes = new List<string>();
             var auth = false;
-            var usesReplace = false;
+            var usesDataclass = false;
+            var bodyTypes = new StringBuilder();
             var validated = false;
             foreach (var (handler, decl, root) in handlers)
             {
@@ -100,11 +101,10 @@ public sealed partial class PythonEmitter
                 // resolve in this module, so FastAPI reads scalars from the query string. Commands take the request body.
                 // A `{token}` of an @route is lifted into its own path parameter (the C# BuildRouteTokenBindings, #1748):
                 // FastAPI binds a function parameter to the path by name, so the parameter is named after the token and
-                // the request is rebuilt from it — the route and the body can never silently disagree.
+                // the request is rebuilt from it and the body — the route and the body can never silently disagree.
                 var i2 = Indent + Indent;
                 var pathParams = BindRouteTokens(route.TokenBindings, context, typeMapper, emit.Index);
                 string parameters, argument;
-                var prelude = new StringBuilder();
                 if (decl is QueryDecl query)
                 {
                     var byMember = pathParams.Where(b => b.Member is not null)
@@ -118,20 +118,49 @@ public sealed partial class PythonEmitter
                 else
                 {
                     requestTypes.Add(requestType);
-                    parameters = string.Join(", ", new[] { "request: " + requestType }.Concat(pathParams.Select(b => b.Name + ": " + b.Annotation)));
+                    parameters = "request: " + requestType;
                     argument = "request";
                     if (pathParams.Count > 0)
                     {
-                        var idField = decl is CommandDecl cmd ? RequestIdField(cmd.Parameters) : "id";
-                        var fields = pathParams.Select(b => (b.Member is null ? idField : Snake(b.Member.Name)) + "=" + b.Value);
-                        prelude.Append(i2).Append("request = replace(request, ").Append(string.Join(", ", fields)).Append(")\n");
-                        usesReplace = true;
+                        // The body model omits every field the path binds (#2264), so a URL-only call is accepted and a body
+                        // that still names one has it ignored: the path value always wins. The real request is built from both.
+                        var idField = decl is CommandDecl cmd ? RequestIdField(cmd.Parameters) : null;
+                        var fields = new List<(string Name, string Type)>();
+                        if (idField is not null)
+                        {
+                            fields.Add((idField, PythonNaming.ToPascalCase(root!.IdentityName)));
+                        }
+
+                        var parms = decl is CommandDecl c2 ? c2.Parameters : ((FactoryDecl)decl).Parameters;
+                        fields.AddRange(parms.Select(p => (Snake(p.Name), typeMapper.Map(p.Type, context))));
+                        var bound = new Dictionary<string, string>(StringComparer.Ordinal);
+                        foreach (var b in pathParams)
+                        {
+                            // A factory has no id field, and its bindings always carry a member.
+                            bound.TryAdd(b.Member is null ? idField ?? b.Name : Snake(b.Member.Name), b.Value);
+                        }
+
+                        var bodyType = requestType[..^"Request".Length] + "Body";
+                        var bodyDecl = new StringBuilder("@dataclass(frozen=True)\nclass " + bodyType + ":\n");
+                        var open = fields.Where(f => !bound.ContainsKey(f.Name)).ToList();
+                        bodyDecl.Append(Indent).Append("\"\"\"The request body of `").Append(route.Route).Append("`: the fields the path binds are left out.\"\"\"\n");
+                        foreach (var (name, type) in open)
+                        {
+                            bodyDecl.Append(Indent).Append(name).Append(": ").Append(type).Append('\n');
+                        }
+
+                        bodyTypes.Append(bodyDecl).Append("\n\n");
+                        // Path parameters first: a defaulted body (nothing left to send) must come last.
+                        parameters = string.Join(", ", pathParams.Select(b => b.Name + ": " + b.Annotation)
+                            .Append("request: " + bodyType + (open.Count == 0 ? " = " + bodyType + "()" : "")));
+                        argument = requestType + "(" + string.Join(", ", fields.Select(f =>
+                            f.Name + "=" + (bound.TryGetValue(f.Name, out var v) ? v : "request." + f.Name))) + ")";
+                        usesDataclass = true;
                     }
                 }
 
                 endpoints.Append(Indent).Append("async def ").Append(handler.Attr).Append('(').Append(parameters).Append(") -> ")
                          .Append(returnType).Append(":\n");
-                endpoints.Append(prelude);
                 var call = (returnType == "None" ? "await " : "return await ") + "handlers." + handler.Attr + ".handle(" + argument + ")\n";
                 if (handler.HasValidator)
                 {
@@ -159,7 +188,7 @@ public sealed partial class PythonEmitter
 
             var bundle = PythonNaming.ToPascalCase(context) + "Handlers";
             var sb = new StringBuilder();
-            sb.Append("def create_").Append(PythonNaming.ToSnakeCase(context)).Append("_router(handlers: ").Append(bundle);
+            sb.Append(bodyTypes).Append("def create_").Append(PythonNaming.ToSnakeCase(context)).Append("_router(handlers: ").Append(bundle);
             if (auth)
             {
                 sb.Append(", require_role: Callable[[str], Callable[..., object]]");
@@ -183,9 +212,9 @@ public sealed partial class PythonEmitter
                 extra.Add((ApplicationModule, "ValidationError"));
             }
 
-            if (usesReplace)
+            if (usesDataclass)
             {
-                extra.Add(("dataclasses", "replace"));
+                extra.Add(("dataclasses", "dataclass"));
             }
 
             if (body.Contains("Depends(", StringComparison.Ordinal))
