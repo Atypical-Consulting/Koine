@@ -21,4 +21,11 @@ public class KotlinParityBatch1Tests
         e.ShouldContain("entries.getOrNull(value)");
         e.ShouldContain("fun tryFromValue(value: Int): Status?");
     }
+
+    [Fact]
+    public void Runtime_range_rejects_start_after_end()
+    {
+        var rt = Src(Emit("context C { value V { r: Range<Int> } }"), "koine/runtime/Runtime.kt");
+        rt.ShouldContain("if (start > end) throw DomainException(\"range start must not exceed end\")");
+    }
 }
