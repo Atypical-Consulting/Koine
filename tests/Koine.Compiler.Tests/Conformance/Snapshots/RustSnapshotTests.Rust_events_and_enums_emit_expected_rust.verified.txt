@@ -164,6 +164,22 @@ impl Currency {
         }
     }
 
+    /// Every variant, in declaration order.
+    pub const ALL: [Currency; 2] = [Self::Eur, Self::Usd];
+
+    /// The declared member name.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Currency::Eur => "EUR",
+            Currency::Usd => "USD",
+        }
+    }
+
+    /// The ordinal value (declaration index).
+    pub fn value(&self) -> i64 {
+        *self as i64
+    }
+
     /// Looks up a variant by its declared name (a non-throwing `TryFromName`).
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
@@ -215,6 +231,23 @@ pub enum OrderStatus {
 }
 
 impl OrderStatus {
+    /// Every variant, in declaration order.
+    pub const ALL: [OrderStatus; 3] = [Self::Draft, Self::Placed, Self::Cancelled];
+
+    /// The declared member name.
+    pub fn name(&self) -> &'static str {
+        match self {
+            OrderStatus::Draft => "Draft",
+            OrderStatus::Placed => "Placed",
+            OrderStatus::Cancelled => "Cancelled",
+        }
+    }
+
+    /// The ordinal value (declaration index).
+    pub fn value(&self) -> i64 {
+        *self as i64
+    }
+
     /// Looks up a variant by its declared name (a non-throwing `TryFromName`).
     pub fn from_name(name: &str) -> Option<Self> {
         match name {

@@ -88,6 +88,23 @@ impl Currency {
         }
     }
 
+    /// Every variant, in declaration order.
+    pub const ALL: [Currency; 3] = [Self::Eur, Self::Usd, Self::Gbp];
+
+    /// The declared member name.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Currency::Eur => "EUR",
+            Currency::Usd => "USD",
+            Currency::Gbp => "GBP",
+        }
+    }
+
+    /// The ordinal value (declaration index).
+    pub fn value(&self) -> i64 {
+        *self as i64
+    }
+
     /// Looks up a variant by its declared name (a non-throwing `TryFromName`).
     pub fn from_name(name: &str) -> Option<Self> {
         match name {

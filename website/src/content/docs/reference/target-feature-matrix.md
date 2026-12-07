@@ -47,7 +47,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T03](#ev-t03) | Collection fields (`List`/`Set`/`Map`) | ✅ | 🟡 [#2100](https://github.com/Atypical-Consulting/Koine/issues/2100) | ✅ | 🟡 [#2127](https://github.com/Atypical-Consulting/Koine/issues/2127) | ✅ | ✅ | ✅ |
 | [T04](#ev-t04) | Invariants (range, `when`, `matches` + ReDoS bound) | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2177](https://github.com/Atypical-Consulting/Koine/issues/2177) | 🟡 [#2196](https://github.com/Atypical-Consulting/Koine/issues/2196) |
 | [T05](#ev-t05) | Derived members | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T06](#ev-t06) | Smart enums (+ associated data) | ✅ | ✅ | ✅ | ✅ | 🟡 [#2148](https://github.com/Atypical-Consulting/Koine/issues/2148) | ✅ | 🟡 [#2197](https://github.com/Atypical-Consulting/Koine/issues/2197) |
+| [T06](#ev-t06) | Smart enums (+ associated data) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2197](https://github.com/Atypical-Consulting/Koine/issues/2197) |
 | [T07](#ev-t07) | Quantity & `Range<T>` | ✅ | ✅ | ✅ | ✅ | 🟡 [#2149](https://github.com/Atypical-Consulting/Koine/issues/2149) | 🟡 [#2178](https://github.com/Atypical-Consulting/Koine/issues/2178) | 🟡 [#2198](https://github.com/Atypical-Consulting/Koine/issues/2198) |
 | [T08](#ev-t08) | Demand-driven VO operators | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T09](#ev-t09) | Entities (identity equality) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -180,7 +180,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: union + const object, All/FromName/FromValue/Match.
 - **Python** ✅: PythonEmitter.Enums.cs.
 - **PHP** ✅: int-backed enum, fromName/fromValue, associated data.
-- **Rust** 🟡 [#2148](https://github.com/Atypical-Consulting/Koine/issues/2148): `from_name`/`from_value`/`match_` exist (RustEmitter.Enums.cs) but no `ALL` list and no `name()`/`value()` accessors.
+- **Rust** ✅: RustEmitter.Enums.cs emits `ALL`, `name()`, `value()` next to `from_name`/`from_value`/`match_`; RustParityBatch1Tests.Enum_all_name_and_value_behave runs it under cargo.
 - **Java** ✅: Java `enum` with associated data; JavaEnumTests.
 - **Kotlin** 🟡 [#2197](https://github.com/Atypical-Consulting/Koine/issues/2197): `enum class` with `entries`, `fromKey`/`tryFromKey` (KotlinEmitter.Enums.cs) but no `fromValue(Int)`.
 
