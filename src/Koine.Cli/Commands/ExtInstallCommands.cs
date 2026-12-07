@@ -1,0 +1,281 @@
+using System.ComponentModel;
+using Koine.Cli.Infrastructure;
+using Koine.Compiler.Extensions;
+using Spectre.Console.Cli;
+
+namespace Koine.Cli.Commands;
+
+// `koine ext search|install|uninstall|enable|disable|update|list` (issue #1941): a thin shell over
+// ExtensionInstaller / LocalExtensionCatalogue. Nothing here runs an extension — install copies and
+// validates, and an extension that declares capabilities stays disabled until `--yes` records consent.
+
+/// <summary>Flags every installed-extension command shares.</summary>
+internal class ExtRootSettings : CommandSettings
+{
+    [CommandOption("--root <dir>")]
+    [Description("The extensions folder. Defaults to $KOINE_EXTENSIONS_DIR, else ~/.koine/extensions.")]
+    public string? Root { get; init; }
+
+    internal ExtensionInstaller Installer() => new(
+        Root
+        ?? Environment.GetEnvironmentVariable("KOINE_EXTENSIONS_DIR")
+        ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".koine", "extensions"));
+}
+
+/// <summary>Flags for commands that take an extension id.</summary>
+internal class ExtIdSettings : ExtRootSettings
+{
+    [CommandArgument(0, "<id>")]
+    [Description("The extension id.")]
+    public string Id { get; init; } = "";
+}
+
+/// <summary>Flags for <c>ext enable</c>.</summary>
+internal sealed class ExtEnableSettings : ExtIdSettings
+{
+    [CommandOption("--yes")]
+    [Description("Approve every capability the extension declares.")]
+    public bool Yes { get; init; }
+}
+
+/// <summary>Flags for <c>ext install</c>.</summary>
+internal sealed class ExtInstallSettings : ExtRootSettings
+{
+    [CommandArgument(0, "<path>")]
+    [Description("An extension folder, or a .zip/.tar archive whose root holds koine-extension.json.")]
+    public string Path { get; init; } = "";
+
+    [CommandOption("--dev")]
+    [Description("Register the folder in place instead of copying it, so edits show up on the next load.")]
+    public bool Dev { get; init; }
+
+    [CommandOption("--sha256 <hex>")]
+    [Description("Refuse the archive unless its SHA-256 matches.")]
+    public string? Sha256 { get; init; }
+
+    [CommandOption("--yes")]
+    [Description("Approve every capability the extension declares, so it installs enabled.")]
+    public bool Yes { get; init; }
+}
+
+/// <summary>Flags for <c>ext update</c>.</summary>
+internal sealed class ExtUpdateSettings : ExtIdSettings
+{
+    [CommandArgument(1, "<path>")]
+    [Description("The new version's folder or archive.")]
+    public string Path { get; init; } = "";
+
+    [CommandOption("--sha256 <hex>")]
+    [Description("Refuse the archive unless its SHA-256 matches.")]
+    public string? Sha256 { get; init; }
+
+    [CommandOption("--yes")]
+    [Description("Approve capabilities the new version adds.")]
+    public bool Yes { get; init; }
+}
+
+/// <summary>Flags for <c>ext search</c>.</summary>
+internal sealed class ExtSearchSettings : ExtRootSettings
+{
+    [CommandArgument(0, "[query]")]
+    [Description("Matched against id, name and description. Empty lists everything.")]
+    public string Query { get; init; } = "";
+
+    [CommandOption("--from <dir>")]
+    [Description("A folder of extension folders to search (the local catalogue).")]
+    public string From { get; init; } = "";
+}
+
+/// <summary>Shared output and error handling.</summary>
+internal static class ExtOutput
+{
+    public static string Describe(ExtensionCapability c) => c switch
+    {
+        ExtensionCapability.FsRead r => $"read files: {string.Join(", ", r.Paths)}",
+        ExtensionCapability.FsWrite w => $"write files: {string.Join(", ", w.Paths)}",
+        ExtensionCapability.NetFetch n => $"fetch from: {string.Join(", ", n.Hosts)}",
+        ExtensionCapability.ProcessExec p => $"run: {string.Join(' ', [p.Command, .. p.Args])}",
+        ExtensionCapability.SettingsWrite s => $"change settings: {string.Join(", ", s.KeyPrefixes)}",
+        _ => c.Kind,
+    };
+
+    public static void PrintCapabilities(IReadOnlyList<ExtensionCapability> capabilities)
+    {
+        if (capabilities.Count == 0)
+        {
+            Console.WriteLine("  capabilities: none (runs with no special access)");
+            return;
+        }
+
+        Console.WriteLine("  capabilities:");
+        foreach (ExtensionCapability c in capabilities)
+        {
+            Console.WriteLine($"    - {Describe(c)}");
+        }
+    }
+
+    public static void PrintState(ExtensionState s) =>
+        Console.WriteLine($"{s.Id} {s.Version} {(s.Enabled ? "enabled" : "disabled")}{(s.DevPath is null ? "" : $" (dev: {s.DevPath})")}");
+
+    /// <summary>Run <paramref name="action"/>, turning an installer refusal into a message and exit 1.</summary>
+    public static int Guard(Func<int> action)
+    {
+        try
+        {
+            return action();
+        }
+        catch (ExtensionInstallException ex)
+        {
+            Console.Error.WriteLine($"error: {ex.Message}");
+            if (ex.Diagnostics.Count > 0)
+            {
+                DiagnosticPrinter.Print(ex.Diagnostics, [], ExtensionManifest.FileName);
+            }
+
+            return 1;
+        }
+    }
+
+    /// <summary>The state line, plus the declared capabilities and how to approve them when it is still disabled for want of consent.</summary>
+    public static void Report(ExtensionInstaller installer, ExtensionState s)
+    {
+        PrintState(s);
+        ExtensionManifest? manifest = ExtensionLoader.Load(installer.FolderOf(s.Id)!).Manifest;
+        if (manifest is null)
+        {
+            return;
+        }
+
+        CatalogueEntry entry = CatalogueEntry.From(manifest, null);
+        PrintCapabilities(entry.Capabilities);
+        if (!s.Enabled && entry.Capabilities.Count > 0 && s.GrantedCapabilities.Count == 0)
+        {
+            Console.WriteLine($"  disabled until you approve this access: koine ext enable {s.Id} --yes");
+        }
+    }
+}
+
+/// <summary><c>ext list</c>: installed extensions with their enabled state.</summary>
+internal sealed class ExtListCommand : Command<ExtRootSettings>
+{
+    public override int Execute(CommandContext context, ExtRootSettings settings, CancellationToken cancellationToken) => ExtOutput.Guard(() =>
+    {
+        IReadOnlyList<ExtensionState> all = settings.Installer().List();
+        if (all.Count == 0)
+        {
+            Console.WriteLine("no extensions installed.");
+        }
+
+        foreach (ExtensionState s in all)
+        {
+            ExtOutput.PrintState(s);
+        }
+
+        return 0;
+    });
+}
+
+/// <summary><c>ext search</c>: the catalogue's entries with the capabilities they declare, before anything is installed.</summary>
+internal sealed class ExtSearchCommand : AsyncCommand<ExtSearchSettings>
+{
+    public override async Task<int> ExecuteAsync(CommandContext context, ExtSearchSettings settings, CancellationToken cancellationToken)
+    {
+        if (settings.From.Length == 0)
+        {
+            // ponytail: only the local source exists; the remote registry index is a follow-up of #1941.
+            Console.Error.WriteLine("error: pass --from <dir>: only the local catalogue is available yet.");
+            return 1;
+        }
+
+        var catalogue = new LocalExtensionCatalogue(settings.From);
+        ExtensionInstaller installer = settings.Installer();
+        foreach (CatalogueEntry e in await catalogue.SearchAsync(settings.Query, cancellationToken))
+        {
+            string installed = installer.GetState(e.Id) is { } s ? $" [installed {s.Version}]" : "";
+            Console.WriteLine($"{e.Id} {e.Version} - {e.Name}{installed}");
+            Console.WriteLine($"  {e.Description}");
+            Console.WriteLine($"  install: koine ext install {e.ArtifactUrl}");
+            ExtOutput.PrintCapabilities(e.Capabilities);
+        }
+
+        return DiagnosticPrinter.Print(catalogue.Diagnostics, [], ExtensionManifest.FileName) ? 1 : 0;
+    }
+}
+
+/// <summary><c>ext install</c>: copy (or register with <c>--dev</c>) and validate; enabled only with consent when it declares capabilities.</summary>
+internal sealed class ExtInstallCommand : Command<ExtInstallSettings>
+{
+    public override int Execute(CommandContext context, ExtInstallSettings settings, CancellationToken cancellationToken) => ExtOutput.Guard(() =>
+    {
+        ExtensionInstaller installer = settings.Installer();
+        if (settings.Dev && settings.Sha256 is not null)
+        {
+            throw new ExtensionInstallException("--sha256 verifies an archive; --dev registers a folder in place.");
+        }
+
+        ExtensionState state = settings.Dev
+            ? installer.InstallDev(settings.Path, settings.Yes)
+            : installer.Install(settings.Path, settings.Yes, settings.Sha256);
+        Console.Write("installed: ");
+        ExtOutput.Report(installer, state);
+        return 0;
+    });
+}
+
+/// <summary><c>ext update</c>: replace with a new version; refuses a capability escalation without <c>--yes</c>.</summary>
+internal sealed class ExtUpdateCommand : Command<ExtUpdateSettings>
+{
+    public override int Execute(CommandContext context, ExtUpdateSettings settings, CancellationToken cancellationToken) => ExtOutput.Guard(() =>
+    {
+        ExtensionInstaller installer = settings.Installer();
+        switch (installer.Update(settings.Id, settings.Path, settings.Yes, settings.Sha256))
+        {
+            case UpdateOutcome.UpToDate:
+                Console.WriteLine($"{settings.Id} is already up to date.");
+                return 0;
+            case UpdateOutcome.NeedsApproval:
+                Console.Error.WriteLine($"error: the new version of {settings.Id} asks for access it was not granted; nothing changed.");
+                Console.Error.WriteLine($"  review it, then: koine ext update {settings.Id} {settings.Path} --yes");
+                return 1;
+            default:
+                Console.Write("updated: ");
+                ExtOutput.Report(installer, installer.GetState(settings.Id)!);
+                return 0;
+        }
+    });
+}
+
+/// <summary><c>ext enable</c>.</summary>
+internal sealed class ExtEnableCommand : Command<ExtEnableSettings>
+{
+    public override int Execute(CommandContext context, ExtEnableSettings settings, CancellationToken cancellationToken) => ExtOutput.Guard(() =>
+    {
+        ExtOutput.PrintState(settings.Installer().SetEnabled(settings.Id, true, settings.Yes));
+        return 0;
+    });
+}
+
+/// <summary><c>ext disable</c>: keeps the folder and the grants; withdraws the contributions.</summary>
+internal sealed class ExtDisableCommand : Command<ExtIdSettings>
+{
+    public override int Execute(CommandContext context, ExtIdSettings settings, CancellationToken cancellationToken) => ExtOutput.Guard(() =>
+    {
+        ExtOutput.PrintState(settings.Installer().SetEnabled(settings.Id, false));
+        return 0;
+    });
+}
+
+/// <summary><c>ext uninstall</c>: removes the folder (never a dev install's) and every recorded grant.</summary>
+internal sealed class ExtUninstallCommand : Command<ExtIdSettings>
+{
+    public override int Execute(CommandContext context, ExtIdSettings settings, CancellationToken cancellationToken) => ExtOutput.Guard(() =>
+    {
+        if (!settings.Installer().Uninstall(settings.Id))
+        {
+            throw new ExtensionInstallException($"Extension '{settings.Id}' is not installed.");
+        }
+
+        Console.WriteLine($"uninstalled: {settings.Id}");
+        return 0;
+    });
+}
