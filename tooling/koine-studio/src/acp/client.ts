@@ -13,7 +13,7 @@
 // assistant panel's change-set bridge, #2123), and `terminal` stays FALSE until a terminal bridge
 // exists: an agent told we can `terminal/create` would call a method that does not exist.
 // Under-promising degrades; over-promising breaks the turn.
-import { client, PROTOCOL_VERSION } from '@agentclientprotocol/sdk';
+import { client, PROTOCOL_VERSION, RequestError } from '@agentclientprotocol/sdk';
 import type {
   AgentRequestParamsByMethod,
   ReadTextFileRequest,
@@ -22,6 +22,7 @@ import type {
   ClientConnection,
   RequestPermissionRequest,
   RequestPermissionResponse,
+  SessionUpdate,
   Stream,
   WriteTextFileRequest,
 } from '@agentclientprotocol/sdk';
@@ -37,6 +38,8 @@ export interface AcpPromptOptions {
   onText?: (delta: string) => void;
   /** Called with each `agent_thought_chunk` delta — the agent's reasoning, rendered distinctly. */
   onThought?: (delta: string) => void;
+  /** Called with EVERY `session/update` of the turn, in arrival order (the transcript mapper, #2123). */
+  onUpdate?: (update: SessionUpdate) => void;
   /** Aborting cancels the turn agent-side (`session/cancel`), not just locally. */
   signal?: AbortSignal;
 }
@@ -155,13 +158,13 @@ export function createAcpClient(
     // current turn's text.
     if (!active || params.sessionId !== active.sessionId) return;
     const update = params.update;
+    active.options.onUpdate?.(update);
     if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
       active.options.onText?.(update.content.text);
     } else if (update.sessionUpdate === 'agent_thought_chunk' && update.content.type === 'text') {
       active.options.onThought?.(update.content.text);
     }
-    // Every other update kind (tool_call, plan, available_commands_update, current_mode_update…) is
-    // Task 4 and Task 9. Ignored here rather than half-rendered.
+    // Every other update kind reaches the caller only through `onUpdate`.
   });
 
   // `session/request_permission` is a BASELINE client method — unlike `fs/*` and `terminal/*` there is
@@ -214,18 +217,25 @@ export function createAcpClient(
   // `fs/*` for the live session only — a request naming another session is refused, never served.
   const fs = options.fs;
   if (fs) {
-    const own = (id: string) => {
-      if (!sessionId || id !== sessionId) throw new Error('fs request for a session that is not open');
+    // Errors go back as `invalid params` WITH their message: the SDK reports any other throw as a
+    // bare "Internal error", and an agent told only that cannot tell a refused path from a crash.
+    const serve = async <T>(id: string, run: () => Promise<T>): Promise<T> => {
+      try {
+        if (!sessionId || id !== sessionId) throw new Error('fs request for a session that is not open');
+        return await run();
+      } catch (e) {
+        throw RequestError.invalidParams(undefined, e instanceof Error ? e.message : String(e));
+      }
     };
-    app.onRequest('fs/read_text_file', async ({ params }) => {
-      own(params.sessionId);
-      return { content: await fs.read(params) };
-    });
-    app.onRequest('fs/write_text_file', async ({ params }) => {
-      own(params.sessionId);
-      await fs.write(params);
-      return {};
-    });
+    app.onRequest('fs/read_text_file', ({ params }) =>
+      serve(params.sessionId, async () => ({ content: await fs.read(params) })),
+    );
+    app.onRequest('fs/write_text_file', ({ params }) =>
+      serve(params.sessionId, async () => {
+        await fs.write(params);
+        return {};
+      }),
+    );
   }
 
   /** The live connection, or a clear error — never an implicit re-`initialize`. */
