@@ -1,0 +1,9 @@
+{{ include "helpers" }}
+// {{ name }} enumerates the {{ context }} context's {{ name }} values.{{ if doc }} {{ doc }}{{ end }}
+type {{ name }} string
+
+const (
+{{ for v in values }}
+	{{ name }}{{ v }} {{ name }} = "{{ v }}"
+{{ end }}
+)

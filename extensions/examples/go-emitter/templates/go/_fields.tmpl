@@ -1,0 +1,5 @@
+{{ for f in fields }}
+{{ if not f.is_derived }}
+{{ include "field" }}
+{{ end }}
+{{ end }}
