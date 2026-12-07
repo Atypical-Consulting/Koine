@@ -8,7 +8,7 @@ namespace Koine.Compiler;
 /// <c>DomainInvariantViolationException</c>), and <see cref="Range"/>, the closed-interval value type a
 /// Koine <c>Range&lt;T&gt;</c> field maps to. Dependency-free — stdlib only, no Lombok/vavr/Spring.
 /// </summary>
-internal static class JavaRuntime
+internal static partial class JavaRuntime
 {
     /// <summary>The <c>koine.runtime</c> package the generated types import shared support from.</summary>
     public const string Package = "koine.runtime";
