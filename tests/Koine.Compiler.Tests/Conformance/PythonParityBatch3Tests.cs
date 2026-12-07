@@ -377,6 +377,66 @@ public class PythonParityBatch3Tests
             """);
     }
 
+    // ---- #2256 stale-version catch ----------------------------------------------------------------
+
+    private const string VersionedFixture = """
+        context Shop {
+          aggregate Cart root Cart versioned {
+            repository { operations: getById, add, update }
+            entity Cart identified by CartId { owner: String }
+          }
+        }
+        """;
+
+    [Fact]
+    public Task A_versioned_repository_remembers_the_version_it_loaded()
+    {
+        var files = Emit(VersionedFixture, "domain,infrastructure");
+        return Snapshot.Match(Render(files, "shop/infrastructure/cart_repository_impl.py"), "Snapshots");
+    }
+
+    [Fact]
+    public void A_stale_writer_sharing_a_store_is_rejected_at_runtime()
+    {
+        var files = Emit(VersionedFixture, "domain,infrastructure");
+        TypeChecks(files);
+        Runs(files, """
+            import asyncio
+
+            from koine_infrastructure import InMemoryStore
+            from koine_runtime import ConcurrencyConflictError
+            from shop.cart import Cart
+            from shop.infrastructure.cart_repository_impl import CartRepositoryImpl
+            from shop.value_objects.cart_id import CartId
+
+
+            async def main() -> None:
+                store = InMemoryStore[CartId, Cart](lambda entity: entity.id)
+                first, second = CartRepositoryImpl(store), CartRepositoryImpl(store)
+                cart = Cart(CartId.new(), "me")
+                await first.save(cart)
+
+                stale = await first.get(cart.id)
+                fresh = await second.get(cart.id)
+                assert stale is not None and fresh is not None
+                await second.update(fresh)
+                assert cart.version == 1
+
+                try:
+                    await first.update(stale)
+                except ConcurrencyConflictError as error:
+                    assert (error.expected, error.actual) == (0, 1), (error.expected, error.actual)
+                else:
+                    raise SystemExit("a writer that loaded version 0 must not overwrite version 1")
+
+                await second.update(fresh)
+                assert cart.version == 2
+
+
+            asyncio.run(main())
+            """);
+    }
+
     // ---- #2122 realtime layer -----------------------------------------------------------------
 
     [Fact]
