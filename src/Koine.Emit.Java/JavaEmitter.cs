@@ -21,6 +21,12 @@ public sealed partial class JavaEmitter : IEmitter
 {
     private readonly JavaEmitterOptions _options;
 
+    /// <summary>
+    /// Per emit: each context's top-level <c>module</c> package segments, so a layer sub-package never lands on
+    /// a module's (<see cref="PackageForLayer"/>). Reset at the start of every <see cref="Emit(KoineModel, SemanticModel)"/>.
+    /// </summary>
+    private Dictionary<string, HashSet<string>> _moduleHeads = new(StringComparer.Ordinal);
+
     /// <summary>Creates a <see cref="JavaEmitter"/> with default options (<see cref="JavaEmitterOptions.Empty"/>).</summary>
     public JavaEmitter() : this(JavaEmitterOptions.Empty) { }
 
@@ -71,6 +77,17 @@ public sealed partial class JavaEmitter : IEmitter
     public IReadOnlyList<EmittedFile> Emit(KoineModel model, SemanticModel? semantic)
     {
         ModelIndex index = (semantic ?? new SemanticModel(model)).Index;
+        _moduleHeads = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (ContextNode ctx in model.Contexts)
+        {
+            if (!_moduleHeads.TryGetValue(ctx.Name, out var heads))
+            {
+                _moduleHeads[ctx.Name] = heads = new HashSet<string>(StringComparer.Ordinal);
+            }
+
+            heads.UnionWith(ctx.Types.Where(t => t.ModulePath.Count > 0).Select(t => JavaNaming.Package(t.ModulePath[0])));
+        }
+
         var emit = new JavaEmitContext(
             index,
             // Demand-driven operator emission (R9), shared with the C#/Rust/Python/TS emitters so the
@@ -213,6 +230,17 @@ public sealed partial class JavaEmitter : IEmitter
         if (_options.EmitsApplication)
         {
             EmitApplication(emit, model, files);
+        }
+
+        // The opt-in API (#2191) and realtime (#2192) layers, over the application layer they imply.
+        if (_options.EmitsApi)
+        {
+            EmitApi(emit, model, files);
+        }
+
+        if (_options.EmitsRealtime)
+        {
+            EmitRealtime(emit, model, files);
         }
 
         // The regex helper every `matches` guard calls — gated on an emitted file actually using it, so a
