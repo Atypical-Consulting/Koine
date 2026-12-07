@@ -570,10 +570,6 @@ public sealed partial class PhpEmitter
     // requires guard + emit statement (shared by command/factory)
     // -----------------------------------------------------------------------
 
-    /// <summary>
-    /// Emits one <c>requires</c> precondition as a throwing guard:
-    /// <c>if (&lt;negated condition&gt;) { throw new ...; }</c>.
-    /// </summary>
     /// <summary>One legal source state of a state-machine transition: its test and the negation of it.</summary>
     private readonly record struct StateSource(string Positive, string Negated, string? Prop = null, string? Case = null);
 
@@ -652,6 +648,10 @@ public sealed partial class PhpEmitter
         sb.Append(Indent).Append(Indent).Append("}\n");
     }
 
+    /// <summary>
+    /// Emits one <c>requires</c> precondition as a throwing guard:
+    /// <c>if (&lt;negated condition&gt;) { throw new ...; }</c>.
+    /// </summary>
     private void WriteRequiresGuard(
         StringBuilder sb,
         string typeName,

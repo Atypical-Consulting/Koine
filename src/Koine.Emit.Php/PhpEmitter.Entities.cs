@@ -111,6 +111,10 @@ public sealed partial class PhpEmitter
             }
         }
 
+        // A domain member already named `version` is the token itself: don't declare a second `$version`.
+        bool versioned = emit.VersionedRoots.Contains((contextName, entity.Name))
+            && !fields.Any(f => PhpNaming.PropertyName(f.Name) == "version");
+
         var sb = new StringBuilder();
 
         WriteDoc(sb, DocWithDeprecated(entity.Doc, entity.Deprecated), "");
@@ -139,7 +143,7 @@ public sealed partial class PhpEmitter
             sb.Append(Indent).Append("public ").Append(typeName).Append(" $").Append(propName).Append(";\n");
         }
 
-        if (emit.VersionedRoots.Contains((contextName, entity.Name)))
+        if (versioned)
         {
             // Optimistic-concurrency token of a `versioned` aggregate root (Python/C# parity): assigned by
             // the persistence layer, so it is not a constructor argument and not part of identity equality.
@@ -175,7 +179,7 @@ public sealed partial class PhpEmitter
         sb.Append('\n');
         WriteEntityEquals(sb);
 
-        if (emit.VersionedRoots.Contains((contextName, entity.Name)))
+        if (versioned)
         {
             WriteAssertVersion(sb, name);
         }

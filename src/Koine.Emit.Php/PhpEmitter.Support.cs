@@ -84,17 +84,17 @@ public sealed partial class PhpEmitter
         _ => null,
     };
 
-    /// <summary>
-    /// The <c>(context, entity-name)</c> pairs that are aggregate roots. PHP emits the root entity
-    /// under <see cref="KindFolder.Entities"/> like any other entity, so root-ness is looked up here
-    /// (rather than read off the folder) to stamp it with the <see cref="DddKind.Aggregate"/> kind.
-    /// </summary>
     /// <summary>The <c>(context, root name)</c> of every <c>versioned</c> aggregate (optimistic concurrency).</summary>
     private static IReadOnlySet<(string Context, string Name)> BuildVersionedRootNames(KoineModel model) =>
         model.Contexts
             .SelectMany(ctx => ctx.AllTypeDecls().OfType<AggregateDecl>().Where(a => a.IsVersioned).Select(a => (ctx.Name, a.RootName)))
             .ToHashSet();
 
+    /// <summary>
+    /// The <c>(context, entity-name)</c> pairs that are aggregate roots. PHP emits the root entity
+    /// under <see cref="KindFolder.Entities"/> like any other entity, so root-ness is looked up here
+    /// (rather than read off the folder) to stamp it with the <see cref="DddKind.Aggregate"/> kind.
+    /// </summary>
     private static IReadOnlySet<(string Context, string Name)> BuildRootEntityNames(KoineModel model)
     {
         var roots = new HashSet<(string, string)>();
