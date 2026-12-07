@@ -341,7 +341,7 @@ public sealed record SeverityProfileContribution
 }
 
 /// <summary>
-/// A template-pack emit target (issue #1938, ADR 0031): an output language contributed as a folder of
+/// A template-pack emit target (issue #1938, ADR 0032): an output language contributed as a folder of
 /// templates rendered over the target-agnostic view model, with no compiled code. The host registers it
 /// as an ordinary emitter provider, so <c>koine build --target</c> sees it like a built-in.
 /// </summary>

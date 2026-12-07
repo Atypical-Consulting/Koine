@@ -69,7 +69,7 @@ public class R18AsyncApiEmitterTests
         yaml.ShouldContain("  messages:");
         yaml.ShouldContain("$ref: '#/components/messages/OrderPlaced'");
 
-        return Verify(yaml).UseDirectory("Snapshots");
+        return Snapshot.Match(yaml, "Snapshots");
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public class R18AsyncApiEmitterTests
         yaml.ShouldContain("$ref: '#/components/schemas/OrderId'");
         yaml.ShouldContain("  OrderId:");
 
-        return Verify(yaml).UseDirectory("Snapshots");
+        return Snapshot.Match(yaml, "Snapshots");
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class R18AsyncApiEmitterTests
         yaml.ShouldContain("action: receive");
         yaml.ShouldContain("$ref: '#/channels/OrderPlaced'");
 
-        return Verify(yaml).UseDirectory("Snapshots");
+        return Snapshot.Match(yaml, "Snapshots");
     }
 
     [Fact]
@@ -242,7 +242,7 @@ public class R18AsyncApiEmitterTests
         // The optional field is not required.
         yaml.ShouldNotContain("- note");
 
-        return Verify(yaml).UseDirectory("Snapshots");
+        return Snapshot.Match(yaml, "Snapshots");
     }
 
     [Fact]

@@ -97,6 +97,18 @@ export interface AgentSpec {
   source?: string;
 }
 
+/** One launch the user approved with "Always allow" (ADR 0027). Display fields only — the host never
+ *  stores an env value with it. `label` is the caller's own words, not verified. */
+export interface ApprovedAgent {
+  /** The keyed launch fingerprint: the approval's id. */
+  fingerprint: string;
+  label: string;
+  /** The absolute executable the host resolved. */
+  program: string;
+  /** The workspace root the approval covers. */
+  root: string;
+}
+
 /**
  * Transport for an ACP coding agent. The desktop host spawns the agent as a child and brokers
  * newline-delimited JSON-RPC over Tauri IPC (`acp_start`/`acp_send`/`acp_stop` +
@@ -382,6 +394,17 @@ export interface Platform {
    * cross-talk; a caller that wants a different agent must `stop()` first.
    */
   createAcpTransport?: () => AcpTransport;
+
+  /**
+   * The agent launches the user approved with "Always allow" in the host's consent dialog (ADR 0027),
+   * for the Settings list. Read-only: no Platform method, and no IPC command, can add an approval —
+   * only the host dialog writes one. Present iff {@link canHostAgents}.
+   */
+  listApprovedAgents?: () => Promise<ApprovedAgent[]>;
+
+  /** Revoke one approval by fingerprint, so that launch prompts again. Delete-only. Present iff
+   *  {@link canHostAgents}. */
+  revokeApprovedAgent?: (fingerprint: string) => Promise<void>;
 
   /**
    * Whether this host can broker a real-time co-editing session (issue #481) — true iff it can relay

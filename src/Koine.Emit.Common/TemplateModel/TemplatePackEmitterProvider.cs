@@ -8,7 +8,7 @@ using Koine.Compiler.Extensions;
 namespace Koine.Compiler;
 
 /// <summary>
-/// The <see cref="IEmitterProvider"/> for one template-pack emit target (issue #1938, ADR 0031): an
+/// The <see cref="IEmitterProvider"/> for one template-pack emit target (issue #1938, ADR 0032): an
 /// <c>emitTargets</c> contribution of a declarative extension, with its templates already read. To every
 /// consumer of the emitter registry it is indistinguishable from a built-in target.
 /// </summary>

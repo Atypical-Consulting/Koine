@@ -257,7 +257,7 @@
         },
         "emitTargets": {
           "type": "array",
-          "description": "Template-pack emit targets (ADR 0031): a new output language as a folder of templates, no compiled code. One <stereotype>.tmpl per rendered stereotype (aggregate, entity, value-object, event, enum) and _<name>.tmpl partials. A target may not collide with a built-in or another pack (KOI5050); template and layout failures are KOI5051/KOI5052.",
+          "description": "Template-pack emit targets (ADR 0032): a new output language as a folder of templates, no compiled code. One <stereotype>.tmpl per rendered stereotype (aggregate, entity, value-object, event, enum) and _<name>.tmpl partials. A target may not collide with a built-in or another pack (KOI5050); template and layout failures are KOI5051/KOI5052.",
           "items": {
             "type": "object",
             "required": ["target", "displayName", "fileExtension", "templates"],

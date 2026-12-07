@@ -579,7 +579,7 @@ Koine.slnx
 │   ├── Koine.Wasm/              # the compiler as a WebAssembly module (Playground + Studio web)
 │   └── Koine.Mcp/               # MCP server for AI agents
 └── tests/
-    └── Koine.Compiler.Tests/    # parsing, semantic, snapshot (Verify), Roslyn compile meta-tests
+    └── Koine.Compiler.Tests/    # parsing, semantic, snapshot, Roslyn compile meta-tests
 ```
 
 </details>
@@ -773,7 +773,7 @@ emitters = ./build/Acme.GoEmitter.dll
   extension folder in `koine.config`'s `emitters` key and `koine build --target <id>` emits through it
   like a built-in. Templates render a read-only, target-agnostic view of the model in a sandboxed
   language with no file, process or reflection access
-  ([ADR 0031](adr/0031-template-pack-emit-targets.md)). v1 emits structure (aggregates, entities, value
+  ([ADR 0032](adr/0032-template-pack-emit-targets.md)). v1 emits structure (aggregates, entities, value
   objects, events, enums) and leaves behaviour bodies as `TODO`s. See
   [Template-pack emit targets](https://atypical-consulting.github.io/Koine/extensions/template-pack-emitters/)
   and the worked Go pack in [`extensions/examples/go-emitter`](extensions/examples/go-emitter).
@@ -795,7 +795,7 @@ as a CI gate). See the
 
 - .NET 10, C#
 - ANTLR 4 via `Antlr4BuildTasks` + `Antlr4.Runtime.Standard` (visitor, not listener)
-- Tests: xUnit, [Verify](https://github.com/VerifyTests/Verify) snapshots, and an in-memory **Roslyn**
+- Tests: xUnit, in-house text snapshots, and an in-memory **Roslyn**
   meta-test that compiles and executes the emitted C#.
 
 ## Status and roadmap

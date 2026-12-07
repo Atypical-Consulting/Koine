@@ -132,7 +132,7 @@ pattern, rendered with the same language and scope as the template. A stereotype
   file, process, network or clock access, and no member access into host objects: the view model is
   converted to plain text, booleans, numbers, lists and maps before rendering. That is also why the renderer
   works in the browser build of Koine. The choice of an in-house engine is recorded in
-  [ADR 0031](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0031-template-pack-emit-targets.md).
+  [ADR 0032](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0032-template-pack-emit-targets.md).
 - **Paths stay inside the output directory.** A rendered layout path that is absolute, climbs with
   `..`, has an empty or `.` segment, holds a backslash or colon, or has no folder is rejected with
   `KOI5052`, and so is a path two types render to. Nothing is written.

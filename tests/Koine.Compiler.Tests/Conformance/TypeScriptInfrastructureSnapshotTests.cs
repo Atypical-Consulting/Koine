@@ -83,8 +83,7 @@ public class TypeScriptInfrastructureSnapshotTests
                     || f.RelativePath.EndsWith("UnitOfWork.ts", StringComparison.Ordinal)))
             .ToList();
 
-        return Verify(TestSupport.Render(infraFiles))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(infraFiles), "Snapshots");
     }
 
     /// <summary>The concrete repository implements the emitted interface over the in-memory store seam.</summary>
@@ -126,8 +125,7 @@ public class TypeScriptInfrastructureSnapshotTests
                     || f.RelativePath.EndsWith("UnitOfWork.ts", StringComparison.Ordinal)))
             .ToList();
 
-        return Verify(TestSupport.Render(infraFiles))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(infraFiles), "Snapshots");
     }
 
     /// <summary>A publishing context emits the dispatcher and a unit of work that enqueues to the outbox.</summary>
@@ -166,8 +164,7 @@ public class TypeScriptInfrastructureSnapshotTests
                     || f.RelativePath.EndsWith("Infrastructure.ts", StringComparison.Ordinal)))
             .ToList();
 
-        return Verify(TestSupport.Render(infraFiles))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(infraFiles), "Snapshots");
     }
 
     /// <summary>The behaviors are emitted as validation + transaction pipeline-behavior factories.</summary>

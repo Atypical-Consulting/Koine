@@ -108,8 +108,7 @@ public class PhpSnapshotTests
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
         // The snapshot is the always-on guarantee — it runs regardless of the PHP toolchain.
-        await Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        await Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
 
         // The phpstan --level max type-check gate (parity with TS/Python, #496) skips (or hard-fails
         // under KOINE_REQUIRE_CONFORMANCE) when no phpstan toolchain is present.
@@ -153,8 +152,7 @@ public class PhpSnapshotTests
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
         // The snapshot is the always-on guarantee — it runs regardless of the PHP toolchain.
-        await Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        await Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
 
         // The phpstan --level max type-check gate (parity with TS/Python, #496) skips (or hard-fails
         // under KOINE_REQUIRE_CONFORMANCE) when no phpstan toolchain is present.
@@ -232,8 +230,7 @@ public class PhpSnapshotTests
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
         // The snapshot is the always-on guarantee — it runs regardless of the PHP toolchain.
-        await Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        await Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
 
         // The phpstan --level max type-check gate (parity with TS/Python, #496) skips (or hard-fails
         // under KOINE_REQUIRE_CONFORMANCE) when no phpstan toolchain is present.
@@ -338,8 +335,7 @@ public class PhpSnapshotTests
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
         // The snapshot is the always-on guarantee — it runs regardless of the PHP toolchain.
-        await Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        await Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
 
         // The phpstan --level max type-check gate (parity with TS/Python, #496) skips (or hard-fails
         // under KOINE_REQUIRE_CONFORMANCE) when no phpstan toolchain is present.
@@ -423,8 +419,7 @@ public class PhpSnapshotTests
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
         // The snapshot is the always-on guarantee — it runs regardless of the PHP toolchain.
-        await Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        await Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
 
         // The phpstan --level max type-check gate (parity with TS/Python, #496) skips (or hard-fails
         // under KOINE_REQUIRE_CONFORMANCE) when no phpstan toolchain is present.
@@ -486,8 +481,7 @@ public class PhpSnapshotTests
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
         // The snapshot is the always-on guarantee — it runs regardless of the PHP toolchain.
-        await Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        await Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
 
         // The phpstan --level max type-check gate (parity with TS/Python, #496) skips (or hard-fails
         // under KOINE_REQUIRE_CONFORMANCE) when no phpstan toolchain is present.
@@ -563,8 +557,7 @@ public class PhpSnapshotTests
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
         // The snapshot is the always-on guarantee — it runs regardless of the PHP toolchain.
-        await Verify(TestSupport.Render(result.Files))
-            .UseDirectory("Snapshots");
+        await Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
 
         // The phpstan --level max type-check gate (parity with TS/Python, #496) skips (or hard-fails
         // under KOINE_REQUIRE_CONFORMANCE) when no phpstan toolchain is present.

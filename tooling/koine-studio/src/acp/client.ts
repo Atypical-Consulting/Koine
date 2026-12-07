@@ -19,6 +19,8 @@ import type {
   AgentRequestResponsesByMethod,
   AnyMessage,
   ClientConnection,
+  RequestPermissionRequest,
+  RequestPermissionResponse,
   Stream,
 } from '@agentclientprotocol/sdk';
 import type { AcpTransport, AgentSpec } from '@/host/types';
@@ -37,10 +39,23 @@ export interface AcpPromptOptions {
   signal?: AbortSignal;
 }
 
+/** An agent's `session/request_permission`, verbatim: the tool call it wants to run and its options. */
+export type PermissionRequest = RequestPermissionRequest;
+
 export interface AcpClientOptions {
   /** Name announced to the agent at `initialize`. */
   clientName?: string;
+  /**
+   * Ask the user about a `session/request_permission` (ADR 0027 rule 4) — the panel shows the agent's
+   * options verbatim. Resolve with the chosen option's id, or null to decline. `signal` aborts when
+   * the turn is cancelled, a new session starts or the client closes; the client then answers
+   * `cancelled` itself, so a handler that never settles cannot hang the agent. Omitted, every request
+   * is answered `cancelled`: the client never fabricates consent.
+   */
+  requestPermission?: (request: PermissionRequest, signal: AbortSignal) => Promise<string | null>;
 }
+
+const CANCELLED: RequestPermissionResponse = { outcome: { outcome: 'cancelled' } };
 
 export interface AcpClient {
   /** The agent's capabilities once `initialize` has resolved; null before that. */
@@ -64,7 +79,7 @@ export interface AcpClient {
  * `start(controller)`, which runs synchronously at construction — so the handler is attached before
  * anything can arrive, and the agent's very first message cannot be dropped.
  */
-function streamOver(transport: AcpTransport): Stream {
+function streamOver(transport: AcpTransport, onExit: () => void): Stream {
   let controller: ReadableStreamDefaultController<AnyMessage> | null = null;
   const readable = new ReadableStream<AnyMessage>({
     start(c) {
@@ -84,6 +99,7 @@ function streamOver(transport: AcpTransport): Stream {
         controller?.enqueue(message);
       });
       transport.onExit((code) => {
+        onExit(); // the session ended with the process: open permission prompts resolve `cancelled`
         // The child is gone. Error the readable so the SDK rejects every pending request: a dead
         // agent must surface as a failed turn, not as a promise that can no longer settle.
         try {
@@ -140,13 +156,50 @@ export function createAcpClient(
 
   // `session/request_permission` is a BASELINE client method — unlike `fs/*` and `terminal/*` there is
   // no client capability that can decline to offer it, so an unregistered handler makes the SDK answer
-  // `-32601 Method not found` and the agent aborts the turn. Every real agent asks before its first
-  // tool call, so without this the spike can only ever complete a pure-text answer.
+  // `-32601 Method not found` and the agent aborts the turn.
   //
-  // Answering `cancelled` is the honest degraded behaviour until Task 5 builds the dialog: the spike
-  // genuinely cannot ask the user, so it must not pretend consent. The agent gets a valid protocol
-  // response and can stop cleanly, which is a different outcome from the connection breaking.
-  app.onRequest('session/request_permission', () => ({ outcome: { outcome: 'cancelled' as const } }));
+  // ADR 0027 rule 4: the user answers with one of the agent's own options; `allow_always` holds for
+  // the tool kind for THIS session only (never persisted, never a host pin); a cancelled turn, a new
+  // session or a closed client resolves an open prompt `cancelled`; and nothing here answers "allow"
+  // on the user's behalf except that session-scoped allow-always.
+  const allowAlwaysKinds = new Set<string>();
+  const pendingPermissions = new Set<AbortController>();
+  /** Resolve every open prompt `cancelled`. `endSession` also forgets the session's allow-always answers. */
+  function abortPermissions(endSession = false): void {
+    for (const c of pendingPermissions) c.abort();
+    pendingPermissions.clear();
+    if (endSession) allowAlwaysKinds.clear();
+  }
+
+  app.onRequest('session/request_permission', async ({ params }) => {
+    if (!sessionId || params.sessionId !== sessionId) return CANCELLED;
+    const selected = (optionId: string): RequestPermissionResponse => ({
+      outcome: { outcome: 'selected', optionId },
+    });
+    const kind = params.toolCall.kind ?? null;
+    // Answered from memory only when the agent offers allow-always again: a request that asks for
+    // per-call consent (allow_once/reject only) is always shown to the user.
+    const remembered = params.options.find((o) => o.kind === 'allow_always');
+    if (kind && allowAlwaysKinds.has(kind) && remembered) return selected(remembered.optionId);
+    const ask = options.requestPermission;
+    if (!ask) return CANCELLED;
+    const controller = new AbortController();
+    pendingPermissions.add(controller);
+    try {
+      const aborted = new Promise<null>((resolve) =>
+        controller.signal.addEventListener('abort', () => resolve(null), { once: true }),
+      );
+      const choice = await Promise.race([ask(params, controller.signal), aborted]).catch(() => null);
+      if (controller.signal.aborted) return CANCELLED;
+      // Only an option the agent offered is an answer; anything else declines.
+      const option = params.options.find((o) => o.optionId === choice);
+      if (!option) return CANCELLED;
+      if (option.kind === 'allow_always' && kind) allowAlwaysKinds.add(kind);
+      return selected(option.optionId);
+    } finally {
+      pendingPermissions.delete(controller);
+    }
+  });
 
   /** The live connection, or a clear error — never an implicit re-`initialize`. */
   function requireConnection(): ClientConnection {
@@ -174,7 +227,7 @@ export function createAcpClient(
       // Wire the stream first (so the agent cannot out-run our reader), spawn second, and only then
       // publish `connection` — a spawn that fails must leave the client uninitialized rather than
       // holding a live-looking connection with no process behind it.
-      const stream = streamOver(transport);
+      const stream = streamOver(transport, () => abortPermissions(true));
       await transport.start(spec);
       const connected = app.connect(stream);
       connection = connected;
@@ -191,6 +244,10 @@ export function createAcpClient(
     },
 
     async newSession(params: NewSessionParams): Promise<string> {
+      // The previous session ends here: its prompts resolve `cancelled`, its allow-always answers are
+      // forgotten, and no request from it is answered while `session/new` is in flight.
+      abortPermissions(true);
+      sessionId = null;
       const response = await requireConnection().agent.request('session/new', params);
       sessionId = response.sessionId;
       return response.sessionId;
@@ -209,6 +266,7 @@ export function createAcpClient(
       // on a turn nobody is reading. The rejection is swallowed because the connection may already be
       // closed (an agent that crashed mid-turn), and cancelling a dead turn is moot, not an error.
       const onAbort = () => {
+        abortPermissions();
         void connected.agent.notify('session/cancel', { sessionId: session }).catch(() => {});
       };
       promptOptions.signal?.addEventListener('abort', onAbort, { once: true });
@@ -230,10 +288,12 @@ export function createAcpClient(
       // Deliberately a no-op rather than a throw: "stop" is a UI affordance that can legitimately be
       // hit when nothing is running, and making the caller guard would just push this check upward.
       if (!connection || !sessionId) return;
+      abortPermissions();
       await connection.agent.notify('session/cancel', { sessionId });
     },
 
     async close(): Promise<void> {
+      abortPermissions(true);
       connection?.close();
       connection = null;
       sessionId = null;

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Koine.Compiler.Emit;
 using Koine.Compiler.Extensions;
 using Koine.Compiler.Services;
@@ -20,11 +21,11 @@ public class TemplatePackSnapshotTests
         return providers.ShouldHaveSingleItem();
     }
 
-    private static Task VerifyGo(string source)
+    private static Task VerifyGo(string source, [CallerMemberName] string method = "")
     {
         CompileResult result = new KoineCompiler().Compile(source, GoProvider().Create(EmitterOptions.Empty));
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics));
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots", method: method);
     }
 
     [Fact]
