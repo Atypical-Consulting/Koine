@@ -109,6 +109,14 @@ public sealed partial class PhpEmitter : IEmitter
                 files.Add(EmitSpecifications(emit, contextSpecs, ctx.Name, typeMapper));
             }
 
+            // The context's Unit of Work (R12.1, #2134): emitted when it has aggregates with a root entity
+            // (only those produce a repository to expose), exactly like the C# gate.
+            var uowAggregates = ctx.Types.OfType<AggregateDecl>().Where(a => a.RootEntity() is not null).ToList();
+            if (uowAggregates.Count > 0)
+            {
+                files.Add(EmitUnitOfWork(uowAggregates, ctx.Name));
+            }
+
             // Policies (R10.3): an event→command reactor lives on `ContextNode.Policies` (not in
             // `Types`), so iterate it separately. Each emits a reactor `interface` seam the consumer
             // wires — the intended cross-aggregate call is documented, never generated.

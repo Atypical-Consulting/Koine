@@ -161,4 +161,27 @@ public class PhpParityBatch1Tests
         await Snapshot.Match(text, "Snapshots");
         TypeChecks(files);
     }
+
+    // #2134
+    [Fact]
+    public async Task Context_with_aggregates_gets_a_unit_of_work_contract()
+    {
+        var files = Emit("""
+            context Ordering {
+              aggregate Order root Order {
+                entity Order identified by OrderId { note: String }
+              }
+              aggregate Category root Category {
+                entity Category identified by CategoryId { name: String }
+              }
+            }
+            """);
+        var text = Render(files);
+        text.ShouldContain("interface OrderingUnitOfWork");
+        text.ShouldContain("public function orders(): OrderRepository;");
+        text.ShouldContain("public function categories(): CategoryRepository;");
+        text.ShouldContain("public function commit(): void;");
+        await Snapshot.Match(text, "Snapshots");
+        TypeChecks(files);
+    }
 }
