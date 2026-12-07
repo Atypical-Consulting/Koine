@@ -21,7 +21,7 @@ public sealed partial class PythonEmitter
         import ast
         from pathlib import Path
 
-        OUTER_LAYERS = frozenset({"application", "infrastructure"})
+        OUTER_LAYERS = frozenset({"api", "application", "infrastructure", "realtime"})
 
 
         def _outer_imports(source: str) -> list[str]:

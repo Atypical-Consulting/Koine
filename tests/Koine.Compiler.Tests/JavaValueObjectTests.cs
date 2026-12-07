@@ -69,7 +69,7 @@ public class JavaValueObjectTests
         email.ShouldContain("public record Email(String raw)");
         // A matches-invariant is a dependency-free, unanchored find, negated for the failure guard.
         email.ShouldContain(
-            "if (!(java.util.regex.Pattern.compile(\"^[^@]+@[^@]+$\").matcher(raw).find())) {");
+            "if (!(koine.runtime.KoineRegex.matches(\"^[^@]+@[^@]+$\", raw))) {");
         email.ShouldContain("throw new koine.runtime.DomainException(\"invalid email address\");");
     }
 

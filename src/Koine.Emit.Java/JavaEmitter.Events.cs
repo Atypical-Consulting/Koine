@@ -279,8 +279,20 @@ public sealed partial class JavaEmitter
         if (ops.Contains("update"))
         {
             Gap();
-            WriteJavadoc(sb, "Persists changes to an existing aggregate.", Indent);
-            sb.Append(Indent).Append("void update(").Append(rootName).Append(" aggregate);\n");
+            if (agg.IsVersioned)
+            {
+                WriteJavadoc(
+                    sb,
+                    "Persists changes to an existing aggregate, throwing ConcurrencyConflictException when "
+                    + "the stored version is not expectedVersion (a stale write).",
+                    Indent);
+                sb.Append(Indent).Append("void update(").Append(rootName).Append(" aggregate, long expectedVersion);\n");
+            }
+            else
+            {
+                WriteJavadoc(sb, "Persists changes to an existing aggregate.", Indent);
+                sb.Append(Indent).Append("void update(").Append(rootName).Append(" aggregate);\n");
+            }
         }
 
         if (ops.Contains("remove"))

@@ -1,3 +1,4 @@
+using Koine.Compiler.Diagnostics;
 using Koine.Compiler.Emit;
 using Koine.Compiler.Services;
 
@@ -87,6 +88,71 @@ public class PythonParityBatch2Tests
     {
         var files = Emit("context Shop { value Order { total: Int } }");
         files.ShouldNotContain(f => f.RelativePath.EndsWith("specifications.py", StringComparison.Ordinal));
+    }
+
+    // ---- #2243 predicate-name collisions and foreign spec targets ----------------------------
+
+    private const string CollidingSpecSource = """
+        context Shop {
+          value Order    { total: Int }
+          value Customer { enabled: Bool }
+          spec IsActive on Order    = total > 0
+          spec Active   on Customer = enabled
+          spec HasTotal on Order    = total > 10
+        }
+        """;
+
+    // KOI1007 rejects these cross-target collisions by default; a project that downgrades it must still
+    // get two callable predicates rather than one silently shadowing the other.
+    [Fact]
+    public void Colliding_predicate_names_are_suffixed_with_their_target_and_both_stay_callable()
+    {
+        var result = new KoineCompiler().Compile(CollidingSpecSource, new PythonEmitter(),
+            new DiagnosticFilterOptions(new Dictionary<string, string> { ["KOI1007"] = "warning" }));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+        var files = result.Files;
+        var module = files.Single(f => f.RelativePath == "shop/specifications.py").Contents;
+        module.ShouldContain("def is_active_order(target: Order) -> bool:");
+        module.ShouldContain("def is_active_customer(target: Customer) -> bool:");
+        module.ShouldContain("def is_has_total(target: Order) -> bool:"); // no collision: name unchanged
+        TypeChecks(files);
+        Runs(files, """
+            from shop.specifications import is_active_order, is_active_customer, is_has_total
+            from shop.value_objects.order import Order
+            from shop.value_objects.customer import Customer
+
+            assert is_active_order(Order(5)) is True
+            assert is_active_order(Order(0)) is False
+            assert is_active_customer(Customer(True)) is True
+            assert is_active_customer(Customer(False)) is False
+            assert is_has_total(Order(11)) is True
+            """);
+    }
+
+    private const string ForeignSpecSource = """
+        context Catalog {
+          value Price { amount: Int }
+        }
+        context Shop {
+          import Catalog.{ Price }
+          spec IsPricey on Price = amount > 100
+        }
+        """;
+
+    [Fact]
+    public void A_spec_on_an_imported_type_resolves_the_foreign_members()
+    {
+        var files = Emit(ForeignSpecSource);
+        var module = files.Single(f => f.RelativePath == "shop/specifications.py").Contents;
+        module.ShouldContain("return (target.amount > 100)");
+        TypeChecks(files);
+        Runs(files, """
+            from shop.specifications import is_pricey
+            from catalog.value_objects.price import Price
+
+            assert is_pricey(Price(101)) is True
+            assert is_pricey(Price(100)) is False
+            """);
     }
 
     // ---- #2124 layer-first layout + architecture test -----------------------------------------

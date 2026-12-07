@@ -25,8 +25,8 @@ namespace Koine.Compiler;
 ///   <c>==</c>/<c>!=</c> (correct in Java).</item>
 ///   <item><c>long</c>/<c>boolean</c> (Koine <c>Int</c>/<c>Bool</c>) → plain Java operators
 ///   <c>+ - * / &lt; &gt; &lt;= &gt;= == != &amp;&amp; || !</c>; <c>String</c> <c>+</c> stays Java concatenation.</item>
-///   <item><c>matches /pat/</c> → an inline, dependency-free unanchored find:
-///   <c>java.util.regex.Pattern.compile("pat").matcher(input).find()</c>.</item>
+///   <item><c>matches /pat/</c> → a timeout-bounded unanchored find through the runtime helper:
+///   <c>koine.runtime.KoineRegex.matches("pat", input)</c>.</item>
 /// </list>
 /// <para>
 /// Member identifiers render per <see cref="NameMode"/>: a bare <c>camelCase</c> name in
@@ -123,8 +123,10 @@ internal sealed class JavaExpressionTranslator
         string? context = null,
         string memberReceiver = "this",
         bool membersAsAccessors = false,
-        IReadOnlyDictionary<string, string>? enumMemberToType = null)
+        IReadOnlyDictionary<string, string>? enumMemberToType = null,
+        IReadOnlyDictionary<string, Expr>? specBodies = null)
     {
+        _specBodies = specBodies ?? EmptySpecs;
         _index = index;
         _resolver = new TypeResolver(index, context);
         _typeMapper = typeMapper;
@@ -157,6 +159,13 @@ internal sealed class JavaExpressionTranslator
 
         _derivedBodies = derived ?? EmptyDerived;
     }
+
+    // Spec bodies referenceable by bare name from inside a spec (R10.1): inlined, parenthesized.
+    private readonly IReadOnlyDictionary<string, Expr> _specBodies;
+    private readonly HashSet<string> _inliningSpecs = new(StringComparer.Ordinal);
+
+    private static readonly IReadOnlyDictionary<string, Expr> EmptySpecs =
+        new Dictionary<string, Expr>(StringComparer.Ordinal);
 
     private static readonly IReadOnlyDictionary<string, string> EmptyEnumMap =
         new Dictionary<string, string>(StringComparer.Ordinal);
@@ -784,6 +793,17 @@ internal sealed class JavaExpressionTranslator
             return;
         }
 
+        // (5b) A spec reference (R10.1): inline its body, recursively. Cycle detection at validation time
+        // guarantees this terminates.
+        if (_specBodies.TryGetValue(name, out Expr? specBody) && _inliningSpecs.Add(name))
+        {
+            sb.Append('(');
+            Write(specBody, sb);
+            sb.Append(')');
+            _inliningSpecs.Remove(name);
+            return;
+        }
+
         // (6) Unknown identifier (includes the `null` literal): emit as written.
         sb.Append(name);
     }
@@ -1018,6 +1038,28 @@ internal sealed class JavaExpressionTranslator
                 sb.Append(").distinct().count() == ").Append(t).Append(".size())");
                 return;
             default:
+                // A spec call (#2183): `o.isLarge()` invokes a declared spec on a subject of the spec's
+                // target type, which emits as `<Ctx>Specifications.isLarge(subject)`.
+                if (call.Args.Count == 0
+                    && _resolver.Infer(call.Target, EffectiveScope()) is { } receiverType
+                    && _index.TryGetSpec(receiverType.Name, call.Method, out SpecDecl spec))
+                {
+                    var qualified = _typeMapper.QualifyTypeName(receiverType);
+                    var dot = qualified.LastIndexOf('.');
+                    var specCtx = _resolver.Context ?? "";
+                    if (_resolver.Context is not null
+                        && _index.ResolveOwner(receiverType.Name, receiverType.Qualifier, _resolver.Context).Owner is { Length: > 0 } owner)
+                    {
+                        specCtx = owner;
+                    }
+
+                    sb.Append(dot < 0 ? "" : qualified[..(dot + 1)])
+                      .Append(JavaNaming.Type(specCtx)).Append("Specifications.")
+                      .Append(JavaEmitter.SpecPredicateName(spec.Name))
+                      .Append('(').Append(t).Append(')');
+                    return;
+                }
+
                 // Every call op BuiltinOps admits is handled above; fail loudly rather than emit a
                 // silently-wrong `false` for a gap (#2184).
                 throw new NotSupportedException($"Java emitter has no lowering for call '{call.Method}'.");
@@ -1115,11 +1157,11 @@ internal sealed class JavaExpressionTranslator
 
     private void WriteMatch(MatchExpr m, StringBuilder sb)
     {
-        // Unanchored find, matching the Rust `regex_is_match` / C# `Regex.IsMatch` semantics — inline and
-        // dependency-free, so no runtime helper is needed.
-        sb.Append("java.util.regex.Pattern.compile(\"").Append(EscapeJavaString(m.Pattern)).Append("\").matcher(");
+        // Unanchored find, matching the Rust `regex_is_match` / C# `Regex.IsMatch` semantics, through the
+        // runtime's timeout-bounded, pattern-caching `KoineRegex.matches` (ReDoS bound, #2177).
+        sb.Append(JavaRuntime.RegexReference).Append("(\"").Append(EscapeJavaString(m.Pattern)).Append("\", ");
         WriteTopLevel(m.Target, sb);
-        sb.Append(").find()");
+        sb.Append(')');
     }
 
     /// <summary>
