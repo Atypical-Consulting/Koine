@@ -134,6 +134,15 @@ public sealed partial class KotlinEmitter
         sb.Append(indent).Append(" */\n");
     }
 
+    /// <summary>Writes <c>@Deprecated("reason")</c> at <paramref name="indent"/> for a <c>@deprecated</c> declaration (a no-op when not deprecated).</summary>
+    internal static void WriteDeprecated(StringBuilder sb, string? reason, string indent)
+    {
+        if (reason is not null)
+        {
+            sb.Append(indent).Append("@Deprecated(").Append(KotlinStringLiteral(reason)).Append(")\n");
+        }
+    }
+
     /// <summary>Renders <paramref name="raw"/> as a Kotlin double-quoted string literal (escaping backslash, quote, <c>$</c>, and the C0 whitespace escapes).</summary>
     internal static string KotlinStringLiteral(string raw)
     {

@@ -70,6 +70,7 @@ public sealed partial class KotlinEmitter
 
         var sb = new StringBuilder();
         WriteKdoc(sb, entity.Doc, string.Empty);
+        WriteDeprecated(sb, entity.Deprecated, string.Empty);
 
         // Primary constructor: identity first, then the required members (defaulted members take their
         // initializer inside the body; they are not constructor parameters).
@@ -200,6 +201,7 @@ public sealed partial class KotlinEmitter
     private static void WriteStoredProperty(StringBuilder sb, Member m, KotlinTypeMapper typeMapper, string init, bool isMutated)
     {
         WriteKdoc(sb, m.Doc, Indent);
+        WriteDeprecated(sb, m.Deprecated, Indent);
         var field = KotlinNaming.ToMemberName(m.Name);
         var value = DefensiveCopy(m, init);
         if (isMutated)
@@ -242,6 +244,7 @@ public sealed partial class KotlinEmitter
         StringBuilder sb, KotlinEmitContext emit, Member m, KotlinTypeMapper typeMapper, KotlinExpressionTranslator translator)
     {
         WriteKdoc(sb, m.Doc, Indent);
+        WriteDeprecated(sb, m.Deprecated, Indent);
         // Reconciled against the member's OWN declared type (#1888) — the entity half of the same fix
         // applied to a value object's derived property in KotlinEmitter.ValueObjects.cs, and the sibling
         // half of the `MemberAnalysis.IsDerived` split whose stored-default arm #1880 closed.

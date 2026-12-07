@@ -31,6 +31,7 @@ public sealed partial class KotlinEmitter
 
         var sb = new StringBuilder();
         WriteKdoc(sb, @enum.Doc, string.Empty);
+        WriteDeprecated(sb, @enum.Deprecated, string.Empty);
         sb.Append("enum class ").Append(name);
 
         if (@enum.HasAssociatedData)

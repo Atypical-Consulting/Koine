@@ -1,3 +1,6 @@
+using Koine.Compiler.Services;
+using Koine.Compiler.Emit;
+
 namespace Koine.Compiler.Tests;
 
 /// <summary>Kotlin parity batch 1 (epic #2099): small emitter gaps closed against the C# reference.</summary>
@@ -43,12 +46,12 @@ public class KotlinParityBatch1Tests
               note: String
               @deprecated("use note") legacyNote: String = ""
 
-              create open(note: String) {
-                emit OrderOpened(orderId: id)
-              }
-
               command place {
                 publish OrderPlaced(orderId: id)
+              }
+
+              create open(note: String) {
+                emit OrderOpened(orderId: id)
               }
             }
           }
@@ -96,5 +99,13 @@ public class KotlinParityBatch1Tests
     {
         Src(Emit(Fixture), "Order.kt").ShouldContain("class Order private constructor(");
         Src(Emit("context C { entity E identified by EId { n: String } }"), "E.kt").ShouldContain("class E(");
+    }
+
+    [Fact]
+    public void Deprecated_member_and_type_emit_the_Deprecated_annotation()
+    {
+        Src(Emit(Fixture), "Order.kt").ShouldContain("@Deprecated(\"use note\")\n    val legacyNote");
+        var vo = Src(Emit("context C { @deprecated(\"use Money\") value OldMoney { amount: Decimal } }"), "OldMoney.kt");
+        vo.ShouldContain("@Deprecated(\"use Money\")\ndata class OldMoney(");
     }
 }

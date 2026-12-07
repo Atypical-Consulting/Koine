@@ -159,10 +159,10 @@ public sealed partial class KotlinEmitter : IEmitter
                 EmitAggregate(emit, files, context, agg);
                 break;
             case EventDecl ev:
-                files.Add(EmitEvent(emit, context, ev.Name, ev.Members));
+                files.Add(EmitEvent(emit, context, ev.Name, ev.Members, deprecated: ev.Deprecated));
                 break;
             case IntegrationEventDecl iev:
-                files.Add(EmitEvent(emit, context, iev.Name, iev.Members, "koine.runtime.IntegrationEvent"));
+                files.Add(EmitEvent(emit, context, iev.Name, iev.Members, "koine.runtime.IntegrationEvent", iev.Deprecated));
                 break;
             case ReadModelDecl rm:
                 files.Add(EmitReadModel(emit, context, rm));

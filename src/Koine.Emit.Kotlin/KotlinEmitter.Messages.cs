@@ -37,7 +37,7 @@ public sealed partial class KotlinEmitter
     /// interface. A member-less event becomes a plain <c>class</c> (a data class needs at least one component).
     /// The declaration order is load-bearing: the entity slice constructs an emitted event positionally.
     /// </summary>
-    private EmittedFile EmitEvent(KotlinEmitContext emit, string context, string name, IReadOnlyList<Member> members, string supertype = "DomainEvent")
+    private EmittedFile EmitEvent(KotlinEmitContext emit, string context, string name, IReadOnlyList<Member> members, string supertype = "DomainEvent", string? deprecated = null)
     {
         var typeName = KotlinNaming.ToTypeName(name);
         var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
@@ -49,6 +49,7 @@ public sealed partial class KotlinEmitter
         var derived = members.Where(m => MemberAnalysis.IsDerived(m, memberNames)).ToList();
 
         var sb = new StringBuilder();
+        WriteDeprecated(sb, deprecated, string.Empty);
         if (stored.Count == 0)
         {
             // A Kotlin data class needs at least one primary-constructor parameter; a member-less event is a

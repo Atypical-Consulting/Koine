@@ -1622,6 +1622,22 @@ public class KotlinConformanceTests
     /// <c>kotlinc</c> accepts (skipped if no toolchain).
     /// </summary>
     [Fact]
+    public void Harness_accepts_the_parity_batch_1_shapes()
+    {
+        // #2197-#2206: fromValue, Range guard, AggregateRoot + IntegrationEvent markers, clear*Events,
+        // factory-only private constructor, @Deprecated.
+        var result = new KoineCompiler().Compile(
+            KotlinParityBatch1Tests.Fixture + "\n" + "context Extra { enum Status { Open Closed } @deprecated(\"old\") value Gone { r: Range<Int> } }",
+            new KotlinEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.CompileKotlin(result.Files);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
+
+    [Fact]
     public void Harness_accepts_read_models_and_queries()
     {
         var result = new KoineCompiler().Compile(KotlinCqrsTests.Fixture, new KotlinEmitter());
