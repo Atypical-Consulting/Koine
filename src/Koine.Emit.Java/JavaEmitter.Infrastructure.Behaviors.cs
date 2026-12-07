@@ -71,6 +71,6 @@ public sealed partial class JavaEmitter
         sb.Append(Indent).Append("}\n");
 
         sb.Append("}\n");
-        return TypeFile(context, "Behaviors", sb.ToString());
+        return TypeFile(context, "Behaviors", sb.ToString(), JavaLayer.Infrastructure);
     }
 }

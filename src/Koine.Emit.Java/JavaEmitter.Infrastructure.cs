@@ -176,7 +176,7 @@ public sealed partial class JavaEmitter
         }
 
         sb.Append("}\n");
-        return TypeFile(context, className, sb.ToString());
+        return TypeFile(context, className, sb.ToString(), JavaLayer.Infrastructure);
     }
 
     /// <summary>
@@ -195,8 +195,15 @@ public sealed partial class JavaEmitter
         sb.Append(Indent).Append(Indent).Append(Indent).Append("throw new ").Append(JavaRuntime.Package)
           .Append(".ConcurrencyConflictException(\"").Append(rootName).Append("\", expectedVersion, actual);\n");
         sb.Append(Indent).Append(Indent).Append("}\n");
+        // The new version is visible to the store while it writes (a persistent store persists it), but is
+        // rolled back if the write fails, so the in-memory aggregate only advances on a successful update.
         sb.Append(Indent).Append(Indent).Append("aggregate.assignVersion(expectedVersion + 1);\n");
-        sb.Append(Indent).Append(Indent).Append("this.store.update(aggregate);\n");
+        sb.Append(Indent).Append(Indent).Append("try {\n");
+        sb.Append(Indent).Append(Indent).Append(Indent).Append("this.store.update(aggregate);\n");
+        sb.Append(Indent).Append(Indent).Append("} catch (RuntimeException e) {\n");
+        sb.Append(Indent).Append(Indent).Append(Indent).Append("aggregate.assignVersion(expectedVersion);\n");
+        sb.Append(Indent).Append(Indent).Append(Indent).Append("throw e;\n");
+        sb.Append(Indent).Append(Indent).Append("}\n");
         sb.Append(Indent).Append("}\n");
     }
 
@@ -280,7 +287,7 @@ public sealed partial class JavaEmitter
         sb.Append(Indent).Append("}\n");
 
         sb.Append("}\n");
-        return TypeFile(context, className, sb.ToString());
+        return TypeFile(context, className, sb.ToString(), JavaLayer.Infrastructure);
     }
 
     /// <summary>
@@ -366,7 +373,7 @@ public sealed partial class JavaEmitter
         sb.Append(Indent).Append("}\n");
 
         sb.Append("}\n");
-        return TypeFile(context, className, sb.ToString());
+        return TypeFile(context, className, sb.ToString(), JavaLayer.Infrastructure);
     }
 
     /// <summary>Writes the <c>@Override</c> annotation at member indentation.</summary>

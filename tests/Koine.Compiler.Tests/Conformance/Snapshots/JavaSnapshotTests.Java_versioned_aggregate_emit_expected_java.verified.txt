@@ -83,7 +83,12 @@ public final class InMemoryLoanRepository implements LoanRepository {
             throw new koine.runtime.ConcurrencyConflictException("Loan", expectedVersion, actual);
         }
         aggregate.assignVersion(expectedVersion + 1);
-        this.store.update(aggregate);
+        try {
+            this.store.update(aggregate);
+        } catch (RuntimeException e) {
+            aggregate.assignVersion(expectedVersion);
+            throw e;
+        }
     }
 }
 

@@ -29,14 +29,14 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | Target | ✅ | 🟡 partial | 🟡 in progress | ❌ | n/a | ✅ share |
 |---|---:|---:|---:|---:|---:|---:|
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
-| **TypeScript** | 44 | 0 | 0 | 1 | 0 | 98% |
+| **TypeScript** | 45 | 0 | 0 | 0 | 0 | 100% |
 | **Python** | 45 | 0 | 0 | 0 | 0 | 100% |
 | **PHP** | 37 | 0 | 0 | 8 | 0 | 82% |
 | **Rust** | 34 | 2 | 0 | 9 | 0 | 76% |
-| **Java** | 39 | 1 | 0 | 5 | 0 | 87% |
+| **Java** | 41 | 1 | 0 | 3 | 0 | 91% |
 | **Kotlin** | 39 | 0 | 0 | 6 | 0 | 87% |
 
-Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers everything but the API layer. **Python** is complete: batch 3 added the application, API and realtime layers. **Java** covers the tactical core, CQRS and the dependency-light infrastructure layer, and misses the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core, including versioned aggregates, state-machine guards, specifications and domain services. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are the application, infrastructure, API and realtime layers.
+Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers every row. **Python** is complete: batch 3 added the application, API and realtime layers. **Java** covers the tactical core, CQRS, the dependency-light infrastructure layer and the layer-first layout, and misses the application, API and realtime layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core, including versioned aggregates, state-machine guards, specifications and domain services. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are the application, infrastructure, API and realtime layers.
 
 ## Tactical
 
@@ -95,10 +95,10 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [O01](#ev-o01) | Infrastructure: repositories + unit of work | ✅ | ✅ | ✅ | ❌ [#2139](https://github.com/Atypical-Consulting/Koine/issues/2139) | ❌ [#2169](https://github.com/Atypical-Consulting/Koine/issues/2169) | ✅ | ❌ [#2211](https://github.com/Atypical-Consulting/Koine/issues/2211) |
 | [O02](#ev-o02) | Infrastructure: transactional outbox | ✅ | ✅ | ✅ | ❌ [#2140](https://github.com/Atypical-Consulting/Koine/issues/2140) | ❌ [#2170](https://github.com/Atypical-Consulting/Koine/issues/2170) | ✅ | ❌ [#2212](https://github.com/Atypical-Consulting/Koine/issues/2212) |
 | [O03](#ev-o03) | Infrastructure: pipeline behaviors + composition root | ✅ | ✅ | ✅ | ❌ [#2141](https://github.com/Atypical-Consulting/Koine/issues/2141) | ❌ [#2171](https://github.com/Atypical-Consulting/Koine/issues/2171) | ✅ | ❌ [#2213](https://github.com/Atypical-Consulting/Koine/issues/2213) |
-| [O04](#ev-o04) | API layer (`--layers api`, `@route`/`@auth`) | ✅ | ❌ [#2109](https://github.com/Atypical-Consulting/Koine/issues/2109) | ✅ | ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142) | ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172) | ❌ [#2191](https://github.com/Atypical-Consulting/Koine/issues/2191) | ❌ [#2214](https://github.com/Atypical-Consulting/Koine/issues/2214) |
+| [O04](#ev-o04) | API layer (`--layers api`, `@route`/`@auth`) | ✅ | ✅ | ✅ | ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142) | ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172) | ❌ [#2191](https://github.com/Atypical-Consulting/Koine/issues/2191) | ❌ [#2214](https://github.com/Atypical-Consulting/Koine/issues/2214) |
 | [O05](#ev-o05) | Realtime layer (`--layers realtime`) | 🟡 [#2084](https://github.com/Atypical-Consulting/Koine/issues/2084) | ✅ | ✅ | ❌ [#2143](https://github.com/Atypical-Consulting/Koine/issues/2143) | ❌ [#2173](https://github.com/Atypical-Consulting/Koine/issues/2173) | ❌ [#2192](https://github.com/Atypical-Consulting/Koine/issues/2192) | ❌ [#2215](https://github.com/Atypical-Consulting/Koine/issues/2215) |
-| [O06](#ev-o06) | Layer-first layout + arch test | 🟡 [#2087](https://github.com/Atypical-Consulting/Koine/issues/2087) | ✅ | ✅ | ❌ [#2144](https://github.com/Atypical-Consulting/Koine/issues/2144) | ❌ [#2174](https://github.com/Atypical-Consulting/Koine/issues/2174) | ❌ [#2193](https://github.com/Atypical-Consulting/Koine/issues/2193) | ✅ |
-| [O07](#ev-o07) | Reference-only emit & source maps | ✅ | ✅ | ✅ | ❌ [#2145](https://github.com/Atypical-Consulting/Koine/issues/2145) | ❌ [#2175](https://github.com/Atypical-Consulting/Koine/issues/2175) | ❌ [#2194](https://github.com/Atypical-Consulting/Koine/issues/2194) | ✅ |
+| [O06](#ev-o06) | Layer-first layout + arch test | 🟡 [#2087](https://github.com/Atypical-Consulting/Koine/issues/2087) | ✅ | ✅ | ❌ [#2144](https://github.com/Atypical-Consulting/Koine/issues/2144) | ❌ [#2174](https://github.com/Atypical-Consulting/Koine/issues/2174) | ✅ | ✅ |
+| [O07](#ev-o07) | Reference-only emit & source maps | ✅ | ✅ | ✅ | ❌ [#2145](https://github.com/Atypical-Consulting/Koine/issues/2145) | ❌ [#2175](https://github.com/Atypical-Consulting/Koine/issues/2175) | ✅ | ✅ |
 
 ## Quality
 
@@ -573,7 +573,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **O04 · API layer (`--layers api`, `@route`/`@auth`)**
 
 - **C#**: `CSharpEmitter.Api.cs :: EmitApiLayer, WriteCommandEndpoint, WriteFactoryEndpoint, WriteQueryEndpoint (routes from Koine.Emit.Common/RouteDerivation.cs)`; proven by `R18CSharpApplicationTests.Api_layer_annotated_output_compiles`.
-- **TypeScript** ❌ [#2109](https://github.com/Atypical-Consulting/Koine/issues/2109): `api` dropped by ParseLayers.
+- **TypeScript** ✅: `TypeScriptEmitter.Api.cs` EmitApiLayer: per context, `api/<Context>Routes.ts` exports a framework-free route table (verb, path, `@auth` role from `RouteDerivation`) whose routes decode the request (route values win over the body), run its validator and call the application handler; the runtime's `dispatchApi` maps 401/403, 400 and 404; `TypeScriptParityBatch3Tests.Request_routed_through_the_api_reaches_the_handler_and_maps_400_and_404`, `Annotated_route_binds_the_identity_from_the_path_and_enforces_its_role`.
 - **Python** ✅: `<ctx>/api/router.py`: `create_<ctx>_router(handlers)` returns one FastAPI `APIRouter` with an endpoint per application handler, verb/path/auth from `RouteDerivation` (`@route`/`@get`…, `@auth` as `Depends(require_role("<role>"))`), registered via `add_api_route`; a query's criteria are the endpoint's own parameters; `{token}` path segments are matched, not rebound (`PythonEmitter.Api.cs`); `PythonParityBatch3Tests.Api_router_binds_verbs_paths_and_auth_to_the_handlers_at_runtime`.
 - **PHP** ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142): none.
 - **Rust** ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172): none; route annotations ignored.
@@ -601,7 +601,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: `--layout layerFirst` roots the tree as `domain/<ctx>/…` and `infrastructure/<ctx>/…` (`PythonEmitter.Support.cs :: ModuleDottedFor`); `--emit-arch-test` adds a dependency-free `tests/test_layer_boundaries.py` that fails when a `domain/` module imports an outer layer; `PythonParityBatch2Tests.Layer_first_typechecks_and_the_arch_test_passes_then_fails_on_a_violation`. The Python target has no application layer, so there is no `application/` root.
 - **PHP** ❌ [#2144](https://github.com/Atypical-Consulting/Koine/issues/2144): fixed kind-folder layout.
 - **Rust** ❌ [#2174](https://github.com/Atypical-Consulting/Koine/issues/2174): single flat crate layout.
-- **Java** ❌ [#2193](https://github.com/Atypical-Consulting/Koine/issues/2193): Layout/EmitArchTest never read.
+- **Java** ✅: `--layout layerFirst` roots the tree by layer (`<base>.domain.<ctx>`, `<base>.infrastructure.<ctx>`; a remapped package gets the layer inserted before its context segment, `JavaEmitter.Support.cs :: PackageForLayer`); `--emit-arch-test` adds a dependency-free `LayerBoundaryTest` (reflection over every generated domain type) that fails when one references an infrastructure type; `JavaParityBatch3Tests.Layer_first_compiles_and_the_arch_test_passes_then_fails_on_a_violation`. The Java target has no separate application layer, so there is no `application` root.
 - **Kotlin** ✅: `--layout layerFirst` homes every context under `<base>.domain.<context>` (a remapped context gets a trailing `.domain`), so a file lands in `koine/generated/domain/<ctx>/` (`KotlinEmitter.Support.cs :: PackageFor`); `--emit-arch-test` adds a dependency-free `tests/LayerBoundaryTest.kt` (`KotlinEmitter.Layout.cs :: EmitArchTest`) that scans the `.kt` sources and fails when a domain file references the `application`, `infrastructure`, `api` or `realtime` package; `KotlinConformanceTests.Emitted_kotlin_layer_first_arch_test_fails_when_a_domain_type_references_an_outer_layer` runs it clean, then against a planted violation. The Kotlin target has no outer layers yet, so only `domain/` exists.
 
 <a id="ev-o07"></a>
@@ -613,7 +613,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: reference-only keeps declarations and turns every function body into `raise NotImplementedError` (`PythonEmitter.ReferenceOnly.cs :: StubBodies`), so the tree stays importable and `mypy --strict`-clean; source maps add a Source Map v3 `<module>.py.map` sidecar and a `SourceMap` segment per type module; `PythonParityBatch2Tests.Reference_only_typechecks_and_stubs_throw_when_called`.
 - **PHP** ❌ [#2145](https://github.com/Atypical-Consulting/Koine/issues/2145): PhpEmitterProvider maps neither option.
 - **Rust** ❌ [#2175](https://github.com/Atypical-Consulting/Koine/issues/2175): neither option consumed.
-- **Java** ❌ [#2194](https://github.com/Atypical-Consulting/Koine/issues/2194): neither option consumed.
+- **Java** ✅: reference-only keeps declarations and turns every method/constructor body into `throw new UnsupportedOperationException("reference-only")` (`JavaEmitter.ReferenceOnly.cs :: StubBodies`; plain field getters and the `koine.runtime` files stay real), so the tree still compiles; source maps add a Source Map v3 `<Type>.java.map` sidecar and a `SourceMap` segment per type file; `JavaParityBatch3Tests.Reference_only_compiles_and_stubs_throw_when_called`.
 - **Kotlin** ✅: reference-only keeps declarations and KDoc but turns every function body, expression body and `get() =` into `TODO("reference-only")` and empties `init` invariant blocks (`KotlinEmitter.Layout.cs :: StubBodies`; the `koine.runtime` files keep their real bodies); source maps add a Source Map v3 `<File>.kt.map` sidecar and a `SourceMap` segment per type file; `KotlinConformanceTests.Emitted_kotlin_reference_only_compiles_and_every_stub_throws`.
 
 <a id="ev-q01"></a>

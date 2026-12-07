@@ -138,6 +138,7 @@ public sealed partial class PythonEmitter
               .Append(": ").Append(typeMapper.Map(p.Type, translator.Context));
         }
         sb.Append(") -> ").Append(returnType).Append(":\n");
+        var afterSignature = sb.Length;
 
         WriteDoc(sb, cmd.Doc, Indent + Indent);
 
@@ -272,6 +273,12 @@ public sealed partial class PythonEmitter
         {
             sb.Append(Indent).Append(Indent).Append("return ")
               .Append(hoistResult ? hoistLocal : resultExpr).Append('\n');
+        }
+
+        // An empty command (`command submit {}`) with no docstring has no statement at all: a syntax error.
+        if (sb.Length == afterSignature)
+        {
+            sb.Append(Indent).Append(Indent).Append("pass\n");
         }
     }
 

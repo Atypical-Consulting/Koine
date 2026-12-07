@@ -49,11 +49,29 @@ public sealed partial class PythonEmitter
           .Append(idType).Append(", ").Append(rootName).Append("](lambda entity: entity.id)\n");
         sb.Append(Indent).Append(Indent).Append(")\n");
 
+        if (agg.IsVersioned)
+        {
+            // The version each aggregate had when THIS repository loaded or saved it (EF's tracked original
+            // value; the TypeScript repository's `loadedVersions`). The in-memory store hands every loader the
+            // same instance, so the live `version` cannot tell a stale writer from a fresh one; the snapshot can.
+            sb.Append(Indent).Append(Indent).Append("self._loaded_versions: dict[").Append(idType).Append(", int] = {}\n");
+        }
+
         if (ops.Contains("getById"))
         {
             sb.Append('\n');
             sb.Append(Indent).Append("async def get(self, id: ").Append(idType).Append(") -> ").Append(rootName).Append(" | None:\n");
-            sb.Append(Indent).Append(Indent).Append("return await self._store.get(id)\n");
+            if (agg.IsVersioned)
+            {
+                sb.Append(Indent).Append(Indent).Append("aggregate = await self._store.get(id)\n");
+                sb.Append(Indent).Append(Indent).Append("if aggregate is not None:\n");
+                sb.Append(Indent).Append(Indent).Append(Indent).Append("self._loaded_versions[aggregate.id] = aggregate.version\n");
+                sb.Append(Indent).Append(Indent).Append("return aggregate\n");
+            }
+            else
+            {
+                sb.Append(Indent).Append(Indent).Append("return await self._store.get(id)\n");
+            }
         }
 
         foreach (var (op, method, storeMethod) in new[] { ("add", "save", "add"), ("update", "update", "update"), ("remove", "remove", "remove") })
@@ -64,6 +82,38 @@ public sealed partial class PythonEmitter
             }
 
             sb.Append('\n');
+            if (agg.IsVersioned && op == "add")
+            {
+                sb.Append(Indent).Append("async def save(self, aggregate: ").Append(rootName).Append(") -> None:\n");
+                sb.Append(Indent).Append(Indent).Append("await self._store.add(aggregate)\n");
+                sb.Append(Indent).Append(Indent).Append("self._loaded_versions[aggregate.id] = aggregate.version\n");
+                continue;
+            }
+
+            if (agg.IsVersioned)
+            {
+                // Optimistic concurrency (#2102): reject a write whose expected version is not the stored one. The
+                // default expectation is the version this repository loaded, so a stale write is caught without the
+                // caller passing one, as EF's concurrency token does in the C# target.
+                sb.Append(Indent).Append("async def ").Append(method).Append("(self, aggregate: ").Append(rootName)
+                  .Append(", expected_version: int | None = None) -> None:\n");
+                sb.Append(Indent).Append(Indent).Append("expected = expected_version if expected_version is not None else self._loaded_versions.get(aggregate.id, aggregate.version)\n");
+                sb.Append(Indent).Append(Indent).Append("stored = await self._store.get(aggregate.id)\n");
+                sb.Append(Indent).Append(Indent).Append("actual = expected if stored is None else stored.version\n");
+                sb.Append(Indent).Append(Indent).Append("if actual != expected:\n");
+                sb.Append(Indent).Append(Indent).Append(Indent).Append("raise ConcurrencyConflictError(").Append(PyString(rootName)).Append(", expected, actual)\n");
+                if (op == "update")
+                {
+                    sb.Append(Indent).Append(Indent).Append("aggregate.version += 1\n");
+                }
+
+                sb.Append(Indent).Append(Indent).Append("await self._store.").Append(storeMethod).Append("(aggregate)\n");
+                sb.Append(Indent).Append(Indent).Append(op == "update"
+                    ? "self._loaded_versions[aggregate.id] = aggregate.version\n"
+                    : "self._loaded_versions.pop(aggregate.id, None)\n");
+                continue;
+            }
+
             sb.Append(Indent).Append("async def ").Append(method).Append("(self, aggregate: ").Append(rootName).Append(") -> None:\n");
             sb.Append(Indent).Append(Indent).Append("await self._store.").Append(storeMethod).Append("(aggregate)\n");
         }
@@ -76,6 +126,10 @@ public sealed partial class PythonEmitter
             (ModuleDottedFor(aggNs, KindFolder.ValueObjects, idType), idType),
             (ModuleDottedFor(aggNs, KindFolder.Repositories, protocol), protocol),
         };
+        if (agg.IsVersioned)
+        {
+            imports.Add((PyRuntime.ModuleName, "ConcurrencyConflictError"));
+        }
 
         foreach (FinderDecl finder in finders)
         {

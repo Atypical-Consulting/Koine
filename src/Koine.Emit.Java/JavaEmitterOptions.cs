@@ -24,12 +24,24 @@ internal enum JavaLayer
 /// lookup is a plain ordinal match). <see cref="Layers"/> selects which layers are emitted; <c>null</c>
 /// (the default) means Domain-only. <see cref="Empty"/> applies no remapping and uses the default base
 /// package, so emitted output is byte-identical to the unconfigured emitter.
+/// <para>
+/// <see cref="LayerFirst"/> (#2193, ADR 0029) roots the tree by layer instead of by context
+/// (<c>&lt;base&gt;.domain.&lt;context&gt;</c>, <c>&lt;base&gt;.infrastructure.&lt;context&gt;</c>);
+/// <see cref="EmitArchTest"/> additionally emits a dependency-free <c>LayerBoundaryTest</c>.
+/// <see cref="ReferenceOnly"/> (#2194) stubs every generated body with a throwing
+/// <c>UnsupportedOperationException</c>; <see cref="EmitSourceMaps"/> adds a Source Map v3 sidecar per
+/// generated type file. All four default off, so unconfigured output is byte-identical.
+/// </para>
 /// </summary>
 internal sealed record JavaEmitterOptions(
     string BasePackage,
     IReadOnlyDictionary<string, string> PackageMap,
     IReadOnlySet<JavaLayer>? Layers = null,
-    int RegexMatchTimeoutMs = JavaEmitterOptions.DefaultRegexMatchTimeoutMs)
+    int RegexMatchTimeoutMs = JavaEmitterOptions.DefaultRegexMatchTimeoutMs,
+    bool LayerFirst = false,
+    bool EmitArchTest = false,
+    bool ReferenceOnly = false,
+    bool EmitSourceMaps = false)
 {
     /// <summary>The per-match regex timeout (ms) baked into the runtime's <c>KoineRegex</c>; matches the C# default.</summary>
     public const int DefaultRegexMatchTimeoutMs = 1000;
