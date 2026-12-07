@@ -717,6 +717,25 @@ public class RustSnapshotTests
         check.Ok.ShouldBeTrue(string.Join("\n", check.Errors));
     }
 
+    /// <summary>The ticketing template (issue #2176) emits a Rust crate that compiles.</summary>
+    [Fact]
+    public void Rust_ticketing_template_compiles()
+    {
+        if (FindTemplateDir("ticketing") is not { } sources)
+        {
+            Assert.Skip("Ticketing template not found from the test assembly; cargo check not run.");
+            return;
+        }
+
+        var result = new KoineCompiler().Compile(sources, new RustEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var check = TestSupport.CompileRust(result.Files);
+        TestSupport.RequireOrSkip(check.ToolchainAvailable, NoToolchainNotice);
+
+        check.Ok.ShouldBeTrue(string.Join("\n", check.Errors));
+    }
+
     // ------------------------------------------------------------------
     // Command returns (issue #173, Task 2). A command with a declared return type and
     // a terminal `result` clause returns a value; `result id` hands back the entity's
