@@ -115,11 +115,25 @@ internal sealed class JavaTypeMapper
             return _packageFor(_index.KernelNamespaceOfType(type.Name)!) + "." + pascal;
         }
 
+        // A same-context reference stays bare (a module sub-package star-imports its siblings); a foreign one
+        // qualifies with the owner's package, plus the type's `module` sub-package (#2189).
         var ownerPackage = _packageFor(owner);
         return string.Equals(ownerPackage, _packageFor(_context), StringComparison.Ordinal)
             ? pascal
-            : ownerPackage + "." + pascal;
+            : ownerPackage + ModuleSuffix(_index, owner, type.Name) + "." + pascal;
     }
+
+    /// <summary>
+    /// The <c>module</c> sub-package suffix of a declared type (issue #2189): <c>.line</c> for a type inside
+    /// <c>module Line</c>, empty at context top level. Events stay in the context package whatever their module
+    /// (the per-context <c>sealed interface DomainEvent</c> must share their package), as does a shared-kernel
+    /// type (it lives in its kernel package).
+    /// </summary>
+    internal static string ModuleSuffix(ModelIndex index, string context, string typeName) =>
+        index.TryGetDeclIn(context, typeName, out TypeDecl decl) && decl.ModulePath.Count > 0
+            && decl is not (EventDecl or IntegrationEventDecl) && !index.IsSharedKernelType(typeName)
+            ? "." + string.Join('.', decl.ModulePath.Select(JavaNaming.Package))
+            : string.Empty;
 
     /// <summary>
     /// The Java type name for a declared Koine type named with no explicit qualifier — the enum an

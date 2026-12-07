@@ -21,7 +21,9 @@ public sealed partial class JavaEmitter
     private EmittedFile? EmitArchTest(KoineModel model, IReadOnlyList<EmittedFile> files)
     {
         var outerPackages = model.Contexts
-            .Select(c => PackageForLayer(c.Name, JavaLayer.Infrastructure))
+            .SelectMany(c => _options.EmitsApplication
+                ? new[] { PackageForLayer(c.Name, JavaLayer.Infrastructure), PackageForLayer(c.Name, JavaLayer.Application) }
+                : new[] { PackageForLayer(c.Name, JavaLayer.Infrastructure) })
             .Distinct(StringComparer.Ordinal)
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();

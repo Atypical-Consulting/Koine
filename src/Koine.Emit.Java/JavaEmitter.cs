@@ -143,7 +143,13 @@ public sealed partial class JavaEmitter : IEmitter
                     continue;
                 }
 
+                // A `module` declaration (#2189) lands in its `<context>.<module>` sub-package.
+                var moduleStart = files.Count;
                 EmitType(emit, files, ctx.Name, type);
+                if (JavaTypeMapper.ModuleSuffix(emit.Index, ctx.Name, type.Name) is { Length: > 0 } suffix)
+                {
+                    RelocateToModule(files, moduleStart, ctx.Name, suffix, emit.EventFiles);
+                }
             }
 
             // A `service` lives on ContextNode.Services (not in Types), so iterate it separately: each
@@ -202,6 +208,13 @@ public sealed partial class JavaEmitter : IEmitter
             EmitInfrastructure(emit, model, files);
         }
 
+        // The opt-in Application layer (issue #2188): handlers, validators and per-context wiring over the
+        // domain's unit-of-work contract. Off by default, so the domain output above is byte-identical.
+        if (_options.EmitsApplication)
+        {
+            EmitApplication(emit, model, files);
+        }
+
         // The regex helper every `matches` guard calls — gated on an emitted file actually using it, so a
         // model with no `matches` stays byte-identical.
         if (files.Any(f => f.Contents.Contains(JavaRuntime.RegexReference, StringComparison.Ordinal)))
@@ -212,10 +225,8 @@ public sealed partial class JavaEmitter : IEmitter
                     "@TIMEOUT_MS@", _options.RegexMatchTimeoutMs.ToString(System.Globalization.CultureInfo.InvariantCulture)) + "\n"));
         }
 
-        if (_options.LayerFirst)
-        {
-            ImportClashingDomainTypes(files);
-        }
+        ImportModulePackages(model, emit.Index, files);
+        ImportClashingDomainTypes(files);
 
         // Reference-only (#2194): stub every body FIRST, since the stub changes line numbers, then map them.
         if (_options.ReferenceOnly)
@@ -280,9 +291,11 @@ public sealed partial class JavaEmitter : IEmitter
                 EmitAggregate(emit, files, context, agg);
                 break;
             case EventDecl ev:
+                emit.EventFiles.Add(files.Count);
                 files.Add(EmitEvent(emit, context, ev.Name, ev.Doc, ev.Deprecated, ev.Members, "DomainEvent"));
                 break;
             case IntegrationEventDecl iev:
+                emit.EventFiles.Add(files.Count);
                 files.Add(EmitEvent(emit, context, iev.Name, iev.Doc, iev.Deprecated, iev.Members, JavaRuntime.Package + ".IntegrationEvent"));
                 break;
             // The Phase-2 application/CQRS layer (JavaEmitter.Cqrs.cs): a read model emits a record + its
