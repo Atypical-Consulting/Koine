@@ -384,6 +384,15 @@ public sealed partial class PythonEmitter
         StringBuilder sb, string entityName, IReadOnlyList<PyStateSource> conditions, string field, string targetState)
     {
         var test = string.Join(" and ", conditions.Select(c => c.Negated));
+
+        // Several bare sources collapse to one `not in (...)`: a chain of `!=` after a preceding
+        // `requires status == X` narrowing trips mypy --strict's comparison-overlap (#2126).
+        var bare = conditions.Select(c => c.Negated.Split(" != ")).ToList();
+        if (conditions.Count > 1 && bare.All(p => p.Length == 2 && p[0] == bare[0][0] && !p[1].Contains(' ')))
+        {
+            test = $"{bare[0][0]} not in ({string.Join(", ", bare.Select(p => p[1]))})";
+        }
+
         sb.Append(Indent).Append(Indent).Append("if ").Append(test).Append(":\n");
         sb.Append(Indent).Append(Indent).Append(Indent).Append("raise DomainInvariantViolationError(\"")
           .Append(entityName).Append("\", \"illegal transition of ").Append(field).Append(" to ").Append(targetState).Append("\")\n");
@@ -690,21 +699,22 @@ public sealed partial class PythonEmitter
 
         var sb = new StringBuilder();
         sb.Append("@dataclass(frozen=True)\n");
-        sb.Append("class ").Append(name).Append(":\n");
+        var isIntegration = kind == DddKind.IntegrationEvent;
+        sb.Append("class ").Append(name).Append(isIntegration ? "(IntegrationEvent):\n" : ":\n");
 
         if (!string.IsNullOrEmpty(doc))
         {
             WriteDoc(sb, doc, Indent);
         }
 
-        if (ordered.Count == 0 && string.IsNullOrEmpty(doc) && derived.Count == 0)
+        if (ordered.Count == 0 && string.IsNullOrEmpty(doc) && derived.Count == 0 && !isIntegration)
         {
             sb.Append(Indent).Append("pass\n");
         }
 
         foreach (Member m in ordered)
         {
-            WriteDoc(sb, m.Doc, Indent);
+            WriteDoc(sb, MemberDoc(m), Indent);
             var field = PythonNaming.EscapeIdentifier(PythonNaming.ToSnakeCase(m.Name));
             sb.Append(Indent).Append(field).Append(": ").Append(typeMapper.Map(m.Type, translator.Context));
             if (DefaultExpr(m, translator, emit.Index) is { } def)
@@ -712,6 +722,13 @@ public sealed partial class PythonEmitter
                 sb.Append(" = ").Append(def);
             }
             sb.Append('\n');
+        }
+
+        // The marker's occurrence metadata (#2117), defaulted at construction; last so it follows any
+        // required field (mirrors the C# `OccurredOn { get; init; } = UtcNow`).
+        if (isIntegration && !ordered.Any(m => PythonNaming.ToSnakeCase(m.Name) == "occurred_on"))
+        {
+            sb.Append(Indent).Append("occurred_on: datetime = field(default_factory=Instant.now)\n");
         }
 
         // Computed (derived) event members as read-only @property getters (rare, but supported for

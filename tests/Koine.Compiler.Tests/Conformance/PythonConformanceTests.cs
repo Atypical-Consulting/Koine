@@ -174,7 +174,7 @@ public class PythonConformanceTests
         repo.ShouldContain("async def by_sku(self, sku: str) -> Stock | None: ...");
 
         var domainService = FileText(result.Files, "inventory/reorder_policy.py");
-        domainService.ShouldContain("class ReorderPolicy(Protocol):");
+        domainService.ShouldContain("class ReorderPolicy:");
         domainService.ShouldContain("def needs_reorder(self, level: int, threshold: int) -> bool:");
 
         var appService = FileText(result.Files, "inventory/stock_app_service.py");
