@@ -46,6 +46,11 @@ internal sealed class KotlinExpressionTranslator
     private readonly IReadOnlyDictionary<string, string> _enumMemberToType;
     private readonly string _memberReceiver;
 
+    // Spec name -> body for the type being emitted (R10.1): a bare spec reference inlines its body, mirroring
+    // the C# translator. `_inliningSpecs` guards re-entry (cycles are rejected at validation time).
+    private readonly IReadOnlyDictionary<string, Expr> _specBodies;
+    private readonly HashSet<string> _inliningSpecs = new(StringComparer.Ordinal);
+
     // Per-name shadow stack: pushing a name that's already bound stacks the new binding on top rather
     // than evicting the outer one, so popping it back off restores whatever was there before (#1497).
     private readonly LocalScopeStack _locals = new();
@@ -68,9 +73,13 @@ internal sealed class KotlinExpressionTranslator
         KotlinTypeMapper typeMapper,
         string? context = null,
         string memberReceiver = "this",
-        IReadOnlyDictionary<string, string>? enumMemberToType = null)
+        IReadOnlyDictionary<string, string>? enumMemberToType = null,
+        string? ownerType = null)
     {
         _index = index;
+        _specBodies = ownerType is null
+            ? EmptySpecBodies
+            : index.SpecsFor(ownerType).ToDictionary(kv => kv.Key, kv => kv.Value.Condition, StringComparer.Ordinal);
         _resolver = new TypeResolver(index, context);
         _typeMapper = typeMapper;
         _memberReceiver = memberReceiver;
@@ -78,6 +87,8 @@ internal sealed class KotlinExpressionTranslator
         _memberNames = new HashSet<string>(members.Select(m => m.Name), StringComparer.Ordinal);
         _enumMemberToType = enumMemberToType ?? EmptyEnumMap;
     }
+
+    private static readonly IReadOnlyDictionary<string, Expr> EmptySpecBodies = new Dictionary<string, Expr>();
 
     private static readonly IReadOnlyDictionary<string, string> EmptyEnumMap =
         new Dictionary<string, string>(StringComparer.Ordinal);
@@ -657,6 +668,16 @@ internal sealed class KotlinExpressionTranslator
             return;
         }
 
+        // (5b) A spec reference (R10.1): inline its body, recursively, in the current mode.
+        if (_specBodies.TryGetValue(name, out Expr? specBody) && _inliningSpecs.Add(name))
+        {
+            sb.Append('(');
+            Write(specBody, sb);
+            sb.Append(')');
+            _inliningSpecs.Remove(name);
+            return;
+        }
+
         // (6) Unknown identifier (includes the `null` literal): emit as written.
         sb.Append(name);
     }
@@ -783,6 +804,16 @@ internal sealed class KotlinExpressionTranslator
                 WriteMinMax(call, t, sb, isMin: false);
                 return;
             default:
+                // A spec call: `o.isLarge()` invokes a declared spec on a receiver of the spec's target type.
+                // Specs emit as boolean extension functions on that type, so the call stays the same extension call.
+                if (call.Args.Count == 0
+                    && _resolver.Infer(call.Target, EffectiveScope()) is { } receiverType
+                    && _index.TryGetSpec(receiverType.Name, call.Method, out SpecDecl spec))
+                {
+                    sb.Append(t).Append('.').Append(KotlinNaming.ToMemberName(spec.Name)).Append("()");
+                    return;
+                }
+
                 sb.Append("/* unsupported call '").Append(call.Method).Append("' */ false");
                 return;
         }

@@ -33,7 +33,7 @@ public sealed partial class KotlinEmitter
 
         var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
         var translator = new KotlinExpressionTranslator(
-            emit.Index, vo.Members, typeMapper, context, memberReceiver: "this", emit.EnumMemberToType);
+            emit.Index, vo.Members, typeMapper, context, memberReceiver: "this", emit.EnumMemberToType, ownerType: vo.Name);
 
         // A stored collection member (List/Set/Map) must be defensively copied into an immutable snapshot: a
         // `data class` `val` would bind the caller's reference verbatim, and Kotlin's read-only interfaces are

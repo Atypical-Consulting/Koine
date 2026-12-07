@@ -48,4 +48,33 @@ public class KotlinParityBatch2Tests
             .ShouldNotContain("version");
         result.Files.ShouldNotContain(f => f.RelativePath.Contains("ConcurrencyConflict"));
     }
+
+    internal const string SpecFixture = """
+        context Shop {
+          value Order {
+            lineCount: Int
+            total:     Int
+            invariant IsLarge "order must be large"
+          }
+          spec IsLarge on Order = lineCount > 10 || total > 1000
+          spec IsHuge on Order = IsLarge && total > 5000
+          service OrderRouting {
+            operation prio(o: Order): Bool = o.IsHuge()
+          }
+        }
+        """;
+
+    [Fact]
+    public Task Kotlin_specifications_emit_extension_predicates()
+    {
+        var result = new KoineCompiler().Compile(SpecFixture, new KotlinEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var specs = result.Files.Single(f => f.RelativePath.EndsWith("ShopSpecifications.kt", StringComparison.Ordinal)).Contents;
+        specs.ShouldContain("fun Order.isLarge(): Boolean =");
+        specs.ShouldContain("fun Order.isHuge(): Boolean =");
+        result.Diagnostics.ShouldNotContain(d => d.Code == "KOI1701");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
 }

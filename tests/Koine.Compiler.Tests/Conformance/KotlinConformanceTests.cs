@@ -211,6 +211,29 @@ public class KotlinConformanceTests
         output.ShouldContain("STALE Concurrency conflict on Order: expected version 0, found 1.");
     }
 
+    /// <summary>
+    /// Specifications (#2203): the emitted extension predicates evaluate, a spec referenced from an invariant is
+    /// inlined and enforced, spec-to-spec references inline, and a service operation can call a spec.
+    /// </summary>
+    [Fact]
+    public void Emitted_kotlin_specifications_evaluate_and_guard_invariants()
+    {
+        string output = RunDriver(KotlinParityBatch2Tests.SpecFixture, """
+            import koine.generated.shop.*
+            import koine.runtime.DomainException
+
+            fun main() {
+                println("LARGE ${Order(5, 2000).isLarge()} ${Order(11, 1).isLarge()}")
+                println("HUGE ${Order(5, 6000).isHuge()} ${Order(5, 2000).isHuge()}")
+                try { Order(1, 1) } catch (e: DomainException) { println("REJECTED ${e.message}") }
+            }
+            """);
+
+        output.ShouldContain("LARGE true true");
+        output.ShouldContain("HUGE true false");
+        output.ShouldContain("REJECTED order must be large");
+    }
+
     /// <summary>A representative model must emit Kotlin that <c>kotlinc</c> accepts (skipped if no toolchain).</summary>
     [Fact]
     public void Harness_accepts_the_billing_tactical_core()

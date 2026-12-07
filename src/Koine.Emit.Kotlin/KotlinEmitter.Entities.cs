@@ -76,7 +76,7 @@ public sealed partial class KotlinEmitter
             .Append(new Member("id", new TypeRef(entity.IdentityName), null))
             .ToList();
         var translator = new KotlinExpressionTranslator(
-            emit.Index, bodyMembers, typeMapper, context, memberReceiver: "this", emit.EnumMemberToType);
+            emit.Index, bodyMembers, typeMapper, context, memberReceiver: "this", emit.EnumMemberToType, ownerType: entity.Name);
 
         var sb = new StringBuilder();
         WriteKdoc(sb, entity.Doc, string.Empty);

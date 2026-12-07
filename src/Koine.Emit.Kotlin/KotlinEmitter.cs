@@ -122,6 +122,14 @@ public sealed partial class KotlinEmitter : IEmitter
                 files.Add(EmitIntegrationEventHandler(emit, ctx.Name, sub));
             }
 
+            // Reusable specifications (R10.1), including those declared inside an aggregate, as one file of
+            // boolean extension functions per context.
+            var specs = ctx.Specs.Concat(ctx.Types.OfType<AggregateDecl>().SelectMany(a => a.Specs)).ToList();
+            if (specs.Count > 0)
+            {
+                files.Add(EmitSpecifications(emit, ctx.Name, specs));
+            }
+
             EmitContextExtras(emit, files, ctx);
         }
 
