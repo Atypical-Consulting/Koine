@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://koine.dev/extensions/koine-extension.schema.json",
   "title": "Koine extension manifest",
-  "description": "Describes a declarative Koine Studio extension (Stage 0 of the extension epic, ADR 0020). One koine-extension.json sits at the root of the extension's folder. The extension contributes data only — themes, snippets, templates, palette commands, settings, MCP servers, export presets and severity profiles — and never executable code. The id must equal the folder name and every path must resolve inside the folder; those and the other cross-field rules are enforced by Koine.Compiler's ExtensionManifestValidator (KOI5001–KOI5011).",
+  "description": "Describes a declarative Koine Studio extension (Stage 0 of the extension epic, ADR 0020). One koine-extension.json sits at the root of the extension's folder. The extension contributes data only — themes, snippets, templates, palette commands, settings, MCP servers, export presets and severity profiles — and never executable code. The id must equal the folder name and every path must resolve inside the folder; those and the other cross-field rules are enforced by Koine.Compiler's ExtensionManifestValidator and ExtensionLoader (KOI5001–KOI5013).",
   "type": "object",
   "required": ["id", "name", "version", "apiVersion", "description", "license"],
   "additionalProperties": false,
@@ -21,7 +21,27 @@
       "description": "A path relative to the extension folder. It MUST resolve inside the folder (KOI5003)."
     },
     "nonEmptyString": { "type": "string", "minLength": 1 },
-    "stringArray": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+    "stringArray": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "capScope": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1, "not": { "pattern": "^[*/\\\\.?\\s]*$" } },
+      "description": "A non-empty scope list. A value made only of wildcard characters (*, **, /**) is refused (KOI5012)."
+    },
+    "capRationale": {
+      "type": "string",
+      "description": "The author's rationale, shown to the user as plain text attributed to the author. Untrusted: never rendered as markup."
+    },
+    "capPaths": {
+      "type": "object",
+      "required": ["kind", "paths"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["fs:read", "fs:write"] },
+        "description": { "$ref": "#/$defs/capRationale" },
+        "paths": { "$ref": "#/$defs/capScope", "description": "Path globs relative to the workspace." }
+      }
+    }
   },
   "properties": {
     "$schema": {
@@ -70,26 +90,43 @@
     },
     "capabilities": {
       "type": "array",
-      "description": "What the extension asks to reach. Every kind is deny-by-default; Stage 0 parses and kind-checks these (KOI5008) but grants nothing, because nothing declarative needs a grant.",
+      "description": "What the extension asks to reach. Every kind is deny-by-default and per-extension: a declared capability is granted only when the user approves this extension's exact scope (CapabilityGranter, #1939). Each kind takes only its own scope fields (KOI5012), its scope must be non-empty, and a wildcard scope (*, **) is refused, so a grant can never mean everything.",
       "items": {
-        "type": "object",
-        "required": ["kind"],
-        "additionalProperties": false,
-        "properties": {
-          "kind": {
-            "enum": ["fs:read", "fs:write", "net:fetch", "process:exec", "settings:write"],
-            "description": "The capability kind."
+        "oneOf": [
+          { "$ref": "#/$defs/capPaths", "properties": { "kind": { "const": "fs:read" } } },
+          { "$ref": "#/$defs/capPaths", "properties": { "kind": { "const": "fs:write" } } },
+          {
+            "type": "object",
+            "required": ["kind", "hosts"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "const": "net:fetch" },
+              "description": { "$ref": "#/$defs/capRationale" },
+              "hosts": { "$ref": "#/$defs/capScope", "description": "Host allowlist." }
+            }
           },
-          "description": {
-            "type": "string",
-            "description": "The author's rationale, shown to the user as plain text attributed to the author."
+          {
+            "type": "object",
+            "required": ["kind", "command"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "const": "process:exec" },
+              "description": { "$ref": "#/$defs/capRationale" },
+              "command": { "$ref": "#/$defs/nonEmptyString", "description": "The command to launch." },
+              "args": { "$ref": "#/$defs/stringArray", "description": "The command's exact arguments." }
+            }
           },
-          "paths": { "$ref": "#/$defs/stringArray", "description": "Path globs relative to the workspace (fs:read, fs:write)." },
-          "hosts": { "$ref": "#/$defs/stringArray", "description": "Host allowlist (net:fetch)." },
-          "command": { "$ref": "#/$defs/nonEmptyString", "description": "The command to launch (process:exec)." },
-          "args": { "$ref": "#/$defs/stringArray", "description": "The command's arguments (process:exec)." },
-          "keyPrefixes": { "$ref": "#/$defs/stringArray", "description": "Settings key prefixes the extension may write (settings:write)." }
-        }
+          {
+            "type": "object",
+            "required": ["kind", "keyPrefixes"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "const": "settings:write" },
+              "description": { "$ref": "#/$defs/capRationale" },
+              "keyPrefixes": { "$ref": "#/$defs/capScope", "description": "Settings key prefixes the extension may write." }
+            }
+          }
+        ]
       }
     },
     "contributes": {
