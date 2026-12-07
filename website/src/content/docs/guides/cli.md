@@ -65,6 +65,7 @@ Parses and validates the model, then — if you ask for output — emits files.
 | `--regex-match-timeout-ms <ms>` | *(config / `1000`)* | Override the C# `matches`-invariant ReDoS-guard timeout for this invocation (ms). Wins over `targets.csharp.regexMatchTimeoutMs` in `koine.config`. Must be a positive integer. |
 | `--layout <value>` | `filePerType` | C# output layout: `filePerType` (context-first, the historical tree) or `layerFirst` (`Domain/`, `Application/`, `Infrastructure/` and `Api/` folders, each outer layer in its own `<Context>.<Layer>` namespace). Wins over `targets.csharp.layout`. See [C# output layout](#c-output-layout---layout). |
 | `--emit-arch-test` | *(off)* | With `--layout layerFirst`: also emit `Tests/LayerBoundaryTests.cs`, a reflection-based xUnit test that fails if a Domain type references the Application, Infrastructure or Api layer. See [C# output layout](#c-output-layout---layout). |
+| `--force-overwrite` | *(off)* | Let `--out`/`--docs` replace a top-level folder that Koine's `.koine-output.json` manifest never recorded. Without it the build refuses before writing anything, so a hand-written folder is never overwritten. See [C# output layout](#c-output-layout---layout). |
 | `--glossary <file.md>` | *(none)* | Also write a Markdown ubiquitous-language glossary to this file. |
 | `--config <file>` | *(discovered)* | Read build defaults from this `koine.config` instead of the discovered one. See [`koine.config`](#koineconfig). |
 
@@ -228,11 +229,15 @@ koine build templates/pizzeria --target csharp --layers domain,application,infra
 
 The test suite compiles exactly this split, so it stays buildable. With `--app-mapping mapperly`, the generated Mapperly mapper sits next to its read model under `Domain/`, so the Domain project also needs the `Riok.Mapperly` package.
 
-**Point `--out` at a folder Koine owns.** Each run replaces every top-level folder it emits as a whole. Under `layerFirst` those folders are `Domain/`, `Application/`, `Infrastructure/`, `Api/`, `Tests/` and `Koine/`, so a hand-written folder with one of those names in the same `--out` directory would be overwritten. Use a dedicated folder such as `Generated/`.
+**Point `--out` at a folder Koine owns.** Each run replaces every top-level folder it emits as a whole. Under `layerFirst` those folders are `Domain/`, `Application/`, `Infrastructure/`, `Api/`, `Tests/` and `Koine/`. Koine records the folders it wrote in a `.koine-output.json` manifest, and it refuses to replace a folder that already exists but isn't in that manifest: the build stops with an error naming the folder, before anything is written. Move the folder aside, use a dedicated folder such as `Generated/`, or pass `--force-overwrite` to replace it anyway.
 
 **Enforcing the boundary (`--emit-arch-test`).** A folder documents a layer but doesn't enforce it. Add `--emit-arch-test` (or `targets.csharp.archTest = true`) to also emit `Tests/LayerBoundaryTests.cs`, a self-contained xUnit test. It needs only the BCL and the xUnit your test project already references; Koine refers to xUnit by fully qualified name and adds no package. It reflects over the Domain assembly and fails if any Domain type's API surface references an `*.Application`, `*.Infrastructure` or `*.Api` type. The API surface here means base types, interfaces, fields, properties, constructor and method signatures, attributes and generic arguments. Leave `Tests/**` out of your application project and add it to a test project that references the Domain. The test reads signatures, not method bodies, so a Domain method that creates an Infrastructure object internally won't be caught. `--emit-arch-test` requires `--layout layerFirst`, because only that layout gives the layers distinct namespaces. Without it, the build stops with an error.
 
-**Known limitation.** Under `layerFirst`, a context that declares a type named `Application`, `Infrastructure` or `Api` collides with the new namespace segment. Rename the type, or keep the default layout.
+**Name clashes.** Under `layerFirst`, a context that declares a type or module named `Application`, `Infrastructure`, `Api` or `Realtime` collides with that layer's namespace segment when the layer is emitted. The build stops with an error naming the declaration and its location. Rename it, or keep the default layout.
+
+The arch test's namespace is `<first domain namespace>.ArchitectureTests` (for example `Sales.ArchitectureTests`), so the tests of two models can share one test project.
+
+`--layout` and `--emit-arch-test` only apply to the `csharp` target. With another target the build prints a warning and ignores them, and a `layout` or `archTest` key in another target's `koine.config` block is not validated.
 
 ### C# infrastructure layer (`--layers`)
 
