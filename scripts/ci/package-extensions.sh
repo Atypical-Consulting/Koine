@@ -35,9 +35,18 @@ for src in "${sources[@]}"; do
       echo "error: extension id '$id' is submitted twice ($dir)" >&2
       exit 1
     fi
-    artifact="artifacts/$id-$version.zip"
-    (cd "$dir" && zip -q -X -r - .) > "$out/$artifact"
-    jq --arg sha "$(sha "$out/$artifact")" --arg artifact "$artifact" '{
+    # Reproducible bytes: a staged copy with pinned mtimes, files in a fixed order, no extra attributes or
+    # directory entries. Then a content-addressed name, so an unchanged extension republishes the same
+    # file and a cached index can never point at bytes that changed under the same URL.
+    stage=$(mktemp -d)
+    cp -R "$dir" "$stage/pkg"
+    find "$stage/pkg" -exec touch -h -t 198001010000 {} +
+    (cd "$stage/pkg" && find . -type f | LC_ALL=C sort | zip -q -X -D "$stage/pkg.zip" -@)
+    digest=$(sha "$stage/pkg.zip")
+    artifact="artifacts/$id-$version-${digest:0:12}.zip"
+    mv "$stage/pkg.zip" "$out/$artifact"
+    rm -rf "$stage"
+    jq --arg sha "$digest" --arg artifact "$artifact" '{
         id, version, apiVersion, name, description, license,
         source: (.repository // ""),
         artifact: $artifact,

@@ -106,6 +106,48 @@ public sealed class RemoteExtensionCatalogueTests
         catalogue.Diagnostics.ShouldHaveSingleItem().Message.ShouldContain("origin");
     }
 
+    [Theory]
+    [InlineData("https://registry.test/attacker/evil.zip")] // same host, another repository's folder
+    [InlineData("artifacts/x")] // not a .zip or .tar
+    public async Task RejectsAnArtifactOutsideTheIndexsFolderOrNotAnArchive(string artifact)
+    {
+        const string nested = "https://registry.test/acme/registry/index.json";
+        string index = $$"""{"extensions":[{{Entry("elsewhere", artifact: artifact)}}]}""";
+        var handler = new StubHttpHandler(new() { [nested] = () => StubHttpHandler.Ok(index) });
+        var catalogue = new RemoteExtensionCatalogue(new HttpClient(handler), new Uri(nested));
+
+        (await catalogue.SearchAsync("", TestContext.Current.CancellationToken)).ShouldBeEmpty();
+        catalogue.Diagnostics.ShouldHaveSingleItem().Message.ShouldContain("registry's own folder");
+    }
+
+    [Fact]
+    public async Task ARepeatedIdIsReportedAndTheFirstEntryWins()
+    {
+        string second = Entry("twice").Replace("1.2.0", "9.9.9");
+        RemoteExtensionCatalogue catalogue = Catalogue($$"""{"extensions":[{{Entry("twice")}},{{second}}]}""", out _);
+
+        (await catalogue.SearchAsync("", TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Version.ShouldBe("1.2.0");
+        catalogue.Diagnostics.ShouldHaveSingleItem().Message.ShouldContain("already listed");
+    }
+
+    [Fact]
+    public async Task AnIndexLargerThanTheCapWithoutContentLengthIsADiagnostic()
+    {
+        var handler = new StubHttpHandler(new()
+        {
+            [IndexUrl] = () =>
+            {
+                var content = new StreamContent(new MemoryStream(new byte[RemoteExtensionCatalogue.MaxIndexBytes + 1]));
+                content.Headers.ContentLength = null; // chunked: only the running count can stop it
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            },
+        });
+        var catalogue = new RemoteExtensionCatalogue(new HttpClient(handler), new Uri(IndexUrl));
+
+        (await catalogue.SearchAsync("", TestContext.Current.CancellationToken)).ShouldBeEmpty();
+        catalogue.Diagnostics.ShouldHaveSingleItem().Message.ShouldContain("limit");
+    }
+
     [Fact]
     public async Task RejectsAnEntryWhoseCapabilityDoesNotType()
     {

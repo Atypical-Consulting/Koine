@@ -6,8 +6,8 @@ using Spectre.Console.Cli;
 
 namespace Koine.Cli.Commands;
 
-// `koine ext search|install|uninstall|enable|disable|update|list` (issue #1941): a thin shell over
-// ExtensionInstaller / LocalExtensionCatalogue. Nothing here runs an extension — install copies and
+// `koine ext search|install|uninstall|enable|disable|update|list` (issues #1941, #2237): a thin shell over
+// ExtensionInstaller and the catalogues (LocalExtensionCatalogue, RemoteExtensionCatalogue). Nothing here runs an extension — install copies and
 // validates, and an extension that declares capabilities stays disabled until `--yes` records consent.
 
 /// <summary>Flags every installed-extension command shares.</summary>
@@ -143,6 +143,12 @@ internal static class ExtOutput
     public static void PrintState(ExtensionState s) =>
         Console.WriteLine($"{s.Id} {s.Version} {(s.Enabled ? "enabled" : "disabled")}{(s.DevPath is null ? "" : $" (dev: {s.DevPath})")}");
 
+    /// <summary>Why this Koine cannot load <paramref name="e"/>'s extension API, or <see langword="null"/> when it can.</summary>
+    public static string? Unsupported(CatalogueEntry e) =>
+        KoineExtensionApi.ParseApiVersion(e.ApiVersion) is { } api && KoineExtensionApi.IsSupported(api)
+            ? null
+            : $"targets extension API {e.ApiVersion}, and this Koine supports {KoineExtensionApi.MinVersion.ToString(3)} to {KoineExtensionApi.MaxVersion.ToString(3)}";
+
     /// <summary>Run <paramref name="action"/>, turning an installer refusal into a message and exit 1.</summary>
     public static int Guard(Func<int> action)
     {
@@ -232,6 +238,10 @@ internal sealed class ExtSearchCommand : AsyncCommand<ExtSearchSettings>
             Console.WriteLine($"  {e.Description}");
             Console.WriteLine(settings.From.Length > 0 ? $"  install: koine ext install \"{e.ArtifactUrl}\"" : $"  install: koine ext install {e.Id}");
             ExtOutput.PrintCapabilities(e.Capabilities);
+            if (ExtOutput.Unsupported(e) is { } why)
+            {
+                Console.WriteLine($"  incompatible: {why}");
+            }
         }
 
         IReadOnlyList<Diagnostic> diagnostics = catalogue switch
@@ -249,12 +259,15 @@ internal sealed class ExtInstallCommand : AsyncCommand<ExtInstallSettings>
 {
     public override async Task<int> ExecuteAsync(CommandContext context, ExtInstallSettings settings, CancellationToken cancellationToken)
     {
-        bool local = settings.Dev || File.Exists(settings.Path) || Directory.Exists(settings.Path);
-        return local ? InstallLocal(settings) : await InstallFromRegistryAsync(settings, cancellationToken);
+        // A bare extension id (kebab-case: no separator, no extension) names a registry entry; anything else is
+        // a path. So `acme-dark` is never silently satisfied by a same-named folder in the current directory —
+        // pass `./acme-dark` for that — and a mistyped path never turns into a registry lookup.
+        bool registry = !settings.Dev && ExtensionManifestValidator.IdPattern().IsMatch(settings.Path);
+        return registry ? await InstallFromRegistryAsync(settings, cancellationToken) : InstallLocal(settings);
     }
 
-    // An argument that names no folder or archive is a registry id: resolved through the index, downloaded
-    // with a size cap, and installed only if its SHA-256 matches the digest the index pins.
+    // A registry id: resolved through the index, refused before download when this Koine cannot load its
+    // extension API, downloaded with a size cap, and installed only if its SHA-256 matches the index's digest.
     private static async Task<int> InstallFromRegistryAsync(ExtInstallSettings settings, CancellationToken ct)
     {
         RemoteExtensionCatalogue registry = null!;
@@ -262,7 +275,7 @@ internal sealed class ExtInstallCommand : AsyncCommand<ExtInstallSettings>
             {
                 if (settings.Sha256 is not null)
                 {
-                    throw new ExtensionInstallException("--sha256 verifies a local archive; a registry install checks the digest the index pins.");
+                    throw new ExtensionInstallException($"--sha256 verifies a local archive, and '{settings.Path}' is a registry id (pass ./{settings.Path} for a local file); a registry install checks the digest the index pins.");
                 }
 
                 registry = settings.Registry();
@@ -275,8 +288,14 @@ internal sealed class ExtInstallCommand : AsyncCommand<ExtInstallSettings>
         CatalogueEntry? entry = await registry.GetAsync(settings.Path, ct);
         if (entry is null)
         {
-            Console.Error.WriteLine($"error: no extension folder or archive at '{settings.Path}', and no registry extension with that id.");
+            Console.Error.WriteLine($"error: no registry extension '{settings.Path}' (pass ./{settings.Path} for a local folder).");
             DiagnosticPrinter.Print(registry.Diagnostics, [], ExtensionManifest.FileName);
+            return 1;
+        }
+
+        if (ExtOutput.Unsupported(entry) is { } why)
+        {
+            Console.Error.WriteLine($"error: {entry.Id} {why}; nothing was downloaded.");
             return 1;
         }
 

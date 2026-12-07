@@ -36,15 +36,18 @@ Review happens on the pull request. A maintainer reads the manifest. Above all t
 
 ## 3. The CI gate
 
-`.github/workflows/publish-extensions.yml` runs on every pull request that touches `extensions/`, and
-on every push to `main`. It:
+`.github/workflows/publish-extensions.yml` runs on every pull request, and every push to `main`, that
+touches `extensions/examples/` or `extensions/registry/`. It:
 
 1. builds the CLI and runs **`koine ext validate`** over every submission. This is the client's own
    `ExtensionManifestValidator`, never a separate reimplementation. One invalid manifest fails the job;
-2. zips each extension folder (manifest at the archive root) and computes its SHA-256;
+2. zips each extension folder reproducibly (manifest at the archive root, pinned timestamps, fixed file
+   order), computes its SHA-256 and names the archive `<id>-<version>-<digest prefix>.zip`, so an
+   unchanged extension republishes the same file;
 3. writes the registry index, holding the latest version of each extension;
-4. on `main` only, and only when the `KOINE_EXTENSION_REGISTRY_TOKEN` secret is set, attests each archive
-   with GitHub artifact attestations and pushes the index and archives to the registry repository.
+4. on `main` only, and only when the `KOINE_EXTENSION_REGISTRY_TOKEN` secret is set, a separate `publish`
+   job (the only one holding the attestation permissions) attests each archive with GitHub artifact
+   attestations and pushes the index and archives to the registry repository.
 
 Without the secret (pull requests, forks, a repository that has not set it up) the run is a **dry run**.
 It validates and packages, and publishes nothing. You can run the same dry run locally:
@@ -66,7 +69,7 @@ The registry serves `index.json`:
       "id": "acme-dark", "version": "1.2.0", "apiVersion": "0.1.0",
       "name": "Acme Dark", "description": "…", "license": "MIT",
       "source": "https://github.com/acme/koine-acme-dark",
-      "artifact": "artifacts/acme-dark-1.2.0.zip",
+      "artifact": "artifacts/acme-dark-1.2.0-59d5186fc29f.zip",
       "sha256": "<64 hex digits>",
       "capabilities": [{ "kind": "net:fetch", "hosts": ["api.acme.dev"] }],
       "kinds": ["themes"],
@@ -80,15 +83,17 @@ The registry serves `index.json`:
 |---|---|
 | `id`, `version`, `apiVersion`, `name`, `description`, `license` | Copied from the manifest. |
 | `source` | The manifest's `repository`, if any. |
-| `artifact` | The archive, relative to the index (or absolute). It must be served over https from the index's own origin. |
+| `artifact` | The `.zip` or `.tar` archive, relative to the index (or absolute). It must be served over https from the index's own folder: same origin, under the folder holding `index.json`. |
 | `sha256` | The archive's SHA-256, checked before extraction. |
 | `capabilities` | The manifest's capability declarations, verbatim, so they show before download. |
 | `kinds` | The contribution kinds it ships. |
 | `contributes` | The manifest's `contributes`, verbatim. Studio installs from it. |
 
-The client refuses an entry that is missing `apiVersion`, `capabilities` or `sha256`, or whose
-`artifact` points off the registry's origin. A refused entry is reported, and the rest of the index
-still lists.
+The CLI and Studio refuse the same entries: one that is missing `apiVersion`, `capabilities` or
+`sha256`, has an invalid id, a non-semver `apiVersion` or a malformed capability, repeats an id already
+listed, or whose `artifact` points outside the registry's folder. A refused entry is reported, and the
+rest of the index still lists. An entry whose `apiVersion` this Koine cannot load is listed but marked
+incompatible, and `koine ext install` refuses it before downloading anything.
 
 ## Provenance and integrity
 
@@ -97,7 +102,8 @@ them. Installing from it is checked in three steps:
 
 - **The index** is fetched over https from the registry you configured (`--index` or
   `KOINE_EXTENSION_INDEX`; the default is Koine's).
-- **The archive** must come from that same origin. An entry cannot point an install anywhere else.
+- **The archive** must come from that same origin and the folder that holds the index. An entry cannot
+  point an install anywhere else, not even at another repository on the same host.
 - **The SHA-256** the index pins is checked before a single byte is extracted. A mismatch is refused,
   and nothing is written under your extensions folder.
 
@@ -110,6 +116,10 @@ gh attestation verify acme-dark-1.2.0.zip --repo Atypical-Consulting/Koine
 
 The CLI and Studio do not verify attestations yet. That needs a Sigstore verifier on both hosts.
 ADR 0034 records it as a follow-up.
+
+Studio does not download the archive. Installing in the gallery records the entry's `contributes`
+straight from the index, so in Studio the https index is the whole integrity chain. The CLI is the
+path that downloads and checks the SHA-256.
 
 Installing from the registry never runs anything, and the capability consent from
 [Installing and managing extensions](/Koine/extensions/using/) still applies. An extension that

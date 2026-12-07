@@ -134,18 +134,18 @@ public sealed class ExtCommandTests : IDisposable
     }
 
     /// <summary>Serve an index of one entry for <paramref name="id"/>, and <paramref name="archive"/> at its artifact URL.</summary>
-    private static StubHttpHandler Registry(string id, byte[] archive, string? sha256 = null, string artifact = "https://registry.test/artifacts/a.zip")
+    private static StubHttpHandler Registry(string id, byte[] archive, string? sha256 = null, string artifact = "https://registry.test/artifacts/a.zip", string apiVersion = "0.1.0", bool artifactMissing = false)
     {
         string sha = sha256 ?? Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(archive));
         string index = $$"""
-            {"schemaVersion":1,"extensions":[{"id":"{{id}}","version":"1.0.0","apiVersion":"0.1.0","name":"{{id}} name",
+            {"schemaVersion":1,"extensions":[{"id":"{{id}}","version":"1.0.0","apiVersion":"{{apiVersion}}","name":"{{id}} name",
              "description":"from the registry","license":"MIT","artifact":"{{artifact}}","sha256":"{{sha}}",
              "capabilities":[{"kind":"fs:read","paths":["docs"]}],"kinds":[]}]}
             """;
         var handler = new StubHttpHandler(new()
         {
             [Index] = () => StubHttpHandler.Ok(index),
-            ["https://registry.test/artifacts/a.zip"] = () => StubHttpHandler.Ok(archive),
+            ["https://registry.test/artifacts/a.zip"] = () => artifactMissing ? new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) : StubHttpHandler.Ok(archive),
         });
         Koine.Cli.Commands.ExtRegistrySettings.Handler = handler;
         return handler;
@@ -218,6 +218,61 @@ public sealed class ExtCommandTests : IDisposable
     }
 
     [Fact]
+    public void ABareIdAlwaysMeansTheRegistryEvenWhenAFolderOfThatNameExists()
+    {
+        StubHttpHandler handler = Registry("remote-one", Zip("remote-one"));
+        string cwd = Environment.CurrentDirectory;
+        Environment.CurrentDirectory = Path.Combine(_work, "src"); // holds a local folder named remote-one
+        try
+        {
+            Run("ext", "install", "remote-one", "--index", Index).Out.ShouldContain("verified against the registry index");
+        }
+        finally
+        {
+            Environment.CurrentDirectory = cwd;
+        }
+
+        handler.Requested.ShouldContain("https://registry.test/artifacts/a.zip");
+    }
+
+    [Fact]
+    public void InstallByIdRefusesSha256AndReportsAnArtifactThatCannotBeDownloaded()
+    {
+        Registry("remote-one", [], artifactMissing: true);
+
+        (int code, _, string stderr) = Run("ext", "install", "remote-one", "--sha256", new string('0', 64), "--index", Index);
+        code.ShouldBe(1);
+        stderr.ShouldContain("--sha256 verifies a local archive");
+
+        (code, _, stderr) = Run("ext", "install", "remote-one", "--index", Index);
+        code.ShouldBe(1);
+        stderr.ShouldContain("HTTP 404");
+        Directory.Exists(Path.Combine(Root, "remote-one")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AnIndexUrlThatIsNotAbsoluteIsRefused()
+    {
+        (int code, _, string stderr) = Run("ext", "search", "--index", "registry/index.json");
+
+        code.ShouldBe(1);
+        stderr.ShouldContain("not an absolute index URL");
+    }
+
+    [Fact]
+    public void AnEntryForANewerExtensionApiIsMarkedInSearchAndNeverDownloaded()
+    {
+        StubHttpHandler handler = Registry("future-one", Zip("future-one"), apiVersion: "9.0.0");
+
+        Run("ext", "search", "--index", Index).Out.ShouldContain("incompatible: targets extension API 9.0.0");
+        (int code, _, string stderr) = Run("ext", "install", "future-one", "--index", Index);
+
+        code.ShouldBe(1);
+        stderr.ShouldContain("nothing was downloaded");
+        handler.Requested.ShouldNotContain("https://registry.test/artifacts/a.zip");
+    }
+
+    [Fact]
     public void AnArtifactOffTheRegistrysOriginIsNeverDownloaded()
     {
         StubHttpHandler handler = Registry("remote-one", Zip("remote-one"), artifact: "https://elsewhere.test/a.zip");
@@ -225,7 +280,7 @@ public sealed class ExtCommandTests : IDisposable
         (int code, string stdout, string stderr) = Run("ext", "install", "remote-one", "--index", Index);
 
         code.ShouldBe(1);
-        stderr.ShouldContain("no registry extension with that id");
+        stderr.ShouldContain("no registry extension 'remote-one'");
         (stdout + stderr).ShouldContain("origin");
         handler.Requested.ShouldBe([Index]);
         Directory.Exists(Path.Combine(Root, "remote-one")).ShouldBeFalse();

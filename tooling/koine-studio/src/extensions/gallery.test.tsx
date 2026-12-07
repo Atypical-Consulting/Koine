@@ -244,6 +244,21 @@ describe('the registry source (#2237)', () => {
     expect(kindsOf(parsed[0])).toEqual(['mcpServers']);
   });
 
+  it('refuses what the CLI refuses, so a malformed entry can never reach the gallery', () => {
+    const bad = [
+      indexEntry('Bad_Id'),
+      indexEntry('not-semver', { apiVersion: 'latest' }),
+      indexEntry('off-folder', { artifact: 'https://raw.githubusercontent.com/attacker/x/main/evil.zip' }),
+      indexEntry('not-archive', { artifact: 'artifacts/x' }),
+      indexEntry('null-cap', { capabilities: [null] }),
+      indexEntry('string-scope', { capabilities: [{ kind: 'fs:read', paths: 'docs' }] }),
+      indexEntry('object-contribution', { contributes: { themes: {} } }),
+    ];
+    const parsed = parseRegistryIndex({ extensions: [...bad, indexEntry('good'), indexEntry('good', { version: '9.0.0' })] });
+
+    expect(parsed.map((e) => [e.id, e.version])).toEqual([['good', '2.0.0']]); // a repeated id keeps its first entry
+  });
+
   it('reads nothing from a malformed index', () => {
     expect(parseRegistryIndex(null)).toEqual([]);
     expect(parseRegistryIndex({ extensions: {} })).toEqual([]);

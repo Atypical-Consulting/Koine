@@ -59,11 +59,13 @@ We will:
 * **Take submissions as pull requests to this repository.** An extension folder goes under
   `extensions/registry/<id>/`. The first-party examples in `extensions/examples/` are published the
   same way. Review happens on the PR, and CI runs `koine ext validate` (the client's own validator)
-  on every PR that touches `extensions/`.
+  on every PR that touches `extensions/examples/` or `extensions/registry/`.
 * **Publish from `.github/workflows/publish-extensions.yml` on push to `main`.** It validates each
-  folder again, zips it, computes its SHA-256, attests the archive with
-  `actions/attest-build-provenance`, and regenerates `index.json` and `artifacts/` in the registry
-  repository (`Atypical-Consulting/koine-extensions` by default). The index holds the latest version of
+  folder again, zips it reproducibly under a content-addressed name (`<id>-<version>-<digest prefix>.zip`),
+  computes its SHA-256, and regenerates `index.json` and `artifacts/` in the registry repository
+  (`Atypical-Consulting/koine-extensions` by default). A separate `publish` job, the only one with the
+  OIDC and attestation permissions, attests the archives with `actions/attest-build-provenance` and
+  pushes them. The index holds the latest version of
   each extension, rebuilt from scratch on every run.
 * **Gate publishing on a secret.** The push to the registry repository needs
   `KOINE_EXTENSION_REGISTRY_TOKEN`. Without it the workflow still validates and packages (a dry run)
@@ -74,7 +76,9 @@ We will:
   and `contributes` (the manifest's verbatim, which Studio installs from). The client refuses an entry
   missing `apiVersion`, `capabilities` or `sha256`.
 * **Verify on the client, before extraction.** `RemoteExtensionCatalogue` lists only entries whose
-  `artifact` is https on the index's own origin. `koine ext install <id>` downloads with a size cap and
+  `artifact` is a `.zip` or `.tar` served over https from the index's own folder (same origin, under the
+  folder holding `index.json`, because `raw.githubusercontent.com` serves every repository). Studio's
+  gallery refuses the same entries. `koine ext install <id>` downloads with a size cap and
   passes the entry's `sha256` to `ExtensionInstaller.Install`, which hashes the archive before
   `SafeArchiveExtractor` touches it. A mismatch writes nothing under the extensions root.
 * **Never auto-install or auto-run.** Fetching the index lists entries and nothing more. Installing
@@ -90,7 +94,7 @@ attestations from the API is also rate-limited to 60 requests an hour unauthenti
 integrity chain is:
 
 1. the index, fetched over https from the registry the user configured;
-2. an artifact on that same origin, which an entry cannot point elsewhere;
+2. an artifact under that index's own folder, which an entry cannot point elsewhere;
 3. the SHA-256 the index pins, checked before extraction.
 
 Only the publishing workflow can write that index, and only after it validated and attested the
@@ -108,6 +112,8 @@ archive. Client-side attestation verification is a follow-up, recorded below.
   is rebuilt from the folders on `main`.
 * Bad: takedown removes an extension from the index, and so from future installs, but does not
   uninstall copies already installed. A blocklist the client consults is a follow-up.
+* Bad: Studio installs an entry's `contributes` straight from the index without downloading the
+  archive, so in Studio the https index is the whole integrity chain. Only the CLI checks the SHA-256.
 * Bad: the client trusts the registry's https origin, not a signature. Someone with write access to
   the registry repository could publish an archive the workflow never built. Client-side attestation
   verification would close that gap. It is a follow-up.

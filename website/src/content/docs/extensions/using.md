@@ -63,7 +63,7 @@ the CLI, re-run with `--yes`. A silent capability escalation would defeat the wh
 ```bash
 koine ext search dark                                # registry entries + the capabilities they declare
 koine ext search dark --from ./extensions/examples   # the same, over a local folder of extensions
-koine ext install acme-dark                          # from the registry: downloaded, then SHA-256 checked
+koine ext install acme-dark                          # a bare id: from the registry, then SHA-256 checked
 koine ext install ./acme-dark                        # a folder
 koine ext install ./acme-dark.zip --sha256 <hex>     # an archive, refused unless the digest matches
 koine ext install --dev ./my-extension               # register a folder in place (authoring loop)
@@ -87,9 +87,11 @@ archive is hashed before a single byte is extracted.
 `koine ext search` and `koine ext install <id>` read the registry index at
 `https://raw.githubusercontent.com/Atypical-Consulting/koine-extensions/main/index.json`. `--index <url>`
 or `KOINE_EXTENSION_INDEX` points them at another one. A registry install downloads the archive, capped
-at 128 MiB, only from the index's own https origin. It then installs it with the SHA-256 the index
+at 128 MiB, only from the index's own https folder. It then installs it with the SHA-256 the index
 pins, so a tampered archive is refused before extraction and nothing is written under the extensions
-folder.
+folder. A bare id such as `acme-dark` always means the registry, even when a folder of that name sits
+in the current directory: write `./acme-dark` for the folder. An entry targeting an extension API this
+Koine cannot load is marked `incompatible` in `search`, and `install` refuses it before downloading.
 
 ### The authoring loop
 

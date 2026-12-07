@@ -54,7 +54,7 @@ public sealed partial class RemoteExtensionCatalogue(HttpClient http, Uri index)
     {
         if (!Uri.TryCreate(entry.ArtifactUrl, UriKind.Absolute, out Uri? artifact) || !FromRegistry(artifact))
         {
-            throw new ExtensionInstallException($"Extension '{entry.Id}' has no artifact on the registry's origin ({index.GetLeftPart(UriPartial.Authority)}).");
+            throw new ExtensionInstallException($"Extension '{entry.Id}' has no .zip or .tar artifact under the registry's folder on its origin ({index}).");
         }
 
         try
@@ -123,7 +123,13 @@ public sealed partial class RemoteExtensionCatalogue(HttpClient http, Uri index)
             int i = 0;
             foreach (JsonElement item in list.EnumerateArray())
             {
-                if (ParseEntry(item, out string? problem) is { } entry)
+                CatalogueEntry? entry = ParseEntry(item, out string? problem);
+                if (entry is not null && entries.Exists(e => e.Id == entry.Id))
+                {
+                    (entry, problem) = (null, "its id is already listed by an earlier entry.");
+                }
+
+                if (entry is not null)
                 {
                     entries.Add(entry);
                 }
@@ -191,7 +197,7 @@ public sealed partial class RemoteExtensionCatalogue(HttpClient http, Uri index)
 
         if (!Uri.TryCreate(index, artifact, out Uri? artifactUri) || !FromRegistry(artifactUri))
         {
-            problem = $"'artifact' '{artifact}' is not served over https from the registry's origin.";
+            problem = $"'artifact' '{artifact}' is not a .zip or .tar served over https from the registry's own folder (its origin).";
             return null;
         }
 
@@ -239,11 +245,18 @@ public sealed partial class RemoteExtensionCatalogue(HttpClient http, Uri index)
     }
 
     // Provenance, as far as the client can check it without a sigstore verifier (ADR 0034): the artifact
-    // comes from the same https origin as the index the publishing workflow wrote, never a URL an entry
-    // points anywhere else.
-    private bool FromRegistry(Uri artifact) =>
-        artifact.Scheme == Uri.UriSchemeHttps
-        && Uri.Compare(artifact, index, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
+    // is a .zip/.tar under the folder of the https index the publishing workflow wrote, never a URL an
+    // entry points anywhere else.
+    private bool FromRegistry(Uri artifact)
+    {
+        // The index's own folder, not just its host: raw.githubusercontent.com serves every repository.
+        string folder = index.AbsolutePath[..(index.AbsolutePath.LastIndexOf('/') + 1)];
+        return artifact.Scheme == Uri.UriSchemeHttps
+            && Uri.Compare(artifact, index, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0
+            && artifact.AbsolutePath.StartsWith(folder, StringComparison.Ordinal)
+            && (artifact.AbsolutePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                || artifact.AbsolutePath.EndsWith(".tar", StringComparison.OrdinalIgnoreCase));
+    }
 
     private static async Task CopyCappedAsync(HttpContent content, Stream destination, long cap, CancellationToken ct)
     {
