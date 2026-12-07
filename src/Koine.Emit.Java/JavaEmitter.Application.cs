@@ -66,6 +66,7 @@ public sealed partial class JavaEmitter
         var typeMapper = new JavaTypeMapper(emit.Index, ctx.Name, PackageFor);
         var registrations = new List<JavaAppRegistration>();
         var aggregates = ctx.Types.OfType<AggregateDecl>().Where(a => a.RootEntity() is not null).ToList();
+        var behaviors = AppBehaviorNames(ctx);
         var dispatches = false;
 
         foreach (AggregateDecl agg in aggregates)
@@ -80,7 +81,7 @@ public sealed partial class JavaEmitter
             {
                 foreach (CommandDecl cmd in root.Commands)
                 {
-                    registrations.AddRange(EmitAppCommandHandler(emit, files, ctx, agg, root, ops, cmd, rootDispatches, typeMapper));
+                    registrations.AddRange(EmitAppCommandHandler(emit, files, ctx, agg, root, ops, cmd, behaviors[cmd], rootDispatches, typeMapper));
                     dispatches |= rootDispatches;
                 }
             }
@@ -89,7 +90,7 @@ public sealed partial class JavaEmitter
             {
                 foreach (FactoryDecl factory in root.Factories)
                 {
-                    registrations.AddRange(EmitAppFactoryHandler(emit, files, ctx, root, factory, rootDispatches, typeMapper));
+                    registrations.AddRange(EmitAppFactoryHandler(emit, files, ctx, root, factory, behaviors[factory], rootDispatches, typeMapper));
                     dispatches |= rootDispatches;
                 }
             }
@@ -117,11 +118,10 @@ public sealed partial class JavaEmitter
 
     private IEnumerable<JavaAppRegistration> EmitAppCommandHandler(
         JavaEmitContext emit, List<EmittedFile> files, ContextNode ctx, AggregateDecl agg, EntityDecl root, IReadOnlyList<string> ops,
-        CommandDecl cmd, bool dispatches, JavaTypeMapper typeMapper)
+        CommandDecl cmd, string behavior, bool dispatches, JavaTypeMapper typeMapper)
     {
         var rootName = JavaNaming.Type(root.Name);
         var method = JavaNaming.Member(cmd.Name);
-        var behavior = rootName + JavaNaming.Type(cmd.Name);
         var requestType = behavior + "Request";
         var handlerType = behavior + "Handler";
         var repo = "this.unitOfWork." + UnitOfWorkAccessor(rootName) + "()";
@@ -168,12 +168,11 @@ public sealed partial class JavaEmitter
     }
 
     private IEnumerable<JavaAppRegistration> EmitAppFactoryHandler(
-        JavaEmitContext emit, List<EmittedFile> files, ContextNode ctx, EntityDecl root, FactoryDecl factory, bool dispatches,
-        JavaTypeMapper typeMapper)
+        JavaEmitContext emit, List<EmittedFile> files, ContextNode ctx, EntityDecl root, FactoryDecl factory, string behavior,
+        bool dispatches, JavaTypeMapper typeMapper)
     {
         var rootName = JavaNaming.Type(root.Name);
         var method = JavaNaming.Member(factory.Name);
-        var behavior = rootName + JavaNaming.Type(factory.Name);
         var requestType = behavior + "Request";
         var handlerType = behavior + "Handler";
         var fields = factory.Parameters.Select(p => (JavaNaming.Member(p.Name), typeMapper.Map(p.Type))).ToList();
@@ -197,6 +196,70 @@ public sealed partial class JavaEmitter
     }
 
     private static string UnitOfWorkAccessor(string rootName) => JavaNaming.Member(Pluralize(rootName));
+
+    /// <summary>
+    /// The <c>&lt;Root&gt;&lt;Behavior&gt;</c> stem of every command/factory handler the application layer wires, keyed by
+    /// its declaration — shared with the API layer, which calls those handlers. Two behaviors whose stems
+    /// PascalCase to the same name (<c>Order.placeLine</c> vs <c>OrderPlace.line</c>) would emit duplicate types, so
+    /// the later one takes a numeric suffix, as the Python emitter does. The context's own type names and a query's
+    /// names claim first, so a generated request or handler never shadows a domain type its package star-imports.
+    /// </summary>
+    private static Dictionary<object, string> AppBehaviorNames(ContextNode ctx)
+    {
+        var taken = ctx.AllTypeDecls().Select(t => JavaNaming.Type(t.Name)).ToHashSet(StringComparer.Ordinal);
+        foreach (QueryDecl query in ctx.Types.OfType<QueryDecl>())
+        {
+            var name = JavaNaming.Type(query.Name);
+            taken.UnionWith([name, name + "Handler", name + "QueryHandler"]);
+        }
+
+        var names = new Dictionary<object, string>(ReferenceEqualityComparer.Instance);
+        foreach (AggregateDecl agg in ctx.Types.OfType<AggregateDecl>().Where(a => a.RootEntity() is not null))
+        {
+            EntityDecl root = agg.RootEntity()!;
+            IReadOnlyList<string> ops = agg.Repository?.Operations ?? DefaultRepositoryOps;
+            var rootName = JavaNaming.Type(root.Name);
+            if (ops.Contains("getById"))
+            {
+                foreach (CommandDecl cmd in root.Commands)
+                {
+                    names[cmd] = ClaimBehaviorName(taken, rootName + JavaNaming.Type(cmd.Name));
+                }
+            }
+
+            if (ops.Contains("add"))
+            {
+                foreach (FactoryDecl factory in root.Factories)
+                {
+                    names[factory] = ClaimBehaviorName(taken, rootName + JavaNaming.Type(factory.Name));
+                }
+            }
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// Claims every name derived from <paramref name="stem"/> (its request, validator and handler types, and its
+    /// validator's wiring component), appending <c>2</c>, <c>3</c>… while any of them is already taken. A query
+    /// reserves its own <c>&lt;Query&gt;Handler</c>, so a behavior stem equal to a query name moves aside too.
+    /// </summary>
+    private static string ClaimBehaviorName(HashSet<string> taken, string stem)
+    {
+        string[] suffixes = ["Request", "RequestValidator", "Validator", "Handler"];
+        var candidate = stem;
+        for (var n = 2; suffixes.Any(x => taken.Contains(candidate + x)); n++)
+        {
+            candidate = stem + n;
+        }
+
+        foreach (var x in suffixes)
+        {
+            taken.Add(candidate + x);
+        }
+
+        return candidate;
+    }
 
     private static IEnumerable<JavaAppRegistration> Registrations(string behavior, string handlerType, string requestType, bool dispatches)
     {

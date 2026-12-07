@@ -16,6 +16,12 @@ internal enum JavaLayer
 
     /// <summary>The opt-in concrete application layer (issue #2188): command/factory/query handlers, validators and wiring.</summary>
     Application,
+
+    /// <summary>The opt-in API layer (issue #2191): a framework-free HTTP route table over the application handlers.</summary>
+    Api,
+
+    /// <summary>The opt-in realtime layer (issue #2192): a broadcaster pushing committed domain events to aggregate groups.</summary>
+    Realtime,
 }
 
 /// <summary>
@@ -64,4 +70,10 @@ internal sealed record JavaEmitterOptions(
 
     /// <summary>True when <c>--layers</c> selected the application layer (issue #2188).</summary>
     public bool EmitsApplication => Layers is not null && Layers.Contains(JavaLayer.Application);
+
+    /// <summary>True when <c>--layers</c> selected the API layer (issue #2191).</summary>
+    public bool EmitsApi => Layers is not null && Layers.Contains(JavaLayer.Api);
+
+    /// <summary>True when <c>--layers</c> selected the realtime layer (issue #2192).</summary>
+    public bool EmitsRealtime => Layers is not null && Layers.Contains(JavaLayer.Realtime);
 }
