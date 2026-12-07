@@ -195,6 +195,7 @@ export default defineConfig({
 					label: 'Extensions',
 					items: [
 						{ label: 'Authoring an extension', slug: 'extensions/authoring' },
+						{ label: 'Capabilities and versioning', slug: 'extensions/capabilities' },
 						{ label: 'Path containment', slug: 'extensions/path-containment' },
 					],
 				},

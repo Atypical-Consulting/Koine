@@ -91,8 +91,10 @@ describe("buildAssistantSection — provider switch reports via ctx.onChange", (
         document.body.appendChild(section.panel);
         section.populate(loadSettings());
 
-        const providerSelect =
-            section.panel.querySelector<HTMLSelectElement>(".koi-select")!;
+        // The provider select is the one offering "openai" (the coding-agent picker, #1970, precedes it).
+        const providerSelect = section.panel
+            .querySelector<HTMLOptionElement>('.koi-select option[value="openai"]')!
+            .closest("select")!;
         providerSelect.value = "openai";
         providerSelect.dispatchEvent(new Event("change"));
 
@@ -100,5 +102,45 @@ describe("buildAssistantSection — provider switch reports via ctx.onChange", (
         expect(ctx.onChange).toHaveBeenCalled();
         const last = ctx.onChange.mock.calls.at(-1)![0];
         expect(last.aiProvider).toBe("openai");
+    });
+});
+
+describe("buildAssistantSection — coding-agent picker (#1970)", () => {
+    const agentSelect = (panel: HTMLElement) =>
+        panel
+            .querySelector<HTMLOptionElement>('option[value="claude-code"]')!
+            .closest("select")!;
+
+    it("lists the built-in agents plus custom ones and commits the choice", () => {
+        saveSettings({
+            ...DEFAULT_SETTINGS,
+            acpCustomAgents: [
+                { id: "mine", label: "Mine", command: "mine-acp", args: [] },
+            ],
+        });
+        const section = buildAssistantSection(buildCtx(), {
+            canHostAgents: true,
+        });
+        section.populate(loadSettings());
+        const sel = agentSelect(section.panel);
+        expect([...sel.options].map((o) => o.value)).toEqual([
+            "claude-code",
+            "codex",
+            "goose-local",
+            "mine",
+        ]);
+        expect(sel.closest<HTMLElement>(".koi-set-row")!.hidden).toBe(false);
+        sel.value = "codex";
+        sel.dispatchEvent(new Event("change"));
+        expect(loadSettings().acpAgent).toBe("codex");
+    });
+
+    it("is hidden on a host that cannot launch agents", () => {
+        const section = buildAssistantSection(buildCtx());
+        section.populate(loadSettings());
+        expect(
+            agentSelect(section.panel).closest<HTMLElement>(".koi-set-row")!
+                .hidden,
+        ).toBe(true);
     });
 });

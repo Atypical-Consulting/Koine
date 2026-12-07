@@ -419,7 +419,9 @@ export function createCenterDeckController(options: CenterDeckControllerOptions)
     'source-control': sourceControlRightView,
     'syntax-tree': syntaxTreeRightView,
   };
-  function selectRightView(view: RightView): void {
+  function selectRightView(requested: RightView): void {
+    // The web build has no AI Chat (#1970): a persisted or requested 'assistant' lands on Properties.
+    const view: RightView = __KOINE_WEB__ && requested === 'assistant' ? 'props' : requested;
     store.getState().setRight(view);
     if (rightTitleEl) rightTitleEl.textContent = rightViewLabels[view];
     if (rightHeaderActionsEl) rightHeaderActionsEl.hidden = view !== 'source-control';

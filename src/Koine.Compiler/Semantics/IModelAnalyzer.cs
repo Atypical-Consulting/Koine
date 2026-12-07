@@ -12,6 +12,15 @@ namespace Koine.Compiler.Semantics;
 /// It must never reach into a code-emitter concept. Analyzers run in a defined order (built-ins
 /// first, then externals) and append their diagnostics; an analyzer should be a pure function of the
 /// model (no shared mutable state between runs) so the pipeline stays deterministic.</para>
+///
+/// <para><b>An external analyzer is trusted code.</b> It runs in the host process with the host's full
+/// authority (files, network, processes) inside a collectible
+/// <see cref="Koine.Compiler.Extensions.KoineExtensionLoadContext"/>, which gives dependency isolation
+/// and unload, not a security or resource boundary. If it throws, the host catches the exception and
+/// skips that analyzer. If it never returns, nothing stops it: .NET cannot abort a running managed
+/// thread (<c>Thread.Abort</c> throws <see cref="PlatformNotSupportedException"/>; see ADR 0011), so a
+/// non-terminating analyzer hangs the compile and, through the language server, the editor
+/// session. Only load analyzers you trust (ADR 0020, #1939).</para>
 /// </summary>
 public interface IModelAnalyzer
 {
@@ -25,7 +34,8 @@ public interface IModelAnalyzer
     /// <summary>
     /// Analyzes the model exposed by <paramref name="context"/> and reports any diagnostics through
     /// <see cref="AnalyzerContext.Report"/>. Implementations must not throw for an invalid model —
-    /// they validate it; the host isolates a misbehaving external analyzer regardless.
+    /// they validate it. If an external analyzer throws anyway, the host catches the exception and
+    /// skips it; it does not stop an analyzer that never returns (see the interface remarks).
     /// </summary>
     void Analyze(AnalyzerContext context);
 }

@@ -1,5 +1,5 @@
 ---
-id: 0030
+id: 0031
 title: Replace Verify with an in-house text-snapshot helper
 status: accepted
 date: 2026-12-07

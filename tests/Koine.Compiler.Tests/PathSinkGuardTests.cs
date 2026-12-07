@@ -303,9 +303,9 @@ public class PathSinkGuardTests
         ("lsp_send", UnroutedCommand, "`message: String`", "one LSP JSON-RPC frame written to the language server's stdin"),
         ("pty_write", UnroutedCommand, "`data: String`", "keystrokes written to the terminal's pty — bytes, not a path"),
         ("pty_start", UnroutedCommand, "`cwd: Option<String>`",
-            "the interactive shell's starting directory. Deliberately NOT contained: a terminal is an unrestricted user shell by design, and a `cd` in its first second reaches anywhere containment here could have stopped"),
+            "the interactive shell's starting directory — an opened root or under one, checked by roots::require_opened in build_shell_command (#2082). Not contained further: the shell can still `cd` anywhere"),
         ("pty_start", UnroutedCommand, "`shell_args: Option<Vec<String>>`",
-            "argv for that same user shell — the same reasoning, and no path is composed from it"),
+            "flags for that same user shell, refused unless every one is in ALLOWED_SHELL_ARGS (#2082) — no path is composed from it"),
         ("collab_start", UnroutedCommand, "`mode: String`", "`host` or `join` — a session role"),
         ("collab_start", UnroutedCommand, "`token: Option<String>`",
             "the collaboration INVITE token (a Noise pre-shared secret). Not an explorer token and not a path, despite the shared spelling"),
@@ -750,6 +750,17 @@ public class PathSinkGuardTests
             "appends the CONSTANT manifest file name (koine-extension.json) to the extension folder the CALLER "
             + "chose (the CLI argument, or a folder Discover enumerated under it); no manifest-supplied path is "
             + "composed here — every contribution path goes through ContainedPath.TryResolve in the validator"),
+        ($"{NetExtensionLayer}/KoineExtensionLoadContext.cs", "Path.GetFullPath(extensionFolder)",
+            "absolutizes the plugin folder the CALLER chose — the directory of an assembly path the user named in "
+            + "their own koine.config — to name and anchor the load context; nothing a plugin supplies is composed "
+            + "(a dependency name from plugin metadata goes through ContainedPath.TryResolve)"),
+        ($"{NetExtensionLayer}/KoineExtensionLoadContext.cs", "Path.GetFullPath(mainAssemblyPath)",
+            "absolutizes the plugin assembly path the user named in their own koine.config, for "
+            + "AssemblyDependencyResolver; no plugin-supplied path is composed here"),
+        ($"{NetExtensionLayer}/KoineExtensionLoadContext.cs", "Path.GetFullPath(assemblyPath)",
+            "absolutizes the plugin assembly path the user named in their own koine.config (it replaces the "
+            + "Assembly.LoadFrom(Path.GetFullPath(path)) the loaders used before #1939); no plugin-supplied path "
+            + "is composed here"),
     ];
 
     private static IReadOnlyList<NetSite> FindNetPathCompositions()

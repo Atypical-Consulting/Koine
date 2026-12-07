@@ -162,7 +162,7 @@ code; edit the `.g4` files.
 
 ## Testing stack & conventions
 
-xUnit v3 + **Shouldly** assertions + in-house text **snapshots** (`Snapshot.Match`, [ADR 0030](adr/0030-replace-verify-with-an-in-house-text-snapshot-helper.md)) + an in-memory **Roslyn** meta-test
+xUnit v3 + **Shouldly** assertions + in-house text **snapshots** (`Snapshot.Match`, [ADR 0031](adr/0031-replace-verify-with-an-in-house-text-snapshot-helper.md)) + an in-memory **Roslyn** meta-test
 (`Microsoft.CodeAnalysis.CSharp`) that actually compiles and executes the emitted C#. Tests live in `tests/Koine.Compiler.Tests/`, with
 files named per release (`R1ExpressionTests.cs` … `R17ToolingTests.cs`) plus focused suites.
 
