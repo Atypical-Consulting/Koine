@@ -163,6 +163,12 @@ export function updateExtension(entry: GalleryEntry, grant = false): UpdateOutco
   if (rec.entry.version === entry.version) return 'up-to-date';
   if (grant) grantAll(entry);
   else if (escalates(entry, rec)) return 'needs-approval';
+  else {
+    // Keep only grants the new version still declares, so a dropped-then-re-added capability asks again.
+    const declared = new Set((entry.capabilities ?? []).map((c) => JSON.stringify(toGrant(c))));
+    const kept = (loadExtensionGrants()[entry.id] ?? []).filter((g) => declared.has(JSON.stringify(g)));
+    saveExtensionGrants(entry.id, kept.length ? kept : null);
+  }
   save(entry.id, { entry, enabled: rec.enabled });
   return 'updated';
 }

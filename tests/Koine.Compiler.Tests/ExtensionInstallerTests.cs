@@ -230,4 +230,25 @@ public sealed class ExtensionInstallerTests : IDisposable
 
         _installer.Install(dir).Id.ShouldBe("package");
     }
+
+    [Fact]
+    public void UpdateRefusesAPreReleaseOfTheInstalledVersionAndIgnoresBuildMetadata()
+    {
+        _installer.Install(Package("v1", "1.0.0"));
+
+        Should.Throw<ExtensionInstallException>(() => _installer.Update("acme", Package("rc", "1.0.0-rc.1"))).Message.ShouldContain("older");
+        _installer.Update("acme", Package("build", "1.0.0+b7")).ShouldBe(UpdateOutcome.UpToDate);
+    }
+
+    [Fact]
+    public void LoadEnabledSkipsADevInstallThatGainedAnUngrantedCapability()
+    {
+        string pkg = Package("dev", "1.0.0");
+        _installer.InstallDev(pkg);
+        _installer.LoadEnabled().Count.ShouldBe(1);
+
+        Package("dev", "1.0.0", NetFetch);
+
+        _installer.LoadEnabled().ShouldBeEmpty();
+    }
 }

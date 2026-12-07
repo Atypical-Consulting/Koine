@@ -52,8 +52,13 @@ public sealed class ExtensionInstaller(string root)
     /// Load every <b>enabled</b> extension, in id order: the set whose contributions a host merges. A
     /// disabled extension is simply absent, which is how disabling withdraws its contributions.
     /// </summary>
+    /// A dev install whose manifest has since gained an ungranted capability is skipped too.
     public IReadOnlyList<LoadedExtension> LoadEnabled() =>
-        [.. Read().Where(kv => kv.Value.Enabled).OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => ExtensionLoader.Load(FolderOf(kv.Key, kv.Value)))];
+        [.. Read().Where(kv => kv.Value.Enabled).OrderBy(kv => kv.Key, StringComparer.Ordinal)
+            .Select(kv => (Loaded: ExtensionLoader.Load(FolderOf(kv.Key, kv.Value)), kv.Value.Granted))
+            .Where(x => x.Loaded.Manifest is not { } m
+                || CapabilityGranter.Evaluate(m, Typed(x.Granted)).State != CapabilityState.NeedsApproval)
+            .Select(x => x.Loaded)];
 
     /// <summary>
     /// Install the package at <paramref name="source"/> — an extension folder, or a <c>.zip</c>/<c>.tar</c>
@@ -81,7 +86,15 @@ public sealed class ExtensionInstaller(string root)
             Directory.Delete(staging, recursive: true);
         }
 
-        return Record(state, manifest, grantCapabilities, devPath: null);
+        try
+        {
+            return Record(state, manifest, grantCapabilities, devPath: null);
+        }
+        catch
+        {
+            Directory.Delete(Under(root, manifest.Id), recursive: true); // no folder without a state entry
+            throw;
+        }
     }
 
     /// <summary>
@@ -122,12 +135,12 @@ public sealed class ExtensionInstaller(string root)
                 throw new ExtensionInstallException($"The package is '{manifest.Id}', not '{id}'.");
             }
 
-            if (manifest.Version == current.Version)
+            if (Core(manifest.Version) == Core(current.Version))
             {
                 return UpdateOutcome.UpToDate;
             }
 
-            if (KoineExtensionApi.ParseApiVersion(manifest.Version) < KoineExtensionApi.ParseApiVersion(current.Version))
+            if (Older(manifest.Version, current.Version))
             {
                 throw new ExtensionInstallException(
                     $"The package is {id} {manifest.Version}, older than the installed {current.Version}; uninstall first to downgrade.");
@@ -355,6 +368,16 @@ public sealed class ExtensionInstaller(string root)
 
     private static IReadOnlyList<ExtensionCapability> Typed(IReadOnlyList<ExtensionCapabilityDeclaration> grants) =>
         [.. grants.Select(d => ExtensionCapability.FromDeclaration(d, out _)).OfType<ExtensionCapability>()];
+
+    /// <summary>The version without its <c>+build</c> metadata, which semver precedence ignores.</summary>
+    private static string Core(string version) => version.Split('+')[0];
+
+    /// <summary>Semver precedence: lower numbers, or a pre-release of the same numbers, is older.</summary>
+    private static bool Older(string a, string b)
+    {
+        int c = KoineExtensionApi.ParseApiVersion(a).CompareTo(KoineExtensionApi.ParseApiVersion(b));
+        return c < 0 || (c == 0 && Core(a).Contains('-') && !Core(b).Contains('-'));
+    }
 
     private static ExtensionState ToState(string id, Entry e) => new(id, e.Version, e.Enabled, Typed(e.Granted)) { DevPath = e.DevPath };
 

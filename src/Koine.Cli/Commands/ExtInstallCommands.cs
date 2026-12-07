@@ -187,6 +187,12 @@ internal sealed class ExtSearchCommand : AsyncCommand<ExtSearchSettings>
             return 1;
         }
 
+        if (!Directory.Exists(settings.From))
+        {
+            Console.Error.WriteLine($"error: no catalogue folder at '{settings.From}'.");
+            return 1;
+        }
+
         var catalogue = new LocalExtensionCatalogue(settings.From);
         ExtensionInstaller installer = settings.Installer();
         IReadOnlyList<CatalogueEntry> entries = await catalogue.SearchAsync(settings.Query, cancellationToken);
@@ -201,7 +207,7 @@ internal sealed class ExtSearchCommand : AsyncCommand<ExtSearchSettings>
             string installed = installedStates.FirstOrDefault(s => s.Id == e.Id) is { } s ? $" [installed {s.Version}]" : "";
             Console.WriteLine($"{e.Id} {e.Version} - {e.Name}{installed}");
             Console.WriteLine($"  {e.Description}");
-            Console.WriteLine($"  install: koine ext install {e.ArtifactUrl}");
+            Console.WriteLine($"  install: koine ext install \"{e.ArtifactUrl}\"");
             ExtOutput.PrintCapabilities(e.Capabilities);
         }
 

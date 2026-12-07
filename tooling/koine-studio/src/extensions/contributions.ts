@@ -119,7 +119,14 @@ export function mergeContributions(
  * one frozen into a module-level constant (themes, MCP servers, export presets) picks it up on reload.
  */
 export function installedContributions(): readonly ContributedSet[] {
-  return Object.values(loadInstalled()).map(toContributedSet);
+  // A malformed stored record (hand edit, older build) is skipped: this runs at module init and must not stop boot.
+  return Object.values(loadInstalled()).flatMap((rec) => {
+    try {
+      return [toContributedSet(rec)];
+    } catch {
+      return [];
+    }
+  });
 }
 
 /** One registry's built-ins plus every enabled extension's contributions of that kind. */
