@@ -87,8 +87,8 @@
 .koi-acp-permission-title {
   margin: 0 0 var(--koi-space-2);
 }
-.koi-acp-permission-kind,
-.koi-acp-permission-option-kind {
+/* Muted on the prompt surface only — inside a button the muted tone fails AA against its background. */
+.koi-acp-permission-kind {
   color: var(--koi-muted);
 }
 .koi-acp-permission-options {
