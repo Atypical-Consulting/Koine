@@ -72,10 +72,10 @@ public sealed partial class RustEmitter
             Gap();
             if (agg.IsVersioned)
             {
-                body.Append(Indent).Append("/// Persists changes, enforcing the aggregate's expected version: an adapter calls\n");
-                body.Append(Indent).Append("/// `stored.check_version(expected_version)?` and returns `DomainError::ConcurrencyConflict` on a stale write.\n");
+                body.Append(Indent).Append("/// Persists changes, enforcing the aggregate's version: an adapter calls\n");
+                body.Append(Indent).Append("/// `stored.check_version(aggregate.version())?` and returns `DomainError::ConcurrencyConflict` on a stale write.\n");
                 body.Append(Indent).Append("fn update(&mut self, aggregate: ").Append(rootName)
-                    .Append(", expected_version: u64) -> Result<(), DomainError>;\n");
+                    .Append(") -> Result<(), DomainError>;\n");
             }
             else
             {
@@ -89,9 +89,9 @@ public sealed partial class RustEmitter
             Gap();
             if (agg.IsVersioned)
             {
-                body.Append(Indent).Append("/// Removes the aggregate with the given identity, enforcing its expected version.\n");
-                body.Append(Indent).Append("fn remove(&mut self, id: &").Append(idType)
-                    .Append(", expected_version: u64) -> Result<(), DomainError>;\n");
+                body.Append(Indent).Append("/// Removes the aggregate, enforcing the version it carries (a stale aggregate is a conflict).\n");
+                body.Append(Indent).Append("fn remove(&mut self, aggregate: &").Append(rootName)
+                    .Append(") -> Result<(), DomainError>;\n");
             }
             else
             {

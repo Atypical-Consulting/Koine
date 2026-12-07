@@ -10,7 +10,6 @@ public sealed partial class RustEmitter
 {
     private static readonly FrozenSet<EmitConstruct> Unsupported = new[]
     {
-        EmitConstruct.UseCase,             // A02 #2159
         EmitConstruct.ApplicationLayer,    // A09 #2164
         EmitConstruct.InfrastructureLayer, // O01–O03 #2169 #2170 #2171
         EmitConstruct.ApiLayer,            // O04 #2172

@@ -45,7 +45,7 @@ public class CliStrictTargetTests
     [Fact]
     public void Build_warns_and_succeeds_by_default()
     {
-        var (code, err) = Run("build", Pizzeria(), "--target", "rust");
+        var (code, err) = Run("build", Pizzeria(), "--target", "rust", "--layers", "application");
 
         code.ShouldBe(0);
         err.ShouldContain("warning KOI1701");
@@ -54,7 +54,7 @@ public class CliStrictTargetTests
     [Fact]
     public void Strict_target_fails_the_build()
     {
-        var (code, err) = Run("build", Pizzeria(), "--target", "rust", "--strict-target");
+        var (code, err) = Run("build", Pizzeria(), "--target", "rust", "--layers", "application", "--strict-target");
 
         code.ShouldBe(1);
         err.ShouldContain("error KOI1701");

@@ -13,6 +13,9 @@ internal enum JavaLayer
 
     /// <summary>The opt-in wiring layer: in-memory repository implementations and the transactional outbox.</summary>
     Infrastructure,
+
+    /// <summary>The opt-in concrete application layer (issue #2188): command/factory/query handlers, validators and wiring.</summary>
+    Application,
 }
 
 /// <summary>
@@ -58,4 +61,7 @@ internal sealed record JavaEmitterOptions(
     /// null/empty <see cref="Layers"/> set means Domain-only — output byte-identical to Phase 1's.
     /// </summary>
     public bool EmitsInfrastructure => Layers is not null && Layers.Contains(JavaLayer.Infrastructure);
+
+    /// <summary>True when <c>--layers</c> selected the application layer (issue #2188).</summary>
+    public bool EmitsApplication => Layers is not null && Layers.Contains(JavaLayer.Application);
 }
