@@ -1,7 +1,7 @@
 ---
 id: 0022
 title: Studio hosts coding agents over ACP on desktop, and drops the assistant on web
-status: proposed
+status: accepted
 date: 2026-08-10
 tags: [studio, ai, tauri, mcp, protocol]
 ---
@@ -88,8 +88,11 @@ We will:
 3. **Implement the ACP client on `@agentclientprotocol/sdk`** — `initialize`, `session/new`,
    `session/prompt`, `session/cancel` outbound; `session/update`, `session/request_permission`,
    `fs/read_text_file`, `fs/write_text_file` and `terminal/*` inbound. `fs/*` routes through the
-   existing per-turn `EditSession` staging and the `ChangeSetPanel` review; `terminal/*` routes onto
-   the existing `pty_*` broker.
+   existing per-turn `EditSession` staging and the `ChangeSetPanel` review. `terminal/*` runs the
+   requested command with no shell, through [ADR 0027](0027-acp-agent-commands-run-only-with-host-pinned-consent.md)
+   rule 3's launch path, and **not** on the `pty_*` broker, which spawns only the host-resolved login
+   shell ([ADR 0030](0030-the-integrated-terminal-spawns-only-the-host-resolved-login-shell.md))
+   (amended 2026-12-07, see below).
 4. **Pass Studio's own Koine MCP server in `session/new`**, so every agent gets
    validate/compile/format/reference/examples/coverage without Studio adapting anything per agent.
    `assistantTools.ts`'s hand-mapped compiler tools cease to be the integration point.
@@ -132,3 +135,29 @@ protocol.
 **Bet accepted.** We depend on a 1.x protocol whose only stable transport is stdio. If it stalls,
 the desktop client is still a working stdio JSON-RPC broker over an SDK we do not maintain, and the
 retained `ai.ts` still serves completions — the failure mode is a narrowed product, not a rewrite.
+
+## Amendments
+
+**2026-12-07, accepted with #2229.** The decision stands. The text above was corrected where the
+shipped implementation differs from what was planned:
+
+* **Item 3, `terminal/*`.** The first draft routed agent terminals onto the `pty_*` broker. That broker
+  spawns only the login shell the host resolves, by design (ADR 0030), and an interactive shell is the
+  wrong tool for a command an agent asks to run. Agent terminals instead run with no shell through
+  ADR 0027 rule 3's launch path (`acp_terminal_*` in `src-tauri/src/acp.rs`). ADR 0027 rule 4 records
+  how they are prompted, bounded and released.
+* **Item 5, package names.** The built-in Claude Code and Codex entries ship as the version-pinned
+  `@agentclientprotocol/claude-agent-acp` and `@agentclientprotocol/codex-acp` packages
+  (`src/acp/registry.ts`), not the `@zed-industries/*` names listed above.
+* **Item 7, what `ai.ts` keeps.** Only the inline-completion request survives. `grammarConstraint.ts`
+  was removed with the raw chat path: there is no longer a Studio-side generation step for a grammar
+  to constrain, because the agent writes files and the change-set review gates them. The completions
+  endpoint is its own group in Settings → Assistant ("Inline completions"), apart from the agent
+  picker ("Coding agent").
+* **Item 1, capabilities.** The `acp_*` commands are custom Tauri commands and need no entry in
+  `src-tauri/capabilities/default.json`.
+
+Plans, slash commands, modes, `session/load` resumption and agent-failure messages shipped in the
+same change. User-facing documentation: the
+[Coding agents in Studio](https://atypical-consulting.github.io/Koine/guides/studio-coding-agents/)
+guide.
