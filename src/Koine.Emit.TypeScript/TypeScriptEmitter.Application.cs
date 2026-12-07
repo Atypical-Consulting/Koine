@@ -319,9 +319,12 @@ public sealed partial class TypeScriptEmitter
             sb.Append(Indent).Append("async handle(query: ").Append(name).Append("): Promise<").Append(resultType).Append("> {\n");
             sb.Append(Indent).Append(Indent).Append("const aggregate = await this.unitOfWork.").Append(b.Plural).Append(".getById(query.").Append(b.Criterion).Append(");\n");
             sb.Append(Indent).Append(Indent).Append("if (aggregate === undefined) {\n");
-            sb.Append(Indent).Append(Indent).Append(Indent).Append("throw new AggregateNotFoundError('").Append(b.Root).Append("', query.").Append(b.Criterion).Append(");\n");
+            // An optional result reports the miss as `undefined` (C#'s nullable policy); otherwise it throws.
+            sb.Append(Indent).Append(Indent).Append(Indent).Append(query.ResultType.IsOptional
+                ? "return undefined;\n"
+                : $"throw new AggregateNotFoundError('{b.Root}', query.{b.Criterion});\n");
             sb.Append(Indent).Append(Indent).Append("}\n");
-            sb.Append(Indent).Append(Indent).Append("return ").Append(resultType).Append("Projection(aggregate);\n");
+            sb.Append(Indent).Append(Indent).Append("return ").Append(b.ReadModel).Append("Projection(aggregate);\n");
         }
         else
         {
@@ -340,7 +343,7 @@ public sealed partial class TypeScriptEmitter
     /// aggregate root (exposing getById), with a criterion typed as that root's identity. Returns the
     /// unit-of-work property, the criterion property and the root name. Shared with the api layer.
     /// </summary>
-    private static (string Plural, string Criterion, string Root)? ResolveByIdentityQuery(QueryDecl query, ContextNode ctx)
+    private static (string Plural, string Criterion, string Root, string ReadModel)? ResolveByIdentityQuery(QueryDecl query, ContextNode ctx)
     {
         if (query.ResultType.Name == ModelIndex.ListTypeName
             || ctx.Types.OfType<ReadModelDecl>().FirstOrDefault(r => r.Name == query.ResultType.Name) is not { } readModel)
@@ -355,9 +358,11 @@ public sealed partial class TypeScriptEmitter
         }
 
         EntityDecl root = agg.RootEntity()!;
-        Param? id = query.Criteria.FirstOrDefault(c => c.Type.Name == root.IdentityName);
+        Param? id = query.Criteria.FirstOrDefault(c => c.Type.Name == root.IdentityName && !c.Type.IsOptional);
         var rootName = TypeScriptNaming.ToPascalCase(root.Name);
-        return id is null ? null : (TypeScriptNaming.ToCamelCase(Pluralize(rootName)), TypeScriptNaming.ToCamelCase(id.Name), rootName);
+        return id is null
+            ? null
+            : (TypeScriptNaming.ToCamelCase(Pluralize(rootName)), TypeScriptNaming.ToCamelCase(id.Name), rootName, TypeScriptNaming.ToPascalCase(readModel.Name));
     }
 
     /// <summary>The <c>I&lt;Service&gt;</c> implementation: Koine binds no use case to a behavior, so each method rejects until wired.</summary>
@@ -365,7 +370,8 @@ public sealed partial class TypeScriptEmitter
     {
         var context = ctx.Name;
         var name = TypeScriptNaming.ToPascalCase(svc.Name);
-        var implType = name + "Application";
+        // `<Service>Application`, unless that is the context's own wiring module (a service named after its context).
+        var implType = name == TypeScriptNaming.ToPascalCase(ctx.Name) ? name + "ApplicationService" : name + "Application";
         var sb = new StringBuilder();
         WriteDoc(sb, $"Application-service implementation of I{name}. Koine does not bind use cases to aggregate behaviors, "
             + "so each method rejects until wired; the generated command/factory handlers are the real entry points.", "");

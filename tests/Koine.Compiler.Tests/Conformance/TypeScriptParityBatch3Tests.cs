@@ -120,6 +120,32 @@ public class TypeScriptParityBatch3Tests
     }
 
     [Fact]
+    public void Optional_query_result_and_criterion_type_check_and_a_miss_is_undefined()
+    {
+        const string source = """
+            context Sales {
+              aggregate Order root Order {
+                entity Order identified by OrderId { note: String }
+              }
+              service Sales { usecase Ping() }
+              readmodel OrderCard from Order { id note }
+              query FindOrder(id: OrderId): OrderCard?
+              query MaybeOrder(id: OrderId?): OrderCard
+            }
+            """;
+        const string driver = """
+            import { registerSalesApplication } from './Sales/application/SalesApplication';
+            import { UnitOfWork } from './Sales/infrastructure/UnitOfWork';
+            import { OrderIdNew } from './Sales/value-objects/OrderId';
+            (async () => {
+              const app = registerSalesApplication(new UnitOfWork());
+              console.log('miss=' + (await app.findOrder.handle({ id: OrderIdNew() })));
+            })();
+            """;
+        RunOk(Compile(source), driver).ShouldContain("miss=undefined");
+    }
+
+    [Fact]
     public void Application_layer_is_off_by_default()
     {
         var result = Compile(R18CSharpApplicationTests.Fixture, TsEmitterOptions.Empty);
