@@ -28,8 +28,12 @@ internal enum JavaLayer
 internal sealed record JavaEmitterOptions(
     string BasePackage,
     IReadOnlyDictionary<string, string> PackageMap,
-    IReadOnlySet<JavaLayer>? Layers = null)
+    IReadOnlySet<JavaLayer>? Layers = null,
+    int RegexMatchTimeoutMs = JavaEmitterOptions.DefaultRegexMatchTimeoutMs)
 {
+    /// <summary>The per-match regex timeout (ms) baked into the runtime's <c>KoineRegex</c>; matches the C# default.</summary>
+    public const int DefaultRegexMatchTimeoutMs = 1000;
+
     /// <summary>The base package used when none is configured — the widest-reach neutral default.</summary>
     public const string DefaultBasePackage = "koine.generated";
 

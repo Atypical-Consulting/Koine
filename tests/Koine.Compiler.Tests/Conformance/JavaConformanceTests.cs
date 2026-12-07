@@ -3108,4 +3108,219 @@ public class JavaConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>Issue #2195 — runtime behaviour: invariant rejection, regex match, a command guard and <c>distinctBy</c>.</summary>
+    private const string BehaviourFixture = """
+        context Billing {
+          value Money {
+            amount:   Decimal
+            invariant amount >= 0 "a monetary amount cannot be negative"
+          }
+          value Email {
+            raw: String
+            invariant raw matches /^[^@]+@[^@]+$/ "invalid email address"
+          }
+          value Line {
+            sku: String
+          }
+          value Basket {
+            lines: List<Line>
+            invariant lines.distinctBy(l => l.sku) "distinct lines only"
+          }
+          aggregate Invoicing root Invoice {
+            repository { operations: getById, add, update }
+            enum InvoiceStatus { Draft, Issued }
+            entity Invoice identified by InvoiceId {
+              total:  Money
+              status: InvoiceStatus = Draft
+              command issue {
+                requires status == Draft "only a draft invoice can be issued"
+                status -> Issued
+              }
+            }
+          }
+        }
+        """;
+
+    private const string BehaviourDriver = """
+        import koine.generated.billing.*;
+        import koine.runtime.DomainException;
+        import java.math.BigDecimal;
+        import java.util.List;
+
+        public class Driver {
+            static void rejects(Runnable r, String message) {
+                try { r.run(); } catch (DomainException e) {
+                    if (!e.getMessage().contains(message)) throw new IllegalStateException("wrong message: " + e.getMessage());
+                    return;
+                }
+                throw new IllegalStateException("expected rejection: " + message);
+            }
+            public static void main(String[] args) {
+                new Money(BigDecimal.ONE);
+                rejects(() -> new Money(BigDecimal.ONE.negate()), "cannot be negative");
+                new Email("a@b.c");
+                rejects(() -> new Email("nope"), "invalid email");
+                new Basket(List.of(new Line("a"), new Line("b")));
+                rejects(() -> new Basket(List.of(new Line("a"), new Line("a"))), "distinct lines");
+                Invoice inv = new Invoice(InvoiceId.generate(), new Money(BigDecimal.TEN));
+                inv.issue();
+                rejects(inv::issue, "only a draft");
+                System.out.println("behaviour ok");
+            }
+        }
+        """;
+
+    [Fact]
+    public void Emitted_java_executes_invariants_guards_and_distinctBy()
+    {
+        var result = new KoineCompiler().Compile(BehaviourFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.RunJava(result.Files, BehaviourDriver);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+        r.Output.ShouldContain("behaviour ok");
+    }
+
+    /// <summary>Issue #2180 — a stale write to a <c>versioned</c> aggregate is rejected by its in-memory repository.</summary>
+    [Fact]
+    public void Versioned_aggregate_rejects_a_stale_update_at_runtime()
+    {
+        const string model = """
+            context Lending {
+              aggregate Lending root Loan versioned {
+                repository { operations: getById, add, update }
+                entity Loan identified by LoanId {
+                  title: String
+                }
+              }
+            }
+            """;
+        const string driver = """
+            import koine.generated.lending.*;
+            import koine.runtime.ConcurrencyConflictException;
+
+            public class Driver {
+                public static void main(String[] args) {
+                    InMemoryLoanRepository repo = new InMemoryLoanRepository();
+                    Loan loan = new Loan(LoanId.generate(), "Dune");
+                    repo.add(loan);
+                    if (loan.version() != 0) throw new IllegalStateException("fresh version");
+                    repo.update(loan, 0);
+                    if (loan.version() != 1) throw new IllegalStateException("bumped version");
+                    try {
+                        repo.update(loan, 0);
+                    } catch (ConcurrencyConflictException e) {
+                        if (e.expectedVersion() != 0 || e.actualVersion() != 1) throw new IllegalStateException("versions");
+                        System.out.println("conflict ok");
+                        return;
+                    }
+                    throw new IllegalStateException("expected a conflict");
+                }
+            }
+            """;
+        var result = new KoineCompiler().Compile(
+            model, new JavaEmitterProvider().Create(EmitterOptions.Empty with { Layers = "domain,infrastructure" }));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.RunJava(result.Files, driver);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+        r.Output.ShouldContain("conflict ok");
+    }
+
+    /// <summary>Issue #2183 — specifications: static predicates, a spec call in an invariant, a spec referencing a spec.</summary>
+    [Fact]
+    public void Specifications_execute_at_runtime()
+    {
+        const string model = """
+            context Shop {
+              value Discount {
+                total: Decimal
+                discounted: Decimal
+              }
+              spec IsFree on Discount = discounted == 0
+              spec IsBigFree on Discount = IsFree && total > 100
+              value Order {
+                discount: Discount
+                invariant discount.IsFree() || discount.discounted > 0 "inconsistent"
+              }
+            }
+            """;
+        const string driver = """
+            import koine.generated.shop.*;
+            import java.math.BigDecimal;
+
+            public class Driver {
+                public static void main(String[] args) {
+                    Discount free = new Discount(new BigDecimal("150"), BigDecimal.ZERO);
+                    Discount paid = new Discount(new BigDecimal("150"), BigDecimal.TEN);
+                    if (!ShopSpecifications.isFree(free)) throw new IllegalStateException("free");
+                    if (ShopSpecifications.isFree(paid)) throw new IllegalStateException("paid");
+                    if (!ShopSpecifications.isBigFree(free)) throw new IllegalStateException("bigFree");
+                    if (ShopSpecifications.isBigFree(new Discount(BigDecimal.ONE, BigDecimal.ZERO))) throw new IllegalStateException("small");
+                    new Order(free);
+                    System.out.println("specs ok");
+                }
+            }
+            """;
+        var result = new KoineCompiler().Compile(model, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.RunJava(result.Files, driver);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+        r.Output.ShouldContain("specs ok");
+    }
+
+    /// <summary>Issue #2177 — a <c>matches</c> guard is timeout-bounded: a catastrophic pattern fails fast instead of hanging.</summary>
+    [Fact]
+    public void Regex_match_is_timeout_bounded_at_runtime()
+    {
+        const string model = """
+            context Shop {
+              value Code {
+                raw: String
+                invariant raw matches /^[A-Z]{3}$/ "bad code"
+              }
+              value Evil {
+                raw: String
+                invariant raw matches /^(a+)+$/ "bad evil"
+              }
+            }
+            """;
+        const string driver = """
+            import koine.generated.shop.*;
+            import koine.runtime.DomainException;
+            import koine.runtime.KoineRegex;
+
+            public class Driver {
+                public static void main(String[] args) {
+                    new Code("ABC");
+                    try { new Code("abc"); throw new IllegalStateException("expected rejection"); }
+                    catch (DomainException e) { }
+                    String hostile = "a".repeat(5000) + "!";
+                    long start = System.nanoTime();
+                    try {
+                        KoineRegex.matches("^(a+)+$", hostile, 150);
+                        throw new IllegalStateException("expected a timeout");
+                    } catch (KoineRegex.MatchTimeoutException e) { }
+                    if ((System.nanoTime() - start) / 1_000_000L > 5000) throw new IllegalStateException("not bounded");
+                    System.out.println("regex ok");
+                }
+            }
+            """;
+        var result = new KoineCompiler().Compile(model, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.RunJava(result.Files, driver);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+        r.Output.ShouldContain("regex ok");
+    }
 }
