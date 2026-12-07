@@ -1631,4 +1631,20 @@ public class KotlinConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>
+    /// Issue #1104 Task 3: state-machine reachability guards (several sources, a guarded rule, a suppressed
+    /// restated precondition) must emit Kotlin <c>kotlinc</c> accepts (skipped if no toolchain).
+    /// </summary>
+    [Fact]
+    public void Harness_accepts_state_machine_guards()
+    {
+        var result = new KoineCompiler().Compile(KotlinBehaviorsTests.Fixture, new KotlinEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.CompileKotlin(result.Files);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }
