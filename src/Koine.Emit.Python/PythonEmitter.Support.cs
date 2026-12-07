@@ -19,7 +19,11 @@ public sealed partial class PythonEmitter
         IReadOnlyDictionary<string, string> EnumMemberToType,
         IReadOnlyList<PyTypeLocation> TypeLocations,
         IReadOnlyList<string> ContextNames,
-        IReadOnlyDictionary<string, OperatorNeedsAnalyzer.ValueObjectOperatorNeeds> OperatorNeeds);
+        IReadOnlyDictionary<string, OperatorNeedsAnalyzer.ValueObjectOperatorNeeds> OperatorNeeds)
+    {
+        /// <summary>Per-type-module declaration spans awaiting source-map materialization (#2125).</summary>
+        public List<(int Index, SourceSpan Span, string Context)> SourceMaps { get; } = new();
+    }
 
     /// <summary>
     /// Where an emitted user type lives: its bounded context, the dotted import module

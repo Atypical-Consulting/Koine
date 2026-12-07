@@ -131,4 +131,88 @@ public class PythonParityBatch2Tests
         files.Select(f => f.RelativePath).ShouldContain("sales/order.py");
         files.ShouldNotContain(f => f.RelativePath.StartsWith("domain/", StringComparison.Ordinal) || f.RelativePath.StartsWith("tests/", StringComparison.Ordinal));
     }
+
+    // ---- #2125 reference-only emit + source maps ----------------------------------------------
+
+    private const string RefSource = """
+        context Ordering {
+          value Money {
+            amount:   Decimal
+            currency: String
+            invariant amount >= 0   "amount cannot be negative"
+          }
+          enum OrderStatus { Draft, Placed, Cancelled }
+          aggregate Order root Order {
+            repository { operations: getById, add, update }
+            event OrderPlaced { orderId: OrderId  total: Money }
+            entity Order identified by OrderId {
+              total:  Money
+              status: OrderStatus = Draft
+              invariant total.amount >= 0   "order total cannot be negative"
+              states status {
+                Draft  -> Placed, Cancelled
+                Placed
+                Cancelled
+              }
+              command place {
+                requires status == Draft   "only a draft order can be placed"
+                emit OrderPlaced(orderId: id, total: total)
+                status -> Placed
+              }
+            }
+          }
+        }
+        """;
+
+    private static PythonEmitter WithOptions(bool referenceOnly = false, bool sourceMaps = false) =>
+        (PythonEmitter)new PythonEmitterProvider().Create(new EmitterOptions(
+            new Dictionary<string, string>(), ReferenceOnly: referenceOnly, EmitSourceMaps: sourceMaps));
+
+    [Fact]
+    public Task Reference_only_keeps_declarations_and_stubs_every_body()
+    {
+        var files = Emit(RefSource, WithOptions(referenceOnly: true));
+        return Snapshot.Match(Render(files, "ordering/value_objects/money.py", "ordering/order.py"), "Snapshots");
+    }
+
+    [Fact]
+    public void Reference_only_typechecks_and_stubs_throw_when_called()
+    {
+        var files = Emit(RefSource, WithOptions(referenceOnly: true));
+        TypeChecks(files);
+        Runs(files, """
+            import dataclasses
+            from ordering.value_objects.money import Money
+
+            # the declaration surface is intact...
+            assert [f.name for f in dataclasses.fields(Money)] == ["amount", "currency"]
+            # ...but the bodies are stubs: the invariant guard no longer runs and construction raises.
+            from decimal import Decimal
+            try:
+                Money(Decimal(1), "EUR")
+            except NotImplementedError:
+                pass
+            else:
+                raise SystemExit("expected the reference-only stub to raise NotImplementedError")
+            """);
+    }
+
+    [Fact]
+    public void Default_emit_has_no_stubs_and_no_source_maps()
+    {
+        var files = Emit(RefSource);
+        files.ShouldNotContain(f => f.Contents.Contains("raise NotImplementedError", StringComparison.Ordinal));
+        files.ShouldNotContain(f => f.RelativePath.EndsWith(".map", StringComparison.Ordinal) || f.SourceMap != null);
+    }
+
+    [Fact]
+    public Task Source_maps_add_a_sidecar_and_a_segment_per_type_module()
+    {
+        var files = Emit(RefSource, WithOptions(sourceMaps: true));
+        var money = files.Single(f => f.RelativePath == "ordering/value_objects/money.py");
+        money.SourceMap.ShouldNotBeNull().ShouldHaveSingleItem().Source.Line.ShouldBe(2);
+        money.Contents.ShouldEndWith("# sourceMappingURL=money.py.map\n");
+        TypeChecks(files);
+        return Snapshot.Match(Render(files, "money.py.map", "value_objects/money.py"), "Snapshots");
+    }
 }

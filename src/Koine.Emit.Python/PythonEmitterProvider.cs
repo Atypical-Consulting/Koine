@@ -31,7 +31,7 @@ public sealed class PythonEmitterProvider : IEmitterProvider
         // A timeout-only neutral bag must NOT collapse to Empty (issue #812): the configured value has to
         // reach the Python `matches` lowering, mirroring the C# provider's guard (issue #794).
         if (options.NamespaceMap.Count == 0 && options.Layers is null && options.RegexMatchTimeoutMs is null
-            && !IsLayerFirst(options) && !options.EmitArchTest)
+            && !IsLayerFirst(options) && !options.EmitArchTest && !options.ReferenceOnly && !options.EmitSourceMaps)
         {
             return PythonEmitterOptions.Empty;
         }
@@ -44,7 +44,7 @@ public sealed class PythonEmitterProvider : IEmitterProvider
 
         return new PythonEmitterOptions(
             packageMap, EmitDictHelpers: false, ParseLayers(options.Layers), options.RegexMatchTimeoutMs,
-            IsLayerFirst(options), options.EmitArchTest);
+            IsLayerFirst(options), options.EmitArchTest, options.ReferenceOnly, options.EmitSourceMaps);
     }
 
     private static bool IsLayerFirst(EmitterOptions options) =>

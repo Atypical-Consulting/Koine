@@ -13,8 +13,6 @@ public sealed partial class PythonEmitter
         EmitConstruct.ApplicationLayer, // A09 #2119
         EmitConstruct.ApiLayer,         // O04 #2121
         EmitConstruct.RealtimeLayer,    // O05 #2122
-        EmitConstruct.ReferenceOnly,    // O07 #2125
-        EmitConstruct.SourceMaps,       // O07 #2125
     }.ToFrozenSet();
 
     /// <inheritdoc />

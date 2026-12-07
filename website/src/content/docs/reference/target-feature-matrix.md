@@ -30,7 +30,7 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 |---|---:|---:|---:|---:|---:|---:|
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
 | **TypeScript** | 39 | 0 | 0 | 6 | 0 | 87% |
-| **Python** | 41 | 0 | 0 | 4 | 0 | 91% |
+| **Python** | 42 | 0 | 0 | 3 | 0 | 93% |
 | **PHP** | 25 | 11 | 0 | 9 | 0 | 56% |
 | **Rust** | 17 | 12 | 0 | 16 | 0 | 38% |
 | **Java** | 27 | 11 | 0 | 7 | 0 | 60% |
@@ -98,7 +98,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [O04](#ev-o04) | API layer (`--layers api`, `@route`/`@auth`) | ✅ | ❌ [#2109](https://github.com/Atypical-Consulting/Koine/issues/2109) | ❌ [#2121](https://github.com/Atypical-Consulting/Koine/issues/2121) | ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142) | ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172) | ❌ [#2191](https://github.com/Atypical-Consulting/Koine/issues/2191) | ❌ [#2214](https://github.com/Atypical-Consulting/Koine/issues/2214) |
 | [O05](#ev-o05) | Realtime layer (`--layers realtime`) | 🟡 [#2084](https://github.com/Atypical-Consulting/Koine/issues/2084) | ❌ [#2110](https://github.com/Atypical-Consulting/Koine/issues/2110) | ❌ [#2122](https://github.com/Atypical-Consulting/Koine/issues/2122) | ❌ [#2143](https://github.com/Atypical-Consulting/Koine/issues/2143) | ❌ [#2173](https://github.com/Atypical-Consulting/Koine/issues/2173) | ❌ [#2192](https://github.com/Atypical-Consulting/Koine/issues/2192) | ❌ [#2215](https://github.com/Atypical-Consulting/Koine/issues/2215) |
 | [O06](#ev-o06) | Layer-first layout + arch test | 🟡 [#2087](https://github.com/Atypical-Consulting/Koine/issues/2087) | ❌ [#2111](https://github.com/Atypical-Consulting/Koine/issues/2111) | ✅ | ❌ [#2144](https://github.com/Atypical-Consulting/Koine/issues/2144) | ❌ [#2174](https://github.com/Atypical-Consulting/Koine/issues/2174) | ❌ [#2193](https://github.com/Atypical-Consulting/Koine/issues/2193) | ❌ [#2216](https://github.com/Atypical-Consulting/Koine/issues/2216) |
-| [O07](#ev-o07) | Reference-only emit & source maps | ✅ | ✅ | ❌ [#2125](https://github.com/Atypical-Consulting/Koine/issues/2125) | ❌ [#2145](https://github.com/Atypical-Consulting/Koine/issues/2145) | ❌ [#2175](https://github.com/Atypical-Consulting/Koine/issues/2175) | ❌ [#2194](https://github.com/Atypical-Consulting/Koine/issues/2194) | ❌ [#2217](https://github.com/Atypical-Consulting/Koine/issues/2217) |
+| [O07](#ev-o07) | Reference-only emit & source maps | ✅ | ✅ | ✅ | ❌ [#2145](https://github.com/Atypical-Consulting/Koine/issues/2145) | ❌ [#2175](https://github.com/Atypical-Consulting/Koine/issues/2175) | ❌ [#2194](https://github.com/Atypical-Consulting/Koine/issues/2194) | ❌ [#2217](https://github.com/Atypical-Consulting/Koine/issues/2217) |
 
 ## Quality
 
@@ -610,7 +610,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 
 - **C#**: `CSharpEmitter.cs :: RefOnly, WriteRefStubBlockBody; Assemble (#line source maps)`; proven by `ReferenceOnlyEmitTests.CSharp_referenceOnly_output_roslyn_compiles; CliBuildSourceMapsTests`.
 - **TypeScript** ✅: RefOnly stubs + SourceMapV3; TypeScriptRefOnlyTests.
-- **Python** ❌ [#2125](https://github.com/Atypical-Consulting/Koine/issues/2125): ReferenceOnly / SourceMaps ignored.
+- **Python** ✅: reference-only keeps declarations and turns every function body into `raise NotImplementedError` (`PythonEmitter.ReferenceOnly.cs :: StubBodies`), so the tree stays importable and `mypy --strict`-clean; source maps add a Source Map v3 `<module>.py.map` sidecar and a `SourceMap` segment per type module; `PythonParityBatch2Tests.Reference_only_typechecks_and_stubs_throw_when_called`.
 - **PHP** ❌ [#2145](https://github.com/Atypical-Consulting/Koine/issues/2145): PhpEmitterProvider maps neither option.
 - **Rust** ❌ [#2175](https://github.com/Atypical-Consulting/Koine/issues/2175): neither option consumed.
 - **Java** ❌ [#2194](https://github.com/Atypical-Consulting/Koine/issues/2194): neither option consumed.

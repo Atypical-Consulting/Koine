@@ -57,6 +57,8 @@ public sealed partial class PythonEmitter : IEmitter
                 "layers=" + layers,
                 "layerFirst=" + _options.LayerFirst,
                 "archTest=" + _options.EmitArchTest,
+                "refOnly=" + _options.ReferenceOnly,
+                "sourceMaps=" + _options.EmitSourceMaps,
                 "packages=" + map);
         }
     }
@@ -226,6 +228,17 @@ public sealed partial class PythonEmitter : IEmitter
 
         // 5. An `__init__.py` for every package directory implied by the emitted module paths, so the
         //    tree imports cleanly and mypy treats each directory as a package.
+        // 5a. Reference-only (#2125): stub every function body, THEN map source lines (the stub changes them).
+        if (_options.ReferenceOnly)
+        {
+            StubAllBodies(files);
+        }
+
+        if (_options.EmitSourceMaps && emit.SourceMaps.Count > 0)
+        {
+            AttachSourceMaps(files, emit.SourceMaps);
+        }
+
         EmitPackageInits(files);
 
         // 6. The opt-in layer-boundary test (#2124): layer-first layout + `--emit-arch-test` only.
@@ -253,6 +266,11 @@ public sealed partial class PythonEmitter : IEmitter
     {
         var firstNew = files.Count;
         EmitTypeCore(emit, files, type, ns, root, typeMapper, versioned);
+        if (_options.EmitSourceMaps && files.Count > firstNew && !type.Span.IsNone && type is not AggregateDecl)
+        {
+            emit.SourceMaps.Add((firstNew, type.Span, ContextOf(ns)));
+        }
+
         if (type.Deprecated is { } reason && type is not AggregateDecl && files.Count > firstNew)
         {
             files[firstNew] = ApplyDeprecated(files[firstNew], PythonNaming.ToPascalCase(type.Name), reason);

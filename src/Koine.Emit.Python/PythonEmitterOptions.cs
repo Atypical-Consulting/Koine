@@ -48,6 +48,10 @@ internal enum PythonLayer
 /// <see cref="EmitArchTest"/> additionally emits a dependency-free layer-boundary test. Both default off,
 /// so the kind-folder layout stays byte-identical.
 /// </para>
+/// <para>
+/// <see cref="ReferenceOnly"/> (#2125) emits declarations with <c>raise NotImplementedError</c> bodies;
+/// <see cref="EmitSourceMaps"/> adds a <c>&lt;module&gt;.py.map</c> Source Map v3 sidecar per type module.
+/// </para>
 /// </summary>
 internal sealed record PythonEmitterOptions(
     IReadOnlyDictionary<string, string> PackageMap,
@@ -55,7 +59,9 @@ internal sealed record PythonEmitterOptions(
     IReadOnlySet<PythonLayer>? Layers = null,
     int? RegexMatchTimeoutMs = null,
     bool LayerFirst = false,
-    bool EmitArchTest = false)
+    bool EmitArchTest = false,
+    bool ReferenceOnly = false,
+    bool EmitSourceMaps = false)
 {
     /// <summary>An options bag that applies no remapping and uses all defaults.</summary>
     public static readonly PythonEmitterOptions Empty =
