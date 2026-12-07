@@ -27,6 +27,8 @@ vi.mock('@/settings/theme', async (orig) => ({
 }));
 
 import { createSettingsPage, type SettingsPageHandle } from './settingsPage';
+import { stashAgentSecrets } from '@/acp/agentEnvSecrets';
+import { settingsToJsonDoc } from '@/settings/settingsSchema';
 import { appStore, createAppStore, type AppStore } from '@/store/index';
 
 const MODE_KEY = 'koine.studio.settingsEditorMode';
@@ -173,6 +175,22 @@ describe('createSettingsPage', () => {
     expect(saved.aiApiKey).toBe('sk-LIVE'); // secret re-injected from loadSettings()
     // Live-applied through the same cb.onChange hook the Visual form uses.
     expect(cb.onChange).toHaveBeenCalledWith(saved);
+  });
+
+  it('a JSON edit setting a credential env value live-applies the PERSISTED shape — the value blanked (#2229)', () => {
+    // The real save path: the credential moves to the secret store and is blanked in what is persisted.
+    let stored: Settings = { ...DEFAULT_SETTINGS };
+    saveSettings.mockImplementation((s) => void (stored = { ...s, acpCustomAgents: stashAgentSecrets(s.acpCustomAgents) }));
+    loadSettings.mockImplementation(() => stored);
+    handle = createSettingsPage({ header, body }, cb, store);
+    jsonRadio(header).click();
+    const agent = { id: 'mine', label: 'Mine', command: 'agent', args: [], env: [{ name: 'MY_TOKEN', value: 'sk-typed' }] };
+    typeJson(body, settingsToJsonDoc({ ...DEFAULT_SETTINGS, acpCustomAgents: [agent] }));
+    vi.advanceTimersByTime(500);
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    const applied = cb.onChange.mock.calls.at(-1)![0] as Settings;
+    expect(applied.acpCustomAgents[0].env).toEqual([{ name: 'MY_TOKEN', value: '' }]);
+    expect(JSON.stringify(applied)).not.toContain('sk-typed');
   });
 
   it('a JSON theme edit applies the theme live via setTheme (cb.onChange does not cover theme)', () => {

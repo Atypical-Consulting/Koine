@@ -39,7 +39,6 @@ function mount(store: StoreApi<AppState>, extra?: Partial<AssistantChatProps>) {
   return render(
     <AssistantChat
       store={store}
-      onApplyModel={extra?.onApplyModel ?? (() => {})}
       onOpenPrefs={extra?.onOpenPrefs ?? (() => {})}
       onApplyChangeSet={extra?.onApplyChangeSet ?? (() => {})}
       onDiscardChangeSet={extra?.onDiscardChangeSet ?? (() => {})}

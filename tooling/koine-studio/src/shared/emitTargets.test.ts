@@ -7,13 +7,11 @@ import {
   setEmitTargets,
   type EmitTarget,
 } from '@/shared/emitTargets';
-import { compileTargets } from '@/ai/assistantTools';
 import { wizardTargets } from '@/export/generateProjectWizard';
 import { langExt } from '@/editor/editor';
 
 // EMIT_TARGETS is the single front-end source of truth for the emit-target set (issue #282): the
-// picker, the generate-project wizard, the Generated-tab labels and the assistant's compile-tool
-// enum all DERIVE from it instead of re-declaring the list. These tests pin the built-in set and
+// picker, the generate-project wizard and the Generated-tab labels all DERIVE from it instead of re-declaring the list. These tests pin the built-in set and
 // assert each derived surface agrees on the same ids in the same order, so a re-hardcoded list
 // (the old drift) fails the build. (The inspector's Generated-tab label derives from EMIT_TARGETS
 // inline too; it isn't asserted here only to avoid importing the heavy `inspectorController` tree.)
@@ -33,10 +31,6 @@ describe('EMIT_TARGETS', () => {
   });
 
   const ids = BUILTIN_EMIT_TARGETS.map((t) => t.id);
-
-  test('the assistant compile-target enum derives from EMIT_TARGETS (same ids, same order)', () => {
-    expect(compileTargets()).toEqual(ids);
-  });
 
   test('the generate-project wizard targets derive from EMIT_TARGETS (same ids, same order)', () => {
     expect(wizardTargets().map((t) => t.value)).toEqual(ids);

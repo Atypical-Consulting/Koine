@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS, saveSettings } from '@/settings/persistence';
 // Drive TauriPlatform's MCP surface against a mocked Tauri IPC (mirroring tauriGit/tauriTerminal.test.ts):
 // `mcpEndpoint()` is a thin `invoke('mcp_endpoint', { port })` wrapper whose port comes from the persisted
 // `mcpPort` setting, and it maps the Rust `McpEndpointInfo` ({ url, requestedPort, fallback }) down to the
-// host-facing `McpEndpoint` ({ url, fallback }). `mcpCall` is mocked too so runCompilerTool's POST target
+// host-facing `McpEndpoint` ({ url, fallback }). `mcpCall` is mocked too so validateStagedWorkspace's POST target
 // (the resolved `.url`) can be asserted without a real HTTP server. Only these two seams are mocked;
 // tauri.ts's other imports load normally under happy-dom.
 const { invokeMock, mcpCallMock, revealItemInDirMock } = vi.hoisted(() => ({
@@ -80,16 +80,6 @@ describe('TauriPlatform MCP surface', () => {
   it('(c) mcpEndpoint resolves null when the host reports no endpoint', async () => {
     invokeMock.mockResolvedValue(null);
     expect(await new TauriPlatform().mcpEndpoint()).toBeNull();
-  });
-
-  it('(d) runCompilerTool POSTs to the resolved endpoint url', async () => {
-    invokeMock.mockResolvedValue({ url: 'http://127.0.0.1:56463/mcp', requestedPort: 56463, fallback: false });
-    mcpCallMock.mockResolvedValue('formatted');
-
-    const out = await new TauriPlatform().runCompilerTool('koine_format', JSON.stringify({ source: 'context X {}' }));
-
-    expect(mcpCallMock).toHaveBeenCalledWith('http://127.0.0.1:56463/mcp', 'koine_format', { source: 'context X {}' });
-    expect(out).toBe('formatted');
   });
 
   it('(e) validateStagedWorkspace labels each file by relPath (single-root: bare labels)', async () => {

@@ -15,6 +15,7 @@ import { readRaw, writeRaw } from '@/shell/storage';
 import { readJsonObject, patchJsonBlob, removeKey, SETTINGS_KEY } from './storage';
 import { getCachedApiKey } from './secrets';
 import { coerceCustomAgents, DEFAULT_AGENT_ID, type CustomAgent } from '@/acp/registry';
+import { stashAgentSecrets } from '@/acp/agentEnvSecrets';
 
 // --- settings model ----------------------------------------------------------
 
@@ -76,23 +77,15 @@ export interface Settings {
   aiModel: string;
   /** OpenAI-compatible model id (kept separate so switching providers doesn't send a Claude id to OpenAI). */
   aiModelOpenai: string;
-  /** Advertise the Koine compiler tools (validate/compile/format) to the OpenAI-compatible model.
-   *  Off by default: many local servers (LM Studio / Ollama) buffer the whole reply instead of
-   *  streaming when tools are present, so opting in trades live streaming for the agentic loop. */
-  aiAgenticTools: boolean;
   /** LLM ghost-text completions in the editor (#263). Off by default — predicting while you type spends
    *  API tokens on every idle pause, so it stays opt-in and no-ops when no provider is configured. */
   aiInlineCompletions: boolean;
-  /** Constrain/guarantee the assistant's generated `.koi` parses (#257). On by default: grammar-capable
-   *  local models are decode-constrained to the Koine grammar; other providers validate-and-repair the
-   *  candidate before "Apply to editor" is enabled, so unparseable text can never be applied. */
-  aiConstrainGrammar: boolean;
-  /** Assistant sampling temperature (0..2). Lower is more deterministic; default 0.2 keeps codegen steady. */
+  /** Inline-completion sampling temperature (0..2), sent to OpenAI-compatible endpoints. Lower is more deterministic; default 0.2 keeps codegen steady. */
   aiTemperature: number;
   /** The id of the ACP coding agent the desktop assistant launches (#1970) — a built-in seed or one of
    *  {@link acpCustomAgents}. Desktop-only: the web build hosts no agent. Never workspace-scoped (ADR 0027). */
   acpAgent: string;
-  /** User-added ACP agents (command + args; no env — secret values never live in this blob, ADR 0027). */
+  /** User-added ACP agents. A credential-named env value is blank here: it lives in the encrypted store (ADR 0027). */
   acpCustomAgents: CustomAgent[];
   /** Whether the local MCP server (desktop sidecar) is enabled. Opt-in: no background server unless on. */
   mcpEnabled: boolean;
@@ -147,9 +140,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiApiKey: '',
   aiModel: 'claude-opus-4-8',
   aiModelOpenai: '',
-  aiAgenticTools: false,
   aiInlineCompletions: false,
-  aiConstrainGrammar: true,
   aiTemperature: 0.2,
   acpAgent: DEFAULT_AGENT_ID,
   acpCustomAgents: [],
@@ -349,16 +340,10 @@ export function loadSettings(): Settings {
       aiApiKey: getCachedApiKey(),
       aiModel: typeof parsed.aiModel === 'string' && parsed.aiModel.length > 0 ? parsed.aiModel : DEFAULT_SETTINGS.aiModel,
       aiModelOpenai: typeof parsed.aiModelOpenai === 'string' ? parsed.aiModelOpenai : DEFAULT_SETTINGS.aiModelOpenai,
-      aiAgenticTools:
-        typeof parsed.aiAgenticTools === 'boolean' ? parsed.aiAgenticTools : DEFAULT_SETTINGS.aiAgenticTools,
       aiInlineCompletions:
         typeof parsed.aiInlineCompletions === 'boolean'
           ? parsed.aiInlineCompletions
           : DEFAULT_SETTINGS.aiInlineCompletions,
-      aiConstrainGrammar:
-        typeof parsed.aiConstrainGrammar === 'boolean'
-          ? parsed.aiConstrainGrammar
-          : DEFAULT_SETTINGS.aiConstrainGrammar,
       aiTemperature: coerceTemperature(parsed.aiTemperature),
       acpAgent: typeof parsed.acpAgent === 'string' && parsed.acpAgent.length > 0 ? parsed.acpAgent : DEFAULT_SETTINGS.acpAgent,
       acpCustomAgents: coerceCustomAgents(parsed.acpCustomAgents),
@@ -378,12 +363,13 @@ export function loadSettings(): Settings {
 }
 
 /**
- * Persist a full settings object — minus the secret. aiApiKey is deliberately stripped so the
+ * Persist a full settings object — minus the secrets. aiApiKey is deliberately stripped so the
  * plaintext blob never carries it; the key is owned by saveApiKey()/the encrypted store instead.
+ * Custom agents' credential env values move to the encrypted store the same way (agentEnvSecrets.ts).
  */
 export function saveSettings(s: Settings): void {
   const { aiApiKey: _omit, ...persisted } = s;
-  writeRaw(SETTINGS_KEY, JSON.stringify(persisted));
+  writeRaw(SETTINGS_KEY, JSON.stringify({ ...persisted, acpCustomAgents: stashAgentSecrets(s.acpCustomAgents) }));
 }
 
 /** Merge a partial onto current settings, persist, and return the merged result. */

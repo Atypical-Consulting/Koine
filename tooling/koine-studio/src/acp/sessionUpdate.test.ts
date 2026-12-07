@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { SessionUpdate } from '@agentclientprotocol/sdk';
-import { applySessionUpdate } from '@/acp/sessionUpdate';
-import type { ChatStreamingTurn } from '@/store/slices/chat';
+import { applyAgentUpdate, applySessionUpdate } from '@/acp/sessionUpdate';
+import { NO_AGENT_SESSION, type ChatStreamingTurn } from '@/store/slices/chat';
 
 const EMPTY: ChatStreamingTurn = { text: '', toolCalls: [], turnId: 1 };
 
@@ -74,6 +74,41 @@ describe('applySessionUpdate', () => {
   it('an update for an unknown tool call, or a kind this mapper does not render, changes nothing', () => {
     const before = run([{ sessionUpdate: 'agent_message_chunk', content: text('x') }]);
     expect(applySessionUpdate(before, { sessionUpdate: 'tool_call_update', toolCallId: 'ghost', status: 'completed' })).toBe(before);
-    expect(applySessionUpdate(before, { sessionUpdate: 'plan', entries: [] })).toBe(before);
+    expect(applySessionUpdate(before, { sessionUpdate: 'current_mode_update', currentModeId: 'ask' })).toBe(before);
+  });
+
+  it('each plan update REPLACES the previous plan — a resent plan never duplicates its entries', () => {
+    const turn = run([
+      { sessionUpdate: 'plan', entries: [{ content: 'Read the model', priority: 'high', status: 'in_progress' }] },
+      {
+        sessionUpdate: 'plan',
+        entries: [
+          { content: 'Read the model', priority: 'high', status: 'completed' },
+          { content: 'Add the aggregate', priority: 'medium', status: 'pending' },
+        ],
+      },
+    ]);
+    expect(turn.plan).toEqual([
+      { content: 'Read the model', priority: 'high', status: 'completed' },
+      { content: 'Add the aggregate', priority: 'medium', status: 'pending' },
+    ]);
+  });
+});
+
+describe('applyAgentUpdate (session-scoped state)', () => {
+  const MODES = { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'code', name: 'Code' }] };
+
+  it('available_commands_update replaces the command list; current_mode_update moves the current mode', () => {
+    const cmd = (name: string) => ({ name, description: `${name} it` });
+    let agent = applyAgentUpdate(NO_AGENT_SESSION, { sessionUpdate: 'available_commands_update', availableCommands: [cmd('a')] });
+    agent = applyAgentUpdate(agent, { sessionUpdate: 'available_commands_update', availableCommands: [cmd('b'), cmd('c')] });
+    expect(agent.commands.map((c) => c.name)).toEqual(['b', 'c']);
+    agent = applyAgentUpdate({ ...agent, modes: MODES }, { sessionUpdate: 'current_mode_update', currentModeId: 'code' });
+    expect(agent.modes).toEqual({ ...MODES, currentModeId: 'code' });
+  });
+
+  it('a mode update from an agent that declared no modes, or a turn-content kind, changes nothing', () => {
+    expect(applyAgentUpdate(NO_AGENT_SESSION, { sessionUpdate: 'current_mode_update', currentModeId: 'code' })).toBe(NO_AGENT_SESSION);
+    expect(applyAgentUpdate(NO_AGENT_SESSION, { sessionUpdate: 'agent_message_chunk', content: text('x') })).toBe(NO_AGENT_SESSION);
   });
 });
