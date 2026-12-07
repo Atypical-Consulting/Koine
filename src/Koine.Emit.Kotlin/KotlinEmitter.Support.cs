@@ -72,22 +72,30 @@ public sealed partial class KotlinEmitter
     /// </summary>
     private string PackageOfType(ModelIndex index, string owner, string typeName)
     {
+        var found = index.TryGetDecl(owner, typeName, out TypeDecl decl);
+        if (found && decl is EventDecl or IntegrationEventDecl)
+        {
+            return PackageFor(owner);
+        }
+
         if (index.KernelNamespaceOfType(typeName) is { } kernelNamespace)
         {
             var basePackage = string.Join('.', _options.BasePackage.Split('.').Select(KotlinNaming.EscapeIdentifier));
             return basePackage + "." + string.Join('.', kernelNamespace.Split('.').Select(seg => KotlinNaming.EscapeIdentifier(seg.ToLowerInvariant())));
         }
 
-        return index.TryGetDecl(owner, typeName, out TypeDecl decl) ? PackageOfDecl(index, owner, decl) : PackageFor(owner);
+        return found ? PackageOfDecl(index, owner, decl) : PackageFor(owner);
     }
 
     /// <summary>The module sub-package of a declared type (the context package for a non-module type or an event).</summary>
     private string PackageOfDecl(ModelIndex index, string context, TypeDecl decl) =>
-        index.KernelNamespaceOfType(decl.Name) is not null
-            ? PackageOfType(index, context, decl.Name)
-            : decl.ModulePath.Count == 0 || decl is EventDecl or IntegrationEventDecl
-                ? PackageFor(context)
-                : PackageFor(context) + "." + string.Join('.', decl.ModulePath.Select(KotlinNaming.ToPackageSegmentEscaped));
+        decl is EventDecl or IntegrationEventDecl
+            ? PackageFor(context)
+            : index.KernelNamespaceOfType(decl.Name) is not null
+                ? PackageOfType(index, context, decl.Name)
+                : decl.ModulePath.Count == 0
+                    ? PackageFor(context)
+                    : PackageFor(context) + "." + string.Join('.', decl.ModulePath.Select(KotlinNaming.ToPackageSegmentEscaped));
 
     /// <summary>
     /// For each context whose types span more than one package (module sub-packages, or shared-kernel types homed
