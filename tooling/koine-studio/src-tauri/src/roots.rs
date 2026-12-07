@@ -17,18 +17,21 @@
 //     does not exist yet), the folders already in the frontend's Recents are adopted — otherwise every
 //     folder a user opened before the upgrade would be refused until re-picked.
 //
-// The store file itself is refused to `write_text_file`/`write_bytes` (`refuse_store_write`): those
-// sinks take a bare absolute path, and a webview that could rewrite the store would register `/` for
-// the next launch.
-//
 // Every fs/git command then calls `require_opened(dir)`, which accepts the folder only when it IS an
 // opened root or resolves under one (a cloned repo inside a picked parent, a materialized workspace
 // under `<documentDir>/Koine`). The "under" test goes through the containment primitive, so a symlink
 // inside an opened root that leads elsewhere does not turn "elsewhere" into a workspace.
 //
-// LIMIT. `read_text_file`/`write_text_file`/`write_bytes` still take a bare absolute path (they serve the
-// save dialog as well as open tabs), so this registry bounds the workspace commands, not those sinks —
-// beyond refusing them the store file.
+// RAW-PATH SINKS (#2076). `read_text_file`/`write_text_file`/`write_bytes` take a bare absolute path,
+// so they go through `resolve_file_arg`: the path must resolve under an opened root, or be the exact
+// path the user just picked in the host's NATIVE save dialog (`pick_save_path` in `lib.rs`), which
+// records a one-shot grant. Anything else is refused, and so is any file directly inside the host's
+// config dir (the store, which would otherwise let a webview register `/` for the next launch) — even
+// when an opened root or a grant would cover it.
+//
+// LIMIT. The gate is check-then-use: the sink opens the resolved path by name after the check, so a
+// component another process swaps for a symlink in between is followed. It bounds what the webview
+// can ask for, not concurrent changes to the filesystem under it.
 
 use crate::paths::{contained_path_under, CanonicalRoot};
 use std::path::{Path, PathBuf};
@@ -52,6 +55,8 @@ pub(crate) struct RootRegistry {
     store: Option<PathBuf>,
     /// True until the one-time Recents adoption has run — only on a launch that found no store.
     may_adopt: bool,
+    /// Paths the user picked in the host's native save dialog, each good for ONE raw-path access.
+    grants: Vec<PathBuf>,
 }
 
 impl RootRegistry {
@@ -82,46 +87,79 @@ impl RootRegistry {
         }
     }
 
-    /// Refuse `path` when it names the registry's own store file.
-    pub(crate) fn refuse_store(&self, path: &str) -> Result<(), String> {
-        let Some(store) = &self.store else {
+    /// Refuse `path` when it names a file directly inside the host's config dir (the store's folder):
+    /// the store itself, however spelled, and whatever else the host keeps beside it.
+    pub(crate) fn refuse_config(&self, path: &str) -> Result<(), String> {
+        let Some(config) = self.store.as_deref().and_then(Path::parent) else {
             return Ok(());
         };
-        let target = Path::new(path);
-        // Compare the canonical parent + file name, so `..` or a linked parent spelling cannot
-        // disguise the store.
-        let same_parent = |p: &Path| p.parent().and_then(|d| std::fs::canonicalize(d).ok());
-        let is_store = target.file_name() == store.file_name()
-            && same_parent(target).is_some()
-            && same_parent(target) == same_parent(store);
-        if is_store {
+        // Compare canonical locations, so `..`, a linked parent spelling, or a symlink FILE pointing
+        // into the config folder cannot disguise it. A file that does not exist yet has no link to
+        // follow; its canonical parent decides.
+        let path_ref = Path::new(path);
+        let target_dir = match std::fs::canonicalize(path_ref) {
+            Ok(target) => target.parent().map(Path::to_path_buf),
+            Err(_) => path_ref
+                .parent()
+                .and_then(|d| std::fs::canonicalize(d).ok()),
+        };
+        if target_dir.is_some() && target_dir == std::fs::canonicalize(config).ok() {
             Err(format!(
-                "refusing to write {path}: it is the host's opened-roots registry"
+                "refusing {path}: it is in the host's own config folder"
             ))
         } else {
             Ok(())
         }
     }
 
-    /// Accept `dir` when it is an opened root or resolves under one; refuse it otherwise.
-    pub(crate) fn verify(&self, dir: &str) -> Result<(), String> {
-        let dir_path = Path::new(dir);
-        let opened = self.roots.iter().any(|r| {
-            // Re-express `dir` relative to the root, in either spelling it may arrive in, then let
+    /// `path` resolved under the opened root that contains it, if any — through the containment
+    /// primitive, so a `..` or a symlink that leads out of every root resolves to nothing.
+    fn contained(&self, path: &str) -> Option<PathBuf> {
+        let path = Path::new(path);
+        self.roots.iter().find_map(|r| {
+            // Re-express `path` relative to the root, in either spelling it may arrive in, then let
             // the primitive decide: it refuses a `..` that climbs out and a symlink that leads out,
             // and it accepts a not-yet-created child (a workspace about to be materialized).
             [r.spelling.as_path(), r.canonical.as_path()]
                 .iter()
-                .filter_map(|prefix| dir_path.strip_prefix(prefix).ok())
-                .any(|rel| contained_path_under(&r.canonical, rel).is_ok())
-        });
-        if opened {
-            Ok(())
-        } else {
-            Err(format!(
+                .filter_map(|prefix| path.strip_prefix(prefix).ok())
+                .find_map(|rel| contained_path_under(&r.canonical, rel).ok())
+        })
+    }
+
+    /// Accept `dir` when it is an opened root or resolves under one; refuse it otherwise.
+    pub(crate) fn verify(&self, dir: &str) -> Result<(), String> {
+        match self.contained(dir) {
+            Some(_) => Ok(()),
+            None => Err(format!(
                 "not an opened workspace folder: {dir} (open it with Open Folder first)"
-            ))
+            )),
         }
+    }
+
+    /// Record `path` as picked in the host's native save dialog: it may be accessed once.
+    pub(crate) fn grant(&mut self, path: PathBuf) {
+        self.grants.push(path);
+    }
+
+    /// The gate for the raw-path sinks: `path` resolved under an opened root, or — consuming its
+    /// grant — the exact path the user picked in the save dialog. Never a file in the config folder.
+    pub(crate) fn resolve_file(&mut self, path: &str) -> Result<PathBuf, String> {
+        self.refuse_config(path)?;
+        // A matching grant is used up even when the path is also under a root, so none lingers.
+        let granted = match self.grants.iter().position(|g| g.as_os_str() == path) {
+            Some(i) => Some(self.grants.swap_remove(i)),
+            None => None,
+        };
+        if let Some(resolved) = self.contained(path) {
+            return Ok(resolved);
+        }
+        if let Some(granted) = granted {
+            return Ok(granted);
+        }
+        Err(format!(
+            "refusing {path}: not under an opened workspace folder, and not a path picked in the save dialog"
+        ))
     }
 
     fn persist(&self) {
@@ -218,9 +256,15 @@ pub(crate) fn adopt_recent(dirs: &[String]) {
     r.persist();
 }
 
-/// Refuse a raw-path write that targets the registry's own store file.
-pub(crate) fn refuse_store_write(path: &str) -> Result<(), String> {
-    registry().refuse_store(path)
+/// Record the path the user just picked in the host's native save dialog as a one-shot grant.
+pub(crate) fn grant_save_target(path: PathBuf) {
+    registry().grant(path);
+}
+
+/// The gate `read_text_file`/`write_text_file`/`write_bytes` put their path through; returns the path
+/// to actually open.
+pub(crate) fn resolve_file_arg(path: &str) -> Result<PathBuf, String> {
+    registry().resolve_file(path)
 }
 
 /// The gate every workspace command puts its folder argument through.
@@ -316,11 +360,109 @@ mod tests {
         assert!(second.verify(&t.s("ws")).is_ok());
 
         // ...and the store itself cannot be overwritten through a raw-path sink, however spelled.
-        assert!(first.refuse_store(&store.to_string_lossy()).is_err());
+        assert!(first.refuse_config(&store.to_string_lossy()).is_err());
         assert!(first
-            .refuse_store(&t.s("cfg/../cfg/opened-roots.txt"))
+            .refuse_config(&t.s("cfg/../cfg/opened-roots.txt"))
             .is_err());
-        assert!(first.refuse_store(&t.s("cfg/other.txt")).is_ok());
+        assert!(first.refuse_config(&t.s("cfg/other.txt")).is_err());
+        assert!(first.refuse_config(&t.s("ws/a.koi")).is_ok());
+    }
+
+    #[test]
+    fn a_raw_path_resolves_only_under_an_opened_root_or_through_a_one_shot_grant() {
+        let t = Tmp::new("rawpath");
+        std::fs::create_dir_all(t.0.join("ws")).unwrap();
+        std::fs::create_dir_all(t.0.join("elsewhere")).unwrap();
+        let mut r = RootRegistry::default();
+        r.register(&t.0.join("ws")).unwrap();
+
+        assert!(
+            r.resolve_file(&t.s("ws/a.koi")).is_ok(),
+            "under an opened root"
+        );
+        let err = r.resolve_file(&t.s("elsewhere/out.zip")).unwrap_err();
+        assert!(
+            err.contains("not under an opened workspace folder"),
+            "{err}"
+        );
+        assert!(r.resolve_file(&t.s("ws/../elsewhere/out.zip")).is_err());
+
+        r.grant(t.0.join("elsewhere/out.zip"));
+        assert!(
+            r.resolve_file(&t.s("elsewhere/other.zip")).is_err(),
+            "a grant covers only the path picked"
+        );
+        assert_eq!(
+            r.resolve_file(&t.s("elsewhere/out.zip")).unwrap(),
+            t.0.join("elsewhere/out.zip")
+        );
+        assert!(
+            r.resolve_file(&t.s("elsewhere/out.zip")).is_err(),
+            "a grant is good for one access"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_file_inside_an_opened_root_does_not_reach_its_target() {
+        let t = Tmp::new("filelink");
+        std::fs::create_dir_all(t.0.join("ws")).unwrap();
+        std::fs::write(t.0.join("secret.txt"), "x").unwrap();
+        std::os::unix::fs::symlink(t.0.join("secret.txt"), t.0.join("ws/link.koi")).unwrap();
+        let mut r = RootRegistry::default();
+        r.register(&t.0.join("ws")).unwrap();
+
+        assert!(r.resolve_file(&t.s("ws/link.koi")).is_err());
+    }
+
+    #[test]
+    fn the_config_folder_is_refused_even_under_an_opened_root_or_a_grant() {
+        let t = Tmp::new("cfgrefuse");
+        std::fs::create_dir_all(t.0.join("cfg")).unwrap();
+        let store = t.0.join("cfg/opened-roots.txt");
+        let mut r = RootRegistry {
+            store: Some(store.clone()),
+            ..Default::default()
+        };
+        r.register(&t.0).unwrap(); // an opened ancestor of the config folder
+        r.grant(store.clone());
+
+        let err = r.resolve_file(&store.to_string_lossy()).unwrap_err();
+        assert!(err.contains("config folder"), "{err}");
+        assert!(r.resolve_file(&t.s("cfg/settings.json")).is_err());
+        assert!(r.resolve_file(&t.s("other.koi")).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_into_the_config_folder_is_refused() {
+        let t = Tmp::new("cfglink");
+        std::fs::create_dir_all(t.0.join("cfg")).unwrap();
+        std::fs::create_dir_all(t.0.join("repo")).unwrap();
+        let store = t.0.join("cfg/opened-roots.txt");
+        std::fs::write(&store, "").unwrap();
+        std::os::unix::fs::symlink(&store, t.0.join("repo/evil.koi")).unwrap();
+        let mut r = RootRegistry {
+            store: Some(store),
+            ..Default::default()
+        };
+        r.register(&t.0).unwrap(); // an opened ancestor, so `contained` alone would accept the link
+        r.grant(t.0.join("repo/evil.koi"));
+
+        let err = r.resolve_file(&t.s("repo/evil.koi")).unwrap_err();
+        assert!(err.contains("config folder"), "{err}");
+    }
+
+    #[test]
+    fn a_grant_for_a_path_under_a_root_is_still_used_up() {
+        let t = Tmp::new("grantroot");
+        std::fs::create_dir_all(t.0.join("ws")).unwrap();
+        let mut r = RootRegistry::default();
+        r.register(&t.0.join("ws")).unwrap();
+        r.grant(t.0.join("ws/out.svg"));
+
+        assert!(r.resolve_file(&t.s("ws/out.svg")).is_ok());
+        assert!(r.grants.is_empty());
     }
 
     #[test]

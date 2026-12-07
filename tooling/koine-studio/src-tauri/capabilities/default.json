@@ -8,7 +8,6 @@
     "core:window:allow-destroy",
     "core:event:default",
     "opener:default",
-    "dialog:default",
-    "dialog:allow-save"
+    "dialog:default"
   ]
 }

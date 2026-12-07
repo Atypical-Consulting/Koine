@@ -299,8 +299,9 @@ so cross-file imports, context maps, and integration events resolve.
 
 Other CLI commands: `check` (model-versioning compatibility against a `--baseline`), `coverage` (proves
 *declared == emitted* and doubles as a CI gate), `fmt` (canonical formatter), `init` (scaffold a
-project), `watch` (rebuild on change), `lsp` (language server over stdio), and `mcp` (the MCP server —
-stdio by default, or `--http` to serve it over HTTP). See the
+project), `watch` (rebuild on change), `lsp` (language server over stdio), `mcp` (the MCP server —
+stdio by default, or `--http` to serve it over HTTP), and `collab-relay` (the WebSocket relay a Koine
+Studio browser tab collaborates through — [ADR 0028](adr/0028-browser-collaboration-over-a-websocket-relay-hosted-by-the-koine-cli.md)). See the
 [CLI reference](https://atypical-consulting.github.io/Koine/guides/cli/).
 
 <details>
@@ -314,6 +315,7 @@ The C# target emits in composable **layers**, selected with `--layers` (or `targ
 | Layer | What it emits |
 | --- | --- |
 | `domain` *(default)* | The Domain model + the application/CQRS **contracts** — value objects, entities, aggregates, invariants, smart enums, events, the persistence-ignorant `IRepository`/`IUnitOfWork` interfaces, etc. Byte-identical to the historical output. |
+| `realtime` | A **SignalR** realtime layer per bounded context: a typed client contract (one method per domain event), a `partial` `Hub` with `Join<Aggregate>`/`Leave<Aggregate>`, and a broadcaster implementing `IDomainEventDispatcher` that pushes each committed domain event to its aggregate's group. Implies `application` and `--app-dispatch-events`; you supply `Microsoft.AspNetCore.App`, `AddSignalR()`, the dispatcher registration and `MapHub`. |
 | `infrastructure` | A runnable **EF Core** realization of those contracts, per bounded context: a `DbContext` with a `DbSet` per aggregate root, `IEntityTypeConfiguration` mappings (value objects → owned types, the `versioned` token → `IsRowVersion`, smart enums → `HasConversion`, strongly-typed IDs → key converters), a concrete `Repository` + `UnitOfWork`, a transactional `OutboxMessage` + `IntegrationEventDispatcher` (for a publishing context), and an `Add<Context>Infrastructure(this IServiceCollection, Action<DbContextOptionsBuilder>)` DI extension. Implies `domain`. |
 
 ```bash
@@ -331,6 +333,12 @@ the `Action<DbContextOptionsBuilder>`, so the emitter stays provider-agnostic. E
 The C# EF Core mappings are exercised end-to-end: every persisted aggregate round-trips — scalar-only
 roots, owned scalar value objects, versioned aggregates, nested value objects, and value-object
 collections all insert and re-query correctly.
+
+Add `--layout layerFirst` (or `targets.csharp.layout = layerFirst`) to group the output by layer
+(`Domain/`, `Application/`, `Infrastructure/`, `Api/`), each outer layer in its own `<Context>.<Layer>`
+namespace. Each folder can then be its own project, giving one assembly per layer. Add
+`--emit-arch-test` to also emit a reflection-based xUnit test that fails if a Domain type references
+an outer layer. See [C# output layout](https://atypical-consulting.github.io/Koine/guides/cli/#c-output-layout---layout).
 
 </details>
 

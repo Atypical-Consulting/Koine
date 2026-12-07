@@ -106,6 +106,7 @@ public class CliProgramTests
     [InlineData("init")]
     [InlineData("watch")]
     [InlineData("mcp")]
+    [InlineData("collab-relay")]
     public void Per_command_help_exits_zero_with_a_focused_usage_block(string command)
     {
         var (code, stdout, _) = Run(command, "--help");
@@ -114,6 +115,16 @@ public class CliProgramTests
         stdout.ShouldContain($"koine {command}");
         stdout.ShouldContain("USAGE:");
         stdout.ShouldContain("EXAMPLES:");
+    }
+
+    [Fact]
+    public void Collab_relay_refuses_a_network_bind_without_a_certificate()
+    {
+        // Issue #1810: the --host flag reaches the relay, which will not serve plaintext off loopback.
+        var (code, _, stderr) = Run("collab-relay", "--host", "0.0.0.0");
+
+        code.ShouldBe(1);
+        stderr.ShouldContain("--cert");
     }
 
     [Fact]
@@ -443,5 +454,23 @@ public class CliProgramTests
 
         code.ShouldBe(1);
         stderr.ShouldContain("regexMatchTimeoutMs must be a positive integer");
+    }
+
+    [Fact]
+    public void Build_with_layer_first_and_arch_test_writes_the_layered_tree()
+    {
+        // Issue #1040: the real CLI parses --layout/--emit-arch-test and writes the layerFirst tree.
+        var (src, dir) = TempModel(Program.ScaffoldModel);
+        try
+        {
+            var outDir = Path.Combine(dir, "generated");
+
+            var (code, _, stderr) = Run("build", src, "--out", outDir, "--layout", "layerFirst", "--emit-arch-test");
+
+            code.ShouldBe(0, stderr);
+            Directory.Exists(Path.Combine(outDir, "Domain")).ShouldBeTrue();
+            File.Exists(Path.Combine(outDir, "Tests", "LayerBoundaryTests.cs")).ShouldBeTrue();
+        }
+        finally { Directory.Delete(dir, recursive: true); }
     }
 }
