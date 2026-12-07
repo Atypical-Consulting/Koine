@@ -104,6 +104,53 @@ public class TypeScriptParityBatch2Tests
         Find(result, "Cart.ts").ShouldNotContain("version");
     }
 
+    // ---- #2241 follow-up: implicit stale-write detection --------------------------------------------
+
+    [Fact]
+    public void Versioned_repository_catches_a_stale_write_without_an_explicit_expected_version()
+    {
+        const string source = """
+            context Shop {
+              aggregate Basket root Cart versioned {
+                entity Cart identified by CartId {
+                  owner: String
+                }
+              }
+            }
+            """;
+        const string driver = """
+            import { Cart } from './Shop/Cart';
+            import { CartId, CartIdNew } from './Shop/value-objects/CartId';
+            import { CartRepository } from './Shop/infrastructure/CartRepository';
+            import { ConcurrencyConflictError, InMemoryStore } from './infrastructure-runtime';
+            (async () => {
+              const store = new InMemoryStore<CartId, Cart>((c) => c.id);
+              const writerA = new CartRepository(store);
+              const writerB = new CartRepository(store);
+              const id = CartIdNew();
+              await writerA.add(new Cart(id, 'me'));
+              const a = await writerA.getById(id);
+              const b = await writerB.getById(id);
+              await writerA.update(a!);
+              console.log('version=' + a!.version);
+              try {
+                await writerB.update(b!);
+                console.log('no-throw');
+              } catch (e) {
+                console.log('stale=' + (e instanceof ConcurrencyConflictError));
+              }
+              await writerA.update(a!);
+              console.log('fresh=' + a!.version);
+            })();
+            """;
+        var run = TestSupport.RunTypeScript(Compile(source, InfraOptions).Files, driver);
+        TestSupport.RequireOrSkip(run.ToolchainAvailable, NoToolchainNotice);
+        run.Ok.ShouldBeTrue(run.Stdout + string.Join("\n", run.Errors));
+        run.Stdout.ShouldContain("version=1");
+        run.Stdout.ShouldContain("stale=true");
+        run.Stdout.ShouldContain("fresh=2");
+    }
+
     // ---- #2103 state-machine transition guards ---------------------------------------------------
 
     private const string StatesFixture = """

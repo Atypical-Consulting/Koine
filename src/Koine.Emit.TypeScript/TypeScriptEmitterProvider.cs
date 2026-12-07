@@ -51,8 +51,8 @@ public sealed class TypeScriptEmitterProvider : IEmitterProvider
     /// Parses the comma-separated <c>layers</c> selector into a <see cref="TsLayer"/> set, mirroring
     /// <see cref="CSharpEmitterProvider"/>'s parser. <c>null</c> (the default) maps to <c>null</c> ⇒
     /// Domain-only; the opt-in <c>infrastructure</c> (issue #241) always implies <c>domain</c>. Names are
-    /// case-insensitive; unknown names are dropped here (the CLI rejects them up front). The TS target has
-    /// no Application layer, so <c>application</c> is accepted and ignored (it still implies <c>domain</c>).
+    /// case-insensitive; unknown names are dropped here (the CLI rejects them up front). The opt-in
+    /// <c>application</c> layer (#2107) also implies <c>domain</c>.
     /// </summary>
     private static IReadOnlySet<TsLayer>? ParseLayers(string? layers)
     {
@@ -67,6 +67,16 @@ public sealed class TypeScriptEmitterProvider : IEmitterProvider
             if (string.Equals(name, "infrastructure", StringComparison.OrdinalIgnoreCase))
             {
                 set.Add(TsLayer.Infrastructure);
+            }
+            else if (string.Equals(name, "application", StringComparison.OrdinalIgnoreCase))
+            {
+                set.Add(TsLayer.Application);
+            }
+            else if (string.Equals(name, "realtime", StringComparison.OrdinalIgnoreCase))
+            {
+                // The broadcaster is dispatched by the Application-layer handlers, so it implies application.
+                set.Add(TsLayer.Application);
+                set.Add(TsLayer.Realtime);
             }
         }
 

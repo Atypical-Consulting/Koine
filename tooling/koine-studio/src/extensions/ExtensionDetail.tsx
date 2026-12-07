@@ -4,7 +4,14 @@
 // an extension: install records it; a capability-declaring one stays disabled until approved.
 import { CapabilityList } from '@/extensions/CapabilityList';
 import type { CapabilityGrant } from '@/extensions/capabilities';
-import { compareVersions, escalates, type Compatibility, type GalleryEntry, type InstalledExtension } from '@/extensions/gallery';
+import {
+  compareVersions,
+  escalates,
+  EXTENSION_API_MIN,
+  type Compatibility,
+  type GalleryEntry,
+  type InstalledExtension,
+} from '@/extensions/gallery';
 
 export interface ExtensionDetailProps {
   entry: GalleryEntry;
@@ -23,7 +30,12 @@ const KIND_LABEL: Record<string, string> = { mcpServers: 'an MCP server' };
 
 function Blocked({ compat }: { compat: Compatibility }) {
   if (compat.status === 'incompatible') {
-    return (
+    return compat.reason === 'older' ? (
+      <p class="koi-ext-blocked" role="note">
+        Incompatible: targets extension API {compat.requiredApi}, older than the oldest this Koine Studio supports (
+        {EXTENSION_API_MIN}).
+      </p>
+    ) : (
       <p class="koi-ext-blocked" role="note">
         Incompatible: needs extension API {compat.requiredApi}, newer than this Koine Studio supports. Update Koine
         Studio to install it.

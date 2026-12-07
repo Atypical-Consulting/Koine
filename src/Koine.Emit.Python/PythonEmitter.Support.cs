@@ -49,6 +49,9 @@ public sealed partial class PythonEmitter
         public const string Queries = "queries";
         public const string Policies = "policies";
         public const string Abstractions = "abstractions";
+        public const string Application = "application";
+        public const string Api = "api";
+        public const string Realtime = "realtime";
     }
 
     /// <summary>
@@ -107,6 +110,7 @@ public sealed partial class PythonEmitter
             return kindFolder switch
             {
                 KindFolder.Infrastructure => $"infrastructure.{pkg}.{module}",
+                KindFolder.Application or KindFolder.Api or KindFolder.Realtime => $"{kindFolder}.{pkg}.{module}",
                 "" => $"domain.{pkg}.{module}",
                 _ => $"domain.{pkg}.{kindFolder}.{module}",
             };

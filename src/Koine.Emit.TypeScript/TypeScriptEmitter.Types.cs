@@ -160,26 +160,22 @@ public sealed partial class TypeScriptEmitter
     private void WriteGuard(StringBuilder sb, string typeName, Expr condition, string rule,
         TypeScriptExpressionTranslator translator, TypeScriptExpressionTranslator.NameMode mode)
     {
-        string test;
-        if (condition is GuardExpr guard)
-        {
-            test = translator.Translate(guard.Condition, mode) + " && !(" + translator.Translate(guard.Body, mode) + ")";
-        }
-        else if (condition is MatchExpr)
-        {
-            test = "!(" + translator.Translate(condition, mode) + ")";
-        }
-        else
-        {
-            test = translator.TranslateNegated(condition, mode);
-        }
-
+        var test = GuardTest(condition, translator, mode);
         sb.Append(Indent).Append(Indent).Append("if (").Append(test).Append(") {\n");
         sb.Append(Indent).Append(Indent).Append(Indent)
           .Append("throw new DomainInvariantViolationError('").Append(typeName).Append("', ")
           .Append(RuleLiteral(rule)).Append(");\n");
         sb.Append(Indent).Append(Indent).Append("}\n");
     }
+
+    /// <summary>The TS test that is true when <paramref name="condition"/> is violated (shared by guards and validators).</summary>
+    private static string GuardTest(Expr condition, TypeScriptExpressionTranslator translator, TypeScriptExpressionTranslator.NameMode mode) =>
+        condition switch
+        {
+            GuardExpr guard => translator.Translate(guard.Condition, mode) + " && !(" + translator.Translate(guard.Body, mode) + ")",
+            MatchExpr => "!(" + translator.Translate(condition, mode) + ")",
+            _ => translator.TranslateNegated(condition, mode),
+        };
 
     private void WriteAssignment(StringBuilder sb, Member m)
     {

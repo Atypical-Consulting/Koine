@@ -24,7 +24,13 @@ public sealed class JavaEmitterProvider : IEmitterProvider
     /// </summary>
     private static JavaEmitterOptions ToJavaOptions(EmitterOptions options)
     {
-        if (options.NamespaceMap.Count == 0 && options.Layers is null)
+        if (options.RegexMatchTimeoutMs <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options), options.RegexMatchTimeoutMs, "RegexMatchTimeoutMs must be a positive integer (milliseconds).");
+        }
+
+        if (options.NamespaceMap.Count == 0 && options.Layers is null && options.RegexMatchTimeoutMs is null)
         {
             return JavaEmitterOptions.Empty;
         }
@@ -35,7 +41,8 @@ public sealed class JavaEmitterProvider : IEmitterProvider
             packageMap[context.ToLowerInvariant()] = package;
         }
 
-        return new JavaEmitterOptions(JavaEmitterOptions.DefaultBasePackage, packageMap, ParseLayers(options.Layers));
+        return new JavaEmitterOptions(JavaEmitterOptions.DefaultBasePackage, packageMap, ParseLayers(options.Layers),
+            options.RegexMatchTimeoutMs ?? JavaEmitterOptions.DefaultRegexMatchTimeoutMs);
     }
 
     /// <summary>
