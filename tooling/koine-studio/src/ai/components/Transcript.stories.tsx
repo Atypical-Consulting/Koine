@@ -78,6 +78,17 @@ export const StreamingTurn: Story = {
   args: { store: streamingStore() },
 };
 
+/** An ACP agent mid-turn (#2123): its reasoning streams on its own muted channel above the reply. */
+export const AgentThought: Story = {
+  args: {
+    store: (() => {
+      const store = streamingStore();
+      store.getState().updateChatTurn((t) => ({ ...t, thought: 'The user wants Money validated; check the invariants first.' }));
+      return store;
+    })(),
+  },
+};
+
 /** The agentic loop's tool cards in all three states — a settled ok card, a settled error card, and
  *  a still-pending one — inserted above the streaming bubble like the imperative panel did. */
 export const ToolCards: Story = {

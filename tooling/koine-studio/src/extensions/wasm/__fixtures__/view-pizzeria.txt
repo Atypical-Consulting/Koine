@@ -1,0 +1,68 @@
+C	Delivery
+T	DeliveryStatus	Enum	12	3
+T	Address	ValueObject	17	3
+T	Courier	ValueObject	30	3
+T	Dispatch	Aggregate	39	3
+T	DeliveryScheduled	Event	47	5
+T	DeliveryCompleted	Event	53	5
+T	Delivery	Entity	57	5
+T	DeliveryTicket	ReadModel	127	3
+T	DeliveriesByStatus	Query	135	3
+S	DeliveryService	121	3
+C	Kitchen
+T	Station	Enum	17	3
+T	TicketStage	Enum	21	3
+T	TicketReady	IntegrationEvent	25	3
+T	Cooking	Aggregate	39	5
+T	TicketOpened	Event	47	7
+T	TicketStartedBaking	Event	53	7
+T	KitchenTicket	Entity	58	7
+T	TicketBoard	ReadModel	124	3
+T	TicketsByStage	Query	133	3
+C	Menu
+T	Currency	Enum	12	3
+T	MassUnit	Enum	20	3
+T	Size	Enum	23	3
+T	Availability	Enum	26	3
+T	Money	ValueObject	31	3
+T	Portion	ValueObject	39	3
+T	HappyHour	ValueObject	48	3
+T	Topping	ValueObject	56	3
+T	Catalog	Aggregate	70	3
+T	Pizza	Entity	77	5
+T	MenuItem	ReadModel	102	3
+T	PizzasBySize	Query	110	3
+T	PizzaByCode	Query	111	3
+C	Ordering
+T	Fulfillment	Enum	7	3
+T	OrderStatus	Enum	11	3
+T	Money	ValueObject	16	3
+T	OrderPlaced	IntegrationEvent	26	3
+T	Sales	Aggregate	39	3
+T	OrderOpened	Event	47	5
+T	OrderPlacedInternally	Event	54	5
+T	OrderCancelled	Event	60	5
+T	OrderLine	ValueObject	66	5
+T	Order	Entity	80	5
+T	OrderSummary	ReadModel	156	3
+T	OrdersByStatus	Query	165	3
+S	OrderingService	150	3
+C	Payment
+T	PaymentMethod	Enum	18	3
+T	ChargeStatus	Enum	19	3
+T	Money	ValueObject	25	3
+T	PaymentReceipt	ValueObject	34	3
+T	ChargeCaptured	Event	41	3
+T	Billing	Aggregate	47	3
+T	ChargeAuthorized	Event	54	5
+T	Charge	Entity	59	5
+T	Books	Aggregate	97	3
+T	LedgerEntry	Entity	98	5
+S	PaymentService	115	3
+C	Gateway
+T	GatewayResult	ValueObject	127	3
+C	Promotions
+T	DealKind	Enum	8	3
+T	Coupon	ValueObject	12	3
+T	Discount	ValueObject	23	3
+S	DiscountService	46	3

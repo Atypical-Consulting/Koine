@@ -228,7 +228,8 @@ public sealed partial class CSharpEmitter
         };
         return new EmittedFile(
             PathFor(emit, context, KindFolder.Infrastructure, "UnitOfWork.cs"),
-            Assemble(emit, LayerNs(context, KindFolder.Infrastructure), sb.ToString(), usesLinq: false, requiredUsings));
+            Assemble(emit, LayerNs(context, KindFolder.Infrastructure), sb.ToString(), usesLinq: false,
+                requiredUsings.Concat(ModuleRepositoryUsings(emit, context, aggregates))));
     }
 
     /// <summary>

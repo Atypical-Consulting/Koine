@@ -67,6 +67,42 @@
   border-color: var(--koi-error);
   color: var(--koi-error);
 }
+/* The slot between the transcript and the composer; empty (and gap-free) unless a prompt is open. */
+.koi-acp-permissions:not(:empty) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--koi-space-2);
+  padding: var(--koi-space-2) max(var(--koi-space-3), calc((100% - 860px) / 2));
+}
+/* An ACP agent's mid-turn permission prompt (#2123, ADR 0027 rule 4): the agent's options verbatim. */
+.koi-acp-permission {
+  align-self: stretch;
+  padding: var(--koi-space-3);
+  border: 1px solid var(--koi-accent);
+  border-radius: var(--koi-radius);
+  background: var(--koi-paper-2);
+  color: var(--koi-fg);
+  font-family: var(--koi-font-body);
+}
+.koi-acp-permission-title {
+  margin: 0 0 var(--koi-space-2);
+}
+/* Muted on the prompt surface only — inside a button the muted tone fails AA against its background. */
+.koi-acp-permission-kind {
+  color: var(--koi-muted);
+}
+.koi-acp-permission-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--koi-space-2);
+}
+/* An ACP agent's streamed reasoning (#2123): muted and italic, so it never reads as the reply. */
+.koi-msg-thought {
+  align-self: flex-start;
+  border: 1px dashed var(--koi-line);
+  color: var(--koi-muted);
+  font-style: italic;
+}
 .koi-assistant-stopped {
   margin-top: var(--koi-space-1-5);
   color: var(--koi-muted);

@@ -76,10 +76,10 @@ public class ExtensionManifestTests
     {
         const string json = """
         {"id":"x","name":"X","version":"1.0.0","apiVersion":"0.1.0","description":"d","license":"MIT",
-         "contributes":{"analyzers":[{"id":"a"}]}}
+         "contributes":{"emitters":[{"id":"a"}]}}
         """;
 
-        ExtensionManifest.Parse(json).Contributes.UnrecognizedKeys.ShouldBe(["analyzers"]);
+        ExtensionManifest.Parse(json).Contributes.UnrecognizedKeys.ShouldBe(["emitters"]);
     }
 
     [Theory]
@@ -92,6 +92,7 @@ public class ExtensionManifestTests
     [InlineData("""{"id":"x","name":"X","version":"1.0.0","apiVersion":"0.1.0","description":"d","license":"MIT","contributes":{"themes":[null]}}""")]
     [InlineData("""{"id":"x","name":"X","version":"1.0.0","apiVersion":"0.1.0","description":"d","license":"MIT","capabilities":[null]}""")]
     [InlineData("""{"id":"x","name":"X","version":"1.0.0","apiVersion":"0.1.0","description":"d","license":"MIT","tags":[null]}""")]
+    [InlineData("""{"id":"x","name":"X","version":"1.0.0","apiVersion":"0.1.0","description":"d","license":"MIT","contributes":{"analyzers":[null]}}""")]
     public void NullElementsAreRejected(string json) =>
         Should.Throw<JsonException>(() => ExtensionManifest.Parse(json));
 

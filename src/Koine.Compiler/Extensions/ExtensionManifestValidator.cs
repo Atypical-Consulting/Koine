@@ -30,18 +30,18 @@ public static partial class ExtensionManifestValidator
     };
 
     /// <summary>
-    /// <c>contributes</c> keys reserved for the executable tier (ADR 0025, #2047). Refused with a
+    /// <c>contributes</c> keys reserved for the executable tier (ADR 0025). Refused with a
     /// "not yet supported" diagnostic so a newer extension fails loudly in this Koine rather than
     /// silently doing nothing; when a kind ships it moves from here into
-    /// <see cref="ExtensionContributions"/>.
+    /// <see cref="ExtensionContributions"/> (as <c>analyzers</c> did in #2047).
     /// </summary>
     public static readonly IReadOnlySet<string> ReservedContributionKeys = new HashSet<string>(StringComparer.Ordinal)
     {
-        "analyzers", "emitters", "panels", "diagramRenderers", "languageServers",
+        "emitters", "panels", "diagramRenderers", "languageServers",
     };
 
-    private const string DeclarativeKinds =
-        "themes, snippets, templates, commands, settings, mcpServers, exportPresets, severityProfiles, emitTargets";
+    private const string SupportedKinds =
+        "themes, snippets, templates, commands, settings, mcpServers, exportPresets, severityProfiles, emitTargets, analyzers";
 
     [GeneratedRegex("^[a-z0-9][a-z0-9-]*$")]
     private static partial Regex IdPattern();
@@ -95,7 +95,8 @@ public static partial class ExtensionManifestValidator
         IEnumerable<(string Kind, string Path, bool IsFolder)> paths =
             c.Themes.Select(t => ("themes", t.Path, false))
                 .Concat(c.Snippets.Select(s => ("snippets", s.Path, false)))
-                .Concat(c.Templates.Select(t => ("templates", t.Path, true)));
+                .Concat(c.Templates.Select(t => ("templates", t.Path, true)))
+                .Concat(c.Analyzers.Select(a => ("analyzers", a.Path, false)));
 
         // `icon` is an emoji or a path; anything path-shaped is held to the same rule.
         if (manifest.Icon is { } icon && icon.IndexOfAny(['/', '\\', '.']) >= 0)
@@ -151,7 +152,7 @@ public static partial class ExtensionManifestValidator
         {
             Error(DiagnosticCodes.ExtensionUnsupportedContribution, ReservedContributionKeys.Contains(key)
                 ? $"Contribution kind '{key}' is reserved for executable extensions, which this version of Koine does not support yet."
-                : $"'{key}' is not a contribution kind. Supported: {DeclarativeKinds}.");
+                : $"'{key}' is not a contribution kind. Supported: {SupportedKinds}.");
         }
 
         // 7. ids unique per kind.
@@ -164,6 +165,7 @@ public static partial class ExtensionManifestValidator
             ("exportPresets", c.ExportPresets.Select(x => x.Id)),
             ("severityProfiles", c.SeverityProfiles.Select(x => x.Id)),
             ("emitTargets", c.EmitTargets.Select(x => x.Target)),
+            ("analyzers", c.Analyzers.Select(x => x.Id)),
         ];
         foreach ((string kind, IEnumerable<string> ids) in idsByKind)
         {
@@ -233,6 +235,7 @@ public static partial class ExtensionManifestValidator
                 ("emitTargets[].displayName", x.DisplayName), ("emitTargets[].fileExtension", x.FileExtension),
                 ("emitTargets[].templates", x.Templates),
             }),
+            .. c.Analyzers.Select(x => ("analyzers[].path", x.Path)),
         ];
         foreach ((string where, _) in required.Where(r => string.IsNullOrWhiteSpace(r.Value)))
         {
@@ -246,10 +249,25 @@ public static partial class ExtensionManifestValidator
             .. c.ExportPresets.Select(x => ("exportPresets", x.Id)),
             .. c.SeverityProfiles.Select(x => ("severityProfiles", x.Id)),
             .. c.EmitTargets.Select(x => ("emitTargets target", x.Target)),
+            .. c.Analyzers.Select(x => ("analyzers", x.Id)),
         ];
         foreach ((string kind, string id) in kebabIds.Where(x => !IdPattern().IsMatch(x.Id)))
         {
             yield return $"{kind} id '{id}' must match ^[a-z0-9][a-z0-9-]*$.";
+        }
+
+        // The koine:host ABI (ADR 0025): a module built for another version cannot link against this host.
+        foreach (AnalyzerContribution a in c.Analyzers)
+        {
+            if (a.Abi != AnalyzerContribution.SupportedAbi)
+            {
+                yield return $"Analyzer '{a.Id}' targets koine:host ABI {a.Abi}; this Koine implements ABI {AnalyzerContribution.SupportedAbi}.";
+            }
+
+            if (!a.Path.EndsWith(".wasm", StringComparison.OrdinalIgnoreCase))
+            {
+                yield return $"Analyzer '{a.Id}' path '{a.Path}' must name a .wasm module.";
+            }
         }
 
         foreach (SettingContribution s in c.Settings.Where(s => !SettingTypes.Contains(s.Type)))
