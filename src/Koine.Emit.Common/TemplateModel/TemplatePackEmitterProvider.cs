@@ -82,6 +82,22 @@ public sealed class TemplatePackEmitterProvider : IEmitterProvider
     private static TemplatePack? Load(
         string packId, string extensionFolder, EmitTargetContribution target, SourceSpan span, List<Diagnostic> diags)
     {
+        try
+        {
+            return LoadCore(packId, extensionFolder, target, span, diags);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            diags.Add(new Diagnostic(
+                DiagnosticSeverity.Error, DiagnosticCodes.ExtensionPathMissing,
+                $"Emit target '{target.Target}': cannot read its templates ({ex.Message}).", span));
+            return null;
+        }
+    }
+
+    private static TemplatePack? LoadCore(
+        string packId, string extensionFolder, EmitTargetContribution target, SourceSpan span, List<Diagnostic> diags)
+    {
         void Missing(string message) =>
             diags.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.ExtensionPathMissing, message, span));
 

@@ -7,3 +7,7 @@ type {{ name }} struct {
 	ID {{ identity }} `json:"id"`
 {{ include "fields" }}
 }
+{{ include "derived" }}
+
+// TODO: the {{ name }} entity's commands, invariants and state transitions are behaviour, which a
+// template pack does not translate. Add them as methods on {{ name }}.

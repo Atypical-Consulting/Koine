@@ -142,7 +142,7 @@ Maps diagnostic codes to `none`, `hidden`, `info`, `warning` or `error`, the sam
 ```
 
 A new output language, written as a folder of templates instead of C#. Koine registers it like a
-built-in emit target, so `koine build --target go` and the IDE's target list pick it up. The view model,
+built-in emit target, so `koine build --target go` emits through it. The view model,
 the template language, layout patterns and the safety rules are in
 [Template-pack emit targets](/Koine/extensions/template-pack-emitters/).
 

@@ -10,8 +10,13 @@ Koine resolves the model exactly as it does for a built-in emitter and renders e
 read-only view of it.
 
 The result is registered as an ordinary emitter provider, so `koine build --target go` works like a
-built-in target, and the target appears in the IDE's emit-target list, which is built from the
-backend's provider list.
+built-in target and the compiler's emitter registry lists it next to the built-ins.
+
+:::caution
+Today a pack is loaded by `koine build` (and `koine coverage`) from `koine.config`'s `emitters` key.
+The language server, the MCP server and the browser build do not read that key yet, so a pack's target
+does not show up in Studio's emit-target list.
+:::
 
 :::note
 v1 emits **structure**: aggregates, entities, value objects, events and enums, with their fields,
@@ -38,7 +43,7 @@ language's operators is the hard, target-specific part, and that is what the com
 
 | Field | Meaning |
 |---|---|
-| `target` | The `--target` id, in kebab-case. It must not collide with a built-in target or another pack (`KOI5050`). A pack adds a target. It never replaces one. |
+| `target` | The `--target` id, in kebab-case. It must not collide with a built-in target, an emitter plugin or another pack (`KOI5050`, reported when the build loads the pack). A pack adds a target. It never replaces one. |
 | `displayName` | The name shown in the IDE, e.g. `Go`. |
 | `fileExtension` | The emitted extension, with its dot, e.g. `.go`. |
 | `templates` | The template folder. It must stay inside the extension folder (`KOI5003`) and exist (`KOI5011`). |
@@ -151,18 +156,21 @@ emitters = ./extensions/go-emitter
 koine build ./model --target go --out ./generated
 ```
 
-Check the manifest with `koine ext validate ./extensions/go-emitter` while you write it.
+Check the manifest with `koine ext validate ./extensions/go-emitter` while you write it. Template errors
+and target collisions surface when you build.
 
 ## A worked example
 
 [`extensions/examples/go-emitter`](https://github.com/Atypical-Consulting/Koine/tree/main/extensions/examples/go-emitter)
 emits Go structs, ID types, enum constants and derived-field method stubs for every stereotype. Its
 output for the billing starter is snapshot-tested in the Koine test suite, like the built-in emitters.
+It is an example, not a finished Go backend: run `gofmt` over its output, and declare the identity types
+a model only references (such as `ProductId`) yourself.
 
 ## Diagnostics
 
 | Code | Rule |
 |---|---|
-| `KOI5050` | An `emitTargets` `target` is already served by a built-in target or another pack. |
+| `KOI5050` | An `emitTargets` `target` is already served by a built-in target, an emitter plugin or another pack. |
 | `KOI5051` | A template failed to parse or render. The message names the template and line. |
 | `KOI5052` | A layout rendered an output path that would not land inside the output directory, or that another type already renders to. |

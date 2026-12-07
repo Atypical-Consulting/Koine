@@ -262,7 +262,8 @@ public static partial class TemplateRenderer
                 bool startsLine = (lastNl >= 0 || i == 1 || prev is null) && string.IsNullOrWhiteSpace(before[(lastNl + 1)..]);
                 string after = next?.Text ?? "";
                 int firstNl = after.IndexOf('\n');
-                bool endsLine = string.IsNullOrWhiteSpace(firstNl >= 0 ? after[..firstNl] : after);
+                bool endsLine = (firstNl >= 0 || i + 2 >= tokens.Count)
+                    && string.IsNullOrWhiteSpace(firstNl >= 0 ? after[..firstNl] : after);
                 if (!startsLine || !endsLine)
                 {
                     continue;

@@ -97,24 +97,25 @@ internal static class EmitterRegistry
     }
 
     /// <summary>
-    /// The providers an <c>emitters</c> entry names: a folder holding a <c>koine-extension.json</c> is a
+    /// The providers the <c>emitters</c> entries name: a folder holding a <c>koine-extension.json</c> is a
     /// declarative extension whose <c>emitTargets</c> become template-pack providers (issue #1938);
     /// anything else is an assembly path for <see cref="Compiler.Emit.EmitterLoader"/> (issue #69). A
     /// broken pack is reported on stderr and contributes nothing, so its target reads as unsupported.
     /// </summary>
     private static IEnumerable<Compiler.Emit.IEmitterProvider> ExternalProviders(IReadOnlyList<string> entries)
     {
-        var packFolders = entries.Where(Directory.Exists).ToList();
+        var packFolders = entries.Where(e => File.Exists(Compiler.Extensions.ExtensionLoader.ManifestPathOf(e))).ToList();
         var assemblies = entries.Except(packFolders).ToList();
+        var plugins = Compiler.Emit.EmitterLoader.Load(assemblies);
         var loaded = packFolders.Select(Compiler.Extensions.ExtensionLoader.Load).ToList();
         var packs = TemplatePackEmitterProvider.FromExtensions(
-            loaded, BuiltInEmitterProviders.All.Select(p => p.Target), out var packDiagnostics);
+            loaded, BuiltInEmitterProviders.All.Concat(plugins).Select(p => p.Target), out var packDiagnostics);
         foreach (var diagnostic in loaded.SelectMany(e => e.Diagnostics).Concat(packDiagnostics))
         {
             Console.Error.WriteLine(diagnostic.ToString());
         }
 
-        return assemblies.Count == 0 ? packs : [.. Compiler.Emit.EmitterLoader.Load(assemblies), .. packs];
+        return [.. plugins, .. packs];
     }
 
     /// <summary>

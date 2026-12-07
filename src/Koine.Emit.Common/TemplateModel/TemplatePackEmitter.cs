@@ -35,7 +35,7 @@ public sealed class TemplatePackEmitter : IEmitter, IEmitDiagnostics
         var files = new List<EmittedFile>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         TemplateDomainModel domain = TemplateDomainModel.Project(semantic ?? new SemanticModel(model));
-        foreach (TemplateContext context in domain.Contexts)
+        foreach (TemplateContext context in domain.Contexts.TakeWhile(_ => diags.Count == 0))
         {
             IEnumerable<(string Stereotype, TemplateType Type)> types =
             [
@@ -45,7 +45,8 @@ public sealed class TemplatePackEmitter : IEmitter, IEmitDiagnostics
                 .. context.Events.Select(t => ("event", t)),
                 .. context.Enums.Select(t => ("enum", t)),
             ];
-            foreach ((string stereotype, TemplateType type) in types)
+            // Stop at the first failure: a broken shared partial would otherwise repeat once per type.
+            foreach ((string stereotype, TemplateType type) in types.TakeWhile(_ => diags.Count == 0))
             {
                 if (!_pack.Templates.TryGetValue(stereotype, out string? template))
                 {
@@ -70,7 +71,7 @@ public sealed class TemplatePackEmitter : IEmitter, IEmitDiagnostics
                 string contents = Render(template, scope, stereotype + ".tmpl", diags);
                 if (diags.Count > 0)
                 {
-                    continue;
+                    break;
                 }
 
                 if ((OutputPathProblem(path) ?? (seen.Add(path) ? null : "another type already renders to it")) is { } problem)

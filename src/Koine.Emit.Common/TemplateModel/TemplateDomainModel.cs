@@ -73,13 +73,17 @@ public sealed record TemplateDomainModel(IReadOnlyList<TemplateContext> Contexts
     private static IReadOnlyList<TemplateField> Fields(IReadOnlyList<Member> members) =>
         [.. members.Select(m => new TemplateField(
             m.Name,
-            m.Type.Element is { } element && m.Type.Value is null ? Spell(element) : Spell(m.Type),
+            IsCollection(m.Type) ? Spell(m.Type.Element!) : Spell(m.Type),
             m.Type.IsOptional,
-            m.Type.Element is not null && m.Type.Value is null,
+            IsCollection(m.Type),
             m.Doc)
         {
             IsDerived = MemberAnalysis.IsDerived(m, members.Select(x => x.Name)),
         })];
+
+    // Only a list or a set is a collection; a map or a `Range<T>` keeps its full spelling.
+    private static bool IsCollection(TypeRef type) =>
+        type.Element is not null && type.Name is ModelIndex.ListTypeName or ModelIndex.SetTypeName;
 
     // The Koine spelling of a type: `Money`, `Map<String, Int>`. Optionality is reported separately.
     private static string Spell(TypeRef type) =>
@@ -115,8 +119,8 @@ public sealed record TemplateType(string Name, string Kind, string? Doc, IReadOn
 
 /// <summary>
 /// One field. <see cref="TypeName"/> is the Koine type spelling; for a collection it is the
-/// element type and <see cref="IsCollection"/> is true. A map is not a collection here and keeps its
-/// full spelling (<c>Map&lt;K, V&gt;</c>).
+/// element type and <see cref="IsCollection"/> is true. A map or a range is not a collection here and
+/// keeps its full spelling (<c>Map&lt;K, V&gt;</c>, <c>Range&lt;Instant&gt;</c>).
 /// </summary>
 public sealed record TemplateField(string Name, string TypeName, bool IsOptional, bool IsCollection, string? Doc)
 {

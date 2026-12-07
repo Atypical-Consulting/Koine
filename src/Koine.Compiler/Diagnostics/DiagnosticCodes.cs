@@ -266,7 +266,7 @@ public static class DiagnosticCodes
     public const string ExtensionInvalidValue = "KOI5010";
     public const string ExtensionPathMissing = "KOI5011";
 
-    // Template-pack emit targets (issue #1938, ADR 0028). A separate sub-range so the manifest's own
+    // Template-pack emit targets (issue #1938, ADR 0030). A separate sub-range so the manifest's own
     // codes above can keep growing without colliding.
     public const string ExtensionEmitTargetCollision = "KOI5050";
     public const string TemplatePackTemplateError = "KOI5051";

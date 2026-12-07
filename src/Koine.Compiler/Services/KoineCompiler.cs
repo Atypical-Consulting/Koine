@@ -236,7 +236,8 @@ public sealed class KoineCompiler
             return new CompileResult(compilation.Model, diagnostics, Array.Empty<EmittedFile>());
         }
 
-        var emitted = EmitCached(files, emitter, compilation, out var emitDiagnostics);
+        var emitted = EmitCached(files, emitter, compilation, out var rawEmitDiagnostics);
+        var emitDiagnostics = rawEmitDiagnostics.Count == 0 ? rawEmitDiagnostics : Filter(rawEmitDiagnostics, filterOptions, files);
         if (emitDiagnostics.Count > 0)
         {
             // The emitter's own inputs failed (a template-pack template, issue #1938): report it like
