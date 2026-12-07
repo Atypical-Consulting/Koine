@@ -2112,3 +2112,82 @@ override Koine.Compiler.Extensions.AnalyzerContribution.GetHashCode() -> int
 override Koine.Compiler.Extensions.AnalyzerContribution.ToString() -> string!
 static Koine.Compiler.Extensions.AnalyzerContribution.operator !=(Koine.Compiler.Extensions.AnalyzerContribution? left, Koine.Compiler.Extensions.AnalyzerContribution? right) -> bool
 static Koine.Compiler.Extensions.AnalyzerContribution.operator ==(Koine.Compiler.Extensions.AnalyzerContribution? left, Koine.Compiler.Extensions.AnalyzerContribution? right) -> bool
+Koine.Compiler.Extensions.CatalogueEntry
+Koine.Compiler.Extensions.CatalogueEntry.<Clone>$() -> Koine.Compiler.Extensions.CatalogueEntry!
+Koine.Compiler.Extensions.CatalogueEntry.ApiVersion.get -> string!
+Koine.Compiler.Extensions.CatalogueEntry.ApiVersion.init -> void
+Koine.Compiler.Extensions.CatalogueEntry.ArtifactUrl.get -> string?
+Koine.Compiler.Extensions.CatalogueEntry.ArtifactUrl.init -> void
+Koine.Compiler.Extensions.CatalogueEntry.Capabilities.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.ExtensionCapability!>!
+Koine.Compiler.Extensions.CatalogueEntry.Capabilities.init -> void
+Koine.Compiler.Extensions.CatalogueEntry.CatalogueEntry(string! Id, string! Version, string! ApiVersion, string! Name, string! Description, string! License, System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.ExtensionCapability!>! Capabilities, System.Collections.Generic.IReadOnlyList<string!>! Kinds, string? ArtifactUrl, string? SourceUrl, string? Sha256 = null) -> void
+Koine.Compiler.Extensions.CatalogueEntry.Deconstruct(out string! Id, out string! Version, out string! ApiVersion, out string! Name, out string! Description, out string! License, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.ExtensionCapability!>! Capabilities, out System.Collections.Generic.IReadOnlyList<string!>! Kinds, out string? ArtifactUrl, out string? SourceUrl, out string? Sha256) -> void
+Koine.Compiler.Extensions.CatalogueEntry.Description.get -> string!
+Koine.Compiler.Extensions.CatalogueEntry.Description.init -> void
+Koine.Compiler.Extensions.CatalogueEntry.Equals(Koine.Compiler.Extensions.CatalogueEntry? other) -> bool
+Koine.Compiler.Extensions.CatalogueEntry.Id.get -> string!
+Koine.Compiler.Extensions.CatalogueEntry.Id.init -> void
+Koine.Compiler.Extensions.CatalogueEntry.Kinds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Koine.Compiler.Extensions.CatalogueEntry.Kinds.init -> void
+Koine.Compiler.Extensions.CatalogueEntry.License.get -> string!
+Koine.Compiler.Extensions.CatalogueEntry.License.init -> void
+Koine.Compiler.Extensions.CatalogueEntry.Name.get -> string!
+Koine.Compiler.Extensions.CatalogueEntry.Name.init -> void
+Koine.Compiler.Extensions.CatalogueEntry.Sha256.get -> string?
+Koine.Compiler.Extensions.CatalogueEntry.Sha256.init -> void
+Koine.Compiler.Extensions.CatalogueEntry.SourceUrl.get -> string?
+Koine.Compiler.Extensions.CatalogueEntry.SourceUrl.init -> void
+Koine.Compiler.Extensions.CatalogueEntry.Version.get -> string!
+Koine.Compiler.Extensions.CatalogueEntry.Version.init -> void
+Koine.Compiler.Extensions.IExtensionCatalogue
+Koine.Compiler.Extensions.IExtensionCatalogue.GetAsync(string! id, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task<Koine.Compiler.Extensions.CatalogueEntry?>!
+Koine.Compiler.Extensions.IExtensionCatalogue.SearchAsync(string! query, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.CatalogueEntry!>!>!
+Koine.Compiler.Extensions.LocalExtensionCatalogue
+Koine.Compiler.Extensions.LocalExtensionCatalogue.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>!
+Koine.Compiler.Extensions.LocalExtensionCatalogue.GetAsync(string! id, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task<Koine.Compiler.Extensions.CatalogueEntry?>!
+Koine.Compiler.Extensions.LocalExtensionCatalogue.LocalExtensionCatalogue(string! root) -> void
+Koine.Compiler.Extensions.LocalExtensionCatalogue.SearchAsync(string! query, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.CatalogueEntry!>!>!
+override Koine.Compiler.Extensions.CatalogueEntry.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.CatalogueEntry.GetHashCode() -> int
+override Koine.Compiler.Extensions.CatalogueEntry.ToString() -> string!
+static Koine.Compiler.Extensions.CatalogueEntry.operator !=(Koine.Compiler.Extensions.CatalogueEntry? left, Koine.Compiler.Extensions.CatalogueEntry? right) -> bool
+static Koine.Compiler.Extensions.CatalogueEntry.operator ==(Koine.Compiler.Extensions.CatalogueEntry? left, Koine.Compiler.Extensions.CatalogueEntry? right) -> bool
+const Koine.Compiler.Extensions.ExtensionInstaller.StateFileName = ".koine-extensions.json" -> string!
+Koine.Compiler.Extensions.ExtensionInstaller
+Koine.Compiler.Extensions.ExtensionInstaller.ExtensionInstaller(string! root) -> void
+Koine.Compiler.Extensions.ExtensionInstaller.FolderOf(string! id) -> string?
+Koine.Compiler.Extensions.ExtensionInstaller.GetState(string! id) -> Koine.Compiler.Extensions.ExtensionState?
+Koine.Compiler.Extensions.ExtensionInstaller.Install(string! source, bool grantCapabilities = false, string? expectedSha256 = null) -> Koine.Compiler.Extensions.ExtensionState!
+Koine.Compiler.Extensions.ExtensionInstaller.InstallDev(string! folder, bool grantCapabilities = false) -> Koine.Compiler.Extensions.ExtensionState!
+Koine.Compiler.Extensions.ExtensionInstaller.List() -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.ExtensionState!>!
+Koine.Compiler.Extensions.ExtensionInstaller.LoadEnabled() -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.LoadedExtension!>!
+Koine.Compiler.Extensions.ExtensionInstaller.SetEnabled(string! id, bool enabled, bool grantCapabilities = false) -> Koine.Compiler.Extensions.ExtensionState!
+Koine.Compiler.Extensions.ExtensionInstaller.Uninstall(string! id) -> bool
+Koine.Compiler.Extensions.ExtensionInstaller.Update(string! id, string! source, bool grantCapabilities = false, string? expectedSha256 = null) -> Koine.Compiler.Extensions.UpdateOutcome
+Koine.Compiler.Extensions.ExtensionInstallException
+Koine.Compiler.Extensions.ExtensionInstallException.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>!
+Koine.Compiler.Extensions.ExtensionInstallException.ExtensionInstallException(string! message, System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>? diagnostics = null) -> void
+Koine.Compiler.Extensions.ExtensionState
+Koine.Compiler.Extensions.ExtensionState.<Clone>$() -> Koine.Compiler.Extensions.ExtensionState!
+Koine.Compiler.Extensions.ExtensionState.Deconstruct(out string! Id, out string! Version, out bool Enabled, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.ExtensionCapability!>! GrantedCapabilities) -> void
+Koine.Compiler.Extensions.ExtensionState.DevPath.get -> string?
+Koine.Compiler.Extensions.ExtensionState.DevPath.init -> void
+Koine.Compiler.Extensions.ExtensionState.Enabled.get -> bool
+Koine.Compiler.Extensions.ExtensionState.Enabled.init -> void
+Koine.Compiler.Extensions.ExtensionState.Equals(Koine.Compiler.Extensions.ExtensionState? other) -> bool
+Koine.Compiler.Extensions.ExtensionState.ExtensionState(string! Id, string! Version, bool Enabled, System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.ExtensionCapability!>! GrantedCapabilities) -> void
+Koine.Compiler.Extensions.ExtensionState.GrantedCapabilities.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.ExtensionCapability!>!
+Koine.Compiler.Extensions.ExtensionState.GrantedCapabilities.init -> void
+Koine.Compiler.Extensions.ExtensionState.Id.get -> string!
+Koine.Compiler.Extensions.ExtensionState.Id.init -> void
+Koine.Compiler.Extensions.ExtensionState.Version.get -> string!
+Koine.Compiler.Extensions.ExtensionState.Version.init -> void
+Koine.Compiler.Extensions.UpdateOutcome
+Koine.Compiler.Extensions.UpdateOutcome.NeedsApproval = 2 -> Koine.Compiler.Extensions.UpdateOutcome
+Koine.Compiler.Extensions.UpdateOutcome.Updated = 0 -> Koine.Compiler.Extensions.UpdateOutcome
+Koine.Compiler.Extensions.UpdateOutcome.UpToDate = 1 -> Koine.Compiler.Extensions.UpdateOutcome
+override Koine.Compiler.Extensions.ExtensionState.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.ExtensionState.GetHashCode() -> int
+override Koine.Compiler.Extensions.ExtensionState.ToString() -> string!
+static Koine.Compiler.Extensions.ExtensionState.operator !=(Koine.Compiler.Extensions.ExtensionState? left, Koine.Compiler.Extensions.ExtensionState? right) -> bool
+static Koine.Compiler.Extensions.ExtensionState.operator ==(Koine.Compiler.Extensions.ExtensionState? left, Koine.Compiler.Extensions.ExtensionState? right) -> bool

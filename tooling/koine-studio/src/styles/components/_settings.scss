@@ -903,3 +903,26 @@
     display: none;
   }
 }
+
+/* Settings → Extensions: the extension gallery (#1941). Cards reuse the template gallery (.koi-welcome-*). */
+.koi-ext-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.koi-ext-status,
+.koi-ext-version,
+.koi-ext-detail-meta {
+  font-family: var(--koi-font-body);
+  font-size: var(--koi-text-sm-plus);
+  color: var(--koi-muted);
+}
+
+.koi-ext-actions,
+.koi-ext-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
