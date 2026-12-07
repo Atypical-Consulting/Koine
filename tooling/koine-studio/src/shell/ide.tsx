@@ -1244,7 +1244,6 @@ export function init(hooks: IdeHooks = {}): () => void {
     applyModel: replaceActiveDoc,
     diagnosticsFor: (uri) => editorSession.diagnosticsFor(uri),
     workspace,
-    getCachedDomainIndex: () => controller.getCachedDomainIndex(),
     lsp,
     platform,
     reviewStore,

@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { createAppStore } from '@/store/index';
-import type { ChatMessage, ChatToolCall } from '@/ai/ai';
+import type { ChatMessage, ChatToolCall } from '@/ai/chatTypes';
 import type { StagedEdit } from '@/ai/editSession';
 import type { ChatSlice } from '@/store/slices/chat';
 

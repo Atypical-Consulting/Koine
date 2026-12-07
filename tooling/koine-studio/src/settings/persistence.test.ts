@@ -57,7 +57,7 @@ import type { DeckState } from '@/store/slices/uiChrome';
 import type { Settings } from '@/settings/settingsStore';
 import { BUILTIN_EMIT_TARGETS, setEmitTargets } from '@/shared/emitTargets';
 import { DEFAULT_BINDINGS } from '@/editor/keybindings';
-import type { ChatMessage } from '@/ai/ai';
+import type { ChatMessage } from '@/ai/chatTypes';
 import type { DiagramGroup, DiagramNote } from '@/diagrams/diagramContract';
 
 describe('MCP settings', () => {
@@ -112,22 +112,21 @@ describe('Collaboration transport settings (#1811)', () => {
   });
 });
 
-describe('Assistant agentic-tools setting', () => {
+describe('settings dropped with the raw-LLM chat (#2229)', () => {
   beforeEach(() => localStorage.clear());
 
-  test('defaults off so replies stream out of the box', () => {
-    expect(DEFAULT_SETTINGS.aiAgenticTools).toBe(false);
-    expect(loadSettings().aiAgenticTools).toBe(false);
-  });
-
-  test('round-trips an opted-in state', () => {
-    saveSettings({ ...DEFAULT_SETTINGS, aiAgenticTools: true });
-    expect(loadSettings().aiAgenticTools).toBe(true);
-  });
-
-  test('falls back to the default when the stored value is not a boolean', () => {
-    saveSettings({ ...DEFAULT_SETTINGS, aiAgenticTools: 'yes' as never });
-    expect(loadSettings().aiAgenticTools).toBe(false);
+  test('an old blob still carrying agenticTools / constrainGrammar loads, and the keys are not written back', () => {
+    localStorage.setItem(
+      'koine.studio.settings',
+      JSON.stringify({ theme: 'light', aiAgenticTools: true, aiConstrainGrammar: false, aiInlineCompletions: true }),
+    );
+    const s = loadSettings();
+    expect(s.theme).toBe('light');
+    expect(s.aiInlineCompletions).toBe(true);
+    expect(s).not.toHaveProperty('aiAgenticTools');
+    expect(s).not.toHaveProperty('aiConstrainGrammar');
+    saveSettings(s);
+    expect(localStorage.getItem('koine.studio.settings')).not.toMatch(/aiAgenticTools|aiConstrainGrammar/);
   });
 });
 
@@ -147,30 +146,6 @@ describe('Assistant inline-completions setting', () => {
   test('falls back to the default when the stored value is not a boolean', () => {
     saveSettings({ ...DEFAULT_SETTINGS, aiInlineCompletions: 'on' as never });
     expect(loadSettings().aiInlineCompletions).toBe(false);
-  });
-});
-
-describe('Assistant constrain-grammar setting (#257)', () => {
-  beforeEach(() => localStorage.clear());
-
-  test('defaults ON so generated .koi is guaranteed to parse out of the box', () => {
-    expect(DEFAULT_SETTINGS.aiConstrainGrammar).toBe(true);
-    expect(loadSettings().aiConstrainGrammar).toBe(true);
-  });
-
-  test('round-trips an opted-out state', () => {
-    saveSettings({ ...DEFAULT_SETTINGS, aiConstrainGrammar: false });
-    expect(loadSettings().aiConstrainGrammar).toBe(false);
-  });
-
-  test('falls back to the default (true) when the stored value is not a boolean', () => {
-    saveSettings({ ...DEFAULT_SETTINGS, aiConstrainGrammar: 'yes' as never });
-    expect(loadSettings().aiConstrainGrammar).toBe(true);
-  });
-
-  test('falls back to the default (true) when the field is absent from the stored blob', () => {
-    localStorage.setItem('koine.studio.settings', JSON.stringify({ theme: 'light' }));
-    expect(loadSettings().aiConstrainGrammar).toBe(true);
   });
 });
 

@@ -1,6 +1,6 @@
 import type { StoreApi } from 'zustand/vanilla';
 import type { AvailableCommand, PlanEntry, SessionModeState } from '@agentclientprotocol/sdk';
-import type { ChatMessage, ChatToolCall } from '@/ai/ai';
+import type { ChatMessage, ChatToolCall } from '@/ai/chatTypes';
 import type { StagedEdit } from '@/ai/editSession';
 
 /** One reviewed file inside the pending change set. */

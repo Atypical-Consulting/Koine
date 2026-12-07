@@ -9,7 +9,7 @@
 // (#2229). Session-scoped kinds (commands, modes) are {@link applyAgentUpdate}'s, not the turn's; any
 // other kind returns the turn unchanged — ignored, never half-rendered.
 import type { SessionUpdate, ToolCallContent, ToolCallUpdate } from '@agentclientprotocol/sdk';
-import type { ChatMessage, ChatToolCall } from '@/ai/ai';
+import type { ChatMessage, ChatToolCall } from '@/ai/chatTypes';
 import type { ChatAgentSession, ChatStreamingTurn } from '@/store/slices/chat';
 
 /** JSON for a raw tool input/output, '' when the agent sent none. */

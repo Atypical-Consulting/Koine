@@ -59,7 +59,6 @@ function makeDeps(): PanelHostDeps {
       folderRootToken: () => '',
       applyFileEdit: async () => null,
     },
-    getCachedDomainIndex: async () => null,
     lsp: {} as PanelHostDeps['lsp'],
     platform: {} as PanelHostDeps['platform'],
     reviewStore: {} as PanelHostDeps['reviewStore'],
@@ -231,10 +230,10 @@ describe('panelHost', () => {
     const turn = { snapshot: { files: {}, displayPath: {} }, signal: new AbortController().signal, onUpdate: () => {} };
 
     // No folder open → no agent launched; with one, the default agent runs IN that folder.
-    await expect(acp!.prompt('hi', turn)).rejects.toThrow(/Open a folder/);
+    await expect(acp.prompt('hi', turn)).rejects.toThrow(/Open a folder/);
     expect(agent.started).toBeNull();
     root = '/w';
-    await acp!.prompt('hi', turn);
+    await acp.prompt('hi', turn);
     expect(agent.started).toMatchObject({ command: 'npx', cwd: '/w', label: 'Claude Code' });
     expect(deps.store.getState().chat.agent.modes).toEqual(modes); // the session state reaches the store (#2229)
 
@@ -243,8 +242,12 @@ describe('panelHost', () => {
     expect(deps.store.getState().chat.agent.modes).toBeNull();
   });
 
-  it('a host that cannot spawn agents gets no ACP session (the web build)', () => {
-    createPanelHost(makeDeps()).ensureAssistant();
-    expect((ctors.createAssistantChat.mock.calls[0][0] as AssistantPanelOptions).acp).toBeUndefined();
+  it('on a host that cannot spawn agents a send fails with a clear note, never a raw-LLM fallback (#2229)', async () => {
+    const deps = makeDeps();
+    deps.workspace.folderRootToken = () => '/w';
+    createPanelHost(deps).ensureAssistant();
+    const { acp } = ctors.createAssistantChat.mock.calls[0][0] as AssistantPanelOptions;
+    const turn = { snapshot: { files: {}, displayPath: {} }, signal: new AbortController().signal, onUpdate: () => {} };
+    await expect(acp.prompt('hi', turn)).rejects.toThrow(/cannot run coding agents/);
   });
 });

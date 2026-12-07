@@ -3,7 +3,7 @@ import { Fragment, type ComponentChildren } from 'preact';
 import type { StoreApi } from 'zustand/vanilla';
 import { useAppStore } from '@/store/hooks';
 import type { AppState } from '@/store/index';
-import type { ChatToolCall } from '@/ai/ai';
+import type { ChatToolCall } from '@/ai/chatTypes';
 import { MdHtml } from '@/ai/components/MdHtml';
 import { AgentPlan } from '@/ai/components/AgentPlan';
 

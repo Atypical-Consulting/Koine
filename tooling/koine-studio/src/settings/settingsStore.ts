@@ -77,18 +77,10 @@ export interface Settings {
   aiModel: string;
   /** OpenAI-compatible model id (kept separate so switching providers doesn't send a Claude id to OpenAI). */
   aiModelOpenai: string;
-  /** Advertise the Koine compiler tools (validate/compile/format) to the OpenAI-compatible model.
-   *  Off by default: many local servers (LM Studio / Ollama) buffer the whole reply instead of
-   *  streaming when tools are present, so opting in trades live streaming for the agentic loop. */
-  aiAgenticTools: boolean;
   /** LLM ghost-text completions in the editor (#263). Off by default — predicting while you type spends
    *  API tokens on every idle pause, so it stays opt-in and no-ops when no provider is configured. */
   aiInlineCompletions: boolean;
-  /** Constrain/guarantee the assistant's generated `.koi` parses (#257). On by default: grammar-capable
-   *  local models are decode-constrained to the Koine grammar; other providers validate-and-repair the
-   *  candidate before "Apply to editor" is enabled, so unparseable text can never be applied. */
-  aiConstrainGrammar: boolean;
-  /** Assistant sampling temperature (0..2). Lower is more deterministic; default 0.2 keeps codegen steady. */
+  /** Inline-completion sampling temperature (0..2), sent to OpenAI-compatible endpoints. Lower is more deterministic; default 0.2 keeps codegen steady. */
   aiTemperature: number;
   /** The id of the ACP coding agent the desktop assistant launches (#1970) — a built-in seed or one of
    *  {@link acpCustomAgents}. Desktop-only: the web build hosts no agent. Never workspace-scoped (ADR 0027). */
@@ -148,9 +140,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiApiKey: '',
   aiModel: 'claude-opus-4-8',
   aiModelOpenai: '',
-  aiAgenticTools: false,
   aiInlineCompletions: false,
-  aiConstrainGrammar: true,
   aiTemperature: 0.2,
   acpAgent: DEFAULT_AGENT_ID,
   acpCustomAgents: [],
@@ -350,16 +340,10 @@ export function loadSettings(): Settings {
       aiApiKey: getCachedApiKey(),
       aiModel: typeof parsed.aiModel === 'string' && parsed.aiModel.length > 0 ? parsed.aiModel : DEFAULT_SETTINGS.aiModel,
       aiModelOpenai: typeof parsed.aiModelOpenai === 'string' ? parsed.aiModelOpenai : DEFAULT_SETTINGS.aiModelOpenai,
-      aiAgenticTools:
-        typeof parsed.aiAgenticTools === 'boolean' ? parsed.aiAgenticTools : DEFAULT_SETTINGS.aiAgenticTools,
       aiInlineCompletions:
         typeof parsed.aiInlineCompletions === 'boolean'
           ? parsed.aiInlineCompletions
           : DEFAULT_SETTINGS.aiInlineCompletions,
-      aiConstrainGrammar:
-        typeof parsed.aiConstrainGrammar === 'boolean'
-          ? parsed.aiConstrainGrammar
-          : DEFAULT_SETTINGS.aiConstrainGrammar,
       aiTemperature: coerceTemperature(parsed.aiTemperature),
       acpAgent: typeof parsed.acpAgent === 'string' && parsed.acpAgent.length > 0 ? parsed.acpAgent : DEFAULT_SETTINGS.acpAgent,
       acpCustomAgents: coerceCustomAgents(parsed.acpCustomAgents),

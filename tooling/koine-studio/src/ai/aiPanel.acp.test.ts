@@ -5,14 +5,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createAcpChat } from '@/acp/acpChat';
 import { applyAgentUpdate } from '@/acp/sessionUpdate';
 import { createAssistantChat, type AssistantPanelOptions } from '@/ai/aiPanel';
-import { runAssistant } from '@/ai/ai';
 import { createAppStore } from '@/store/index';
 import { FakeAcpAgent } from '@/testUtils/fakeAcpAgent';
-
-vi.mock('@/ai/ai', async (orig) => ({
-  ...(await orig<typeof import('@/ai/ai')>()),
-  runAssistant: vi.fn(async () => 'raw LLM reply'),
-}));
 
 const URI = 'file:///w/billing.koi';
 const text = (t: string) => ({ type: 'text', text: t });
@@ -45,17 +39,11 @@ function setup(
     container,
     store,
     acp,
-    getProvider: () => 'anthropic',
-    getBaseUrl: () => '',
-    getApiKey: () => '', // an agent session needs no LLM key
-    getModel: () => '',
     getContext: () => ({ fileName: 'billing.koi', source: '', diagnostics: [] }),
     getSelection: () => null,
     onApplyModel: () => {},
     onOpenPrefs: () => {},
     getWorkspaceKey: workspaceKey,
-    getUseTools: () => false,
-    getConstrainGrammar: () => false,
     getWorkspaceFiles: () => ({ files: { [URI]: 'context Billing {}' }, displayPath: { [URI]: 'billing.koi' }, rootOf: { [URI]: '/w' } }),
   };
   const panel = createAssistantChat(opts);
@@ -72,7 +60,6 @@ function send(container: HTMLElement, prompt: string): void {
 beforeEach(() => localStorage.clear());
 afterEach(() => {
   document.body.innerHTML = '';
-  vi.mocked(runAssistant).mockClear();
 });
 
 describe('assistant panel over an ACP session', () => {
@@ -127,7 +114,6 @@ describe('assistant panel over an ACP session', () => {
       ['assistant', 'Hello from the agent'],
     ]);
     expect(container.querySelector('.koi-msg-thought')).toBeNull(); // reasoning is never committed
-    expect(runAssistant).not.toHaveBeenCalled(); // the raw-LLM path is not involved
   });
 
   test('stop sends session/cancel for the live session and settles the turn as stopped', async () => {

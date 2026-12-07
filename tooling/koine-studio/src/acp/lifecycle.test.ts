@@ -172,17 +172,11 @@ describe('assistant panel lifecycle', () => {
       container,
       store,
       acp,
-      getProvider: () => 'anthropic',
-      getBaseUrl: () => '',
-      getApiKey: () => '',
-      getModel: () => '',
       getContext: () => ({ fileName: 'billing.koi', source: '', diagnostics: [] }),
       getSelection: () => null,
       onApplyModel: () => {},
       onOpenPrefs: () => {},
       getWorkspaceKey: () => 'ws',
-      getUseTools: () => false,
-      getConstrainGrammar: () => false,
       getWorkspaceFiles: () => SNAPSHOT,
     });
     const send = (prompt: string) => {

@@ -5,7 +5,7 @@
 // `export * from './workspaceState'` so `@/settings/persistence` stays the unchanged import path for
 // every existing caller.
 
-import type { ChatMessage } from '@/ai/ai';
+import type { ChatMessage } from '@/ai/chatTypes';
 import { DEFAULT_DECK_STATE, isValidCenter, isValidDeckState, type CenterView, type DeckState } from '@/store/slices/uiChrome';
 import { readRaw, writeRaw } from '@/shell/storage';
 import { readJsonObject, removeKey } from './storage';

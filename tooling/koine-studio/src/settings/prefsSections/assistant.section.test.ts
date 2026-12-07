@@ -19,15 +19,6 @@ beforeEach(() => {
     saveSettings({ ...DEFAULT_SETTINGS });
 });
 
-const toolsToggle = (panel: HTMLElement) =>
-    panel.querySelector<HTMLButtonElement>(
-        '.koi-switch[aria-label="Compiler tools"]',
-    )!;
-const grammarToggle = (panel: HTMLElement) =>
-    panel.querySelector<HTMLButtonElement>(
-        '.koi-switch[aria-label="Constrain AI output to the Koine grammar"]',
-    )!;
-
 describe("buildAssistantSection — panel shape", () => {
     it("builds the koi-settings-panel-assistant tabpanel", () => {
         const ctx = buildCtx();
@@ -37,51 +28,39 @@ describe("buildAssistantSection — panel shape", () => {
     });
 });
 
-// #447: mirrors prefs.test.ts's "Settings → Assistant: Compiler-tools / grammar mutual exclusion"
-// legacy-both-on case, pinned again here at the section-module level so the normalization can't silently
-// regress if this module's populate() drifts from what prefs.ts's inline code used to do.
-describe("buildAssistantSection.populate — #447 mutual exclusion normalization", () => {
-    it("normalizes a legacy both-on state to grammar-wins (tools off) and persists the correction", () => {
-        saveSettings({
-            ...DEFAULT_SETTINGS,
-            aiAgenticTools: true,
-            aiConstrainGrammar: true,
-        });
-        const ctx = buildCtx();
-        const section = buildAssistantSection(ctx);
+// #2229: the coding agent and the inline-completions endpoint are two separate groups — the endpoint
+// feeds only ghost text, so nothing may read as "the assistant's provider".
+describe("buildAssistantSection — agent and inline-completions groups", () => {
+    const groups = (panel: HTMLElement) =>
+        [...panel.querySelectorAll<HTMLElement>('[role="group"]')].map((g) => ({
+            name: document.getElementById(g.getAttribute("aria-labelledby")!)?.textContent,
+            hidden: g.hidden,
+            text: g.textContent ?? "",
+        }));
+
+    it("puts the agent picker and the endpoint fields in separately named groups", () => {
+        const section = buildAssistantSection(buildCtx(), { canHostAgents: true });
         document.body.appendChild(section.panel);
-
         section.populate(loadSettings());
-
-        expect(
-            grammarToggle(section.panel).getAttribute("aria-checked"),
-        ).toBe("true");
-        expect(toolsToggle(section.panel).getAttribute("aria-checked")).toBe(
-            "false",
-        );
-        expect(toolsToggle(section.panel).disabled).toBe(true); // greyed by syncAiExclusivity()
-        // The correction is persisted (via the raw patchSettings import), not just reflected in the DOM.
-        expect(loadSettings().aiAgenticTools).toBe(false);
-        expect(loadSettings().aiConstrainGrammar).toBe(true);
+        const [agent, inline] = groups(section.panel);
+        expect(agent).toMatchObject({ name: "Coding agent", hidden: false });
+        expect(inline.name).toBe("Inline completions");
+        expect(inline.text).toContain("API key");
+        expect(inline.text).toContain("AI inline completions");
+        expect(agent.text).not.toContain("API key");
+        expect(inline.text).not.toContain("Coding agent");
     });
 
-    it("leaves a legal state (only one of the two on) untouched", () => {
-        saveSettings({
-            ...DEFAULT_SETTINGS,
-            aiAgenticTools: true,
-            aiConstrainGrammar: false,
-        });
-        const ctx = buildCtx();
-        const section = buildAssistantSection(ctx);
+    it("hides the agent group on a host that cannot launch agents", () => {
+        const section = buildAssistantSection(buildCtx());
         document.body.appendChild(section.panel);
+        expect(groups(section.panel)[0]).toMatchObject({ name: "Coding agent", hidden: true });
+    });
 
-        section.populate(loadSettings());
-
-        expect(toolsToggle(section.panel).getAttribute("aria-checked")).toBe(
-            "true",
-        );
-        expect(loadSettings().aiAgenticTools).toBe(true);
-        expect(loadSettings().aiConstrainGrammar).toBe(false);
+    it("no longer offers the raw-chat toggles (compiler tools, grammar constraint)", () => {
+        const section = buildAssistantSection(buildCtx(), { canHostAgents: true });
+        expect(section.panel.querySelector('.koi-switch[aria-label="Compiler tools"]')).toBeNull();
+        expect(section.panel.querySelector('.koi-switch[aria-label="Constrain AI output to the Koine grammar"]')).toBeNull();
     });
 });
 

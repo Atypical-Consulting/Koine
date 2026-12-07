@@ -22,7 +22,7 @@ import { createFsBridge, type FsBridge } from '@/acp/fsBridge';
 import { koineMcpServers } from '@/acp/mcpHandoff';
 import { replayedMessages } from '@/acp/sessionUpdate';
 import { createTerminalBridge } from '@/acp/terminalBridge';
-import type { ChatMessage } from '@/ai/ai';
+import type { ChatMessage } from '@/ai/chatTypes';
 import type { WorkspaceFilesSnapshot } from '@/ai/aiPanel';
 import { createEditSession, type EditSession } from '@/ai/editSession';
 import type { AcpTransport, AgentSpec, AgentTerminalHost, McpEndpoint } from '@/host/types';

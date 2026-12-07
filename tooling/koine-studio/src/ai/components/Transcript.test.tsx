@@ -12,7 +12,7 @@ import { fireEvent } from '@testing-library/preact';
 import { axe } from 'vitest-axe';
 import { createAppStore, type AppState } from '@/store/index';
 import type { StoreApi } from 'zustand/vanilla';
-import type { ChatToolCall } from '@/ai/ai';
+import type { ChatToolCall } from '@/ai/chatTypes';
 import { Transcript, TOOL_RESULT_CLAMP, type TranscriptProps } from '@/ai/components/Transcript';
 
 /** A store whose chat slice holds a finished user → assistant exchange. */
