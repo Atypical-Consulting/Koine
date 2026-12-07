@@ -310,6 +310,33 @@ internal static class PhpRuntime
         "    public function handle(mixed $query): mixed;\n" +
         "}\n";
 
+    /// <summary>Marker interface implemented by every aggregate root (#2128); appended to the runtime only when a root exists.</summary>
+    private const string AggregateRootInterface =
+        "\n" +
+        "/**\n" +
+        " * Marker for an aggregate root — the only entity a repository loads and saves.\n" +
+        " */\n" +
+        "interface AggregateRoot\n" +
+        "{\n" +
+        "}\n";
+
+    /// <summary>Marker interface implemented by every integration event (#2135); appended only when one exists.</summary>
+    private const string IntegrationEventInterface =
+        "\n" +
+        "/**\n" +
+        " * Marker for a published-language integration event that crosses a context boundary.\n" +
+        " */\n" +
+        "interface IntegrationEvent\n" +
+        "{\n" +
+        "}\n";
+
+    /// <summary>
+    /// The runtime source, with the optional marker interfaces appended only when the model uses them
+    /// (so a model without the construct keeps byte-identical output).
+    /// </summary>
+    public static string Compose(bool aggregateRoot, bool integrationEvent) =>
+        Source + (aggregateRoot ? AggregateRootInterface : "") + (integrationEvent ? IntegrationEventInterface : "");
+
     /// <summary>
     /// A minimal PSR-4 <c>composer.json</c> for the generated package.
     /// Maps <c>Koine\</c> to <c>src/</c> so the autoloader finds the generated code.

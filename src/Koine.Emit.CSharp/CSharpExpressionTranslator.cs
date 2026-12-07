@@ -1339,8 +1339,8 @@ internal sealed class CSharpExpressionTranslator
                     return;
                 }
 
-                sb.Append("/* unsupported call '").Append(op).Append("' */");
-                return;
+                // Unreachable for a validated model (every call is a builtin or a declared spec).
+                throw new NotSupportedException($"C# emitter has no lowering for call '{op}'.");
         }
     }
 
