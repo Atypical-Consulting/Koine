@@ -38,6 +38,7 @@ the codebase survives long after the conversation or PR that produced it.
 | [0026](0026-host-side-registry-of-opened-workspace-roots.md) | Studio's host verifies workspace roots against a registry of folders the user opened | Proposed |
 | [0027](0027-acp-agent-commands-run-only-with-host-pinned-consent.md) | ACP agent commands run only with host-side consent pinned to the exact launch | Proposed |
 | [0028](0028-browser-collaboration-over-a-websocket-relay-hosted-by-the-koine-cli.md) | Browser collaboration goes through a WebSocket relay hosted by the koine CLI | Accepted |
+| [0029](0029-the-integrated-terminal-spawns-only-the-host-resolved-login-shell.md) | The integrated terminal spawns only the host-resolved login shell, in an opened root, with a scrubbed environment | Proposed |
 | [0029](0029-csharp-layer-first-layout-with-per-layer-namespaces.md) | C# layerFirst layout with per-layer namespaces and an emitted reflection arch-test | Proposed |
 
 ## When to write one
