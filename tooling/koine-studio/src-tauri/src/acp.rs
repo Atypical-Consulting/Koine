@@ -45,6 +45,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use sha2::{Digest, Sha256};
+
+// Rule 3's pass-through list lives in the shared module so the terminal (#2082) scrubs the same way.
+pub use crate::env_scrub::scrub_env;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 // --- the agent's launch description -----------------------------------------
@@ -173,34 +176,6 @@ pub struct Launch {
     pub fingerprint: String,
 }
 
-/// The only host variables an agent inherits (rule 3). Everything else in Studio's environment —
-/// `GITHUB_TOKEN`, `AWS_*`, a shell-exported API key, a stray `NODE_OPTIONS` — stays behind. Matched
-/// case-insensitively because Windows names are; the Windows-only names simply never occur elsewhere.
-const PASSTHROUGH_ENV: &[&str] = &[
-    "PATH",
-    "HOME",
-    "USER",
-    "LOGNAME",
-    "SHELL",
-    "TMPDIR",
-    "TEMP",
-    "TMP",
-    "LANG",
-    "TERM",
-    "SystemRoot",
-    "SystemDrive",
-    "ComSpec",
-    "PATHEXT",
-    "USERPROFILE",
-    "APPDATA",
-    "LOCALAPPDATA",
-    "ProgramData",
-    "WINDIR",
-    "NUMBER_OF_PROCESSORS",
-    "PROCESSOR_ARCHITECTURE",
-];
-const PASSTHROUGH_PREFIXES: &[&str] = &["LC_", "PROGRAMFILES"];
-
 /// Names whose values the dialog masks to their last four characters.
 const CREDENTIAL_MARKERS: &[&str] = &[
     "KEY",
@@ -246,19 +221,6 @@ const CODE_LOADING_PREFIXES: &[&str] = &["DYLD_", "NPM_CONFIG_"];
 
 /// Characters cmd.exe interprets. A `.cmd`/`.bat` launch goes through cmd, so they are refused there.
 const CMD_METACHARS: &[char] = &['&', '|', '<', '>', '^', '%', '\n', '\r'];
-
-fn passes_through(name: &str) -> bool {
-    let upper = name.to_ascii_uppercase();
-    PASSTHROUGH_ENV.iter().any(|n| n.eq_ignore_ascii_case(name))
-        || PASSTHROUGH_PREFIXES.iter().any(|p| upper.starts_with(p))
-}
-
-/// Keep only the pass-through variables of the host's environment.
-pub fn scrub_env<I: IntoIterator<Item = (String, String)>>(host: I) -> Vec<(String, String)> {
-    host.into_iter()
-        .filter(|(n, _)| passes_through(n))
-        .collect()
-}
 
 fn is_code_loading(name: &str) -> bool {
     let upper = name.to_ascii_uppercase();

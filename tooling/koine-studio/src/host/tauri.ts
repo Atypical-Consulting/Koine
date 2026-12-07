@@ -189,7 +189,9 @@ class TauriTerminalTransport implements TerminalTransport {
     );
     // Pass the args override only when the user configured a non-empty one (#467), so the Rust host's
     // default `["-l"]` login shell (#462) stays authoritative otherwise. The camelCase `shellArgs`
-    // key maps to the Rust command's `shell_args` param (Tauri's arg-name conversion).
+    // key maps to the Rust command's `shell_args` param (Tauri's arg-name conversion). The host refuses
+    // a non-allowlisted arg or a cwd outside the opened roots (#2082); that rejection propagates so the
+    // panel shows "failed to start shell" instead of a silent dead terminal.
     await invoke('pty_start', shellArgs && shellArgs.length > 0 ? { cwd, shellArgs } : { cwd });
   }
 

@@ -66,6 +66,16 @@ internal static class LinuxLandlock
     /// the shared framework and its own assemblies, none of which live in the run directory.</summary>
     private const ulong ReadOnlyAccess = AccessExecute | AccessReadFile | AccessReadDirectory;
 
+    /// <summary>The first ABI with network rules (Linux 6.7, issue #1787). An older kernel must never be sent
+    /// <c>handled_access_net</c>: it does not know the field and refuses the whole ruleset.</summary>
+    internal const int NetworkAbi = 4;
+
+    // LANDLOCK_ACCESS_NET_*: handled and never granted, so the confined process may neither bind(2) nor
+    // connect(2) a TCP socket. ABI v4 hooks only those two calls: UDP, Unix sockets, and a listen(2) on an
+    // unbound socket (which the kernel auto-binds) are outside it — which is why the plan says so in a note.
+    private const ulong AccessNetBindTcp = 1UL << 0;
+    private const ulong AccessNetConnectTcp = 1UL << 1;
+
     /// <summary>The character devices a process legitimately writes to without touching the filesystem —
     /// the same allowance the macOS profile makes. Proven necessary, not assumed: without it a plain
     /// <c>2&gt;/dev/null</c> in the confined child fails with <c>Permission denied</c>.</summary>
@@ -107,13 +117,14 @@ internal static class LinuxLandlock
     /// <summary>
     /// Confines THIS process's writes to <paramref name="writableDirectory"/> (and the character devices
     /// above) for the rest of its life, including across every <c>execve</c> it goes on to make. Reads and
-    /// executions stay unrestricted.
+    /// executions stay unrestricted. A <c>null</c> directory leaves the filesystem alone; with
+    /// <paramref name="denyNetwork"/> the same ruleset also forbids every TCP bind and connect (ABI v4+).
     ///
     /// <para>Returns <c>true</c> only when the kernel actually installed the ruleset. On <c>false</c>,
     /// <paramref name="failure"/> says why — and the caller must treat the process as UNCONFINED, never
     /// assume the restriction landed.</para>
     /// </summary>
-    internal static bool TryRestrict(string writableDirectory, out string? failure)
+    internal static bool TryRestrict(string? writableDirectory, bool denyNetwork, out string? failure)
     {
         int abi = AbiVersion;
         if (abi < 1)
@@ -122,16 +133,36 @@ internal static class LinuxLandlock
             return false;
         }
 
+        if (denyNetwork && abi < NetworkAbi)
+        {
+            failure = "this kernel's Landlock ABI v" + abi + " predates network rules (v" + NetworkAbi
+                + ", Linux 6.7)";
+            return false;
+        }
+
+        if (writableDirectory is null && !denyNetwork)
+        {
+            failure = "the ruleset was asked to confine nothing";
+            return false;
+        }
+
         int ruleset = -1;
         try
         {
-            ulong handled = HandledAccess(abi);
-            var attribute = new RulesetAttribute { HandledAccessFilesystem = handled };
+            ulong handled = writableDirectory is null ? 0 : HandledAccess(abi);
+            var attribute = new RulesetAttribute
+            {
+                HandledAccessFilesystem = handled,
+                HandledAccessNetwork = denyNetwork ? AccessNetBindTcp | AccessNetConnectTcp : 0,
+            };
 
-            // Deliberately sizeof(ulong) and not sizeof(RulesetAttribute): the kernel accepts any size
-            // from the end of handled_access_fs upward, and sending only the field this ruleset uses keeps
-            // one struct valid on every ABI from v1 to today.
-            long created = SyscallCreate(CreateRulesetSyscall, ref attribute, sizeof(ulong), 0);
+            // The kernel accepts any size from the end of handled_access_fs upward, so the attribute is
+            // sent at the SHORTEST size that carries what this ruleset uses: eight bytes keeps a filesystem-
+            // only ruleset valid on every ABI from v1 to today, and the sixteen-byte form — which a pre-v4
+            // kernel would refuse outright — is sent only when the network half is asked for (and the ABI
+            // was checked above).
+            nuint size = (nuint)(denyNetwork ? 2 * sizeof(ulong) : sizeof(ulong));
+            long created = SyscallCreate(CreateRulesetSyscall, ref attribute, size, 0);
             if (created < 0)
             {
                 failure = "the Landlock ruleset could not be created: " + LinuxNative.LastError();
@@ -140,17 +171,22 @@ internal static class LinuxLandlock
 
             ruleset = (int)created;
 
-            if (!Allow(ruleset, "/", ReadOnlyAccess, out failure)
-                || !Allow(ruleset, writableDirectory, handled, out failure))
+            // No filesystem rights handled means no filesystem rules to add: the kernel would refuse a
+            // rule granting an access the ruleset does not handle.
+            if (writableDirectory is not null)
             {
-                return false;
-            }
+                if (!Allow(ruleset, "/", ReadOnlyAccess, out failure)
+                    || !Allow(ruleset, writableDirectory, handled, out failure))
+                {
+                    return false;
+                }
 
-            foreach (string device in WritableDevices)
-            {
-                // A device this host does not have is not a failure — it is a device the child cannot
-                // write to either way.
-                _ = Allow(ruleset, device, AccessReadFile | AccessWriteFile, out _);
+                foreach (string device in WritableDevices)
+                {
+                    // A device this host does not have is not a failure — it is a device the child cannot
+                    // write to either way.
+                    _ = Allow(ruleset, device, AccessReadFile | AccessWriteFile, out _);
+                }
             }
 
             if (LinuxNative.SetNoNewPrivileges() != 0)
@@ -238,11 +274,13 @@ internal static class LinuxLandlock
         }
     }
 
-    /// <summary><c>struct landlock_ruleset_attr</c>, truncated to the one field every ABI defines.</summary>
+    /// <summary><c>struct landlock_ruleset_attr</c>, truncated after <c>handled_access_net</c> (ABI v4);
+    /// see <see cref="TryRestrict"/> for which prefix of it each ruleset sends.</summary>
     [StructLayout(LayoutKind.Sequential)]
     private struct RulesetAttribute
     {
         public ulong HandledAccessFilesystem;
+        public ulong HandledAccessNetwork;
     }
 
     /// <summary><c>struct landlock_path_beneath_attr</c> — PACKED in the kernel's headers, so twelve bytes
