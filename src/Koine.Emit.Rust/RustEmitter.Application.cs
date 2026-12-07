@@ -141,13 +141,15 @@ public sealed partial class RustEmitter
             IReadOnlyList<string> ops = agg.Repository?.Operations ?? DefaultRepositoryOps;
             var rootDispatches = EmitsEvents(root);
 
-            // A command needs a load (getById), a factory an add (save): a behavior whose repository operation
-            // is not exposed cannot be wired, mirroring the C# gate.
-            if (ops.Contains("getById"))
+            // A command needs a load (getById) and a save-back (update), a factory an add (save): a behavior whose
+            // repository operations are not exposed cannot be wired. Stricter than the C# gate (getById only):
+            // a Rust `get` returns an owned copy and nothing tracks changes, so without `update` a command's
+            // effect would be committed nowhere.
+            if (ops.Contains("getById") && ops.Contains("update"))
             {
                 foreach (CommandDecl cmd in root.Commands)
                 {
-                    accessors.AddRange(WriteAppCommand(body, emit, ctx, agg, root, ops, cmd, rootDispatches, typeMapper));
+                    accessors.AddRange(WriteAppCommand(body, emit, ctx, agg, root, cmd, rootDispatches, typeMapper));
                     dispatches |= rootDispatches;
                     handles = true;
                     validates = true;
@@ -182,7 +184,8 @@ public sealed partial class RustEmitter
             return null;
         }
 
-        WriteAppWiring(body, ctx, accessors, new RustAppBorrows(aggregates.Count > 0, dispatches));
+        // The wiring owns a unit of work only when a handler borrows one (dispatching handlers always do).
+        WriteAppWiring(body, ctx, accessors, new RustAppBorrows(accessors.Any(a => a.Mutable), dispatches));
 
         var seams = new List<string>();
         if (dispatches)
@@ -220,8 +223,7 @@ public sealed partial class RustEmitter
     // ----------------------------------------------------------------------
 
     private IEnumerable<RustAppAccessor> WriteAppCommand(
-        StringBuilder body, RustEmitContext emit, ContextNode ctx, AggregateDecl agg, EntityDecl root, IReadOnlyList<string> ops,
-        CommandDecl cmd, bool dispatches, RustTypeMapper typeMapper)
+        StringBuilder body, RustEmitContext emit, ContextNode ctx, AggregateDecl agg, EntityDecl root, CommandDecl cmd, bool dispatches, RustTypeMapper typeMapper)
     {
         var rootName = RustNaming.ToPascalCase(root.Name);
         var method = RustNaming.Field(cmd.Name);
@@ -250,10 +252,7 @@ public sealed partial class RustEmitter
 
         // The Rust repository is explicit (no change tracking), so the handler saves the aggregate back; a
         // versioned root's update checks the version it was loaded at.
-        if (ops.Contains("update"))
-        {
-            body.Append(i2).Append(repo).Append(".update(aggregate)").Append(agg.IsVersioned ? "?" : "").Append(";\n");
-        }
+        body.Append(i2).Append(repo).Append(".update(aggregate)").Append(agg.IsVersioned ? "?" : "").Append(";\n");
 
         WriteCommitAndDispatch(body, dispatches, cmd.ReturnType is null ? "()" : "result");
         return Accessors(behavior, handler, request, borrows);

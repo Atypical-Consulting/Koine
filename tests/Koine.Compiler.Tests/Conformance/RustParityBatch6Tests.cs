@@ -66,6 +66,32 @@ public class RustParityBatch6Tests
     }
 
     [Fact]
+    public void A_command_is_not_wired_without_an_update_to_save_it_back()
+    {
+        // A Rust `get` returns an owned copy, so a command whose aggregate cannot be updated would commit nothing.
+        const string src = """
+            context Kitchen {
+              aggregate Crew root Cook {
+                repository { operations: getById, add }
+                entity Cook identified by CookId {
+                  busy: Bool = false
+                  command start { busy -> true }
+                  create hire() { }
+                }
+              }
+            }
+            """;
+        var app = Emit(src, Application).Single(f => f.RelativePath == "src/application/kitchen.rs").Contents;
+        app.ShouldNotContain("CookStartHandler");
+        app.ShouldContain("pub struct CookHireHandler");
+    }
+
+    [Fact]
+    public void Toggling_the_layer_busts_the_emit_cache() =>
+        new RustEmitterProvider().Create(Application).CacheDiscriminator
+            .ShouldNotBe(new RustEmitterProvider().Create(EmitterOptions.Empty).CacheDiscriminator);
+
+    [Fact]
     public void Handlers_commit_then_dispatch_project_and_reject_at_runtime()
     {
         string driver = """
