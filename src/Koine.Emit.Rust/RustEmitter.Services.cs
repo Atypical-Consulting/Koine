@@ -63,7 +63,8 @@ public sealed partial class RustEmitter
 
                 var expected = ExpectedEnum(op.ReturnType, emit.Index, ctx.Name);
                 var value = RustExpressionTranslator.StripOuterParens(translator.TranslateOwned(op.Body, expected));
-                value = CoerceNumericBody(UnderlyingType(op.ReturnType), translator.InferType(op.Body), value);
+                TypeRef? bodyType = translator.InferType(op.Body);
+                value = SomeWrapIfNeeded(CoerceNumericBody(UnderlyingType(op.ReturnType), bodyType, value), op.ReturnType, bodyType);
                 foreach (Param p in op.Parameters)
                 {
                     translator.PopLocal(p.Name);

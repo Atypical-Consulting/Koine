@@ -278,4 +278,20 @@ public class RustParityBatch3Tests
             }
             """);
     }
+
+    [Fact]
+    public void A_service_operation_with_an_optional_return_wraps_a_present_value()
+    {
+        var files = Emit("""
+            context C {
+              service S {
+                operation maybe(a: Int): Int? = a
+              }
+            }
+            """);
+        Module(files, "c").ShouldContain("Some(a)");
+        var r = TestSupport.CompileRust(files);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }

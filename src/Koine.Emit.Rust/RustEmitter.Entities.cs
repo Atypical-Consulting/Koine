@@ -430,34 +430,6 @@ public sealed partial class RustEmitter
     }
 
     /// <summary>
-    /// A command's <c>result</c> expression in the three renderings the hoist needs, plus the one extra
-    /// fact Rust's ownership model needs to reuse it (#1838).
-    /// </summary>
-    /// <param name="Inner">
-    /// The bare owned rendering, parenthesis-stripped and BEFORE any numeric widening or
-    /// <c>Some(...)</c> wrap — the string bound to <see cref="ResultHoist.LocalName"/>, and the string a
-    /// payload argument's own bare rendering must equal WHOLE to take part in the hoist.
-    /// <para>Matching here rather than on the coerced form is what makes the two common shapes hoist at
-    /// all: an <c>Instant?</c> payload field wraps its argument in <c>Some(...)</c> while a non-optional
-    /// declared return does not, and a compound expression such as <c>tax + taxRate</c> renders
-    /// parenthesised as an argument and stripped as a result — in both cases the coerced strings differ
-    /// even though the VALUE is the same one, and comparing them re-rendered the expression twice
-    /// (#1838 review). The coercions are per-site by nature — the payload's is toward its FIELD's type,
-    /// the return's toward the DECLARED return type — so each is re-applied around this local
-    /// afterwards instead of being required to agree.</para>
-    /// </param>
-    /// <param name="Rendered">
-    /// The full inline rendering — <paramref name="Inner"/> widened toward the declared return type and
-    /// <c>Some(...)</c>-wrapped toward an optional one. What <c>Ok(...)</c> returns when NOTHING was
-    /// hoisted.
-    /// </param>
-    /// <param name="HoistedReturn">
-    /// The same two return-site coercions applied around a bare read of the local instead. What
-    /// <c>Ok(...)</c> returns when something WAS hoisted — a bare <c>__result</c> in the common case,
-    /// <c>Some(__result)</c> for an optional return, <c>Decimal::from(__result)</c> for a widened one.
-    /// </param>
-    /// <param name="IsCopy">Whether the bound value's type is <c>Copy</c> — see <see cref="Read"/>.</param>
-    /// <summary>
     /// Guards a state-machine-governed transition with a literal target (#2152, C#
     /// <c>BuildStateMachineConditions</c>/<c>WriteStateMachineGuard</c>): the current state must be a source
     /// that can reach the target (and satisfy that rule's guard), else the command returns
@@ -488,10 +460,11 @@ public sealed partial class RustEmitter
         }
 
         var field = "self." + RustNaming.Field(tr.Field);
+        var optionalState = entity.Members.FirstOrDefault(m => m.Name == tr.Field)?.Type.IsOptional == true;
         List<(string Text, bool Guarded)> positives = sources.Select(r =>
         {
             var from = translator.Translate(new IdentifierExpr(r.From), RustExpressionTranslator.NameMode.Property, enumType);
-            var isFrom = $"matches!({field}, {from})";
+            var isFrom = $"matches!({field}, {(optionalState ? $"Some({from})" : from)})";
             return r.Guard is null
                 ? (isFrom, false)
                 : ($"{isFrom} && {translator.Translate(r.Guard, RustExpressionTranslator.NameMode.Property)}", true);
@@ -510,6 +483,34 @@ public sealed partial class RustEmitter
         body.Append(Indent).Append(Indent).Append("}\n");
     }
 
+    /// <summary>
+    /// A command's <c>result</c> expression in the three renderings the hoist needs, plus the one extra
+    /// fact Rust's ownership model needs to reuse it (#1838).
+    /// </summary>
+    /// <param name="Inner">
+    /// The bare owned rendering, parenthesis-stripped and BEFORE any numeric widening or
+    /// <c>Some(...)</c> wrap — the string bound to <see cref="ResultHoist.LocalName"/>, and the string a
+    /// payload argument's own bare rendering must equal WHOLE to take part in the hoist.
+    /// <para>Matching here rather than on the coerced form is what makes the two common shapes hoist at
+    /// all: an <c>Instant?</c> payload field wraps its argument in <c>Some(...)</c> while a non-optional
+    /// declared return does not, and a compound expression such as <c>tax + taxRate</c> renders
+    /// parenthesised as an argument and stripped as a result — in both cases the coerced strings differ
+    /// even though the VALUE is the same one, and comparing them re-rendered the expression twice
+    /// (#1838 review). The coercions are per-site by nature — the payload's is toward its FIELD's type,
+    /// the return's toward the DECLARED return type — so each is re-applied around this local
+    /// afterwards instead of being required to agree.</para>
+    /// </param>
+    /// <param name="Rendered">
+    /// The full inline rendering — <paramref name="Inner"/> widened toward the declared return type and
+    /// <c>Some(...)</c>-wrapped toward an optional one. What <c>Ok(...)</c> returns when NOTHING was
+    /// hoisted.
+    /// </param>
+    /// <param name="HoistedReturn">
+    /// The same two return-site coercions applied around a bare read of the local instead. What
+    /// <c>Ok(...)</c> returns when something WAS hoisted — a bare <c>__result</c> in the common case,
+    /// <c>Some(__result)</c> for an optional return, <c>Decimal::from(__result)</c> for a widened one.
+    /// </param>
+    /// <param name="IsCopy">Whether the bound value's type is <c>Copy</c> — see <see cref="Read"/>.</param>
     private readonly record struct HoistedResult(string Inner, string Rendered, string HoistedReturn, bool IsCopy, string Local)
     {
         /// <summary>
