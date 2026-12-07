@@ -132,7 +132,7 @@ public sealed partial class CSharpEmitter
 
         return new EmittedFile(
             PathFor(emit, context, KindFolder.Infrastructure, $"{className}.cs"),
-            Assemble(emit, context, sb.ToString(), usesLinq: false, DiExtensionUsings));
+            Assemble(emit, LayerNs(context, KindFolder.Infrastructure), sb.ToString(), usesLinq: false, DiExtensionUsings));
     }
 
     // ----------------------------------------------------------------------
@@ -189,7 +189,7 @@ public sealed partial class CSharpEmitter
 
         return new EmittedFile(
             PathFor(emit, context, KindFolder.Infrastructure, $"{className}.cs"),
-            Assemble(emit, context, sb.ToString(), usesLinq: false, DbContextUsings));
+            Assemble(emit, LayerNs(context, KindFolder.Infrastructure), sb.ToString(), usesLinq: false, DbContextUsings));
     }
 
     // ----------------------------------------------------------------------
@@ -254,7 +254,7 @@ public sealed partial class CSharpEmitter
 
         return new EmittedFile(
             PathFor(emit, context, KindFolder.Infrastructure, $"{configName}.cs"),
-            Assemble(emit, context, sb.ToString(), usesLinq: false, ConfigurationUsings));
+            Assemble(emit, LayerNs(context, KindFolder.Infrastructure), sb.ToString(), usesLinq: false, ConfigurationUsings));
     }
 
     /// <summary>
@@ -430,7 +430,7 @@ public sealed partial class CSharpEmitter
 
         return new EmittedFile(
             PathFor(emit, context, KindFolder.Infrastructure, $"{className}.cs"),
-            Assemble(emit, context, sb.ToString(), usesLinq: false, ValueConverterUsings));
+            Assemble(emit, LayerNs(context, KindFolder.Infrastructure), sb.ToString(), usesLinq: false, ValueConverterUsings));
     }
 
     /// <summary>The smart-enum value-converter holder class name for a context.</summary>

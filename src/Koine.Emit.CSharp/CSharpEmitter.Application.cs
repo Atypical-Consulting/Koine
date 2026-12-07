@@ -242,7 +242,7 @@ public sealed partial class CSharpEmitter
         sb.Append("}\n");
 
         files.Add(new EmittedFile(PathFor(emit, ns, KindFolder.Application, $"{handlerType}.cs"),
-            Assemble(emit, ns, sb.ToString(), usesLinq: false)));
+            Assemble(emit, LayerNs(ns, KindFolder.Application), sb.ToString(), usesLinq: false)));
 
         registrations.Add(new AppRegistration("handler", MediatrHandlerService(requestType, effectiveResult), handlerType));
         EmitValidator(emit, files, registrations, ns, requestType, cmd.Parameters, cmd.Body, index, enumMemberToType);
@@ -290,7 +290,7 @@ public sealed partial class CSharpEmitter
         sb.Append("}\n");
 
         files.Add(new EmittedFile(PathFor(emit, ns, KindFolder.Application, $"{handlerType}.cs"),
-            Assemble(emit, ns, sb.ToString(), usesLinq: false)));
+            Assemble(emit, LayerNs(ns, KindFolder.Application), sb.ToString(), usesLinq: false)));
 
         registrations.Add(new AppRegistration("handler", MediatrHandlerService(requestType, root.Name), handlerType));
         EmitValidator(emit, files, registrations, ns, requestType, factory.Parameters, factory.Body, index, enumMemberToType);
@@ -322,7 +322,7 @@ public sealed partial class CSharpEmitter
 
         sb.Append(";\n");
         return new EmittedFile(PathFor(emit, ns, KindFolder.Application, $"{requestType}.cs"),
-            Assemble(emit, ns, sb.ToString(), usesLinq: false));
+            Assemble(emit, LayerNs(ns, KindFolder.Application), sb.ToString(), usesLinq: false));
     }
 
     /// <summary>Writes the handler class declaration line + the injected unit of work + constructor.</summary>
@@ -546,7 +546,7 @@ public sealed partial class CSharpEmitter
         sb.Append("}\n");
 
         files.Add(new EmittedFile(PathFor(emit, ns, KindFolder.Application, $"{validatorType}.cs"),
-            Assemble(emit, ns, sb.ToString(), usesLinq: false, FluentValidationUsing)));
+            Assemble(emit, LayerNs(ns, KindFolder.Application), sb.ToString(), usesLinq: false, FluentValidationUsing)));
 
         registrations.Add(new AppRegistration("validator", $"FluentValidation.IValidator<{requestType}>", validatorType));
     }
@@ -713,7 +713,7 @@ public sealed partial class CSharpEmitter
 
         sb.Append("}\n");
         files.Add(new EmittedFile(PathFor(emit, ns, KindFolder.Application, $"{handlerType}.cs"),
-            Assemble(emit, ns, sb.ToString(), usesLinq: false)));
+            Assemble(emit, LayerNs(ns, KindFolder.Application), sb.ToString(), usesLinq: false)));
 
         registrations.Add(new AppRegistration("query", service, handlerType));
     }
@@ -763,7 +763,7 @@ public sealed partial class CSharpEmitter
 
         sb.Append("}\n");
         files.Add(new EmittedFile(PathFor(emit, ns, KindFolder.Application, $"{implType}.cs"),
-            Assemble(emit, ns, sb.ToString(), usesLinq: false)));
+            Assemble(emit, LayerNs(ns, KindFolder.Application), sb.ToString(), usesLinq: false)));
 
         registrations.Add(new AppRegistration("service", iface, implType));
     }
@@ -795,7 +795,7 @@ public sealed partial class CSharpEmitter
         sb.Append(Indent).Append("}\n");
         sb.Append("}\n");
         return new EmittedFile(PathFor(emit, ns, KindFolder.Application, "ValidationBehavior.cs"),
-            Assemble(emit, ns, sb.ToString(), usesLinq: false));
+            Assemble(emit, LayerNs(ns, KindFolder.Application), sb.ToString(), usesLinq: false));
     }
 
     private EmittedFile EmitTransactionBehavior(EmitContext emit, string ns, bool hasUnitOfWork, bool dispatchesEvents)
@@ -859,7 +859,7 @@ public sealed partial class CSharpEmitter
 
         sb.Append("}\n");
         return new EmittedFile(PathFor(emit, ns, KindFolder.Application, "TransactionBehavior.cs"),
-            Assemble(emit, ns, sb.ToString(), usesLinq: false));
+            Assemble(emit, LayerNs(ns, KindFolder.Application), sb.ToString(), usesLinq: false));
     }
 
     // ----------------------------------------------------------------------
@@ -929,6 +929,6 @@ public sealed partial class CSharpEmitter
         sb.Append(Indent).Append("}\n");
         sb.Append("}\n");
         return new EmittedFile(PathFor(emit, ns, KindFolder.Application, $"{ns}ApplicationServiceCollectionExtensions.cs"),
-            Assemble(emit, ns, sb.ToString(), usesLinq: false, DependencyInjectionUsing));
+            Assemble(emit, LayerNs(ns, KindFolder.Application), sb.ToString(), usesLinq: false, DependencyInjectionUsing));
     }
 }

@@ -216,8 +216,9 @@ export interface CollabSessionInfo {
  * surfaces peer events. It moves **opaque** CRDT-update payloads and presence frames — it does not
  * understand `.koi`, and collaboration state never reaches the semantic model or the emitters.
  *
- * A browser tab can neither listen as a server nor dial peers, so a broker-capable host (the Tauri
- * desktop shell, or a user-configured relay) supplies this; see {@link Platform.canCollaborate}.
+ * A browser tab can neither listen as a server nor open a TCP socket, so a broker-capable host supplies
+ * this: the Tauri desktop shell, or — in a browser — a configured WebSocket relay (`koine collab-relay`,
+ * #1810); see {@link Platform.canCollaborate}.
  * Register the `on*` handlers BEFORE `start`, exactly like the terminal and LSP transports.
  */
 export interface CollabTransport {
@@ -383,9 +384,9 @@ export interface Platform {
   /**
    * Whether this host can broker a real-time co-editing session (issue #481) — true iff it can relay
    * CRDT updates and presence between participants, which means the Tauri desktop shell's session
-   * broker or a user-configured relay. **False in a bare browser tab**, which can neither listen as a
-   * server nor dial peers; there the collaboration affordance renders a graceful "desktop only /
-   * configure a relay" placeholder instead. Gates {@link createCollabTransport} — true iff that factory
+   * broker or a user-configured relay. In a browser tab it is true only while `collab.relayUrl` names a
+   * WebSocket relay (#1810) — a tab can neither listen as a server nor open the desktop's TCP socket —
+   * and otherwise the collaboration affordance renders a graceful "configure a relay / desktop" placeholder. Gates {@link createCollabTransport} — true iff that factory
    * exists — exactly as {@link canRunShell} gates {@link createTerminal}. Never branch on {@link kind}.
    */
   readonly canCollaborate: boolean;

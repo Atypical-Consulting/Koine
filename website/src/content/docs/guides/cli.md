@@ -25,6 +25,7 @@ koine fmt   <file.koi|dir> [--check]            # canonically format .koi (--che
 koine init  [dir] [--force]                    # scaffold a starter project
 koine check <file.koi|dir> --baseline <dir>    # flag breaking changes vs a published baseline
 koine lsp                                      # Language Server (stdio) for editor diagnostics
+koine collab-relay [--host H] [--port N] [--cert <pfx>]   # WebSocket relay for Studio browser collaboration
 ```
 
 Run `koine` with no arguments (or `koine --help`) to print this usage.
@@ -55,13 +56,15 @@ Parses and validates the model, then — if you ask for output — emits files.
 | `--target` | `csharp` | The emitter: `csharp`, `typescript`, `python`, `php`, `rust`, `java`, `glossary`, `docs`, or `openapi`. |
 | `--layers <list>` | `domain` | Comma-separated layers to emit: `domain` (the model + application contracts) and/or `infrastructure` (a runnable realization — EF Core for C#; a dependency-light in-memory realization for TypeScript, Python & Java). `infrastructure` implies `domain`. See [C# infrastructure layer](#c-infrastructure-layer---layers), [TypeScript & Python infrastructure](#typescript--python-infrastructure---layers), and [Java infrastructure](#java-infrastructure---layers). |
 | `--out <dir>` | *(none)* | Write the emitted files under this directory. Omit to only validate. |
-| `--layers <list>` | `domain` | Comma-separated output layers (`domain`, `application`, `api`). `application` implies `domain`; `api` (ASP.NET Minimal API endpoints binding each command/query to its handler) implies `application`. C# only. See [the Application layer](#the-c-application-layer). |
+| `--layers <list>` | `domain` | Comma-separated output layers (`domain`, `application`, `api`, `realtime`). `application` implies `domain`; `api` (ASP.NET Minimal API endpoints binding each command/query to its handler) implies `application`; `realtime` (a SignalR hub + domain-event broadcaster, see [the realtime layer](#realtime-layer---layers-realtime)) implies `application` and `--app-dispatch-events`. C# only. See [the Application layer](#the-c-application-layer). |
 | `--app-mediatr` | *(off)* | Application layer: emit the MediatR request/handler shape + validation/transaction pipeline behaviors instead of plain handlers. |
 | `--app-mapping <mode>` | `plain` | Application layer: DTO/read-model mapping strategy — `plain` (hand-rolled) or `mapperly` (reserved). |
 | `--app-dispatch-events` | *(off)* | Application layer: dispatch each domain event an aggregate recorded **after** the transaction commits, then clear it. Koine emits the `IDomainEventDispatcher` contract; you supply the implementation. See [post-commit domain-event dispatch](#post-commit-domain-event-dispatch---app-dispatch-events). |
 | `--app-handler-result <mode>` | `void` | Application layer: what a command handler returns — `void` (nothing), `aggregate` (the loaded, mutated aggregate root), or `readModel` (a read-model projection of it, via the emitted `To<RM>()` mapper; falls back to the aggregate when the root has no read model). Applies only to a command with no declared return type. |
 | `--app-not-found <mode>` | `throw` | Application layer: how a handler treats a missing aggregate on load — `throw` (`InvalidOperationException`), `nullable` (returns `null`, so a caller maps a miss to a 404 without catching), or `result` (returns a generated `Koine.Runtime.Result<T>`: `NotFound()` on a miss, `Ok(value)` on a hit). `result` is the only mode that emits `Result<T>`. Also applies to by-identity query handlers. |
 | `--regex-match-timeout-ms <ms>` | *(config / `1000`)* | Override the C# `matches`-invariant ReDoS-guard timeout for this invocation (ms). Wins over `targets.csharp.regexMatchTimeoutMs` in `koine.config`. Must be a positive integer. |
+| `--layout <value>` | `filePerType` | C# output layout: `filePerType` (context-first, the historical tree) or `layerFirst` (`Domain/`, `Application/`, `Infrastructure/` and `Api/` folders, each outer layer in its own `<Context>.<Layer>` namespace). Wins over `targets.csharp.layout`. See [C# output layout](#c-output-layout---layout). |
+| `--emit-arch-test` | *(off)* | With `--layout layerFirst`: also emit `Tests/LayerBoundaryTests.cs`, a reflection-based xUnit test that fails if a Domain type references the Application, Infrastructure or Api layer. See [C# output layout](#c-output-layout---layout). |
 | `--glossary <file.md>` | *(none)* | Also write a Markdown ubiquitous-language glossary to this file. |
 | `--config <file>` | *(discovered)* | Read build defaults from this `koine.config` instead of the discovered one. See [`koine.config`](#koineconfig). |
 
@@ -169,6 +172,67 @@ Under `--app-mediatr` the commit lives in the emitted `TransactionBehavior` rath
 so the handler instead parks its events in a scoped `IDomainEventAccumulator` (also emitted, and
 registered for you) and the behavior drains and dispatches them after committing. The observable
 semantics are identical.
+
+#### Realtime layer (`--layers realtime`)
+
+`--layers realtime` emits that SignalR broadcaster for you. Per bounded context whose aggregate roots
+record domain events it writes `<Context>/Realtime/<Context>Realtime.cs` with three types: a typed
+client contract (one method per domain event), a `Hub` with a `Join<Aggregate>`/`Leave<Aggregate>`
+pair per aggregate, and a `<Context>RealtimeBroadcaster : IDomainEventDispatcher` that pushes each
+committed event to the group of the aggregate it belongs to (`"Order:" + e.OrderId.Value`), or to every
+client when the event carries no identity of its aggregate. The layer implies `application` and turns
+on post-commit dispatch, since the handlers are what call the broadcaster. Wire it up yourself — Koine
+emits no csproj and no registration:
+
+```csharp
+// <FrameworkReference Include="Microsoft.AspNetCore.App" /> in the consuming project
+builder.Services.AddSignalR();
+builder.Services.AddScoped<IDomainEventDispatcher, SalesRealtimeBroadcaster>();
+app.MapHub<SalesHub>("/hubs/sales");
+```
+
+A browser then calls `JoinOrder(orderId)` on the hub and receives `OrderPlaced` for that order.
+See the [Application/CQRS reference](/Koine/reference/application-cqrs/#1510-realtime-layer---layers-realtime)
+for the emitted shape.
+
+### C# output layout (`--layout`)
+
+By default the C# target writes a **context-first** tree (`filePerType`): one folder per bounded context, with the opt-in layers in subfolders (`<Context>/Application/…`, `<Context>/Infrastructure/…`). Pass `--layout layerFirst` (or set `targets.csharp.layout = layerFirst`) to group by **layer first**, then by context. Each outer layer also gets its own namespace:
+
+| Layer | Folder | Namespace |
+|---|---|---|
+| Domain (model, contracts) | `Domain/<Context>/…` (the kind subfolders such as `Entities/` and `ValueObjects/` are kept) | `<Context>` (unchanged) |
+| Application (`--layers application`) | `Application/<Context>/…` | `<Context>.Application` |
+| Infrastructure (`--layers infrastructure`) | `Infrastructure/<Context>/…` | `<Context>.Infrastructure` |
+| Api (`--layers api`) | `Api/<Context>/…` | `<Context>.Api` |
+| Realtime (`--layers realtime`) | `Realtime/<Context>/…` | `<Context>.Realtime` |
+| Runtime support | `Koine/Runtime/…` (unchanged) | `Koine.Runtime` |
+
+```bash
+koine build templates/pizzeria --target csharp --layers domain,application,infrastructure,api \
+  --layout layerFirst --out Generated
+```
+
+`filePerType` is the default. Setting it explicitly gives byte-identical output, so existing builds don't change. The namespace segment follows any `targets.csharp.namespaces.<Context>` remap (`Acme.Sales.Application` under `Application/Acme/Sales/`). An unrecognised `--layout` value is rejected at build time.
+
+**One project or several.** The `layerFirst` tree builds fine as one project. For an assembly per layer, Koine still emits no `.csproj`. Point one project glob at each folder instead:
+
+| Project | Compile glob | References |
+|---|---|---|
+| `MyApp.Domain` | `Domain/**/*.cs` + `Koine/Runtime/**/*.cs` | — |
+| `MyApp.Application` | `Application/**/*.cs` | Domain |
+| `MyApp.Infrastructure` | `Infrastructure/**/*.cs` | Domain |
+| `MyApp.Api` | `Api/**/*.cs` | Domain, Application |
+| `MyApp.Realtime` | `Realtime/**/*.cs` | Domain |
+| `MyApp.ArchitectureTests` (with `--emit-arch-test`) | `Tests/**/*.cs` | Domain, plus xUnit |
+
+The test suite compiles exactly this split, so it stays buildable. With `--app-mapping mapperly`, the generated Mapperly mapper sits next to its read model under `Domain/`, so the Domain project also needs the `Riok.Mapperly` package.
+
+**Point `--out` at a folder Koine owns.** Each run replaces every top-level folder it emits as a whole. Under `layerFirst` those folders are `Domain/`, `Application/`, `Infrastructure/`, `Api/`, `Tests/` and `Koine/`, so a hand-written folder with one of those names in the same `--out` directory would be overwritten. Use a dedicated folder such as `Generated/`.
+
+**Enforcing the boundary (`--emit-arch-test`).** A folder documents a layer but doesn't enforce it. Add `--emit-arch-test` (or `targets.csharp.archTest = true`) to also emit `Tests/LayerBoundaryTests.cs`, a self-contained xUnit test. It needs only the BCL and the xUnit your test project already references; Koine refers to xUnit by fully qualified name and adds no package. It reflects over the Domain assembly and fails if any Domain type's API surface references an `*.Application`, `*.Infrastructure` or `*.Api` type. The API surface here means base types, interfaces, fields, properties, constructor and method signatures, attributes and generic arguments. Leave `Tests/**` out of your application project and add it to a test project that references the Domain. The test reads signatures, not method bodies, so a Domain method that creates an Infrastructure object internally won't be caught. `--emit-arch-test` requires `--layout layerFirst`, because only that layout gives the layers distinct namespaces. Without it, the build stops with an error.
+
+**Known limitation.** Under `layerFirst`, a context that declares a type named `Application`, `Infrastructure` or `Api` collides with the new namespace segment. Rename the type, or keep the default layout.
 
 ### C# infrastructure layer (`--layers`)
 
@@ -283,6 +347,8 @@ The first one found wins; if none is found, no defaults are applied. A flag on t
 - `targets.<target>.namespaces.<Context> = <value>` — remaps one bounded context's emitted namespace/module/package (C# namespace, TypeScript module path, Python/Rust/Kotlin/Java package, PHP namespace) for that target. `<Context>` must name a real context in the compiled model — it follows the same grammar-legal, ASCII-only identifier shape as every other Koine name (`context Foo { … }`), so a non-ASCII or misspelled key can never match one. A key that matches no context in the model is a silent no-op (it never remaps anything) and, since it's usually a typo, produces a build-time warning naming the offending key and target rather than failing silently.
 - `targets.<target>.regexMatchTimeoutMs` (default `1000` for C#) — the per-call match-timeout budget in milliseconds for the [`matches`-invariant ReDoS guard](/Koine/reference/invariants/#bounded-evaluation-redos-hardening): set it tighter for hostile-input value objects or looser for an expensive pattern on trusted batch input. The neutral key reaches every code target, each honoring it as its runtime allows — C# and Python **honor** it as a real per-call timeout, TypeScript **plumbs** it into the advisory `regexMatch` seam, PHP **substitutes** the PCRE-limit note (see the [per-target table](/Koine/reference/invariants/#bounded-evaluation-redos-hardening)). It must be a positive integer — `0` or a negative value is rejected at build time. For a single-invocation override without editing the config, use the [`--regex-match-timeout-ms <ms>` flag](#koine-build) — the flag wins over this key.
 - `targets.csharp.regexMode` (`inline` | `sourceGenerated`, default `inline`) — selects how a `matches`-invariant regex guard is evaluated in emitted C#. The default (`inline`) emits the bounded `Regex.IsMatch(…)` call, byte-identical to the historical output. `sourceGenerated` opts in to the cached, allocation-free `[GeneratedRegex]` partial-method form (the .NET source generator), which compiles the pattern once ahead of time. Both modes carry the same pattern, `RegexOptions.None`, and match-timeout, so match behaviour is identical; only the evaluation strategy differs. Requires C# 11+/.NET 7+ (Koine targets `net10.0`, so it is always satisfied). An unrecognised value (e.g. a typo like `sourcegen`) is rejected at build time.
+- `targets.csharp.layout` (`filePerType` | `layerFirst`, default `filePerType`) — the config equivalent of [`--layout`](#c-output-layout---layout). `layerFirst` groups the emitted C# by layer (`Domain/`, `Application/`, `Infrastructure/`, `Api/`) and gives each outer layer its own namespace segment. An unrecognised value is rejected at build time.
+- `targets.csharp.archTest` (`true` | `false`, default `false`) — the config equivalent of [`--emit-arch-test`](#c-output-layout---layout): emits `Tests/LayerBoundaryTests.cs`. Requires `layout = layerFirst`.
 
 Every other key is **silently ignored**, which keeps the file forward-compatible — older tooling tolerates a newer config.
 
@@ -417,6 +483,27 @@ Starts the Koine **Language Server** over stdio. It powers in-editor diagnostics
 ```bash
 koine lsp   # blocks, reading LSP messages on stdin
 ```
+
+## `koine collab-relay`
+
+Runs the **WebSocket relay** a Koine Studio browser tab collaborates through. A browser tab cannot broker a
+live co-editing session itself, so it needs something to dial: start the relay, then set Studio's
+`collab.relayUrl` to the URL it prints, and share the session token Studio gives you
+(`<relay url>#<secret>`). The desktop app does not need it — it brokers sessions itself.
+
+```bash
+koine collab-relay                         # loopback only: prints [koine-collab-relay] ws://127.0.0.1:<port>/collab
+koine collab-relay --port 7420 --allowed-host relay.example --allowed-origin https://studio.example
+                                           # behind a TLS-terminating proxy that serves wss://relay.example
+koine collab-relay --host 0.0.0.0 --port 443 --cert relay.pfx --cert-password …   # serve wss:// directly
+```
+
+A relay reachable from the network must speak `wss://`: binding a non-loopback address without `--cert`
+is refused. A loopback relay only answers loopback hosts and pages, which keeps other websites you visit
+from opening sockets on it; behind a proxy, name the public host with `--allowed-host` and the page Studio
+is served from with `--allowed-origin`. The relay reads every session it carries in the clear (models, names, cursors), so run it
+somewhere you trust; anyone holding a session token can edit that model. The design and its threat model
+are in [ADR 0028](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0028-browser-collaboration-over-a-websocket-relay-hosted-by-the-koine-cli.md).
 
 ## `koine --version`
 

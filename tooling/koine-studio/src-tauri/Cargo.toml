@@ -4,6 +4,7 @@ version = "0.251.0" # x-release-please-version
 description = "Koine Studio — the desktop IDE for the Koine domain-specific language for Domain-Driven Design."
 authors = ["Philippe Matray <phmatray@gmail.com>"]
 edition = "2021"
+rust-version = "1.88" # slice::as_chunks (noise.rs)
 license = "Apache-2.0"
 homepage = "https://github.com/Atypical-Consulting/Koine"
 repository = "https://github.com/Atypical-Consulting/Koine"

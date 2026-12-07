@@ -17,9 +17,8 @@ import {
   type Buffer,
   type WorkspaceController,
   type WorkspaceControllerDeps,
-  rootOfTokenIn,
-  relOfTokenIn,
 } from '@/shell/workspaceController';
+import { rootOfTokenIn, relOfTokenIn } from '@/shell/tokenRoots';
 import { createAppStore } from '@/store/index';
 import { pathToFileUri } from '@/shell/ideUtils';
 import { newFileKey, newFileKeyInRoot } from '@/ai/editSession';

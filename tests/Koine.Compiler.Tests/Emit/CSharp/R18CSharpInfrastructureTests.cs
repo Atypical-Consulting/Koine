@@ -20,7 +20,7 @@ public class R18CSharpInfrastructureTests
 {
     // A representative model: two contexts, a versioned aggregate, a value object, a smart enum,
     // an integration event published across an open-host relation, and a subscriber.
-    private const string Fixture = """
+    internal const string Fixture = """
         context Sales {
           enum OrderStatus { Pending, Paid, Shipped }
           value Money { amount: Decimal  currency: String }

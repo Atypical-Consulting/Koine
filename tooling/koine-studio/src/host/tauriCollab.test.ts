@@ -30,6 +30,8 @@ vi.mock('@/settings/persistence', async (importOriginal) => {
 
 import { TauriPlatform } from '@/host/tauri';
 import { BrowserPlatform } from '@/host/browser';
+import { WebSocketCollabTransport } from '@/host/browser/webSocketCollab';
+import { loadSettings, saveSettings } from '@/settings/persistence';
 
 const ADA: CollabParticipant = { id: 'ada', displayName: 'Ada', color: '#e8637c' };
 const GRACE: CollabParticipant = { id: 'grace', displayName: 'Grace', color: '#54b8a0' };
@@ -130,15 +132,38 @@ describe('Platform.canCollaborate once the broker has shipped (#481 Task 5)', ()
     expect(new TauriPlatform().canCollaborate).toBe(true);
   });
 
-  // A browser tab can neither listen nor dial a TCP socket, so a configured relay does NOT make it
-  // broker-capable: reaching one from the browser needs a WebSocket relay client, which this task does
-  // not ship. The gate stays honest rather than offering an affordance that cannot work.
-  it('stays false in a browser tab even with a relay configured', () => {
-    settingsOverride.current = { collabRelayUrl: 'relay.example:4321/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f' };
+  // A browser tab can neither listen nor open a TCP socket, so the DESKTOP relay grammar does not make it
+  // broker-capable; only a WebSocket relay does (#1810). The gate stays honest either way.
+  it.each([
+    ['blank', ''],
+    ['the desktop relay grammar', 'relay.example:4321/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f'],
+    ['plaintext ws:// to another machine', 'ws://relay.example/collab'],
+  ])('stays false in a browser tab with %s as the relay', (_, collabRelayUrl) => {
+    settingsOverride.current = { collabRelayUrl };
     const browser: Platform = new BrowserPlatform();
     expect(browser.canCollaborate).toBe(false);
     expect(browser.createCollabTransport).toBeUndefined();
   });
+
+  it('reads the relay from persisted settings, live', () => {
+    settingsOverride.current = {};
+    const browser: Platform = new BrowserPlatform();
+    saveSettings({ ...loadSettings(), collabRelayUrl: 'wss://relay.example/collab' });
+    expect(browser.canCollaborate).toBe(true);
+    saveSettings({ ...loadSettings(), collabRelayUrl: '' });
+    expect(browser.canCollaborate).toBe(false);
+    expect(browser.createCollabTransport).toBeUndefined();
+  });
+
+  it.each([['wss://relay.example/collab'], ['ws://127.0.0.1:7420/collab']])(
+    'collaborates in a browser tab through the WebSocket relay %s',
+    (collabRelayUrl) => {
+      settingsOverride.current = { collabRelayUrl };
+      const browser: Platform = new BrowserPlatform();
+      expect(browser.canCollaborate).toBe(true);
+      expect(browser.createCollabTransport?.()).toBeInstanceOf(WebSocketCollabTransport);
+    },
+  );
 });
 
 describe('TauriCollabTransport — the wire contract with the Rust broker', () => {
