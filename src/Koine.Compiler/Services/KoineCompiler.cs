@@ -191,6 +191,16 @@ public sealed class KoineCompiler
         Compile(KoineCompilation.Create(files), emitter, filterOptions);
 
     /// <summary>
+    /// Like <see cref="Compile(IReadOnlyList{SourceFile}, IEmitter, DiagnosticFilterOptions)"/>, also
+    /// told the <paramref name="emitterOptions"/> the <paramref name="emitter"/> was built from, so a
+    /// requested option the target cannot honour (a <c>--layers</c> value, the layout, reference-only,
+    /// source maps) is reported as a <c>KOI1701</c> warning like an unsupported model construct (#2221).
+    /// </summary>
+    public CompileResult Compile(
+        IReadOnlyList<SourceFile> files, IEmitter emitter, DiagnosticFilterOptions filterOptions, EmitterOptions emitterOptions) =>
+        Compile(KoineCompilation.Create(files), emitter, filterOptions, emitterOptions);
+
+    /// <summary>
     /// Runs the full pipeline over an already-built <see cref="KoineCompilation"/> snapshot through
     /// the given emitter. This is the warm/incremental path (issue #464): the caller supplies the
     /// pre-reconciled snapshot from <c>CompilerInterop.GetWarmCompilation</c> so the parse step is
@@ -207,7 +217,17 @@ public sealed class KoineCompiler
     /// <paramref name="filterOptions"/>. The emit-cache key (#71) is derived from the snapshot's
     /// own ordered source list, so it is byte-identical to the cold path's key for the same inputs.
     /// </summary>
-    public CompileResult Compile(KoineCompilation compilation, IEmitter emitter, DiagnosticFilterOptions filterOptions)
+    public CompileResult Compile(KoineCompilation compilation, IEmitter emitter, DiagnosticFilterOptions filterOptions) =>
+        Compile(compilation, emitter, filterOptions, EmitterOptions.Empty);
+
+    /// <summary>
+    /// The full snapshot-accepting pipeline: validation, the target-capability check against the
+    /// <paramref name="emitter"/>'s own <see cref="IEmitter.UnsupportedConstructs"/> (issue #2221: one
+    /// <c>KOI1701</c> warning per construct the target would drop, plus one per requested
+    /// <paramref name="emitterOptions"/> value it cannot honour), the diagnostic filter, then emission.
+    /// </summary>
+    public CompileResult Compile(
+        KoineCompilation compilation, IEmitter emitter, DiagnosticFilterOptions filterOptions, EmitterOptions emitterOptions)
     {
         // Derive the ordered source list from the snapshot so the #71 emit-cache key is identical
         // to the key a cold Compile(files, …) would produce for the same source content.
@@ -227,7 +247,14 @@ public sealed class KoineCompiler
         // both validation and emission. Tell the validator which target this compile is for (issue
         // #495), so a target-aware check (KOI1007) can relax a collision the chosen target won't hit.
         var semantic = CreateValidator().Validate(compilation.SemanticModel, TargetsFor(emitter));
-        var diagnostics = Filter(Combine(compilation.SyntaxDiagnostics, semantic), filterOptions, files);
+        // Constructs the chosen target would silently drop are reported before the filter runs, so a
+        // diagnostics.KOI1701 override, --strict-target or --warnings-as-errors can promote them (#2221).
+        // A model that already fails validation never emits, so it gets no target notices on top.
+        var capability = semantic.Any(d => d.Severity == DiagnosticSeverity.Error)
+            ? []
+            : TargetCapabilityCheck.Check(compilation.Model, emitter, emitterOptions);
+        var diagnostics = Filter(
+            Combine(compilation.SyntaxDiagnostics, Combine(semantic, capability)), filterOptions, files);
 
         // Success is computed from the *filtered* diagnostics (a config-promoted/warnings-as-errors
         // Error now blocks emit; a suppressed/dropped warning no longer does).
@@ -259,7 +286,7 @@ public sealed class KoineCompiler
     /// legitimate output shape — because the second would silently overwrite the first on disk while
     /// both still reach an in-memory consumer (e.g. the Roslyn meta-test harness) as if distinct. Rather
     /// than let that divergence surface as a downstream compile error far from its cause, fail loudly
-    /// here, at the one seam every <see cref="Compile(KoineCompilation, IEmitter, DiagnosticFilterOptions)"/>
+    /// here, at the one seam every <see cref="Compile(KoineCompilation, IEmitter, DiagnosticFilterOptions, EmitterOptions)"/>
     /// call passes through.
     /// </summary>
     private static void AssertNoDuplicateEmittedPaths(string targetName, IReadOnlyList<EmittedFile> files)

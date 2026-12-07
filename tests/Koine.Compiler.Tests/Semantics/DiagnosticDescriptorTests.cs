@@ -35,6 +35,7 @@ public class DiagnosticDescriptorTests
         DiagnosticCodes.AggregateNameMatchesRoot,      // SemanticValidator.cs (AggregateDecl case)
         DiagnosticCodes.AmbiguousMultiOwnerReference,  // CrossContextTypeValidator.cs
         DiagnosticCodes.UnboundRouteToken,             // CqrsValidator.cs (ValidateRouteTokenBindings, #1748)
+        DiagnosticCodes.ConstructUnsupportedByTarget,  // TargetCapabilityCheck.cs (#2221)
     };
 
     [Fact]
