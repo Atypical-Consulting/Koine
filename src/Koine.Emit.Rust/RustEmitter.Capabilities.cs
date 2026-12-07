@@ -14,9 +14,6 @@ public sealed partial class RustEmitter
         EmitConstruct.InfrastructureLayer, // O01–O03 #2169 #2170 #2171
         EmitConstruct.ApiLayer,            // O04 #2172
         EmitConstruct.RealtimeLayer,       // O05 #2173
-        EmitConstruct.LayerFirstLayout,    // O06 #2174
-        EmitConstruct.ReferenceOnly,       // O07 #2175
-        EmitConstruct.SourceMaps,          // O07 #2175
     }.ToFrozenSet();
 
     /// <inheritdoc />
