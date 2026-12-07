@@ -27,9 +27,15 @@ vi.mock('@/scenarios/scenarioPanel', () => ({ createScenarioPanel: ctors.createS
 vi.mock('@/shell/terminal/terminalPanel', () => ({ createTerminalPanel: ctors.createTerminalPanel }));
 vi.mock('@/review/ReviewPanel', () => ({ createReviewPanel: ctors.createReviewPanel }));
 
+const sessionLeave = vi.hoisted(() => vi.fn(async () => {}));
+const createCollabSession = vi.hoisted(() =>
+  vi.fn(() => ({ getState: () => ({ status: 'idle', participants: [] }), subscribe: () => () => {}, leave: sessionLeave })),
+);
+vi.mock('@/editor/collab/session', () => ({ createCollabSession }));
+
 import { createPanelHost } from '@/shell/panelHost';
 
-const PANEL_IDS = ['view-assistant', 'view-scenarios', 'panel-terminal', 'panel-review', 'settings-page-header', 'settings-page-body'];
+const PANEL_IDS = ['view-assistant', 'view-scenarios', 'panel-terminal', 'panel-review', 'panel-collab', 'settings-page-header', 'settings-page-body'];
 
 const showSettings = vi.fn();
 const closeSettings = vi.fn();
@@ -56,6 +62,7 @@ function makeDeps(): PanelHostDeps {
     reviewStore: {} as PanelHostDeps['reviewStore'],
     gotoSourceSpan: vi.fn(),
     reviewAuthorName: () => 'You',
+    collabEditor: {} as PanelHostDeps['collabEditor'],
   };
 }
 
@@ -178,5 +185,27 @@ describe('panelHost', () => {
     expect(handles.terminal.dispose).toHaveBeenCalled();
     expect(handles.review.dispose).toHaveBeenCalled();
     expect(handles.settings.destroy).toHaveBeenCalled();
+  });
+
+  it('ensureCollab renders the desktop-only placeholder on a host that cannot collaborate (#1809)', () => {
+    const deps = makeDeps();
+    deps.platform = { canCollaborate: false } as PanelHostDeps['platform'];
+    const host = createPanelHost(deps);
+    host.ensureCollab();
+    host.ensureCollab(); // idempotent
+    expect(document.getElementById('panel-collab')!.querySelector('.koi-collab-placeholder')).not.toBeNull();
+    expect(createCollabSession).not.toHaveBeenCalled();
+    host.dispose();
+  });
+
+  it('ensureCollab builds a session over the platform transport on a capable host (#1809)', () => {
+    const transport = {};
+    const deps = makeDeps();
+    deps.platform = { canCollaborate: true, createCollabTransport: () => transport } as unknown as PanelHostDeps['platform'];
+    const host = createPanelHost(deps);
+    host.ensureCollab();
+    expect(createCollabSession).toHaveBeenCalledWith(expect.objectContaining({ transport, editor: deps.collabEditor }));
+    host.dispose();
+    expect(sessionLeave).toHaveBeenCalled();
   });
 });
