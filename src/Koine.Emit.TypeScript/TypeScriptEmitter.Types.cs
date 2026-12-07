@@ -623,7 +623,7 @@ public sealed partial class TypeScriptEmitter
             : null;
 
         // Members are `this.`-qualified, so only a parameter can collide with the hoisted local (#1857).
-        var hoistLocal = ResultHoist.LocalName(cmd.Parameters.Select(p => TypeScriptNaming.ToCamelCase(p.Name)));
+        var hoistLocal = ResultHoist.LocalName(cmd.Parameters.SelectMany(p => new[] { p.Name, TypeScriptNaming.ToCamelCase(p.Name) }));
 
         // Domain events are recorded while parameters are still in scope (their payloads may
         // reference parameters), but rendered AFTER the post-mutation invariant re-check so an
