@@ -64,6 +64,7 @@ public sealed partial class PhpEmitter
         public const string Policies = "Policies";
         public const string Abstractions = "Abstractions";
         public const string Infrastructure = "Infrastructure";
+        public const string Application = "Application";
     }
 
     /// <summary>
@@ -127,12 +128,12 @@ public sealed partial class PhpEmitter
             : PhpNaming.ToPascalCase(contextName)
               + string.Concat(ModuleSegments(contextName, kindFolder, cls).Select(m => "/" + m));
 
-        // Layer-first layout (#2144): the layer is the root folder. Infrastructure drops its kind folder
-        // (src/Infrastructure/<Ctx>/X.php); everything else is Domain (src/Domain/<Ctx>/<Kind>/X.php).
+        // Layer-first layout (#2144): the layer is the root folder. Application/Infrastructure drop their kind
+        // folder (src/Application/<Ctx>/X.php); everything else is Domain (src/Domain/<Ctx>/<Kind>/X.php).
         if (_options.LayerFirst)
         {
-            return kindFolder == KindFolder.Infrastructure
-                ? $"src/Infrastructure/{root}/{cls}.php"
+            return IsLayerKind(kindFolder)
+                ? $"src/{kindFolder}/{root}/{cls}.php"
                 : kindFolder.Length == 0 ? $"src/Domain/{root}/{cls}.php" : $"src/Domain/{root}/{kindFolder}/{cls}.php";
         }
 
@@ -141,15 +142,26 @@ public sealed partial class PhpEmitter
             : $"src/{root}/{kindFolder}/{cls}.php";
     }
 
-    /// <summary>The layer namespace segment (<c>Domain</c>/<c>Infrastructure</c>) under the layer-first layout, else empty.</summary>
-    private string LayerSegment(string kindFolder) =>
-        !_options.LayerFirst ? "" : (kindFolder == KindFolder.Infrastructure ? "Infrastructure\\" : "Domain\\");
+    /// <summary>A kind folder that is a layer of its own (<c>Application</c>/<c>Infrastructure</c>) rather than a Domain subfolder.</summary>
+    private static bool IsLayerKind(string kindFolder) =>
+        kindFolder is KindFolder.Application or KindFolder.Infrastructure;
 
-    /// <summary>The full namespace of a type's file: <see cref="NamespaceBase"/> plus its kind folder (none for layer-first Infrastructure).</summary>
+    /// <summary>The layer namespace segment (<c>Domain</c>/<c>Application</c>/<c>Infrastructure</c>) under the layer-first layout, else empty.</summary>
+    private string LayerSegment(string kindFolder) =>
+        !_options.LayerFirst ? "" : (IsLayerKind(kindFolder) ? kindFolder : "Domain") + "\\";
+
+    /// <summary>
+    /// True when the context's namespace is rooted by layer (<c>Koine\&lt;Layer&gt;\&lt;Ctx&gt;</c>): the layer-first layout
+    /// for a context the namespace map does not remap. A remapped context keeps its remapped namespaces (#2270).
+    /// </summary>
+    private bool IsLayerRooted(string contextName) =>
+        _options.LayerFirst && !_options.NamespaceMap.ContainsKey(PhpNaming.ToPascalCase(contextName));
+
+    /// <summary>The full namespace of a type's file: <see cref="NamespaceBase"/> plus its kind folder (none for a layer-rooted layer kind).</summary>
     private string FileNamespace(string contextName, string kindFolder, string className)
     {
         var ns = NamespaceBase(contextName, kindFolder, className);
-        if (kindFolder.Length > 0 && !(_options.LayerFirst && kindFolder == KindFolder.Infrastructure))
+        if (kindFolder.Length > 0 && !(IsLayerRooted(contextName) && IsLayerKind(kindFolder)))
         {
             ns += "\\" + kindFolder;
         }
@@ -321,13 +333,12 @@ public sealed partial class PhpEmitter
     private string NamespaceFor(string contextName, string kindFolder = "")
     {
         var ctx = PhpNaming.ToPascalCase(contextName);
-        if (_options.LayerFirst)
+        if (_options.NamespaceMap.TryGetValue(ctx, out var mapped))
         {
-            // ponytail: a namespace remap is not combined with layer-first (see PhpEmitterOptions.LayerFirst).
-            return @"Koine\" + LayerSegment(kindFolder) + ctx;
+            return mapped; // a remap wins in either layout; layer-first only moves the files (#2270)
         }
 
-        return _options.NamespaceMap.TryGetValue(ctx, out var mapped) ? mapped : $@"Koine\{ctx}";
+        return _options.LayerFirst ? @"Koine\" + LayerSegment(kindFolder) + ctx : $@"Koine\{ctx}";
     }
 
     /// <summary>
@@ -550,8 +561,8 @@ public sealed partial class PhpEmitter
                 }
             }
 
-            // The per-context unit-of-work interface (R12.1), referenced by the infrastructure behaviors.
-            if (_options.EmitsInfrastructure && ctx.Types.OfType<AggregateDecl>().Any(a => a.RootEntity() is not null))
+            // The per-context unit-of-work interface (R12.1), referenced by the infrastructure behaviors and application handlers.
+            if ((_options.EmitsInfrastructure || _options.EmitsApplication) && ctx.Types.OfType<AggregateDecl>().Any(a => a.RootEntity() is not null))
             {
                 Add(ctx.Name, KindFolder.Abstractions, PhpNaming.ToPascalCase(ctx.Name) + "UnitOfWork");
             }
