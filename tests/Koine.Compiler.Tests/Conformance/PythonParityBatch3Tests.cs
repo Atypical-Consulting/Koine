@@ -96,6 +96,40 @@ public class PythonParityBatch3Tests
     private static string Render(IReadOnlyList<EmittedFile> files, params string[] paths) =>
         TestSupport.Render(files.Where(f => paths.Contains(f.RelativePath)));
 
+    // ---- #2256 empty command body --------------------------------------------------------------
+
+    private const string EmptyCommandFixture = """
+        context Sales {
+          aggregate Order root Order {
+            entity Order identified by OrderId {
+              total: Int
+              command submit {}
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public Task An_empty_command_body_emits_pass()
+    {
+        var files = Emit(EmptyCommandFixture, "domain");
+        return Snapshot.Match(Render(files, "sales/order.py"), "Snapshots");
+    }
+
+    [Fact]
+    public void An_empty_command_compiles_typechecks_and_runs()
+    {
+        var files = Emit(EmptyCommandFixture, "domain");
+        TypeChecks(files);
+        Runs(files, """
+            from sales.order import Order
+            from sales.value_objects.order_id import OrderId
+
+            order = Order(OrderId.new(), 1)
+            assert order.submit() is None
+            """);
+    }
+
     // ---- #2119 application layer --------------------------------------------------------------
 
     [Fact]
