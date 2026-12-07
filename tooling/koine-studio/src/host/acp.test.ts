@@ -62,6 +62,19 @@ describe('host capability — hosting an ACP agent', () => {
     const p: Platform = new BrowserPlatform();
     expect(p.canHostAgents).toBe(false);
     expect(p.createAcpTransport).toBeUndefined();
+    expect(p.listApprovedAgents).toBeUndefined();
+    expect(p.revokeApprovedAgent).toBeUndefined();
+  });
+
+  // ADR 0027 rule 2: a read-only listing and a delete-only revoke — the only two approval commands.
+  it('the desktop host lists approvals with acp_approved_list and revokes with acp_revoke', async () => {
+    const p = new TauriPlatform();
+    const listed = [{ fingerprint: 'fp', label: 'Claude Code', program: '/usr/bin/npx', root: '/work' }];
+    invokeMock.mockResolvedValueOnce(listed);
+    await expect(p.listApprovedAgents()).resolves.toEqual(listed);
+    expect(invokeMock).toHaveBeenLastCalledWith('acp_approved_list');
+    await p.revokeApprovedAgent('fp');
+    expect(invokeMock).toHaveBeenLastCalledWith('acp_revoke', { fingerprint: 'fp' });
   });
 });
 

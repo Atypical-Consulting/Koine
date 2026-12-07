@@ -114,7 +114,7 @@ public class PhpCrossContextTests
     {
         var files = Emit(AclSameNameFixture);
         var content = FileContent(files, "src/Downstream/Abstractions/UpstreamToDownstreamTranslator.php");
-        return Verify(content);
+        return Snapshot.Match(content);
     }
 
     // -----------------------------------------------------------------------

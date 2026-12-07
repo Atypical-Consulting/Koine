@@ -56,7 +56,7 @@ public class JavaSnapshotTests
         money.ShouldContain("if (!(amount.compareTo(java.math.BigDecimal.ZERO) >= 0)) {");
         money.ShouldContain("throw new koine.runtime.DomainException(\"a monetary amount cannot be negative\");");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class JavaSnapshotTests
         var domainEvent = result.Files.Single(f => f.RelativePath.EndsWith("DomainEvent.java", StringComparison.Ordinal)).Contents;
         domainEvent.ShouldContain("public sealed interface DomainEvent permits InvoiceIssued {}");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public class JavaSnapshotTests
         var result = new KoineCompiler().Compile(JavaCqrsTests.Fixture, new JavaEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -183,7 +183,7 @@ public class JavaSnapshotTests
         var result = new KoineCompiler().Compile(JavaPoliciesTests.Fixture, new JavaEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -214,7 +214,7 @@ public class JavaSnapshotTests
         var result = new KoineCompiler().Compile(JavaBehaviorsTests.Fixture, new JavaEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -245,7 +245,7 @@ public class JavaSnapshotTests
         var result = new KoineCompiler().Compile(JavaAclTests.Fixture, new JavaEmitter());
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>
@@ -278,7 +278,7 @@ public class JavaSnapshotTests
             new JavaEmitterProvider().Create(EmitterOptions.Empty with { Layers = "domain,infrastructure" }));
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createAcpClient } from '@/acp/client';
+import { createAcpClient, type PermissionRequest } from '@/acp/client';
 import type { AcpTransport, AgentSpec } from '@/host/types';
 
 // A fake transport standing in for the Tauri broker, plus a scripted agent on the other end of it.
@@ -365,5 +365,163 @@ describe('createAcpClient — hostile-agent and lifecycle guards', () => {
     const deltas: string[] = [];
     await client.prompt('hi', { onText: (d) => deltas.push(d) });
     expect(deltas).toEqual(['fresh']);
+  });
+});
+
+describe('createAcpClient — session/request_permission (ADR 0027 rule 4)', () => {
+  const OPTIONS = [
+    { optionId: 'once', name: 'Allow', kind: 'allow_once' },
+    { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
+    { optionId: 'no', name: 'Reject', kind: 'reject_once' },
+  ];
+
+  type Ask = (req: PermissionRequest, signal: AbortSignal) => Promise<string | null>;
+
+  /** A client with an open session `sess-1` whose permission handler is `ask`. */
+  async function sessionWith(handler: Ask) {
+    const t = new FakeTransport();
+    replyTo(t, 'initialize', initResult());
+    replyTo(t, 'session/new', { sessionId: 'sess-1' });
+    const client = createAcpClient(t, { requestPermission: handler });
+    await client.initialize(SPEC);
+    await client.newSession({ cwd: '/w', mcpServers: [] });
+    return { t, client };
+  }
+
+  let nextId = 100;
+  /** The agent asks (without awaiting the answer); returns the request id. */
+  function request(t: FakeTransport, kind?: string): number {
+    const id = nextId++;
+    t.deliver({
+      id,
+      method: 'session/request_permission',
+      params: { sessionId: 'sess-1', toolCall: { toolCallId: `tc-${id}`, title: 'Edit', kind }, options: OPTIONS },
+    });
+    return id;
+  }
+  async function replyFor(t: FakeTransport, id: number) {
+    await vi.waitFor(() => expect(t.sent.some((m) => m.id === id)).toBe(true));
+    return t.sent.find((m) => m.id === id)?.result;
+  }
+  const ask = (t: FakeTransport, kind = 'edit') => replyFor(t, request(t, kind));
+  const CANCELLED = { outcome: { outcome: 'cancelled' } };
+
+  it('answers with the option the user chose, shown verbatim', async () => {
+    let seen: unknown;
+    const { t } = await sessionWith(async (req) => {
+      seen = req.options;
+      return 'once';
+    });
+    expect(await ask(t)).toEqual({ outcome: { outcome: 'selected', optionId: 'once' } });
+    expect(seen).toEqual(OPTIONS);
+  });
+
+  it('declines when the user declines or names an option the agent did not offer', async () => {
+    const answers: Array<string | null> = [null, 'made-up'];
+    const { t } = await sessionWith(async () => answers.shift() ?? null);
+    expect(await ask(t)).toEqual(CANCELLED);
+    expect(await ask(t)).toEqual(CANCELLED);
+  });
+
+  it('cancelling the turn resolves an open prompt cancelled, never leaving it pending', async () => {
+    let signal: AbortSignal | undefined;
+    // A handler that never settles on its own — the client must still answer.
+    const { t, client } = await sessionWith((_req, s) => {
+      signal = s;
+      return new Promise<string | null>(() => {});
+    });
+    const id = request(t, 'edit');
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    await client.cancel();
+    expect(await replyFor(t, id)).toEqual(CANCELLED);
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('aborting a prompt turn resolves an open prompt cancelled', async () => {
+    let signal: AbortSignal | undefined;
+    const { t, client } = await sessionWith((_req, s) => {
+      signal = s;
+      return new Promise<string | null>(() => {});
+    });
+    const controller = new AbortController();
+    const turn = client.prompt('go', { signal: controller.signal }).catch(() => 'rejected');
+    const id = request(t, 'edit');
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    controller.abort();
+    expect(await replyFor(t, id)).toEqual(CANCELLED);
+    expect(t.sent.some((m) => m.method === 'session/cancel')).toBe(true);
+    void turn;
+  });
+
+  it('allow_always holds for that tool kind for this session only', async () => {
+    const asked: Array<string | null | undefined> = [];
+    const { t, client } = await sessionWith(async (req) => {
+      asked.push(req.toolCall.kind);
+      return 'always';
+    });
+    await ask(t, 'edit');
+    // Same kind: answered from the session's allow-always, without asking again.
+    expect(await ask(t, 'edit')).toEqual({ outcome: { outcome: 'selected', optionId: 'always' } });
+    // Another kind still asks.
+    await ask(t, 'execute');
+    expect(asked).toEqual(['edit', 'execute']);
+    // A new session forgets it.
+    await client.newSession({ cwd: '/w', mcpServers: [] });
+    await ask(t, 'edit');
+    expect(asked).toEqual(['edit', 'execute', 'edit']);
+  });
+
+  it('a request offering only per-call options is asked even after allow_always', async () => {
+    const asked: string[] = [];
+    const { t } = await sessionWith(async (req) => {
+      asked.push(req.toolCall.toolCallId);
+      return req.options.some((o) => o.optionId === 'always') ? 'always' : 'no';
+    });
+    await ask(t, 'execute');
+    const id = nextId++;
+    t.deliver({
+      id,
+      method: 'session/request_permission',
+      params: {
+        sessionId: 'sess-1',
+        toolCall: { toolCallId: 'rm', title: 'rm -rf build', kind: 'execute' },
+        options: OPTIONS.filter((o) => o.kind !== 'allow_always'),
+      },
+    });
+    expect(await replyFor(t, id)).toEqual({ outcome: { outcome: 'selected', optionId: 'no' } });
+    expect(asked).toHaveLength(2);
+  });
+
+  it('closing the client or the agent dying resolves an open prompt cancelled', async () => {
+    for (const end of ['close', 'exit'] as const) {
+      let signal: AbortSignal | undefined;
+      const { t, client } = await sessionWith((_req, s) => {
+        signal = s;
+        return new Promise<string | null>(() => {});
+      });
+      const id = request(t, 'edit');
+      await vi.waitFor(() => expect(signal).toBeDefined());
+      if (end === 'close') await client.close();
+      else t.die(1);
+      expect(signal?.aborted).toBe(true);
+      // After an exit the connection is gone, so the reply cannot be sent — but nothing is left pending.
+      if (end === 'close') expect(t.sent.find((m) => m.id === id)?.result ?? CANCELLED).toEqual(CANCELLED);
+    }
+  });
+
+  it('a request for a session the client does not hold is cancelled without asking', async () => {
+    let asked = false;
+    const { t } = await sessionWith(async () => {
+      asked = true;
+      return 'once';
+    });
+    const id = nextId++;
+    t.deliver({
+      id,
+      method: 'session/request_permission',
+      params: { sessionId: 'other', toolCall: { toolCallId: 'tc', title: 'Edit' }, options: OPTIONS },
+    });
+    expect(await replyFor(t, id)).toEqual(CANCELLED);
+    expect(asked).toBe(false);
   });
 });

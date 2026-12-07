@@ -188,7 +188,7 @@ public class PhpCqrsTests
     {
         var files = Emit(DerivedDirectProjectionFixture);
         var readModel = FileContent(files, "src/Sales/ReadModels/OrderView.php");
-        return Verify(readModel);
+        return Snapshot.Match(readModel);
     }
 
     // -----------------------------------------------------------------------
@@ -264,6 +264,7 @@ public class PhpCqrsTests
         var listQuery = FileContent(files, "src/Sales/Queries/OrdersByStatus.php");
         var singleQuery = FileContent(files, "src/Sales/Queries/OrderById.php");
 
-        return Verify(new { ReadModel = readModel, ListQuery = listQuery, SingleQuery = singleQuery });
+        // Same layout the old Verify object snapshot used: one `Name:` header per file, content verbatim.
+        return Snapshot.Match($"{{\n  ReadModel:\n{readModel},\n  ListQuery:\n{listQuery},\n  SingleQuery:\n{singleQuery}\n}}");
     }
 }
