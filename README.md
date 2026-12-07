@@ -763,7 +763,9 @@ emitters = ./build/Acme.GoEmitter.dll
   starter templates, palette commands, settings, MCP servers, export presets and severity profiles as
   pure data, with no code. `koine ext validate <folder>` checks it (id equals folder, semver, path
   containment, namespaced settings, `KOI5001`–`KOI5013`), and Studio's registries merge the
-  contributions after their built-ins. Executable kinds are reserved and rejected for now. See
+  contributions after their built-ins. The one executable kind, `analyzers`, ships core wasm modules
+  that Studio runs in a deadline-bounded Worker behind the default-deny `koine:host` ABI (ADR 0025);
+  the other executable kinds are reserved and rejected for now. See
   [Authoring an extension](https://atypical-consulting.github.io/Koine/extensions/authoring/) and the
   worked example in [`extensions/examples/acme-dark`](extensions/examples/acme-dark).
 

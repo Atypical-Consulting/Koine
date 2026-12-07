@@ -1,0 +1,430 @@
+{
+ "kind": "KoineModel",
+ "name": null,
+ "span": {
+  "line": 0,
+  "column": 0,
+  "endLine": 0,
+  "endColumn": 0,
+  "offset": 0,
+  "length": 0,
+  "file": null,
+  "isNone": true
+ },
+ "isMissing": false,
+ "isError": false,
+ "leaf": null,
+ "children": [
+  {
+   "kind": "ContextNode",
+   "name": "A",
+   "span": {
+    "line": 1,
+    "column": 1,
+    "endLine": 9,
+    "endColumn": 2,
+    "offset": 0,
+    "length": 238,
+    "file": null,
+    "isNone": false
+   },
+   "isMissing": false,
+   "isError": false,
+   "leaf": null,
+   "children": [
+    {
+     "kind": "ValueObjectDecl",
+     "name": "Money",
+     "span": {
+      "line": 2,
+      "column": 3,
+      "endLine": 2,
+      "endColumn": 34,
+      "offset": 14,
+      "length": 31,
+      "file": null,
+      "isNone": false
+     },
+     "isMissing": false,
+     "isError": false,
+     "leaf": null,
+     "children": [
+      {
+       "kind": "Member",
+       "name": "amount",
+       "span": {
+        "line": 2,
+        "column": 17,
+        "endLine": 2,
+        "endColumn": 32,
+        "offset": 28,
+        "length": 15,
+        "file": null,
+        "isNone": false
+       },
+       "isMissing": false,
+       "isError": false,
+       "leaf": null,
+       "children": [
+        {
+         "kind": "TypeRef",
+         "name": null,
+         "span": {
+          "line": 2,
+          "column": 25,
+          "endLine": 2,
+          "endColumn": 32,
+          "offset": 36,
+          "length": 7,
+          "file": null,
+          "isNone": false
+         },
+         "isMissing": false,
+         "isError": false,
+         "leaf": "",
+         "children": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "ValueObjectDecl",
+     "name": "Money",
+     "span": {
+      "line": 3,
+      "column": 3,
+      "endLine": 3,
+      "endColumn": 34,
+      "offset": 48,
+      "length": 31,
+      "file": null,
+      "isNone": false
+     },
+     "isMissing": false,
+     "isError": false,
+     "leaf": null,
+     "children": [
+      {
+       "kind": "Member",
+       "name": "amount",
+       "span": {
+        "line": 3,
+        "column": 17,
+        "endLine": 3,
+        "endColumn": 32,
+        "offset": 62,
+        "length": 15,
+        "file": null,
+        "isNone": false
+       },
+       "isMissing": false,
+       "isError": false,
+       "leaf": null,
+       "children": [
+        {
+         "kind": "TypeRef",
+         "name": null,
+         "span": {
+          "line": 3,
+          "column": 25,
+          "endLine": 3,
+          "endColumn": 32,
+          "offset": 70,
+          "length": 7,
+          "file": null,
+          "isNone": false
+         },
+         "isMissing": false,
+         "isError": false,
+         "leaf": "",
+         "children": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "ValueObjectDecl",
+     "name": "String",
+     "span": {
+      "line": 4,
+      "column": 3,
+      "endLine": 4,
+      "endColumn": 26,
+      "offset": 82,
+      "length": 23,
+      "file": null,
+      "isNone": false
+     },
+     "isMissing": false,
+     "isError": false,
+     "leaf": null,
+     "children": [
+      {
+       "kind": "Member",
+       "name": "v",
+       "span": {
+        "line": 4,
+        "column": 18,
+        "endLine": 4,
+        "endColumn": 24,
+        "offset": 97,
+        "length": 6,
+        "file": null,
+        "isNone": false
+       },
+       "isMissing": false,
+       "isError": false,
+       "leaf": null,
+       "children": [
+        {
+         "kind": "TypeRef",
+         "name": null,
+         "span": {
+          "line": 4,
+          "column": 21,
+          "endLine": 4,
+          "endColumn": 24,
+          "offset": 100,
+          "length": 3,
+          "file": null,
+          "isNone": false
+         },
+         "isMissing": false,
+         "isError": false,
+         "leaf": "",
+         "children": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "AggregateDecl",
+     "name": "Money",
+     "span": {
+      "line": 5,
+      "column": 3,
+      "endLine": 7,
+      "endColumn": 4,
+      "offset": 108,
+      "length": 82,
+      "file": null,
+      "isNone": false
+     },
+     "isMissing": false,
+     "isError": false,
+     "leaf": null,
+     "children": [
+      {
+       "kind": "EntityDecl",
+       "name": "Order",
+       "span": {
+        "line": 6,
+        "column": 5,
+        "endLine": 6,
+        "endColumn": 50,
+        "offset": 141,
+        "length": 45,
+        "file": null,
+        "isNone": false
+       },
+       "isMissing": false,
+       "isError": false,
+       "leaf": null,
+       "children": [
+        {
+         "kind": "Member",
+         "name": "n",
+         "span": {
+          "line": 6,
+          "column": 42,
+          "endLine": 6,
+          "endColumn": 48,
+          "offset": 178,
+          "length": 6,
+          "file": null,
+          "isNone": false
+         },
+         "isMissing": false,
+         "isError": false,
+         "leaf": null,
+         "children": [
+          {
+           "kind": "TypeRef",
+           "name": null,
+           "span": {
+            "line": 6,
+            "column": 45,
+            "endLine": 6,
+            "endColumn": 48,
+            "offset": 181,
+            "length": 3,
+            "file": null,
+            "isNone": false
+           },
+           "isMissing": false,
+           "isError": false,
+           "leaf": "",
+           "children": []
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "ServiceDecl",
+     "name": "Money",
+     "span": {
+      "line": 8,
+      "column": 3,
+      "endLine": 8,
+      "endColumn": 46,
+      "offset": 193,
+      "length": 43,
+      "file": null,
+      "isNone": false
+     },
+     "isMissing": false,
+     "isError": false,
+     "leaf": null,
+     "children": [
+      {
+       "kind": "OperationDecl",
+       "name": "zero",
+       "span": {
+        "line": 8,
+        "column": 19,
+        "endLine": 8,
+        "endColumn": 44,
+        "offset": 209,
+        "length": 25,
+        "file": null,
+        "isNone": false
+       },
+       "isMissing": false,
+       "isError": false,
+       "leaf": null,
+       "children": [
+        {
+         "kind": "TypeRef",
+         "name": null,
+         "span": {
+          "line": 8,
+          "column": 37,
+          "endLine": 8,
+          "endColumn": 40,
+          "offset": 227,
+          "length": 3,
+          "file": null,
+          "isNone": false
+         },
+         "isMissing": false,
+         "isError": false,
+         "leaf": "",
+         "children": []
+        },
+        {
+         "kind": "LiteralExpr",
+         "name": null,
+         "span": {
+          "line": 8,
+          "column": 43,
+          "endLine": 8,
+          "endColumn": 44,
+          "offset": 233,
+          "length": 1,
+          "file": null,
+          "isNone": false
+         },
+         "isMissing": false,
+         "isError": false,
+         "leaf": " 0",
+         "children": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "kind": "ContextNode",
+   "name": "B",
+   "span": {
+    "line": 10,
+    "column": 1,
+    "endLine": 10,
+    "endColumn": 46,
+    "offset": 239,
+    "length": 45,
+    "file": null,
+    "isNone": false
+   },
+   "isMissing": false,
+   "isError": false,
+   "leaf": null,
+   "children": [
+    {
+     "kind": "ValueObjectDecl",
+     "name": "Money",
+     "span": {
+      "line": 10,
+      "column": 13,
+      "endLine": 10,
+      "endColumn": 44,
+      "offset": 251,
+      "length": 31,
+      "file": null,
+      "isNone": false
+     },
+     "isMissing": false,
+     "isError": false,
+     "leaf": null,
+     "children": [
+      {
+       "kind": "Member",
+       "name": "amount",
+       "span": {
+        "line": 10,
+        "column": 27,
+        "endLine": 10,
+        "endColumn": 42,
+        "offset": 265,
+        "length": 15,
+        "file": null,
+        "isNone": false
+       },
+       "isMissing": false,
+       "isError": false,
+       "leaf": null,
+       "children": [
+        {
+         "kind": "TypeRef",
+         "name": null,
+         "span": {
+          "line": 10,
+          "column": 35,
+          "endLine": 10,
+          "endColumn": 42,
+          "offset": 273,
+          "length": 7,
+          "file": null,
+          "isNone": false
+         },
+         "isMissing": false,
+         "isError": false,
+         "leaf": "",
+         "children": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

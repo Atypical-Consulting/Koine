@@ -2063,3 +2063,21 @@ static readonly Koine.Compiler.Extensions.KoineExtensionApi.MinVersion -> System
 Koine.Compiler.Extensions.KoineExtensionLoadContext
 Koine.Compiler.Extensions.KoineExtensionLoadContext.Dispose() -> void
 Koine.Compiler.Extensions.KoineExtensionLoadContext.KoineExtensionLoadContext(string! extensionFolder, string? mainAssemblyPath = null) -> void
+const Koine.Compiler.Extensions.AnalyzerContribution.SupportedAbi = 1 -> int
+Koine.Compiler.Extensions.AnalyzerContribution
+Koine.Compiler.Extensions.AnalyzerContribution.<Clone>$() -> Koine.Compiler.Extensions.AnalyzerContribution!
+Koine.Compiler.Extensions.AnalyzerContribution.Abi.get -> int
+Koine.Compiler.Extensions.AnalyzerContribution.Abi.init -> void
+Koine.Compiler.Extensions.AnalyzerContribution.AnalyzerContribution() -> void
+Koine.Compiler.Extensions.AnalyzerContribution.Equals(Koine.Compiler.Extensions.AnalyzerContribution? other) -> bool
+Koine.Compiler.Extensions.AnalyzerContribution.Id.get -> string!
+Koine.Compiler.Extensions.AnalyzerContribution.Id.init -> void
+Koine.Compiler.Extensions.AnalyzerContribution.Path.get -> string!
+Koine.Compiler.Extensions.AnalyzerContribution.Path.init -> void
+Koine.Compiler.Extensions.ExtensionContributions.Analyzers.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.AnalyzerContribution!>!
+Koine.Compiler.Extensions.ExtensionContributions.Analyzers.init -> void
+override Koine.Compiler.Extensions.AnalyzerContribution.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.AnalyzerContribution.GetHashCode() -> int
+override Koine.Compiler.Extensions.AnalyzerContribution.ToString() -> string!
+static Koine.Compiler.Extensions.AnalyzerContribution.operator !=(Koine.Compiler.Extensions.AnalyzerContribution? left, Koine.Compiler.Extensions.AnalyzerContribution? right) -> bool
+static Koine.Compiler.Extensions.AnalyzerContribution.operator ==(Koine.Compiler.Extensions.AnalyzerContribution? left, Koine.Compiler.Extensions.AnalyzerContribution? right) -> bool

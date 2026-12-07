@@ -135,11 +135,35 @@ A named option bundle over one of the existing diagram export formats: `svg`, `p
 Maps diagnostic codes to `none`, `hidden`, `info`, `warning` or `error`, the same values as the
 `[diagnostics]` section of `koine.config`.
 
+### `analyzers` (executable)
+
+```json
+"analyzers": [{ "id": "unique-names", "path": "analyzers/unique-names.wasm", "abi": 1 }]
+```
+
+An analyzer is a **core WebAssembly module** that Koine Studio runs over the open model
+([ADR 0025](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0025-executable-extensions-run-as-core-wasm-behind-a-default-deny-abi.md)).
+It is the only executable kind, and it is sandboxed by construction:
+
+- **Default-deny imports.** The module may import only what the `koine:host` ABI grants. ABI v1
+  grants exactly one function, `koine:host/log(ptr, len)`. A module that imports anything else
+  (a WASI function, `env/fetch`, an imported memory) is refused **before it is instantiated**, and
+  the error names the import. No declared or granted capability unlocks a host function in v1.
+- **A deadline.** Each guest runs in its own Worker. A call that does not return within the deadline
+  terminates the Worker, so a runaway analyzer cannot freeze Studio.
+- **`abi` must be `1`.** A module built for another ABI version is rejected (`KOI5010`) and skipped
+  by Studio with the reason shown.
+
+The guest exports `memory`, `input(len) -> ptr`, `analyze(len) -> outLen` and `output() -> ptr`.
+Studio writes a UTF-8 model view into `input`'s buffer, one tab-separated record per line
+(`C <context>`, `T <type> <Kind> <line> <col>`, `S <service> <line> <col>`), calls `analyze`, and
+reads back `outLen` bytes of `code<TAB>line<TAB>col<TAB>message` lines. Those become warnings whose
+source is your extension id. Analyzers run in Studio only; `koine build` does not run them yet.
+
 ### Reserved: executable kinds
 
-`analyzers`, `emitters`, `panels`, `diagramRenderers` and `languageServers` are **reserved** for the
-executable tier ([ADR 0025](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0025-executable-extensions-run-as-core-wasm-behind-a-default-deny-abi.md)).
-That tier is **not supported yet**. A manifest that uses one of these keys fails validation with
+`emitters`, `panels`, `diagramRenderers` and `languageServers` are **reserved** for the executable
+tier. They are **not supported yet**. A manifest that uses one of these keys fails validation with
 `KOI5006` and a message that says the kind is reserved. You get a clear error instead of an extension
 that silently does nothing.
 
@@ -184,7 +208,7 @@ error, or if it finds no extension at all. These are the rules:
 | `KOI5003` | Every `path` (and a path-shaped `icon`) must resolve **inside** the extension folder. `..` traversal, absolute paths and symlinks that lead out are rejected, through the same [containment primitive](/Koine/extensions/path-containment/) the rest of Koine uses. |
 | `KOI5004` | A command's `runs` must name an existing command. |
 | `KOI5005` | A setting's `key` must be prefixed with `<id>.`. |
-| `KOI5006` | A `contributes` key must be one of the eight kinds above. A reserved executable kind is reported as reserved; any other key is reported by name as not a contribution kind. |
+| `KOI5006` | A `contributes` key must be one of the nine kinds above. A reserved executable kind is reported as reserved; any other key is reported by name as not a contribution kind. |
 | `KOI5007` | Two contributions of the same kind cannot share an `id` (or a setting `key`). |
 | `KOI5008` | A capability's `kind` must be one of the five kinds above. |
 | `KOI5009` | The folder must hold a readable `koine-extension.json` that parses, has every required field, has no property the schema does not list, and has no `null` array element. |
