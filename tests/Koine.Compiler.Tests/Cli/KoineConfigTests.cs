@@ -113,7 +113,7 @@ public class KoineConfigTests
     {
         // Valid values (case-insensitive) must pass validation.
         var cfg = KoineConfig.Parse($"targets.csharp.regexMode = {value}\n");
-        cfg.OptionsFor("csharp").TryValidate(out var error).ShouldBeTrue(error);
+        cfg.OptionsFor("csharp").TryValidate("csharp", out var error).ShouldBeTrue(error);
         error.ShouldBeNull();
     }
 
@@ -127,7 +127,7 @@ public class KoineConfigTests
         // A present but unrecognized value is a hard error — a typo must not silently
         // fall back to the Inline default and disarm the user's explicit opt-in.
         var cfg = KoineConfig.Parse($"targets.csharp.regexMode = {value}\n");
-        cfg.OptionsFor("csharp").TryValidate(out var error).ShouldBeFalse();
+        cfg.OptionsFor("csharp").TryValidate("csharp", out var error).ShouldBeFalse();
         error.ShouldNotBeNull();
         error.ShouldContain("regexMode");
         error.ShouldContain("inline");

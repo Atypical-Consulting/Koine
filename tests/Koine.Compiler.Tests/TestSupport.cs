@@ -1382,7 +1382,7 @@ public static class TestSupport
     /// because the toolchain is missing/old. CI is expected to install a JDK 17+ and run this for real.
     /// </para>
     /// </summary>
-    public static JavaCheck CompileJava(IReadOnlyList<EmittedFile> files)
+    public static JavaCheck CompileJava(IReadOnlyList<EmittedFile> files, string? mainClass = null)
     {
         if (ResolveJavac() is not { } javac || JavacMajorVersion(javac) is not { } major || major < 17)
         {
@@ -1424,6 +1424,18 @@ public static class TestSupport
             {
                 // javac refused to launch (e.g. a broken JAVA_HOME); treat as no toolchain.
                 return JavaCheck.Skipped;
+            }
+
+            if (run.ExitCode == 0 && mainClass is not null)
+            {
+                // Behavioural check: RUN the compiled `mainClass` (a default-package driver passed in
+                // `files`). A non-zero exit (an uncaught exception / failed check) fails the result.
+                if (OnPath("java") is not { } java || RunProcess(java, ["-cp", classesDir, mainClass], root) is not { } exec)
+                {
+                    return JavaCheck.Skipped;
+                }
+
+                run = exec;
             }
 
             if (run.ExitCode == 0)

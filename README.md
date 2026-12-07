@@ -317,7 +317,7 @@ The C# target emits in composable **layers**, selected with `--layers` (or `targ
 | Layer | What it emits |
 | --- | --- |
 | `domain` *(default)* | The Domain model + the application/CQRS **contracts** — value objects, entities, aggregates, invariants, smart enums, events, the persistence-ignorant `IRepository`/`IUnitOfWork` interfaces, etc. Byte-identical to the historical output. |
-| `realtime` | A **SignalR** realtime layer per bounded context: a typed client contract (one method per domain event), a `partial` `Hub` with `Join<Aggregate>`/`Leave<Aggregate>`, and a broadcaster implementing `IDomainEventDispatcher` that pushes each committed domain event to its aggregate's group. Implies `application` and `--app-dispatch-events`; you supply `Microsoft.AspNetCore.App`, `AddSignalR()`, the dispatcher registration and `MapHub`. |
+| `realtime` | A **SignalR** realtime layer per bounded context: a typed client contract (one method per domain event), a `partial` `Hub` with `Join<Aggregate>`/`Leave<Aggregate>`, a broadcaster that pushes each committed domain event to its aggregate's group, and an `Add<Context>Realtime()` registration that composes across contexts through one fan-out dispatcher. An event with no identity of its root is skipped unless `--realtime-broadcast-all` sends it to every client. Implies `application` and `--app-dispatch-events`; you supply `Microsoft.AspNetCore.App`, `AddSignalR()` and `MapHub`. |
 | `infrastructure` | A runnable **EF Core** realization of those contracts, per bounded context: a `DbContext` with a `DbSet` per aggregate root, `IEntityTypeConfiguration` mappings (value objects → owned types, the `versioned` token → `IsRowVersion`, smart enums → `HasConversion`, strongly-typed IDs → key converters), a concrete `Repository` + `UnitOfWork`, a transactional `OutboxMessage` + `IntegrationEventDispatcher` (for a publishing context), and an `Add<Context>Infrastructure(this IServiceCollection, Action<DbContextOptionsBuilder>)` DI extension. Implies `domain`. |
 
 ```bash
@@ -765,7 +765,10 @@ emitters = ./build/Acme.GoEmitter.dll
   starter templates, palette commands, settings, MCP servers, export presets and severity profiles as
   pure data, with no code. `koine ext validate <folder>` checks it (id equals folder, semver, path
   containment, namespaced settings, `KOI5001`–`KOI5013`), and Studio's registries merge the
-  contributions after their built-ins. Executable kinds are reserved and rejected for now. See
+  contributions after their built-ins. The one executable kind, `analyzers`, declares core wasm modules
+  that Studio runs in a deadline-bounded Worker behind the default-deny `koine:host` ABI (ADR 0025;
+  active once Studio can install extensions, #1941);
+  the other executable kinds are reserved and rejected for now. See
   [Authoring an extension](https://atypical-consulting.github.io/Koine/extensions/authoring/) and the
   worked example in [`extensions/examples/acme-dark`](extensions/examples/acme-dark).
 - **Emit targets as templates.** An extension can also contribute a whole **emit target** declaratively:
@@ -809,7 +812,9 @@ exposed as the `koine_coverage` MCP tool). The
 [feature catalogue](https://atypical-consulting.github.io/Koine/guides/feature-catalogue/) maps every
 construct to the C# it emits. The current version is shown by the NuGet badge above.
 
-**Recently landed:** the **Java** emitter's strategic/CQRS layer — read models, queries, service
+**Recently landed:** the **Kotlin** emitter's strategic/CQRS layer — read models, queries, service
+boundaries, policies, state-machine transition guards, context-map/ACL translators and integration
+subscribers ([#1104](https://github.com/Atypical-Consulting/Koine/issues/1104)); the **Java** emitter's strategic/CQRS layer — read models, queries, service
 boundaries, policies, state-machine transition guards, context-map/ACL translators, integration
 subscribers, and an opt-in infrastructure layer — bringing it to parity with Python
 ([#1090](https://github.com/Atypical-Consulting/Koine/issues/1090)); **Java 17** and **Kotlin 2.x**

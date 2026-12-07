@@ -1812,7 +1812,7 @@ internal sealed class LspServer
         // Validate per-target options the same way `build` does (issue #794): surface a bad
         // regexMatchTimeoutMs as a structured preview error rather than letting the C# emitter's
         // last-resort guard throw (which the dispatch loop would swallow, leaving the pane blank).
-        if (!targetOptions.TryValidate(out var optionsError))
+        if (!targetOptions.TryValidate(target, out var optionsError))
         {
             return new Dictionary<string, object?>
             {

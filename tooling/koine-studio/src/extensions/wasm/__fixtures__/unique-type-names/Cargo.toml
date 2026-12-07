@@ -1,0 +1,19 @@
+[package]
+name = "koine-unique-type-names"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Source of ../unique-type-names.wasm, the koine:host ABI v1 test fixture (#2047; ported in the #1940
+# spike). No dependencies. Rebuild with
+#   cargo build --release --target wasm32-unknown-unknown
+# and copy target/wasm32-unknown-unknown/release/koine_unique_type_names.wasm over the fixture.
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

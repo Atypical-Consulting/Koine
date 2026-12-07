@@ -1,0 +1,9 @@
+C	A
+T	Money	ValueObject	2	3
+T	Money	ValueObject	3	3
+T	String	ValueObject	4	3
+T	Money	Aggregate	5	3
+T	Order	Entity	6	5
+S	Money	8	3
+C	B
+T	Money	ValueObject	10	13
