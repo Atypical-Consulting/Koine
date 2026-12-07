@@ -26,7 +26,8 @@ public sealed class TypeScriptEmitterProvider : IEmitterProvider
         // A timeout-only neutral bag must NOT collapse to Empty (issue #812): the configured value has to
         // reach the `regexMatch` seam, mirroring the C# provider's guard (issue #794).
         if (options.NamespaceMap.Count == 0 && !options.EmitSourceMaps && !options.ReferenceOnly
-            && options.Layers is null && options.RegexMatchTimeoutMs is null)
+            && options.Layers is null && options.RegexMatchTimeoutMs is null
+            && !IsLayerFirst(options) && !options.EmitArchTest)
         {
             return TsEmitterOptions.Empty;
         }
@@ -38,8 +39,13 @@ public sealed class TypeScriptEmitterProvider : IEmitterProvider
             ReferenceOnly = options.ReferenceOnly,
             Layers = ParseLayers(options.Layers),
             RegexMatchTimeoutMs = options.RegexMatchTimeoutMs,
+            LayerFirst = IsLayerFirst(options),
+            EmitArchTest = options.EmitArchTest,
         };
     }
+
+    private static bool IsLayerFirst(EmitterOptions options) =>
+        string.Equals(options.Layout, "layerFirst", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Parses the comma-separated <c>layers</c> selector into a <see cref="TsLayer"/> set, mirroring

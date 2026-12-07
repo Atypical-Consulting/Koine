@@ -10,13 +10,9 @@ public sealed partial class PythonEmitter
 {
     private static readonly FrozenSet<EmitConstruct> Unsupported = new[]
     {
-        EmitConstruct.Specification,    // T17 #2113
         EmitConstruct.ApplicationLayer, // A09 #2119
         EmitConstruct.ApiLayer,         // O04 #2121
         EmitConstruct.RealtimeLayer,    // O05 #2122
-        EmitConstruct.LayerFirstLayout, // O06 #2124
-        EmitConstruct.ReferenceOnly,    // O07 #2125
-        EmitConstruct.SourceMaps,       // O07 #2125
     }.ToFrozenSet();
 
     /// <inheritdoc />

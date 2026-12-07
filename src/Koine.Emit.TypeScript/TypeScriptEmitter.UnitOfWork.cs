@@ -23,7 +23,7 @@ public sealed partial class TypeScriptEmitter
     {
         const string fileName = "IUnitOfWork";
         var ns = contextName;
-        var folder = FolderFor(ns) + "/" + KindFolder.Abstractions;
+        var folder = FolderOf(ns, KindFolder.Abstractions);
 
         // Resolve each aggregate's repository interface name + the module path it is emitted at
         // (the repository lives in the aggregate's namespace, which may be a module sub-namespace),

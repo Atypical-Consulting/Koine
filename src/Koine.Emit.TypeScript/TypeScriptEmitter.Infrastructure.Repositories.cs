@@ -62,6 +62,25 @@ public sealed partial class TypeScriptEmitter
             }
 
             sb.Append('\n');
+            if (agg.IsVersioned && op != "add")
+            {
+                // Optimistic concurrency (#2102): reject a write whose expected version is not the stored one.
+                sb.Append(Indent).Append("async ").Append(op).Append("(aggregate: ").Append(rootName)
+                  .Append(", expectedVersion: number = aggregate.version): Promise<void> {\n");
+                sb.Append(Indent).Append(Indent).Append("const stored = await this.store.get(aggregate.id);\n");
+                sb.Append(Indent).Append(Indent).Append("const actual = stored === undefined ? expectedVersion : stored.version;\n");
+                sb.Append(Indent).Append(Indent).Append("if (actual !== expectedVersion) {\n");
+                sb.Append(Indent).Append(Indent).Append(Indent).Append("throw new ConcurrencyConflictError('").Append(rootName).Append("', expectedVersion, actual);\n");
+                sb.Append(Indent).Append(Indent).Append("}\n");
+                if (op == "update")
+                {
+                    sb.Append(Indent).Append(Indent).Append("aggregate.advanceVersion();\n");
+                }
+                sb.Append(Indent).Append(Indent).Append("await this.store.").Append(op).Append("(aggregate);\n");
+                sb.Append(Indent).Append("}\n");
+                continue;
+            }
+
             sb.Append(Indent).Append(op).Append("(aggregate: ").Append(rootName).Append("): Promise<void> {\n");
             sb.Append(Indent).Append(Indent).Append("return this.store.").Append(op).Append("(aggregate);\n");
             sb.Append(Indent).Append("}\n");
@@ -80,7 +99,9 @@ public sealed partial class TypeScriptEmitter
             (idType, ImportSpecifier(folder, ModulePathFor(aggNs, KindFolder.ValueObjects, idType))),
             (iface, ImportSpecifier(folder, ModulePathFor(aggNs, KindFolder.Repositories, iface))),
         };
-        imports.AddRange(InfraRuntimeImports(contextName, "AggregateStore", "InMemoryStore"));
+        imports.AddRange(agg.IsVersioned
+            ? InfraRuntimeImports(contextName, "AggregateStore", "InMemoryStore", "ConcurrencyConflictError")
+            : InfraRuntimeImports(contextName, "AggregateStore", "InMemoryStore"));
         foreach (FinderDecl finder in finders)
         {
             foreach (Param p in finder.Parameters)
