@@ -30,7 +30,7 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 |---|---:|---:|---:|---:|---:|---:|
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
 | **TypeScript** | 39 | 0 | 0 | 6 | 0 | 87% |
-| **Python** | 39 | 0 | 0 | 6 | 0 | 87% |
+| **Python** | 40 | 0 | 0 | 5 | 0 | 89% |
 | **PHP** | 25 | 11 | 0 | 9 | 0 | 56% |
 | **Rust** | 17 | 12 | 0 | 16 | 0 | 38% |
 | **Java** | 27 | 11 | 0 | 7 | 0 | 60% |
@@ -58,7 +58,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T14](#ev-t14) | Domain events + `emit` | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2181](https://github.com/Atypical-Consulting/Koine/issues/2181) | 🟡 [#2201](https://github.com/Atypical-Consulting/Koine/issues/2201) |
 | [T15](#ev-t15) | State machines (transition guards) | ✅ | ❌ [#2103](https://github.com/Atypical-Consulting/Koine/issues/2103) | ✅ | ❌ [#2130](https://github.com/Atypical-Consulting/Koine/issues/2130) | ❌ [#2152](https://github.com/Atypical-Consulting/Koine/issues/2152) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [T16](#ev-t16) | Factories (factory-only construction) | ✅ | ✅ | ✅ | 🟡 [#2131](https://github.com/Atypical-Consulting/Koine/issues/2131) | 🟡 [#2153](https://github.com/Atypical-Consulting/Koine/issues/2153) | 🟡 [#2182](https://github.com/Atypical-Consulting/Koine/issues/2182) | 🟡 [#2202](https://github.com/Atypical-Consulting/Koine/issues/2202) |
-| [T17](#ev-t17) | Specifications | ✅ | ✅ | ❌ [#2113](https://github.com/Atypical-Consulting/Koine/issues/2113) | 🟡 [#2132](https://github.com/Atypical-Consulting/Koine/issues/2132) | ❌ [#2154](https://github.com/Atypical-Consulting/Koine/issues/2154) | ❌ [#2183](https://github.com/Atypical-Consulting/Koine/issues/2183) | ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203) |
+| [T17](#ev-t17) | Specifications | ✅ | ✅ | ✅ | 🟡 [#2132](https://github.com/Atypical-Consulting/Koine/issues/2132) | ❌ [#2154](https://github.com/Atypical-Consulting/Koine/issues/2154) | ❌ [#2183](https://github.com/Atypical-Consulting/Koine/issues/2183) | ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203) |
 | [T18](#ev-t18) | Domain services (pure + seam) | ✅ | ✅ | ✅ | ✅ | ❌ [#2155](https://github.com/Atypical-Consulting/Koine/issues/2155) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [T19](#ev-t19) | Expressions core (arithmetic, strings, `if`, `now`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T20](#ev-t20) | Collection ops + lambdas | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -310,7 +310,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 
 - **C#**: `CSharpEmitter.Behaviors.cs :: EmitSpecifications (+ spec-body inlining in CSharpExpressionTranslator)`; proven by `R10ServicesTests.Spec_call_as_a_let_body_compiles_and_runs`.
 - **TypeScript** ✅: `is<Spec>` functions plus spec references inlined into invariants, commands and other specs via `specBodies` in the translator; `TypeScriptParityBatch1Tests.Spec_references_are_inlined_in_invariants_and_other_specs`.
-- **Python** ❌ [#2113](https://github.com/Atypical-Consulting/Koine/issues/2113): no spec handling; specs silently dropped.
+- **Python** ✅: `<ctx>/specifications.py` of `is_<spec>(target) -> bool` predicates (`PythonEmitter.Specifications.cs`), with spec references inlined into invariants and other specs via `specBodies`; `PythonParityBatch2Tests.Specifications_typecheck_and_accept_or_reject_at_runtime`.
 - **PHP** 🟡 [#2132](https://github.com/Atypical-Consulting/Koine/issues/2132): `<Ctx>Specifications` emitted, but a spec call inside an expression renders `null /* unsupported call */`.
 - **Rust** ❌ [#2154](https://github.com/Atypical-Consulting/Koine/issues/2154): `Specs` never read: silently dropped.
 - **Java** ❌ [#2183](https://github.com/Atypical-Consulting/Koine/issues/2183): `ctx.Specs` never iterated: silently dropped.

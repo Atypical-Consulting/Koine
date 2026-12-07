@@ -160,6 +160,16 @@ public sealed partial class PythonEmitter : IEmitter
                 files.Add(EmitPolicy(emit, policy, ctx.Name, typeMapper));
             }
 
+            // Reusable specifications (R10.1, #2113), gathered from the context and its aggregates,
+            // emit as one `<context>/specifications.py` module of boolean predicates.
+            var contextSpecs = ctx.Specs
+                .Concat(ctx.Types.OfType<AggregateDecl>().SelectMany(a => a.Specs))
+                .ToList();
+            if (contextSpecs.Count > 0)
+            {
+                files.Add(EmitSpecifications(emit, contextSpecs, ctx.Name, typeMapper));
+            }
+
             // The domain unit-of-work contract (#2116): one per context with aggregates.
             var uowAggregates = ctx.Types.OfType<AggregateDecl>().Where(a => a.RootEntity() is not null).ToList();
             if (uowAggregates.Count > 0)
