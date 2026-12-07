@@ -38,6 +38,10 @@ internal class BuildSettings : CommandSettings
     [Description("Promote every warning to an error (after any diagnostics.<CODE> config override).")]
     public bool WarningsAsErrors { get; init; }
 
+    [CommandOption("--strict-target")]
+    [Description("Fail the build when the chosen target cannot emit a construct the model uses (or an option it was given): KOI1701 becomes an error instead of a warning.")]
+    public bool StrictTarget { get; init; }
+
     [CommandOption("--source-maps")]
     [Description("Emit source-map debug info linking generated code back to the .koi source (C# #line directives; TypeScript *.ts.map sidecars).")]
     public bool SourceMaps { get; init; }
@@ -209,7 +213,8 @@ internal class BuildSettings : CommandSettings
 
         plan = new BuildPlan(
             Path, resolvedTarget, resolvedOut, Glossary, Docs, targetOptions,
-            config.DiagnosticSeverity, WarningsAsErrors, config.Analyzers, config.Emitters, SourceMaps, ReferenceOnly);
+            StrictTarget ? WithStrictTarget(config.DiagnosticSeverity) : config.DiagnosticSeverity,
+            WarningsAsErrors, config.Analyzers, config.Emitters, SourceMaps, ReferenceOnly);
         return true;
     }
 
@@ -314,6 +319,17 @@ internal class BuildSettings : CommandSettings
     }
 
     /// <summary>
+    /// <c>--strict-target</c> (issue #2221): the config's severity overrides with
+    /// <c>KOI1701</c> (a construct the target cannot emit) forced to <c>error</c>; the flag wins over a
+    /// config entry for the same code.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string> WithStrictTarget(IReadOnlyDictionary<string, string>? overrides) =>
+        new Dictionary<string, string>(overrides ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase)
+        {
+            [Compiler.Diagnostics.DiagnosticCodes.ConstructUnsupportedByTarget] = "error",
+        };
+
+    /// <summary>
     /// Returns <paramref name="resolved"/> with the <c>application</c> layer guaranteed present (issue
     /// #618: the <c>--app-mediatr</c>/<c>--app-mapping</c> sub-options imply the Application layer).
     /// <c>domain</c> stays first and a previously requested <c>infrastructure</c> layer is preserved,
@@ -386,7 +402,8 @@ internal sealed class BuildCommand : Command<BuildSettings>
         var externalAnalyzers = Compiler.Semantics.AnalyzerLoader.Load(r.Analyzers);
         var compiler = new KoineCompiler(externalAnalyzers);
         var filterOptions = new Compiler.Diagnostics.DiagnosticFilterOptions(r.DiagnosticSeverity, r.WarningsAsErrors);
-        var result = compiler.Compile(sources, emitter, filterOptions);
+        var result = compiler.Compile(
+            sources, emitter, filterOptions, EmitterRegistry.ToEmitterOptions(r.Options, r.SourceMaps, r.ReferenceOnly));
 
         // Diagnostics print plain (MSBuild/Roslyn-parseable) when redirected, pretty in a terminal.
         if (DiagnosticPrinter.Print(result.Diagnostics, sources, r.File))

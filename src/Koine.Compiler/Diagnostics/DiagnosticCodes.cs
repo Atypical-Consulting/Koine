@@ -27,6 +27,7 @@ public enum DiagnosticCategory
     Versioning,
     References,
     Extensions,
+    Targets,
 }
 
 /// <summary>
@@ -250,6 +251,11 @@ public static class DiagnosticCodes
 
     // ---- Constant-foldable default/derived expressions (KOI1606–1609) -----
     public const string DivisionByZeroInConstantDefault = "KOI1606";
+
+    // ---- Target capabilities (KOI1700–1799) --------------------------------
+    // Raised by KoineCompiler for the target being built, from the emitter's own
+    // IEmitter.UnsupportedConstructs declaration (issue #2221, ADR 0033).
+    public const string ConstructUnsupportedByTarget = "KOI1701";
 
     // ---- Extension manifests, koine-extension.json (KOI5000–5099) ---------
     // Raised by Extensions/ExtensionManifestValidator and ExtensionLoader (issue #1937), not by the
@@ -482,6 +488,9 @@ public static class DiagnosticCodes
 
             // ---- Constant-foldable default/derived expressions ---------------
             [DivisionByZeroInConstantDefault] = D(DivisionByZeroInConstantDefault, "A member's initializer — a stored constant default or a derived (computed) expression — divides by a provably-literal zero; no target can represent the result.", DiagnosticCategory.Expressions, DiagnosticSeverity.Error),
+
+            // ---- Target capabilities -----------------------------------------
+            [ConstructUnsupportedByTarget] = D(ConstructUnsupportedByTarget, "The model uses a construct (or the build requests an option) that the chosen target cannot emit yet, so it is left out of the generated code; promote it to an error with --strict-target or diagnostics.KOI1701 = error.", DiagnosticCategory.Targets, DiagnosticSeverity.Warning),
 
             // ---- Extension manifests -----------------------------------------
             [ExtensionIdMismatch] = D(ExtensionIdMismatch, "An extension manifest's 'id' is not lowercase kebab-case (^[a-z0-9][a-z0-9-]*$) or does not equal the extension's folder name.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
