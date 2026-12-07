@@ -175,17 +175,20 @@ public class JavaParityBatch4Tests
                     System.out.println("drained=" + order.domainEvents().size());
                     System.out.println("summary=" + app.orderById().handle(new OrderById(order.id())).status());
                     System.out.println("valid=" + app.orderOpenValidator().validate(new OrderOpenRequest(new CustomerId(java.util.UUID.randomUUID()), order.total())).size());
+                    // Failures arrive through the returned future, never as a throw from handle().
+                    var missing = app.orderPlace().handle(new OrderPlaceRequest(OrderId.generate()));
                     try {
-                        app.orderPlace().handle(new OrderPlaceRequest(OrderId.generate()));
+                        missing.join();
                         System.out.println("missing=accepted");
-                    } catch (koine.runtime.AggregateNotFoundException ex) {
-                        System.out.println("missing=" + ex.aggregate());
+                    } catch (java.util.concurrent.CompletionException ex) {
+                        System.out.println("missing=" + ((koine.runtime.AggregateNotFoundException) ex.getCause()).aggregate());
                     }
+                    var replace = app.orderPlace().handle(new OrderPlaceRequest(order.id()));
                     try {
-                        app.orderPlace().handle(new OrderPlaceRequest(order.id()));
+                        replace.join();
                         System.out.println("replace=accepted");
-                    } catch (koine.runtime.DomainException ex) {
-                        System.out.println("replace=" + ex.getMessage());
+                    } catch (java.util.concurrent.CompletionException ex) {
+                        System.out.println("replace=" + ((koine.runtime.DomainException) ex.getCause()).getMessage());
                     }
                     try {
                         app.ordersByStatus().handle(new OrdersByStatus(OrderStatus.Placed));
@@ -210,15 +213,18 @@ public class JavaParityBatch4Tests
         r.Output.ShouldContain("service=true");
     }
 
+    // Nested modules, an integration event and a java.lang-named type inside a module, a versioned root.
     private const string EdgeModel = """
         context Billing {
-          integration event InvoicePaid { reference: String }
           value Amount { value: Decimal  invariant value > 0 "amount must be positive" }
           module Ledger {
-            aggregate Invoices root Invoice {
-              repository { operations: getById, add }
+            integration event InvoicePaid { reference: String }
+            module Archive { value Record { note: String } }
+            aggregate Invoices root Invoice versioned {
+              repository { operations: getById, add, update }
               entity Invoice identified by InvoiceId {
                 total: Amount
+                archived: Record
                 paid: Bool = false
                 command pay(id: String): Bool {
                   requires id != "" "a payment reference is required"
@@ -243,13 +249,34 @@ public class JavaParityBatch4Tests
     public void Application_layer_edge_shapes_compile_under_both_layouts()
     {
         var flat = Emit(EdgeModel, WithLayers("domain,infrastructure,application"));
+        var paths = flat.Select(f => f.RelativePath).ToList();
+        paths.ShouldContain("koine/generated/billing/ledger/archive/Record.java");
+        paths.ShouldContain("koine/generated/billing/InvoicePaid.java");
         var handler = flat.Single(f => f.RelativePath == "koine/generated/billing/application/InvoicePayHandler.java").Contents;
         handler.ShouldContain("this.unitOfWork.enqueue(integrationEvent);");
-        handler.ShouldNotContain(".update(aggregate)");
+        handler.ShouldContain(".update(aggregate, expectedVersion);");
         flat.Single(f => f.RelativePath == "koine/generated/billing/application/InvoicePayRequest.java").Contents
             .ShouldContain("record InvoicePayRequest(InvoiceId aggregateId, String id)");
-        flat.Select(f => f.RelativePath).ShouldContain("koine/generated/billing/application/BillingApplicationService.java");
-        Compiles(flat);
+        paths.ShouldContain("koine/generated/billing/application/BillingApplicationService.java");
+
+        // The validator keeps the parameter-only `requires`, read through the request's accessors.
+        const string driver = """
+            import koine.generated.billing.ledger.*;
+            import koine.generated.billing.application.*;
+
+            public class Driver {
+                public static void main(String[] args) {
+                    var validator = new InvoicePayRequestValidator();
+                    System.out.println("blank=" + validator.validate(new InvoicePayRequest(InvoiceId.generate(), "")));
+                    System.out.println("given=" + validator.validate(new InvoicePayRequest(InvoiceId.generate(), "ref")).size());
+                }
+            }
+            """;
+        var r = TestSupport.RunJava(flat, driver);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchain);
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+        r.Output.ShouldContain("blank=[a payment reference is required]");
+        r.Output.ShouldContain("given=0");
 
         var layered = Emit(EdgeModel, Create(EmitterOptions.Empty with
         {
@@ -268,5 +295,29 @@ public class JavaParityBatch4Tests
         var r = TestSupport.CompileJava(files, mainClass);
         TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchain);
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
+
+    [Fact]
+    public void Pizzeria_template_compiles_with_modules_and_every_java_layer()
+    {
+        string root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "Koine.slnx")))
+        {
+            root = Path.GetDirectoryName(root)!;
+        }
+
+        var sources = Directory.GetFiles(Path.Combine(root, "templates", "pizzeria"), "*.koi")
+            .Order(StringComparer.Ordinal)
+            .Select(f => new SourceFile(f, File.ReadAllText(f)))
+            .ToList();
+        var emitter = Create(EmitterOptions.Empty with
+        {
+            Layout = "layerFirst",
+            Layers = "domain,infrastructure,application",
+            EmitArchTest = true,
+        });
+        var result = new KoineCompiler().Compile(sources, emitter);
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+        Compiles(result.Files, "koine.generated.architecture.LayerBoundaryTest");
     }
 }

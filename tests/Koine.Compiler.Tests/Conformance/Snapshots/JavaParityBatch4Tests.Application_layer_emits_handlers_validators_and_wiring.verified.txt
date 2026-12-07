@@ -40,15 +40,19 @@ public final class OrderOpenHandler {
     }
 
     public java.util.concurrent.CompletableFuture<Order> handle(OrderOpenRequest request) {
-        Order aggregate = Order.open(request.customer(), request.total());
-        this.unitOfWork.orders().add(aggregate);
-        return this.unitOfWork.saveChanges().thenApply(ignored -> {
-            for (DomainEvent domainEvent : aggregate.domainEvents()) {
-                this.dispatcher.dispatch(domainEvent);
-            }
-            aggregate.clearDomainEvents();
-            return aggregate;
-        });
+        try {
+            Order aggregate = Order.open(request.customer(), request.total());
+            this.unitOfWork.orders().add(aggregate);
+            return this.unitOfWork.saveChanges().thenApply(ignored -> {
+                for (DomainEvent domainEvent : aggregate.domainEvents()) {
+                    this.dispatcher.dispatch(domainEvent);
+                }
+                aggregate.clearDomainEvents();
+                return aggregate;
+            });
+        } catch (RuntimeException e) {
+            return java.util.concurrent.CompletableFuture.failedFuture(e);
+        }
     }
 }
 
@@ -105,16 +109,20 @@ public final class OrderPlaceHandler {
     }
 
     public java.util.concurrent.CompletableFuture<Void> handle(OrderPlaceRequest request) {
-        Order aggregate = this.unitOfWork.orders().getById(request.id())
-            .orElseThrow(() -> new koine.runtime.AggregateNotFoundException("Order", request.id()));
-        aggregate.place();
-        this.unitOfWork.orders().update(aggregate);
-        return this.unitOfWork.saveChanges().thenRun(() -> {
-            for (DomainEvent domainEvent : aggregate.domainEvents()) {
-                this.dispatcher.dispatch(domainEvent);
-            }
-            aggregate.clearDomainEvents();
-        });
+        try {
+            Order aggregate = this.unitOfWork.orders().getById(request.id())
+                .orElseThrow(() -> new koine.runtime.AggregateNotFoundException("Order", request.id()));
+            aggregate.place();
+            this.unitOfWork.orders().update(aggregate);
+            return this.unitOfWork.saveChanges().thenRun(() -> {
+                for (DomainEvent domainEvent : aggregate.domainEvents()) {
+                    this.dispatcher.dispatch(domainEvent);
+                }
+                aggregate.clearDomainEvents();
+            });
+        } catch (RuntimeException e) {
+            return java.util.concurrent.CompletableFuture.failedFuture(e);
+        }
     }
 }
 

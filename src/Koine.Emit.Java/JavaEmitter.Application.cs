@@ -80,7 +80,7 @@ public sealed partial class JavaEmitter
             {
                 foreach (CommandDecl cmd in root.Commands)
                 {
-                    registrations.AddRange(EmitAppCommandHandler(emit, files, ctx, root, ops, cmd, rootDispatches, typeMapper));
+                    registrations.AddRange(EmitAppCommandHandler(emit, files, ctx, agg, root, ops, cmd, rootDispatches, typeMapper));
                     dispatches |= rootDispatches;
                 }
             }
@@ -116,7 +116,7 @@ public sealed partial class JavaEmitter
     // ----------------------------------------------------------------------
 
     private IEnumerable<JavaAppRegistration> EmitAppCommandHandler(
-        JavaEmitContext emit, List<EmittedFile> files, ContextNode ctx, EntityDecl root, IReadOnlyList<string> ops,
+        JavaEmitContext emit, List<EmittedFile> files, ContextNode ctx, AggregateDecl agg, EntityDecl root, IReadOnlyList<string> ops,
         CommandDecl cmd, bool dispatches, JavaTypeMapper typeMapper)
     {
         var rootName = JavaNaming.Type(root.Name);
@@ -139,21 +139,30 @@ public sealed partial class JavaEmitter
         WriteHandlerOpen(sb, ctx.Name, handlerType, cmd.Doc ?? $"Handles {requestType} by invoking {rootName}.{method} and committing the unit of work.", dispatches);
         sb.Append(Indent).Append("public ").Append(Future).Append('<').Append(result ?? "Void").Append("> handle(")
           .Append(requestType).Append(" request) {\n");
-        sb.Append(Indent).Append(Indent).Append(rootName).Append(" aggregate = ").Append(repo).Append(".getById(request.")
+        var body = new StringBuilder();
+        body.Append(Indent).Append(Indent).Append(rootName).Append(" aggregate = ").Append(repo).Append(".getById(request.")
           .Append(idProp).Append("())\n");
-        sb.Append(Indent).Append(Indent).Append(Indent).Append(".orElseThrow(() -> new ").Append(NotFound).Append("(")
+        body.Append(Indent).Append(Indent).Append(Indent).Append(".orElseThrow(() -> new ").Append(NotFound).Append("(")
           .Append(JavaStringLiteral(rootName)).Append(", request.").Append(idProp).Append("()));\n");
-        sb.Append(Indent).Append(Indent).Append(result is null ? "" : "var result = ").Append("aggregate.").Append(method)
-          .Append('(').Append(args).Append(");\n");
 
-        // The Java repository is explicit (no change tracking), so the handler saves the aggregate back — which
-        // is also where a versioned root's optimistic-concurrency check runs.
-        if (ops.Contains("update"))
+        // A versioned root's repository checks the version the aggregate was loaded at (optimistic concurrency).
+        var versioned = agg.IsVersioned && ops.Contains("update");
+        if (versioned)
         {
-            sb.Append(Indent).Append(Indent).Append(repo).Append(".update(aggregate);\n");
+            body.Append(Indent).Append(Indent).Append("long expectedVersion = aggregate.version();\n");
         }
 
-        WriteCommitAndDispatch(sb, ctx, root, dispatches, result is null ? null : "result");
+        body.Append(Indent).Append(Indent).Append(result is null ? "" : "var result = ").Append("aggregate.").Append(method)
+          .Append('(').Append(args).Append(");\n");
+
+        // The Java repository is explicit (no change tracking), so the handler saves the aggregate back.
+        if (ops.Contains("update"))
+        {
+            body.Append(Indent).Append(Indent).Append(repo).Append(versioned ? ".update(aggregate, expectedVersion);\n" : ".update(aggregate);\n");
+        }
+
+        WriteCommitAndDispatch(body, ctx, root, dispatches, result is null ? null : "result");
+        WriteFailuresThroughTheFuture(sb, body);
         files.Add(TypeFile(ctx.Name, handlerType, sb.ToString(), JavaLayer.Application));
         return Registrations(behavior, handlerType, requestType, dispatches);
     }
@@ -177,10 +186,12 @@ public sealed partial class JavaEmitter
         WriteHandlerOpen(sb, ctx.Name, handlerType, factory.Doc ?? $"Handles {requestType} by creating a {rootName} via {rootName}.{method} and committing the unit of work.", dispatches);
         sb.Append(Indent).Append("public ").Append(Future).Append('<').Append(rootName).Append("> handle(")
           .Append(requestType).Append(" request) {\n");
-        sb.Append(Indent).Append(Indent).Append(rootName).Append(" aggregate = ").Append(rootName).Append('.').Append(method)
+        var body = new StringBuilder();
+        body.Append(Indent).Append(Indent).Append(rootName).Append(" aggregate = ").Append(rootName).Append('.').Append(method)
           .Append('(').Append(args).Append(");\n");
-        sb.Append(Indent).Append(Indent).Append("this.unitOfWork.").Append(UnitOfWorkAccessor(rootName)).Append("().add(aggregate);\n");
-        WriteCommitAndDispatch(sb, ctx, root, dispatches, "aggregate");
+        body.Append(Indent).Append(Indent).Append("this.unitOfWork.").Append(UnitOfWorkAccessor(rootName)).Append("().add(aggregate);\n");
+        WriteCommitAndDispatch(body, ctx, root, dispatches, "aggregate");
+        WriteFailuresThroughTheFuture(sb, body);
         files.Add(TypeFile(ctx.Name, handlerType, sb.ToString(), JavaLayer.Application));
         return Registrations(behavior, handlerType, requestType, dispatches);
     }
@@ -335,8 +346,7 @@ public sealed partial class JavaEmitter
     /// <summary>
     /// Relays the aggregate's integration events to the outbox (a publishing context), commits, then — once the
     /// commit completes — hands each recorded domain event to the dispatcher in recording order. The list is
-    /// cleared only after the loop completes, so a mid-dispatch throw leaves the events for a retry. Closes the
-    /// <c>handle</c> method and the class.
+    /// cleared only after the loop completes, so a mid-dispatch throw leaves the events for a retry.
     /// </summary>
     private static void WriteCommitAndDispatch(StringBuilder sb, ContextNode ctx, EntityDecl root, bool dispatches, string? returned)
     {
@@ -371,7 +381,25 @@ public sealed partial class JavaEmitter
 
             sb.Append(i2).Append("});\n");
         }
+    }
 
+    /// <summary>
+    /// Wraps a handler body (written at method-body depth) in <c>try … catch (RuntimeException)</c> so a missing
+    /// aggregate or a violated guard fails the returned future, like a commit failure does, rather than throwing
+    /// from <c>handle</c>. Closes the method and the class.
+    /// </summary>
+    private static void WriteFailuresThroughTheFuture(StringBuilder sb, StringBuilder body)
+    {
+        var i2 = Indent + Indent;
+        sb.Append(i2).Append("try {\n");
+        foreach (var line in body.ToString().TrimEnd('\n').Split('\n'))
+        {
+            sb.Append(Indent).Append(line).Append('\n');
+        }
+
+        sb.Append(i2).Append("} catch (RuntimeException e) {\n");
+        sb.Append(i2).Append(Indent).Append("return ").Append(Future).Append(".failedFuture(e);\n");
+        sb.Append(i2).Append("}\n");
         sb.Append(Indent).Append("}\n}\n");
     }
 
