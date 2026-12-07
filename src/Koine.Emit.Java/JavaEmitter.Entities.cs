@@ -662,6 +662,13 @@ public sealed partial class JavaEmitter
             // command's state transitions (#1887).
             rendered = ReconcileAgainstDeclared(InferReconcilableValueType(translator, value), m.Type, rendered);
 
+            // A bare read of an optional member into a NON-optional payload field is only legal after a
+            // transition in the same command body narrowed it (#1840): unwrap the `Optional`.
+            if (value is IdentifierExpr && !m.Type.IsOptional && translator.InferType(value) is { IsOptional: true })
+            {
+                rendered += ".orElseThrow()";
+            }
+
             // Substitute the hoisted local only when the WHOLE argument is the result expression; a
             // substring match (a sibling argument sharing a prefix) must NOT be rewritten.
             return hoist.Substitute(rendered, ResultHoist.LocalName);

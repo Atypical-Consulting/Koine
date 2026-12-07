@@ -651,6 +651,13 @@ public sealed partial class RustEmitter
                 : null;
             var owned = translator.TranslateOwned(value, expectedEnum);
 
+            // A bare read of an optional member into a NON-optional payload field is only legal after a
+            // transition in the same command body narrowed it (#1840): unwrap the `Option`.
+            if (value is IdentifierExpr && !m.Type.IsOptional && translator.IsOptional(value))
+            {
+                owned += ".expect(\"narrowed by transition\")";
+            }
+
             // Matched BEFORE this site's own coercions, on the parenthesis-stripped bare rendering —
             // against `HoistedResult.Inner`, which is stripped the same way. Comparing the COERCED
             // forms instead made two everyday shapes silently miss the hoist and read the expression

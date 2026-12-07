@@ -511,6 +511,13 @@ public sealed partial class KotlinEmitter
             var expectedEnum = emit.Index.Classify(m.Type.Qualifier ?? translator.Context, m.Type.Name) == TypeKind.Enum ? m.Type.Name : null;
             var rendered = translator.TranslateReconciled(value, KotlinExpressionTranslator.NameMode.Property, expectedEnum, m.Type);
 
+            // A bare read of an optional member into a NON-optional payload field is only legal after a
+            // transition in the same command body narrowed it (#1840); a mutable property needs `!!`.
+            if (value is IdentifierExpr && !m.Type.IsOptional && translator.InferType(value) is { IsOptional: true })
+            {
+                rendered += "!!";
+            }
+
             // Substitute the hoisted local only when the WHOLE argument is the result expression; a
             // substring match (a sibling argument sharing a prefix) must NOT be rewritten.
             return hoist.Substitute(rendered, ResultHoist.LocalName);

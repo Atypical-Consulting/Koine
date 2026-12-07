@@ -2041,6 +2041,11 @@ public sealed partial class CSharpEmitter : IEmitter
                 ? f.Type.Name
                 : null;
             var rendered = translator.TranslateTopLevel(value, CSharpExpressionTranslator.NameMode.Property, expectedEnum);
+            if (translator.IsNarrowedOptionalRead(value, f.Type))
+            {
+                rendered = CSharpExpressionTranslator.Unwrap(rendered);
+            }
+
             // Substitute the hoisted local only when the WHOLE argument is the result expression; a
             // substring match (a sibling argument sharing a prefix) must NOT be rewritten.
             return hoist.Substitute(rendered, ResultHoist.LocalName);
@@ -2100,6 +2105,11 @@ public sealed partial class CSharpEmitter : IEmitter
                 ? f.Type.Name
                 : null;
             var rendered = translator.TranslateTopLevel(value, CSharpExpressionTranslator.NameMode.Property, expectedEnum);
+            if (translator.IsNarrowedOptionalRead(value, f.Type))
+            {
+                rendered = CSharpExpressionTranslator.Unwrap(rendered);
+            }
+
             // Substitute the hoisted local only when the WHOLE argument is the result expression; a
             // substring match (a sibling argument sharing a prefix) must NOT be rewritten.
             return hoist.Substitute(rendered, ResultHoist.LocalName);
