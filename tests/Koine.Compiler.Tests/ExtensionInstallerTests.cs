@@ -10,11 +10,11 @@ namespace Koine.Compiler.Tests;
 public sealed class ExtensionInstallerTests : IDisposable
 {
     private readonly string _work = Directory.CreateTempSubdirectory("koine-installer-").FullName;
-    private readonly ExtensionInstaller Installer;
+    private readonly ExtensionInstaller _installer;
 
     private const string NetFetch = """[{"kind":"net:fetch","hosts":["api.acme.dev"],"description":"why"}]""";
 
-    public ExtensionInstallerTests() => Installer = new ExtensionInstaller(Path.Combine(_work, "installed"));
+    public ExtensionInstallerTests() => _installer = new ExtensionInstaller(Path.Combine(_work, "installed"));
 
     public void Dispose() => Directory.Delete(_work, recursive: true);
 
@@ -52,42 +52,42 @@ public sealed class ExtensionInstallerTests : IDisposable
     [Fact]
     public void InstallThenUninstallLeavesNoFolderAndNoState()
     {
-        Installer.Install(Package("v1", "1.0.0")).Version.ShouldBe("1.0.0");
-        Installer.GetState("acme")!.Enabled.ShouldBeTrue();
+        _installer.Install(Package("v1", "1.0.0")).Version.ShouldBe("1.0.0");
+        _installer.GetState("acme")!.Enabled.ShouldBeTrue();
         Directory.Exists(Path.Combine(InstalledRoot, "acme")).ShouldBeTrue();
 
-        Installer.Uninstall("acme").ShouldBeTrue();
+        _installer.Uninstall("acme").ShouldBeTrue();
 
         Directory.Exists(Path.Combine(InstalledRoot, "acme")).ShouldBeFalse();
-        Installer.GetState("acme").ShouldBeNull();
-        Installer.List().ShouldBeEmpty();
+        _installer.GetState("acme").ShouldBeNull();
+        _installer.List().ShouldBeEmpty();
         Directory.EnumerateDirectories(InstalledRoot).ShouldBeEmpty(); // no staging left behind
     }
 
     [Fact]
     public void DisableKeepsFolderAndStateButWithdrawsContributions()
     {
-        Installer.Install(Package("v1", "1.0.0")).Enabled.ShouldBeTrue();
-        Installer.LoadEnabled().ShouldHaveSingleItem().Manifest!.Id.ShouldBe("acme");
+        _installer.Install(Package("v1", "1.0.0")).Enabled.ShouldBeTrue();
+        _installer.LoadEnabled().ShouldHaveSingleItem().Manifest!.Id.ShouldBe("acme");
 
-        Installer.SetEnabled("acme", false).Enabled.ShouldBeFalse();
+        _installer.SetEnabled("acme", false).Enabled.ShouldBeFalse();
 
-        Installer.LoadEnabled().ShouldBeEmpty();
+        _installer.LoadEnabled().ShouldBeEmpty();
         Directory.Exists(Path.Combine(InstalledRoot, "acme")).ShouldBeTrue();
-        Installer.GetState("acme")!.Version.ShouldBe("1.0.0");
-        Installer.SetEnabled("acme", true).Enabled.ShouldBeTrue();
+        _installer.GetState("acme")!.Version.ShouldBe("1.0.0");
+        _installer.SetEnabled("acme", true).Enabled.ShouldBeTrue();
     }
 
     [Fact]
     public void ADeclaredCapabilityInstallsDisabledUntilTheUserApproves()
     {
-        ExtensionState state = Installer.Install(Package("v1", "1.0.0", NetFetch));
+        ExtensionState state = _installer.Install(Package("v1", "1.0.0", NetFetch));
 
         state.Enabled.ShouldBeFalse();
         state.GrantedCapabilities.ShouldBeEmpty();
-        Should.Throw<ExtensionInstallException>(() => Installer.SetEnabled("acme", true)).Message.ShouldContain("net:fetch");
+        Should.Throw<ExtensionInstallException>(() => _installer.SetEnabled("acme", true)).Message.ShouldContain("net:fetch");
 
-        ExtensionState approved = Installer.SetEnabled("acme", true, grantCapabilities: true);
+        ExtensionState approved = _installer.SetEnabled("acme", true, grantCapabilities: true);
         approved.Enabled.ShouldBeTrue();
         approved.GrantedCapabilities.ShouldBe([new ExtensionCapability.NetFetch(["api.acme.dev"])]);
         new ExtensionInstaller(InstalledRoot).GetState("acme")!.GrantedCapabilities.ShouldBe(approved.GrantedCapabilities); // persisted
@@ -96,26 +96,26 @@ public sealed class ExtensionInstallerTests : IDisposable
     [Fact]
     public void UpdateWithNewCapabilitiesRequiresReapproval()
     {
-        Installer.Install(Package("v1", "1.0.0"));
+        _installer.Install(Package("v1", "1.0.0"));
 
-        UpdateOutcome outcome = Installer.Update("acme", Package("v2", "2.0.0", NetFetch));
+        UpdateOutcome outcome = _installer.Update("acme", Package("v2", "2.0.0", NetFetch));
 
         outcome.ShouldBe(UpdateOutcome.NeedsApproval);
-        Installer.GetState("acme")!.Version.ShouldBe("1.0.0"); // unchanged
-        Installer.Update("acme", Package("v2", "2.0.0", NetFetch), grantCapabilities: true).ShouldBe(UpdateOutcome.Updated);
-        Installer.GetState("acme")!.Version.ShouldBe("2.0.0");
+        _installer.GetState("acme")!.Version.ShouldBe("1.0.0"); // unchanged
+        _installer.Update("acme", Package("v2", "2.0.0", NetFetch), grantCapabilities: true).ShouldBe(UpdateOutcome.Updated);
+        _installer.GetState("acme")!.Version.ShouldBe("2.0.0");
     }
 
     [Fact]
     public void SameCapabilityUpdateAppliesAndKeepsTheEnabledState()
     {
-        Installer.Install(Package("v1", "1.0.0", NetFetch), grantCapabilities: true);
-        Installer.SetEnabled("acme", false);
+        _installer.Install(Package("v1", "1.0.0", NetFetch), grantCapabilities: true);
+        _installer.SetEnabled("acme", false);
 
-        Installer.Update("acme", Package("v2", "1.1.0", NetFetch)).ShouldBe(UpdateOutcome.Updated);
-        Installer.Update("acme", Package("v3", "1.1.0", NetFetch)).ShouldBe(UpdateOutcome.UpToDate);
+        _installer.Update("acme", Package("v2", "1.1.0", NetFetch)).ShouldBe(UpdateOutcome.Updated);
+        _installer.Update("acme", Package("v3", "1.1.0", NetFetch)).ShouldBe(UpdateOutcome.UpToDate);
 
-        ExtensionState state = Installer.GetState("acme")!;
+        ExtensionState state = _installer.GetState("acme")!;
         state.Version.ShouldBe("1.1.0");
         state.Enabled.ShouldBeFalse();
         state.GrantedCapabilities.ShouldHaveSingleItem();
@@ -127,11 +127,11 @@ public sealed class ExtensionInstallerTests : IDisposable
         string zip = Zip(Package("v1", "1.0.0"));
         string sha = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(zip)));
 
-        Should.Throw<ExtensionInstallException>(() => Installer.Install(zip, expectedSha256: new string('0', 64)))
+        Should.Throw<ExtensionInstallException>(() => _installer.Install(zip, expectedSha256: new string('0', 64)))
             .Message.ShouldContain("Integrity check failed");
-        Installer.GetState("acme").ShouldBeNull();
+        _installer.GetState("acme").ShouldBeNull();
 
-        Installer.Install(zip, expectedSha256: sha.ToUpperInvariant()).Version.ShouldBe("1.0.0");
+        _installer.Install(zip, expectedSha256: sha.ToUpperInvariant()).Version.ShouldBe("1.0.0");
     }
 
     [Fact]
@@ -139,11 +139,11 @@ public sealed class ExtensionInstallerTests : IDisposable
     {
         string zip = Zip(Package("v1", "1.0.0"), extraMember: "../escaped.txt");
 
-        Should.Throw<ExtensionInstallException>(() => Installer.Install(zip)).Message.ShouldContain("refused");
+        Should.Throw<ExtensionInstallException>(() => _installer.Install(zip)).Message.ShouldContain("refused");
 
         File.Exists(Path.Combine(InstalledRoot, "escaped.txt")).ShouldBeFalse();
         File.Exists(Path.Combine(_work, "escaped.txt")).ShouldBeFalse();
-        Installer.GetState("acme").ShouldBeNull();
+        _installer.GetState("acme").ShouldBeNull();
     }
 
     [Fact]
@@ -153,8 +153,8 @@ public sealed class ExtensionInstallerTests : IDisposable
         string pkg = Package("v1", "1.0.0");
         File.CreateSymbolicLink(Path.Combine(pkg, "secret"), "/etc/hosts");
 
-        Should.Throw<ExtensionInstallException>(() => Installer.Install(pkg)).Message.ShouldContain("symbolic link");
-        Installer.GetState("acme").ShouldBeNull();
+        Should.Throw<ExtensionInstallException>(() => _installer.Install(pkg)).Message.ShouldContain("symbolic link");
+        _installer.GetState("acme").ShouldBeNull();
     }
 
     [Fact]
@@ -162,8 +162,8 @@ public sealed class ExtensionInstallerTests : IDisposable
     {
         string pkg = Package("v1", "not-semver");
 
-        Should.Throw<ExtensionInstallException>(() => Installer.Install(pkg)).Diagnostics.ShouldNotBeEmpty();
-        Installer.List().ShouldBeEmpty();
+        Should.Throw<ExtensionInstallException>(() => _installer.Install(pkg)).Diagnostics.ShouldNotBeEmpty();
+        _installer.List().ShouldBeEmpty();
     }
 
     [Fact]
@@ -171,22 +171,22 @@ public sealed class ExtensionInstallerTests : IDisposable
     {
         string pkg = Package("dev", "0.1.0");
 
-        Installer.InstallDev(pkg).DevPath.ShouldBe(Path.GetFullPath(pkg));
+        _installer.InstallDev(pkg).DevPath.ShouldBe(Path.GetFullPath(pkg));
 
-        Installer.FolderOf("acme").ShouldBe(Path.GetFullPath(pkg));
+        _installer.FolderOf("acme").ShouldBe(Path.GetFullPath(pkg));
         Directory.Exists(Path.Combine(InstalledRoot, "acme")).ShouldBeFalse();
-        Installer.Uninstall("acme").ShouldBeTrue();
+        _installer.Uninstall("acme").ShouldBeTrue();
         File.Exists(Path.Combine(pkg, ExtensionManifest.FileName)).ShouldBeTrue(); // the author's files survive
     }
 
     [Fact]
     public void AnUnapprovedExtensionStillTakesASameCapabilityUpdateAndStaysDisabled()
     {
-        Installer.Install(Package("v1", "1.0.0", NetFetch)).Enabled.ShouldBeFalse();
+        _installer.Install(Package("v1", "1.0.0", NetFetch)).Enabled.ShouldBeFalse();
 
-        Installer.Update("acme", Package("v2", "1.1.0", NetFetch)).ShouldBe(UpdateOutcome.Updated);
+        _installer.Update("acme", Package("v2", "1.1.0", NetFetch)).ShouldBe(UpdateOutcome.Updated);
 
-        ExtensionState state = Installer.GetState("acme")!;
+        ExtensionState state = _installer.GetState("acme")!;
         state.Version.ShouldBe("1.1.0");
         state.Enabled.ShouldBeFalse();
         state.GrantedCapabilities.ShouldBeEmpty();
@@ -195,28 +195,28 @@ public sealed class ExtensionInstallerTests : IDisposable
     [Fact]
     public void UpdateRefusesAForeignIdAndADevInstall()
     {
-        Installer.Install(Package("v1", "1.0.0"));
+        _installer.Install(Package("v1", "1.0.0"));
         string other = Path.Combine(_work, "other", "zeta");
         Directory.CreateDirectory(other);
         File.WriteAllText(Path.Combine(other, ExtensionManifest.FileName), """
             {"id":"zeta","name":"Z","version":"2.0.0","apiVersion":"0.1.0","description":"d","license":"MIT"}
             """);
 
-        Should.Throw<ExtensionInstallException>(() => Installer.Update("acme", other)).Message.ShouldContain("not 'acme'");
-        Installer.GetState("acme")!.Version.ShouldBe("1.0.0");
+        Should.Throw<ExtensionInstallException>(() => _installer.Update("acme", other)).Message.ShouldContain("not 'acme'");
+        _installer.GetState("acme")!.Version.ShouldBe("1.0.0");
 
-        Installer.Uninstall("acme");
-        Installer.InstallDev(Package("dev", "1.0.0"));
-        Should.Throw<ExtensionInstallException>(() => Installer.Update("acme", Package("v2", "2.0.0"))).Message.ShouldContain("dev install");
+        _installer.Uninstall("acme");
+        _installer.InstallDev(Package("dev", "1.0.0"));
+        Should.Throw<ExtensionInstallException>(() => _installer.Update("acme", Package("v2", "2.0.0"))).Message.ShouldContain("dev install");
     }
 
     [Fact]
     public void UpdateRefusesADowngrade()
     {
-        Installer.Install(Package("v2", "2.0.0"));
+        _installer.Install(Package("v2", "2.0.0"));
 
-        Should.Throw<ExtensionInstallException>(() => Installer.Update("acme", Package("v1", "1.9.0"))).Message.ShouldContain("older");
-        Installer.GetState("acme")!.Version.ShouldBe("2.0.0");
+        Should.Throw<ExtensionInstallException>(() => _installer.Update("acme", Package("v1", "1.9.0"))).Message.ShouldContain("older");
+        _installer.GetState("acme")!.Version.ShouldBe("2.0.0");
     }
 
     [Fact]
@@ -228,6 +228,6 @@ public sealed class ExtensionInstallerTests : IDisposable
             {"id":"package","name":"P","version":"1.0.0","apiVersion":"0.1.0","description":"d","license":"MIT"}
             """);
 
-        Installer.Install(dir).Id.ShouldBe("package");
+        _installer.Install(dir).Id.ShouldBe("package");
     }
 }
