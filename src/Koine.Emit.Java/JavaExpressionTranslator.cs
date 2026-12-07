@@ -780,7 +780,7 @@ internal sealed class JavaExpressionTranslator
         // a same-named enum in another context must not shadow this one's own declaration (#1621).
         if (_index.Classify(_resolver.Context, name) == TypeKind.Enum)
         {
-            sb.Append(JavaNaming.Type(name));
+            sb.Append(_typeMapper.QualifyTypeName(name));
             return;
         }
 
