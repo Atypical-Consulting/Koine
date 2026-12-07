@@ -34,6 +34,8 @@ const createCollabSession = vi.hoisted(() =>
 vi.mock('@/editor/collab/session', () => ({ createCollabSession }));
 
 import { createPanelHost } from '@/shell/panelHost';
+import type { AssistantPanelOptions } from '@/ai/aiPanel';
+import { FakeAcpAgent } from '@/testUtils/fakeAcpAgent';
 
 const PANEL_IDS = ['view-assistant', 'view-scenarios', 'panel-terminal', 'panel-review', 'panel-collab', 'settings-page-header', 'settings-page-body'];
 
@@ -207,5 +209,36 @@ describe('panelHost', () => {
     expect(createCollabSession).toHaveBeenCalledWith(expect.objectContaining({ transport, editor: deps.collabEditor }));
     host.dispose();
     expect(sessionLeave).toHaveBeenCalled();
+  });
+
+  it('drives the assistant through an ACP session on a host that can spawn agents, ended on dispose (#2123)', async () => {
+    const agent = new FakeAcpAgent();
+    const deps = makeDeps();
+    let root = '';
+    deps.workspace.folderRootToken = () => root;
+    deps.platform = {
+      createAcpTransport: () => agent,
+      mcpEndpoint: async () => null,
+      readTextFile: async () => '',
+    } as unknown as PanelHostDeps['platform'];
+    const host = createPanelHost(deps);
+    host.ensureAssistant();
+    const { acp } = ctors.createAssistantChat.mock.calls[0][0] as AssistantPanelOptions;
+    const turn = { snapshot: { files: {}, displayPath: {} }, signal: new AbortController().signal, onUpdate: () => {} };
+
+    // No folder open → no agent launched; with one, the default agent runs IN that folder.
+    await expect(acp!.prompt('hi', turn)).rejects.toThrow(/Open a folder/);
+    expect(agent.started).toBeNull();
+    root = '/w';
+    await acp!.prompt('hi', turn);
+    expect(agent.started).toMatchObject({ command: 'npx', cwd: '/w', label: 'Claude Code' });
+
+    host.dispose();
+    await vi.waitFor(() => expect(agent.stopped).toBe(true));
+  });
+
+  it('a host that cannot spawn agents gets no ACP session (the web build)', () => {
+    createPanelHost(makeDeps()).ensureAssistant();
+    expect((ctors.createAssistantChat.mock.calls[0][0] as AssistantPanelOptions).acp).toBeUndefined();
   });
 });

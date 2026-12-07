@@ -9,19 +9,22 @@
 // stream neither side could parse. So the adapter below moves whole JSON-RPC envelopes and leaves
 // framing where it belongs: at the process boundary.
 //
-// WHAT THIS DELIBERATELY DOES NOT DO YET. It advertises `fs` and `terminal` client capabilities as
-// FALSE, because Tasks 6 and 10 are what implement them. That is not a placeholder — capability
-// negotiation is a promise, and an agent told we can `fs/write_text_file` would call a method that
-// does not exist yet. Under-promising degrades; over-promising breaks the turn.
-import { client, PROTOCOL_VERSION } from '@agentclientprotocol/sdk';
+// CAPABILITIES ARE PROMISES. `fs` is advertised only when the caller hands in an {@link AcpFs} (the
+// assistant panel's change-set bridge, #2123), and `terminal` stays FALSE until a terminal bridge
+// exists: an agent told we can `terminal/create` would call a method that does not exist.
+// Under-promising degrades; over-promising breaks the turn.
+import { client, PROTOCOL_VERSION, RequestError } from '@agentclientprotocol/sdk';
 import type {
   AgentRequestParamsByMethod,
+  ReadTextFileRequest,
   AgentRequestResponsesByMethod,
   AnyMessage,
   ClientConnection,
   RequestPermissionRequest,
   RequestPermissionResponse,
+  SessionUpdate,
   Stream,
+  WriteTextFileRequest,
 } from '@agentclientprotocol/sdk';
 import type { AcpTransport, AgentSpec } from '@/host/types';
 
@@ -35,6 +38,8 @@ export interface AcpPromptOptions {
   onText?: (delta: string) => void;
   /** Called with each `agent_thought_chunk` delta — the agent's reasoning, rendered distinctly. */
   onThought?: (delta: string) => void;
+  /** Called with EVERY `session/update` of the turn, in arrival order (the transcript mapper, #2123). */
+  onUpdate?: (update: SessionUpdate) => void;
   /** Aborting cancels the turn agent-side (`session/cancel`), not just locally. */
   signal?: AbortSignal;
 }
@@ -53,6 +58,14 @@ export interface AcpClientOptions {
    * is answered `cancelled`: the client never fabricates consent.
    */
   requestPermission?: (request: PermissionRequest, signal: AbortSignal) => Promise<string | null>;
+  /** Serve `fs/read_text_file` / `fs/write_text_file`. Omitted, the `fs` capability is not advertised. */
+  fs?: AcpFs;
+}
+
+/** The client side of ACP's `fs/*` methods. A throw is answered to the agent as a JSON-RPC error. */
+export interface AcpFs {
+  read(params: ReadTextFileRequest): Promise<string>;
+  write(params: WriteTextFileRequest): void | Promise<void>;
 }
 
 const CANCELLED: RequestPermissionResponse = { outcome: { outcome: 'cancelled' } };
@@ -145,13 +158,13 @@ export function createAcpClient(
     // current turn's text.
     if (!active || params.sessionId !== active.sessionId) return;
     const update = params.update;
+    active.options.onUpdate?.(update);
     if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
       active.options.onText?.(update.content.text);
     } else if (update.sessionUpdate === 'agent_thought_chunk' && update.content.type === 'text') {
       active.options.onThought?.(update.content.text);
     }
-    // Every other update kind (tool_call, plan, available_commands_update, current_mode_update…) is
-    // Task 4 and Task 9. Ignored here rather than half-rendered.
+    // Every other update kind reaches the caller only through `onUpdate`.
   });
 
   // `session/request_permission` is a BASELINE client method — unlike `fs/*` and `terminal/*` there is
@@ -201,6 +214,30 @@ export function createAcpClient(
     }
   });
 
+  // `fs/*` for the live session only — a request naming another session is refused, never served.
+  const fs = options.fs;
+  if (fs) {
+    // Errors go back as `invalid params` WITH their message: the SDK reports any other throw as a
+    // bare "Internal error", and an agent told only that cannot tell a refused path from a crash.
+    const serve = async <T>(id: string, run: () => Promise<T>): Promise<T> => {
+      try {
+        if (!sessionId || id !== sessionId) throw new Error('fs request for a session that is not open');
+        return await run();
+      } catch (e) {
+        throw RequestError.invalidParams(undefined, e instanceof Error ? e.message : String(e));
+      }
+    };
+    app.onRequest('fs/read_text_file', ({ params }) =>
+      serve(params.sessionId, async () => ({ content: await fs.read(params) })),
+    );
+    app.onRequest('fs/write_text_file', ({ params }) =>
+      serve(params.sessionId, async () => {
+        await fs.write(params);
+        return {};
+      }),
+    );
+  }
+
   /** The live connection, or a clear error — never an implicit re-`initialize`. */
   function requireConnection(): ClientConnection {
     if (!connection) throw new Error('ACP client is not initialized');
@@ -234,8 +271,8 @@ export function createAcpClient(
       const response = await connected.agent.request('initialize', {
         protocolVersion: PROTOCOL_VERSION,
         clientCapabilities: {
-          // See the module header: false because Tasks 6/10 implement these, not because we forgot.
-          fs: { readTextFile: false, writeTextFile: false },
+          // See the module header: advertised only when served.
+          fs: { readTextFile: !!fs, writeTextFile: !!fs },
           terminal: false,
         },
       });

@@ -42,13 +42,16 @@ import {
   WORKSPACE_EDIT_GUIDE,
   type AssistantContext,
 } from '@/ai/aiPrompts';
-import { AssistantChat } from '@/ai/components/AssistantChat';
+import { AssistantChat, PERMISSION_HOST_CLASS } from '@/ai/components/AssistantChat';
+import { permissionPromptHandler } from '@/ai/components/PermissionPrompt';
 import { files } from '@/ai/components/ChangeSetPanel';
 import { makeTextCoalescer } from '@/ai/textCoalescer';
 import type { ComposerQuickAction } from '@/ai/components/Composer';
 import type { TranscriptNotice, TurnMechanism } from '@/ai/components/Transcript';
 import { buildDisplayIndex } from '@/ai/assistantTools';
-import { createEditSession, newFileKeyInRoot, type EditSession, type StagedEdit } from '@/ai/editSession';
+import { createEditSession, newFileKeyInRoot, parseNewFileKey, type EditSession, type StagedEdit } from '@/ai/editSession';
+import type { AcpChat } from '@/acp/acpChat';
+import { applySessionUpdate } from '@/acp/sessionUpdate';
 import { loadChat, saveChat, clearChat } from '@/settings/persistence';
 import { appStore, type AppState } from '@/store/index';
 import type { ChangeSetFileState } from '@/store/slices/chat';
@@ -179,6 +182,12 @@ export interface AssistantPanelOptions {
    * false "Applied ✓".
    */
   onApplyChangeSet?: (files: StagedEdit[]) => Promise<{ failed: string[] }>;
+  /**
+   * The ACP agent session (#2123, desktop): when present, a send prompts the selected agent instead
+   * of a raw LLM API — its updates stream into the transcript, Stop sends `session/cancel`, and its
+   * `fs/write_text_file` calls come back staged for the change-set review below.
+   */
+  acp?: AcpChat;
 }
 
 export interface AssistantPanel {
@@ -377,6 +386,8 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
     const key = opts.getWorkspaceKey();
     if (key === chat().workspaceKey) return;
     store.getState().hydrateChat(key, loadChat(key));
+    // The agent session belongs to the folder it was launched in (#2123): end it with the switch.
+    void opts.acp?.close();
     // The replaced transcript takes its trailing ephemera with it (the imperative rebuild did too).
     clearTurnEphemera();
     rerender();
@@ -646,12 +657,57 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
     }
   }
 
+  // Stage a turn's multi-file edits for per-file review BEFORE any disk write — the raw-LLM tool loop's
+  // session and an ACP agent's fs writes (#2123) alike.
+  function stageEdits(
+    editSession: EditSession,
+    snapshot: WorkspaceFilesSnapshot | null,
+    stagedDiagnostics: string | null,
+  ): void {
+    // Stage the set in the chat slice (#984): the state machine owns accepted/drift/phase — a
+    // later send supersedes it via invalidateChangeSet, and the declarative ChangeSetPanel is
+    // its consumer. The slice's rows resolve their send-time text by the staged edit's KEY
+    // (`before[f.key]`, #472 Task 4), so the key-keyed snapshot feeds the before map directly —
+    // two roots staging the SAME relPath keep their own entries (a new file's minted key has no
+    // snapshot entry, so its before stays the slice default '').
+    const before: Record<string, string> = {};
+    for (const edit of editSession.staged()) {
+      const sendTime = snapshot?.files[edit.key];
+      if (sendTime !== undefined) before[edit.key] = sendTime;
+    }
+    // Carry the TOOL-LAYER display labels onto the staged rows — the SAME per-session index the
+    // edit tools addressed files by (buildDisplayIndex, #472) — so the review renders exactly the
+    // paths the model listed/wrote. Row order is STAGE order, which for colliding twins can be the
+    // OPPOSITE of the index's session order; a label re-derived from row order would swap them.
+    const displayFor = buildDisplayIndex(editSession).displayFor;
+    const display: Record<string, string> = {};
+    for (const edit of editSession.staged()) {
+      const label = displayFor.get(edit.key);
+      if (label !== undefined) display[edit.key] = label;
+    }
+    // Infer a destination root for every brand-new file from the roots of this turn's OTHER staged
+    // (existing-file) edits (#1132): computed ONCE per turn — exactly one distinct root among them
+    // resolves every new-file row to it; ambiguous/none leaves them at the slice's default null,
+    // which is also correct (today's create-under-primary-root behavior, until a later explicit pick).
+    // An ACP write already names its root in its `new-in:` key (#2123): that root wins over inference.
+    const inferredRoot = inferNewFileRoot(editSession.staged(), snapshot?.rootOf);
+    const targetRoots: Record<string, string> = {};
+    for (const edit of editSession.staged()) {
+      const root = edit.isNew ? (parseNewFileKey(edit.key)?.root ?? inferredRoot) : null;
+      if (root) targetRoots[edit.key] = root;
+    }
+    store.getState().stageChangeSet(editSession.staged(), before, stagedDiagnostics, display, targetRoots);
+    rerender();
+  }
+
   async function send(
     text: string,
     ctxOverride?: AssistantContext,
     sendOpts?: { offerApply?: boolean; fromInput?: boolean },
   ): Promise<void> {
-    const offerApply = sendOpts?.offerApply ?? true;
+    // An agent edits through fs writes (#2123), so its replies never offer "Apply to editor" — live,
+    // stopped or replayed.
+    const offerApply = (sendOpts?.offerApply ?? true) && !opts.acp;
     // Whether the prompt came from the composer (Send button / Ctrl+Enter). Quick actions and
     // Explain pass their own built prompt, so they must not clear — or, on rollback, overwrite —
     // a draft the user typed but hasn't sent.
@@ -669,7 +725,7 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
     // A key is required for Anthropic and for any remote OpenAI-compatible endpoint; local servers
     // (Ollama / LM Studio on localhost) need no auth, so a blank key is fine there.
     const needsKey = provider === 'anthropic' || !isLocalProviderUrl(baseUrl);
-    if (needsKey && !hasKey) {
+    if (!opts.acp && needsKey && !hasKey) {
       notice = { kind: 'note', text: 'Add your API key in Settings to use the assistant. ', openSettings: true };
       rerender();
       return;
@@ -724,6 +780,24 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
     // call starting, the commit/abort settles below — before that boundary dispatches.
     const streamText = makeTextCoalescer((text) => store.getState().appendStreamingText(text));
     try {
+      if (opts.acp) {
+        // ponytail: one store set() per agent update; coalesce like the raw-LLM stream if it lags.
+        const snapshot = opts.getWorkspaceFiles?.() ?? { files: {}, displayPath: {} };
+        const edits = await opts.acp.prompt(prompt, {
+          snapshot,
+          signal: aborter.signal,
+          onUpdate: (u) => store.getState().updateChatTurn((t) => applySessionUpdate(t, u)),
+          requestPermission: permissionPromptHandler(
+            opts.container.querySelector<HTMLElement>(`.${PERMISSION_HOST_CLASS}`) ?? opts.container,
+          ),
+        });
+        full = (chat().turn?.text ?? '').trimEnd();
+        // A stopped turn resolves `cancelled` agent-side: settle it through the abort path below.
+        if (aborter.signal.aborted) throw new Error('stopped');
+        commitAssistantTurn(full);
+        if (edits.staged().length > 0) stageEdits(edits, snapshot, (await opts.validateStaged?.(edits)) ?? null);
+        return;
+      }
       // Fetch the grounding context ONCE (a quick-action caller passes the one it already resolved, so
       // getContext — which may hit the LSP to build the domain index — isn't run twice).
       const ctx = ctxOverride ?? (await opts.getContext());
@@ -872,40 +946,7 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
         // The model staged a multi-file change: review it per file BEFORE any disk write. The
         // single-file Apply gate is for non-staged replies, so this turn's bubble offers nothing.
         resolveGate(null);
-        // Stage the set in the chat slice (#984): the state machine owns accepted/drift/phase — a
-        // later send supersedes it via invalidateChangeSet, and the declarative ChangeSetPanel is
-        // its consumer. The slice's rows resolve their send-time text by the staged edit's KEY
-        // (`before[f.key]`, #472 Task 4), so the key-keyed snapshot feeds the before map directly —
-        // two roots staging the SAME relPath keep their own entries (a new file's minted key has no
-        // snapshot entry, so its before stays the slice default '').
-        const before: Record<string, string> = {};
-        for (const edit of editSession.staged()) {
-          const sendTime = snapshot?.files[edit.key];
-          if (sendTime !== undefined) before[edit.key] = sendTime;
-        }
-        // Carry the TOOL-LAYER display labels onto the staged rows — the SAME per-session index the
-        // edit tools addressed files by (buildDisplayIndex, #472) — so the review renders exactly the
-        // paths the model listed/wrote. Row order is STAGE order, which for colliding twins can be the
-        // OPPOSITE of the index's session order; a label re-derived from row order would swap them.
-        const displayFor = buildDisplayIndex(editSession).displayFor;
-        const display: Record<string, string> = {};
-        for (const edit of editSession.staged()) {
-          const label = displayFor.get(edit.key);
-          if (label !== undefined) display[edit.key] = label;
-        }
-        // Infer a destination root for every brand-new file from the roots of this turn's OTHER staged
-        // (existing-file) edits (#1132): computed ONCE per turn — exactly one distinct root among them
-        // resolves every new-file row to it; ambiguous/none leaves them at the slice's default null,
-        // which is also correct (today's create-under-primary-root behavior, until a later explicit pick).
-        const inferredRoot = inferNewFileRoot(editSession.staged(), snapshot?.rootOf);
-        const targetRoots: Record<string, string> = {};
-        if (inferredRoot) {
-          for (const edit of editSession.staged()) {
-            if (edit.isNew) targetRoots[edit.key] = inferredRoot;
-          }
-        }
-        store.getState().stageChangeSet(editSession.staged(), before, stagedDiagnostics, display, targetRoots);
-        rerender();
+        stageEdits(editSession, snapshot, stagedDiagnostics);
       } else {
         // The apply-gate lives here: a constrained turn validates (and, on the repair path, re-prompts)
         // before "Apply to editor" is enabled, so unparseable text can never be applied (#257).
@@ -940,7 +981,8 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
           // A rejected/invalid key (the pre-flight check only catches a BLANK key) surfaces a raw
           // "401 {json}" otherwise — turn it into actionable guidance. Other errors get their human
           // "message" extracted from any JSON body rather than dumping the whole blob.
-          const isAuth = /\b401\b|authentication|invalid[\s_-]*(x-)?api[\s_-]*key|unauthor/i.test(raw);
+          // Not for an agent: its login is not an API key Settings could fix (#2123).
+          const isAuth = !opts.acp && /\b401\b|authentication|invalid[\s_-]*(x-)?api[\s_-]*key|unauthor/i.test(raw);
           const jsonMsg = raw.match(/"message"\s*:\s*"([^"]+)"/)?.[1];
           if (isAuth) {
             // "Rejected" only makes sense if a key was actually sent; a 401 with no usable key (a
