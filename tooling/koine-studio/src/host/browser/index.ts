@@ -15,12 +15,7 @@ import type {
   SourceDoc,
 } from '@/host/types';
 import { WasmLspTransport } from '@/host/browser/transport';
-import {
-  runEditTool as runEditToolImpl,
-  runWasmTool,
-  validateStagedWorkspace as validateStagedWorkspaceImpl,
-} from '@/host/browser/tools';
-import { loadWasmApi } from '@/host/browser/wasm';
+import { validateStagedWorkspace as validateStagedWorkspaceImpl } from '@/host/browser/tools';
 import * as fs from '@/host/browser/fs';
 import { saveMetaFor } from '@/host/saveMeta';
 import { WebSocketCollabTransport, parseWebSocketRelayUrl } from '@/host/browser/webSocketCollab';
@@ -86,27 +81,9 @@ export class BrowserPlatform implements Platform {
     // no-op
   }
 
-  // The Assistant's koine tools run in-process against the resident Koine.Wasm compiler.
-  runCompilerTool(name: string, argsJson: string): Promise<string> {
-    return runWasmTool(name, argsJson);
-  }
-
-  // The host-local edit tools dispatch against the per-turn staging session (stage-only; the
-  // whole-workspace validation runs once per turn via validateStagedWorkspace, issue #474).
-  runEditTool(name: string, argsJson: string, session: EditSession): Promise<string> {
-    return runEditToolImpl(name, argsJson, session);
-  }
-
   // Validate the whole staged workspace once at end of an agentic turn (in-process WASM DiagnoseWorkspace).
   validateStagedWorkspace(session: EditSession): Promise<string> {
     return validateStagedWorkspaceImpl(session);
-  }
-
-  // The GBNF grammar for grammar-constrained decoding (#257) comes straight from the resident
-  // Koine.Wasm module's `GbnfGrammar()` export. Browser-host only — the desktop host omits this.
-  async gbnfGrammar(): Promise<string> {
-    const api = await loadWasmApi();
-    return api.GbnfGrammar();
   }
 
   openExternal(url: string): void {

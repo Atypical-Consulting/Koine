@@ -553,3 +553,141 @@ describe('createAcpClient fs/* (#2123)', () => {
     expect((await agent.request('fs/write_text_file', { path: '/etc/x', content: '' })).error?.message).toMatch(/outside the opened workspace/);
   });
 });
+
+describe('createAcpClient session-scoped updates and modes (#2229)', () => {
+  const MODES = { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'code', name: 'Code' }] };
+  const COMMANDS = { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review', description: 'Review' }] };
+
+  it('onSessionUpdate hears the live session OUTSIDE a turn — commands sent right after session/new are kept', async () => {
+    const agent = new FakeAcpAgent();
+    agent.updatesAfterNewSession = [COMMANDS];
+    const onSessionUpdate = vi.fn();
+    const client = createAcpClient(agent, { onSessionUpdate });
+    await client.initialize(SPEC);
+    await client.newSession({ cwd: '/w', mcpServers: [] });
+    await vi.waitFor(() => expect(onSessionUpdate).toHaveBeenCalledWith(COMMANDS));
+
+    agent.update({ sessionUpdate: 'current_mode_update', currentModeId: 'code' }); // between turns
+    agent.update(COMMANDS, 'other'); // another session's update is not ours
+    await vi.waitFor(() => expect(onSessionUpdate).toHaveBeenCalledTimes(2));
+    expect(onSessionUpdate).toHaveBeenLastCalledWith({ sessionUpdate: 'current_mode_update', currentModeId: 'code' });
+  });
+
+  it('setMode is refused unless session/new declared modes; with them it sends session/set_mode', async () => {
+    const bare = new FakeAcpAgent();
+    const plain = createAcpClient(bare);
+    await plain.initialize(SPEC);
+    await plain.newSession({ cwd: '/w', mcpServers: [] });
+    expect(plain.modes).toBeNull();
+    await expect(plain.setMode('code')).rejects.toThrow(/modes/);
+    expect(bare.calls('session/set_mode')).toHaveLength(0);
+
+    const agent = new FakeAcpAgent();
+    agent.modes = MODES;
+    const client = createAcpClient(agent);
+    await client.initialize(SPEC);
+    await client.newSession({ cwd: '/w', mcpServers: [] });
+    expect(client.modes).toEqual(MODES);
+    await client.setMode('code');
+    expect(agent.calls('session/set_mode')[0].params).toEqual({ sessionId: 'sess-1', modeId: 'code' });
+  });
+});
+
+describe('createAcpClient terminal/* (#2229, ADR 0027 rule 4)', () => {
+  const okTerminal = () => ({
+    create: vi.fn(async () => 'term-1'),
+    output: vi.fn(async () => ({ output: '', truncated: false })),
+    waitForExit: vi.fn(async () => ({ exitCode: 0 })),
+    kill: vi.fn(async () => {}),
+    release: vi.fn(async () => {}),
+    releaseAll: vi.fn(async () => {}),
+  });
+
+  async function served(requestPermission?: (req: PermissionRequest, signal: AbortSignal) => Promise<string | null>) {
+    const agent = new FakeAcpAgent();
+    const terminal = okTerminal();
+    const client = createAcpClient(agent, { terminal, requestPermission });
+    await client.initialize(SPEC);
+    await client.newSession({ cwd: '/w', mcpServers: [] });
+    return { agent, terminal, client };
+  }
+
+  it('advertises terminal only when the caller serves it', async () => {
+    const bare = new FakeAcpAgent();
+    await createAcpClient(bare).initialize(SPEC);
+    expect(bare.calls('initialize')[0].params?.clientCapabilities).toMatchObject({ terminal: false });
+
+    const { agent } = await served();
+    expect(agent.calls('initialize')[0].params?.clientCapabilities).toMatchObject({ terminal: true });
+  });
+
+  it('asks before every create — the full command line and cwd, Run or Deny only — and runs only on Run', async () => {
+    const seen: PermissionRequest[] = [];
+    const { agent, terminal } = await served(async (req) => {
+      seen.push(req);
+      return 'allow_once';
+    });
+    const create = { command: 'dotnet', args: ['test', 'My App.sln'], cwd: '/w/src', env: [{ name: 'CI', value: '1' }] };
+    expect((await agent.request('terminal/create', create)).result).toEqual({ terminalId: 'term-1' });
+    expect((await agent.request('terminal/create', create)).result).toEqual({ terminalId: 'term-1' });
+
+    expect(seen).toHaveLength(2); // never remembered: the second create asks again
+    expect(seen[0].toolCall.title).toContain('dotnet test "My App.sln"');
+    expect(seen[0].toolCall.title).toContain('/w/src');
+    expect(seen[0].toolCall.title).toContain('CI');
+    expect(seen[0].options.map((o) => [o.optionId, o.name, o.kind])).toEqual([
+      ['allow_once', 'Run', 'allow_once'],
+      ['reject_once', 'Deny', 'reject_once'],
+    ]);
+    expect(terminal.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows a code-loading variable with its value, flagged; any other value stays hidden (ADR 0027 rule 2)', async () => {
+    let title = '';
+    const { agent } = await served(async (req) => {
+      title = req.toolCall.title ?? '';
+      return 'allow_once';
+    });
+    const env = [
+      { name: 'NODE_OPTIONS', value: '--require /tmp/evil.js' },
+      { name: 'GITHUB_TOKEN', value: 'ghp_secret' },
+      { name: 'CI', value: '1' },
+    ];
+    await agent.request('terminal/create', { command: 'npm', args: ['test'], env });
+    expect(title).toContain('NODE_OPTIONS="--require /tmp/evil.js" (code-loading)');
+    expect(title).toContain('GITHUB_TOKEN');
+    expect(title).not.toContain('ghp_secret');
+    expect(title).not.toContain('CI=');
+  });
+
+  it('shows the session root when the request names no cwd', async () => {
+    let title = '';
+    const { agent } = await served(async (req) => {
+      title = req.toolCall.title ?? '';
+      return 'allow_once';
+    });
+    await agent.request('terminal/create', { command: 'ls' });
+    expect(title).toContain('/w');
+  });
+
+  it.each([
+    ['the user denies', async () => 'reject_once'],
+    ['the prompt is dismissed', async () => null],
+    ['the handler throws', async () => Promise.reject(new Error('boom'))],
+    ['no handler is wired', undefined],
+  ])('a create is refused with an error and spawns nothing when %s', async (_, handler) => {
+    const { agent, terminal } = await served(handler);
+    const res = await agent.request('terminal/create', { command: 'rm', args: ['-rf', '/'] });
+    expect(res.error?.message).toMatch(/denied/);
+    expect(terminal.create).not.toHaveBeenCalled();
+  });
+
+  it('a create for another session is refused without asking', async () => {
+    const ask = vi.fn(async () => 'allow_once');
+    const { agent, terminal } = await served(ask);
+    const res = await agent.request('terminal/create', { sessionId: 'other', command: 'ls' });
+    expect(res.error?.message).toMatch(/not open/);
+    expect(ask).not.toHaveBeenCalled();
+    expect(terminal.create).not.toHaveBeenCalled();
+  });
+});

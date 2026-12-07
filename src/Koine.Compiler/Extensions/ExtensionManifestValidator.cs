@@ -44,7 +44,7 @@ public static partial class ExtensionManifestValidator
         "themes, snippets, templates, commands, settings, mcpServers, exportPresets, severityProfiles, emitTargets, analyzers";
 
     [GeneratedRegex("^[a-z0-9][a-z0-9-]*$")]
-    private static partial Regex IdPattern();
+    internal static partial Regex IdPattern();
 
     // Semver 2.0.0's own recommended regex (https://semver.org).
     [GeneratedRegex(@"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$")]

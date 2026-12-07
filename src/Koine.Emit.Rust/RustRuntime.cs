@@ -148,6 +148,17 @@ internal static class RustRuntime
         """;
 
     /// <summary>
+    /// The <c>IntegrationEvent</c> marker (issue #2162, the Koine <c>IIntegrationEvent</c>), appended to the
+    /// runtime only for a model that declares an integration event, so other models emit unchanged bytes.
+    /// </summary>
+    public const string IntegrationEventMarker =
+        """
+        /// Marker for a cross-boundary integration event, implemented by every `integration event` so
+        /// generic code can tell it from a domain event.
+        pub trait IntegrationEvent {}
+        """;
+
+    /// <summary>
     /// The <c>Cargo.toml</c> for the generated crate — <c>rust_decimal</c> (money) + <c>regex</c> (the
     /// <c>matches</c> operator), the lib target, and — only when <paramref name="withUuid"/> — the
     /// <c>uuid</c> crate, pulled in solely to generate aggregate-factory identities (a v4 UUID). A
