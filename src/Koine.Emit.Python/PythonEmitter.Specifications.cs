@@ -24,16 +24,16 @@ public sealed partial class PythonEmitter
         var context = ContextOf(ns);
         var sb = new StringBuilder();
 
-        var first = true;
-        foreach (SpecDecl spec in specs)
+        var names = SpecPredicateNames(specs);
+        for (var i = 0; i < specs.Count; i++)
         {
-            if (!first)
+            SpecDecl spec = specs[i];
+            if (i > 0)
             {
                 sb.Append("\n\n");
             }
 
-            first = false;
-            sb.Append("def is_").Append(PythonNaming.ToSnakeCase(SpecPredicateSubject(PythonNaming.ToPascalCase(spec.Name))))
+            sb.Append("def ").Append(names[i])
               .Append("(target: ").Append(PythonNaming.ToPascalCase(spec.TargetType)).Append(") -> bool:\n");
             WriteDoc(sb, spec.Doc, Indent);
 
@@ -54,6 +54,37 @@ public sealed partial class PythonEmitter
         index.SpecsFor(typeName).ToDictionary(kv => kv.Key, kv => kv.Value.Condition, StringComparer.Ordinal);
 
     /// <summary>
+    /// The predicate name per spec, in order: <c>is_&lt;subject&gt;</c>. All specs of a context share one
+    /// module, so a name two specs would both get (only reachable when KOI1007 is downgraded) is suffixed
+    /// with its target type (<c>is_active_order</c>, <c>is_active_customer</c>), plus an ordinal if that
+    /// still collides — never one predicate silently shadowing another. Collision-free models are unchanged.
+    /// </summary>
+    private static string[] SpecPredicateNames(IReadOnlyList<SpecDecl> specs)
+    {
+        var bases = specs
+            .Select(s => "is_" + PythonNaming.ToSnakeCase(SpecPredicateSubject(PythonNaming.ToPascalCase(s.Name))))
+            .ToArray();
+        var counts = bases.CountBy(b => b, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        var names = new string[bases.Length];
+        for (var i = 0; i < bases.Length; i++)
+        {
+            var name = counts[bases[i]] > 1
+                ? bases[i] + "_" + PythonNaming.ToSnakeCase(PythonNaming.ToPascalCase(specs[i].TargetType))
+                : bases[i];
+            var candidate = name;
+            for (var n = 2; !used.Add(candidate); n++)
+            {
+                candidate = name + "_" + n;
+            }
+
+            names[i] = candidate;
+        }
+
+        return names;
+    }
+
+    /// <summary>
     /// The PascalCase spec subject with a redundant leading <c>Is</c> word stripped so the predicate
     /// name doesn't double (<c>IsFreeOrder</c> becomes <c>is_free_order</c>, not <c>is_is_free_order</c>);
     /// <c>Island</c> is left intact. Mirrors the TypeScript/PHP emitters.
@@ -64,12 +95,14 @@ public sealed partial class PythonEmitter
             : pascalName;
 
     /// <summary>
-    /// The members in scope for a spec on <paramref name="targetType"/>: entities add a synthetic
-    /// <c>id</c> member (unless declared), as in the C#/TypeScript emitters.
+    /// The members in scope for a spec on <paramref name="targetType"/>: entities add a synthetic <c>id</c>
+    /// member (unless declared), as in the C#/TypeScript emitters. The target resolves in the spec's own
+    /// context first, then globally (an imported foreign type, R13.2), exactly as the validator does; the
+    /// validator rejects any target that is not a value object or entity (KOI1001), so nothing else reaches here.
     /// </summary>
     private static IReadOnlyList<Member> SpecTargetMembers(string context, string targetType, ModelIndex index)
     {
-        if (!index.TryGetDeclIn(context, targetType, out TypeDecl decl))
+        if (!index.TryGetDeclIn(context, targetType, out TypeDecl decl) && !index.TryGetDecl(targetType, out decl))
         {
             return Array.Empty<Member>();
         }
