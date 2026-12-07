@@ -250,6 +250,80 @@ public class PythonParityBatch3Tests
             "from tests.test_layer_boundaries import test_domain_does_not_depend_on_outer_layers as t\nt()\n");
     }
 
+    // ---- #2122 realtime layer -----------------------------------------------------------------
+
+    [Fact]
+    public Task Realtime_layer_emits_group_helpers_and_a_broadcaster()
+    {
+        var files = Emit(Fixture, "realtime");
+        files.Select(f => f.RelativePath).ShouldContain("sales/application/handlers.py"); // realtime implies application
+        return Snapshot.Match(Render(files, "sales/realtime/broadcaster.py", "koine_realtime.py"), "Snapshots");
+    }
+
+    [Fact]
+    public void Realtime_broadcaster_pushes_committed_events_to_the_aggregate_group_only()
+    {
+        var files = Emit(Fixture, "realtime,infrastructure");
+        TypeChecks(files);
+        Runs(files, """
+            import asyncio
+            from decimal import Decimal
+
+            from koine_realtime import ConnectionManager
+            from sales.application.handlers import OrderOpenRequest, OrderPlaceRequest, create_sales_handlers
+            from sales.infrastructure.unit_of_work import UnitOfWork
+            from sales.realtime.broadcaster import SalesRealtimeBroadcaster, order_group
+            from sales.value_objects.customer_id import CustomerId
+            from sales.value_objects.money import Money
+            from sales.value_objects.order_id import OrderId
+
+
+            class Socket:
+                def __init__(self) -> None:
+                    self.sent: list[object] = []
+
+                async def send_json(self, data: object) -> None:
+                    self.sent.append(data)
+
+
+            async def main() -> None:
+                manager, uow = ConnectionManager(), UnitOfWork()
+                handlers = create_sales_handlers(uow, SalesRealtimeBroadcaster(manager))
+                order = await handlers.order_open.handle(OrderOpenRequest(CustomerId.new(), Money(Decimal("10"), "EUR")))
+
+                follower, bystander = Socket(), Socket()
+                manager.join(order_group(order.id), follower)
+                manager.join(order_group(OrderId.new()), bystander)
+                await handlers.order_place.handle(OrderPlaceRequest(order.id))
+
+                assert follower.sent == [{"type": "OrderPlaced", "data": {"order_id": {"value": str(order.id.value)}, "total": {"amount": "10", "currency": "EUR"}}}], follower.sent
+                assert bystander.sent == []
+                manager.leave(order_group(order.id), follower)
+                await manager.broadcast(order_group(order.id), {"type": "ping"})
+                assert len(follower.sent) == 1
+
+
+            asyncio.run(main())
+            """);
+    }
+
+    [Fact]
+    public void An_event_without_its_aggregate_identity_is_not_broadcast()
+    {
+        const string src = """
+            context Inbox {
+              aggregate Thread root Thread {
+                event Pinged { note: String }
+                entity Thread identified by ThreadId {
+                  note: String
+                  command ping { emit Pinged(note: note) }
+                }
+              }
+            }
+            """;
+        Emit(src, "realtime").ShouldNotContain(f => f.RelativePath.Contains("realtime", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Without_the_application_layer_no_handlers_are_emitted()
     {

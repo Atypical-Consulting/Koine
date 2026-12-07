@@ -225,6 +225,12 @@ public sealed partial class PythonEmitter : IEmitter
             EmitApplicationLayer(emit, model, files, typeMapper);
         }
 
+        // 4c. Realtime layer (gated, #2122): a per-aggregate-group broadcaster of domain events.
+        if (_options.EmitsRealtime)
+        {
+            EmitRealtimeLayer(emit, model, files);
+        }
+
         // `@deprecated` (#2115) pulls in the typing_extensions backport: declare it, but only then.
         if (files.Any(f => f.Contents.Contains("from typing_extensions import deprecated", StringComparison.Ordinal)))
         {
