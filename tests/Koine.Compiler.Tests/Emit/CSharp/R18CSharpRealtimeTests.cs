@@ -69,11 +69,13 @@ public class R18CSharpRealtimeTests
     }
 
     [Fact]
-    public void Realtime_layer_adds_only_the_realtime_file_to_the_dispatching_application_output()
+    public void Realtime_layer_adds_only_its_own_files_to_the_dispatching_application_output()
     {
-        // Realtime = application + post-commit dispatch + one new file; every other byte is unchanged.
+        // Realtime = application + post-commit dispatch + the realtime file and the runtime fan-out
+        // dispatcher (issue #2084); every other byte is unchanged.
         var dispatching = Gen(R18CSharpApplicationTests.AppOn with { DispatchEvents = true });
-        var realtime = Gen(RealtimeOn).Where(f => !f.RelativePath.Contains("/Realtime/", StringComparison.Ordinal));
+        var realtime = Gen(RealtimeOn).Where(f => !f.RelativePath.Contains("/Realtime/", StringComparison.Ordinal)
+            && !f.RelativePath.EndsWith("/RealtimeDomainEventDispatcher.cs", StringComparison.Ordinal));
 
         TestSupport.Render(realtime).ShouldBe(TestSupport.Render(dispatching));
     }
@@ -224,11 +226,14 @@ public class R18CSharpRealtimeTests
             .ShouldNotBe(new CSharpEmitter(app).CacheDiscriminator);
     }
 
+    /// <summary>The realtime layer with the identity-less broadcast-all fallback opted in (issue #2084).</summary>
+    private static CSharpEmitterOptions BroadcastAllOn => RealtimeOn with { RealtimeBroadcastAll = true };
+
     [Fact]
-    public void Realtime_broadcaster_routes_an_event_with_an_optional_identity_to_all_clients()
+    public void Realtime_broadcaster_routes_an_event_with_an_optional_identity_to_all_clients_on_opt_in()
     {
-        var realtime = FileText(Gen(RealtimeOn, OptionalIdentityEventFixture), "SalesRealtime.cs");
-        realtime.ShouldContain("OrderNoted e => _hub.Clients.All.OrderNoted(e),");
+        var realtime = FileText(Gen(BroadcastAllOn, OptionalIdentityEventFixture), "SalesRealtime.cs");
+        realtime.ShouldContain("OrderNoted e => _hub.Clients.All.OrderNoted(e, ct),");
     }
 
     [Fact]
@@ -236,7 +241,7 @@ public class R18CSharpRealtimeTests
     {
         var files = Gen(RealtimeOn, SharedEventFixture);
         var realtime = FileText(files, "StockRealtime.cs");
-        realtime.ShouldContain("StockChanged e => _hub.Clients.Group(\"Product:\" + e.ProductId.Value).StockChanged(e),");
+        realtime.ShouldContain("StockChanged e => _hub.Clients.Group(\"Product:\" + e.ProductId.Value).StockChanged(e, ct),");
         realtime.ShouldContain("public Task JoinInventory(string id)");
         realtime.ShouldContain("public Task JoinProduct(string id)");
         realtime.ShouldNotContain("Audited");
@@ -250,7 +255,7 @@ public class R18CSharpRealtimeTests
     {
         var realtime = FileText(Gen(RealtimeOn), "Sales/Realtime/SalesRealtime.cs");
         realtime.ShouldContain("public partial interface ISalesRealtimeClient");
-        realtime.ShouldContain("Task OrderPlaced(OrderPlaced domainEvent);");
+        realtime.ShouldContain("Task OrderPlaced(OrderPlaced domainEvent, CancellationToken cancellationToken = default);");
         realtime.ShouldContain("using Microsoft.AspNetCore.SignalR;");
     }
 
@@ -260,25 +265,210 @@ public class R18CSharpRealtimeTests
         var realtime = FileText(Gen(RealtimeOn), "SalesRealtime.cs");
         realtime.ShouldContain("public sealed partial class SalesHub : Hub<ISalesRealtimeClient>");
         realtime.ShouldContain("public Task JoinOrder(string id)");
-        realtime.ShouldContain("=> Groups.AddToGroupAsync(Context.ConnectionId, \"Order:\" + id);");
+        realtime.ShouldContain("=> Groups.AddToGroupAsync(Context.ConnectionId, OrderGroup(id));");
         realtime.ShouldContain("public Task LeaveOrder(string id)");
-        realtime.ShouldContain("=> Groups.RemoveFromGroupAsync(Context.ConnectionId, \"Order:\" + id);");
+        realtime.ShouldContain("=> Groups.RemoveFromGroupAsync(Context.ConnectionId, OrderGroup(id));");
+        realtime.ShouldContain(".RequireAuthorization()");
     }
 
     [Fact]
     public void Realtime_broadcaster_routes_an_event_to_its_aggregate_group()
     {
         var realtime = FileText(Gen(RealtimeOn), "SalesRealtime.cs");
-        realtime.ShouldContain("public sealed class SalesRealtimeBroadcaster : IDomainEventDispatcher");
-        realtime.ShouldContain("OrderPlaced e => _hub.Clients.Group(\"Order:\" + e.OrderId.Value).OrderPlaced(e),");
+        realtime.ShouldContain("public sealed class SalesRealtimeBroadcaster : IRealtimeBroadcaster");
+        realtime.ShouldContain("OrderPlaced e => _hub.Clients.Group(\"Order:\" + e.OrderId.Value).OrderPlaced(e, ct),");
         realtime.ShouldContain("_ => Task.CompletedTask,");
     }
 
     [Fact]
-    public void Realtime_broadcaster_routes_an_event_without_an_identity_to_all_clients()
+    public void Realtime_broadcaster_routes_an_event_without_an_identity_to_all_clients_on_opt_in()
     {
-        var realtime = FileText(Gen(RealtimeOn, NoIdentityEventFixture), "SalesRealtime.cs");
-        realtime.ShouldContain("OrderNoted e => _hub.Clients.All.OrderNoted(e),");
+        var realtime = FileText(Gen(BroadcastAllOn, NoIdentityEventFixture), "SalesRealtime.cs");
+        realtime.ShouldContain("OrderNoted e => _hub.Clients.All.OrderNoted(e, ct),");
+        realtime.ShouldContain("Task OrderNoted(OrderNoted domainEvent, CancellationToken cancellationToken = default);");
+    }
+
+    /// <summary>Issue #2084: broadcast-all is opt-in; by default an identity-less event is skipped.</summary>
+    [Fact]
+    public void Realtime_broadcaster_skips_an_identity_less_event_by_default()
+    {
+        // The only event carries no identity, so there is nothing to broadcast at all.
+        Gen(RealtimeOn, NoIdentityEventFixture)
+            .ShouldNotContain(f => f.RelativePath.Contains("Realtime", StringComparison.Ordinal));
+
+        // Beside a routable event, the identity-less one is left out of the contract and the switch.
+        var realtime = FileText(Gen(RealtimeOn, MixedEventsFixture), "SalesRealtime.cs");
+        realtime.ShouldContain("OrderPlaced e => _hub.Clients.Group(");
+        realtime.ShouldNotContain("Clients.All");
+        realtime.ShouldNotContain("Task OrderNoted(");
+        realtime.ShouldContain("// OrderNoted carries no identity of its aggregate root: not broadcast");
+    }
+
+    /// <summary>A routable event and an identity-less one on the same root.</summary>
+    private const string MixedEventsFixture = """
+        context Sales {
+          aggregate Order root Order {
+            repository {
+              operations: getById, add, update
+            }
+
+            event OrderPlaced {
+              orderId: OrderId
+            }
+
+            event OrderNoted {
+              note: String
+            }
+
+            entity Order identified by OrderId {
+              note: String
+
+              command place {
+                emit OrderPlaced(orderId: id)
+              }
+
+              command ping {
+                emit OrderNoted(note: note)
+              }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void Realtime_broadcast_all_is_reachable_from_flag_and_config()
+    {
+        new BuildSettings { Path = "x.koi", Layers = "realtime", RealtimeBroadcastAll = true }
+            .TryResolve(out var plan, out var error).ShouldBeTrue(error);
+        plan.Options.RealtimeBroadcastAll.ShouldBeTrue();
+        KoineConfig.Parse("targets.csharp.realtime.broadcastAll = true\n").OptionsFor("csharp").RealtimeBroadcastAll.ShouldBeTrue();
+
+        // It changes emitted bytes, so it must change the incremental cache key.
+        new CSharpEmitter(BroadcastAllOn).CacheDiscriminator.ShouldNotBe(new CSharpEmitter(RealtimeOn).CacheDiscriminator);
+        new EmitterRegistry(BuiltInEmitterProviders.All).TryCreate(
+            "csharp", new EmitterOptions(new Dictionary<string, string>(), Layers: "realtime", RealtimeBroadcastAll: true), out var emitter)
+            .ShouldBeTrue();
+        emitter.CacheDiscriminator.ShouldBe(new CSharpEmitter(BroadcastAllOn).CacheDiscriminator);
+    }
+
+    /// <summary>Issue #2084: <c>Join&lt;Aggregate&gt;</c> keys the group through the identity's TryParse,
+    /// so any Guid spelling joins the broadcaster's group, and a malformed id is rejected.</summary>
+    [Fact]
+    public void Realtime_hub_normalises_the_group_key_through_the_identity()
+    {
+        var files = Gen(RealtimeOn);
+        FileText(files, "SalesRealtime.cs").ShouldContain(
+            "=> OrderId.TryParse(id, out var parsed) ? \"Order:\" + parsed.Value : throw new HubException($\"'{id}' is not a valid OrderId.\");");
+
+        var (assembly, errors) = TestSupport.Compile(files);
+        assembly.ShouldNotBeNull(string.Join("\n", errors));
+        var group = assembly.GetType("Sales.SalesHub", throwOnError: true)!
+            .GetMethod("OrderGroup", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var guid = Guid.NewGuid();
+        group.Invoke(null, ["{" + guid.ToString().ToUpperInvariant() + "}"]).ShouldBe("Order:" + guid);
+        var ex = Should.Throw<System.Reflection.TargetInvocationException>(() => group.Invoke(null, ["not-a-guid"]));
+        ex.InnerException.ShouldBeOfType<Microsoft.AspNetCore.SignalR.HubException>();
+    }
+
+    /// <summary>Two contexts, each with a realtime layer and a domain event.</summary>
+    private const string TwoContextFixture = """
+        context Sales {
+          aggregate Order root Order {
+            repository {
+              operations: getById, add, update
+            }
+
+            event OrderPlaced {
+              orderId: OrderId
+            }
+
+            entity Order identified by OrderId {
+              command place {
+                emit OrderPlaced(orderId: id)
+              }
+            }
+          }
+        }
+
+        context Shipping {
+          aggregate Shipment root Shipment {
+            repository {
+              operations: getById, add, update
+            }
+
+            event ShipmentSent {
+              shipmentId: ShipmentId
+            }
+
+            entity Shipment identified by ShipmentId {
+              command send {
+                emit ShipmentSent(shipmentId: id)
+              }
+            }
+          }
+        }
+        """;
+
+    /// <summary>Issue #2084: every context's broadcaster is registered as an enumerable
+    /// IRealtimeBroadcaster behind one fan-out IDomainEventDispatcher, so both contexts' events
+    /// reach their broadcaster instead of the last registration winning.</summary>
+    [Fact]
+    public void Realtime_layers_of_two_contexts_all_receive_their_events()
+    {
+        var files = Gen(RealtimeOn, TwoContextFixture);
+        files.Count(f => f.RelativePath.EndsWith("/RealtimeDomainEventDispatcher.cs", StringComparison.Ordinal)).ShouldBe(1);
+
+        // A recording broadcaster per context stands in for the SignalR hub context.
+        var recorder = new EmittedFile("Recorder.cs", """
+            using System.Collections.Generic;
+            using System.Threading;
+            using System.Threading.Tasks;
+            using Koine.Runtime;
+
+            public sealed class Recorder : IRealtimeBroadcaster
+            {
+                public static readonly List<string> Seen = new();
+                private readonly string _name;
+                public Recorder(string name) => _name = name;
+                public Task DispatchAsync(IDomainEvent domainEvent, CancellationToken ct = default)
+                {
+                    Seen.Add(_name + ":" + domainEvent.GetType().Name);
+                    return Task.CompletedTask;
+                }
+            }
+            """);
+        var (assembly, errors) = TestSupport.Compile(files.Append(recorder));
+        assembly.ShouldNotBeNull(string.Join("\n", errors));
+
+        // The registrations compose: two broadcasters, one fan-out dispatcher.
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        foreach (var ctx in new[] { "Sales", "Shipping" })
+        {
+            assembly.GetType($"{ctx}.{ctx}RealtimeServiceCollectionExtensions", throwOnError: true)!
+                .GetMethod($"Add{ctx}Realtime")!.Invoke(null, [services]);
+        }
+
+        services.Where(d => d.ServiceType.Name == "IRealtimeBroadcaster").Select(d => d.ImplementationType!.Name)
+            .ShouldBe(["SalesRealtimeBroadcaster", "ShippingRealtimeBroadcaster"]);
+        services.Single(d => d.ServiceType.Name == "IDomainEventDispatcher").ImplementationType!.Name
+            .ShouldBe("RealtimeDomainEventDispatcher");
+
+        // The fan-out delivers each event to every broadcaster.
+        var broadcasterType = assembly.GetType("Koine.Runtime.IRealtimeBroadcaster", throwOnError: true)!;
+        var broadcasters = Array.CreateInstance(broadcasterType, 2);
+        var recorderType = assembly.GetType("Recorder", throwOnError: true)!;
+        broadcasters.SetValue(Activator.CreateInstance(recorderType, "Sales"), 0);
+        broadcasters.SetValue(Activator.CreateInstance(recorderType, "Shipping"), 1);
+        var dispatcher = Activator.CreateInstance(assembly.GetType("Koine.Runtime.RealtimeDomainEventDispatcher", throwOnError: true)!, broadcasters)!;
+        var dispatch = dispatcher.GetType().GetMethod("DispatchAsync")!;
+        foreach (var eventType in new[] { "Sales.OrderPlaced", "Shipping.ShipmentSent" })
+        {
+            var ev = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(assembly.GetType(eventType, throwOnError: true)!);
+            ((Task)dispatch.Invoke(dispatcher, [ev, CancellationToken.None])!).GetAwaiter().GetResult();
+        }
+
+        var seen = (List<string>)recorderType.GetField("Seen")!.GetValue(null)!;
+        seen.ShouldBe(["Sales:OrderPlaced", "Shipping:OrderPlaced", "Sales:ShipmentSent", "Shipping:ShipmentSent"]);
     }
 
     [Fact]

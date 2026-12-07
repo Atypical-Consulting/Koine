@@ -28,7 +28,8 @@ internal sealed record TargetOptions(
     string? ApplicationHandlerResult = null,
     string? ApplicationNotFound = null,
     bool ApplicationDispatchEvents = false,
-    bool ArchTest = false)
+    bool ArchTest = false,
+    bool RealtimeBroadcastAll = false)
 {
     public static readonly TargetOptions Empty =
         new(null, new Dictionary<string, string>(StringComparer.Ordinal), null, null);
@@ -311,6 +312,11 @@ internal sealed record KoineConfig(
                 // explicit opt-in to the [GeneratedRegex] form.
                 builder.RegexMode = value;
                 break;
+            case "realtime" when parts.Length == 4 && parts[3] == "broadcastAll":
+                // Issue #2084: send a realtime event carrying no identity of its root to every client.
+                // Boolean, like archTest — anything but "true" leaves the safe default (skip it).
+                builder.RealtimeBroadcastAll = value;
+                break;
             case "archTest" when parts.Length == 3:
                 // Issue #1040: also emit a layer-boundary architecture test. Boolean, like
                 // application.mediatr; requires layout = layerFirst (TargetOptions.TryValidate).
@@ -372,6 +378,7 @@ internal sealed record KoineConfig(
         public string? RegexMatchTimeoutMs;
         public string? RegexMode;
         public string? ArchTest;
+        public string? RealtimeBroadcastAll;
         public readonly Dictionary<string, string> NamespaceMap = new(StringComparer.Ordinal);
 
         public TargetOptions Build() => new(
@@ -384,7 +391,8 @@ internal sealed record KoineConfig(
             ApplicationHandlerResult,
             ApplicationNotFound,
             string.Equals(ApplicationDispatchEvents, "true", StringComparison.OrdinalIgnoreCase),
-            string.Equals(ArchTest, "true", StringComparison.OrdinalIgnoreCase));
+            string.Equals(ArchTest, "true", StringComparison.OrdinalIgnoreCase),
+            string.Equals(RealtimeBroadcastAll, "true", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>

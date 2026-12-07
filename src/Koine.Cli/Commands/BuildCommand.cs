@@ -78,6 +78,10 @@ internal class BuildSettings : CommandSettings
     [Description("C# file layout: filePerType (default) or layerFirst (top-level Domain/, Application/, Infrastructure/, Api/ folders). Wins over targets.csharp.layout.")]
     public string? Layout { get; init; }
 
+    [CommandOption("--realtime-broadcast-all")]
+    [Description("Realtime layer: send a domain event that carries no identity of its aggregate root to every client (Clients.All). Off by default: such an event is not broadcast. Same as targets.csharp.realtime.broadcastAll = true.")]
+    public bool RealtimeBroadcastAll { get; init; }
+
     [CommandOption("--force-overwrite")]
     [Description("Replace top-level folders in --out/--docs that Koine's .koine-output.json manifest never recorded (refused by default, so a hand-written folder is never overwritten).")]
     public bool ForceOverwrite { get; init; }
@@ -138,6 +142,11 @@ internal class BuildSettings : CommandSettings
         if (EmitArchTest)
         {
             targetOptions = targetOptions with { ArchTest = true };
+        }
+
+        if (RealtimeBroadcastAll)
+        {
+            targetOptions = targetOptions with { RealtimeBroadcastAll = true };
         }
 
         if (!targetOptions.TryValidate(resolvedTarget, out error))
