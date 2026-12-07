@@ -94,7 +94,7 @@ public sealed partial class TypeScriptEmitter
         var iface = emit.Index.SubscriptionEventNameIsAmbiguous(subscriberContext, sub.EventName)
             ? "IHandle" + TypeScriptNaming.ToPascalCase(sub.Context) + eventType
             : "IHandle" + eventType;
-        var folder = FolderFor(subscriberContext) + "/" + KindFolder.Abstractions;
+        var folder = FolderOf(subscriberContext, KindFolder.Abstractions);
 
         // Resolve the import module for the event as declared in the publisher context, preferring a
         // location in that context (mirrors Assemble's per-context preference and the C# emitter's

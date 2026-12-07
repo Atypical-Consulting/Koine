@@ -83,18 +83,28 @@ public sealed partial class TypeScriptEmitter
     private static string FolderFor(string ns) => ns.Replace('.', '/');
 
     /// <summary>The output path for a type's file: namespace folder, optional kind subfolder, <c>Name.ts</c>.</summary>
-    private static string PathFor(string ns, string kindFolder, string name)
+    private string PathFor(string ns, string kindFolder, string name) => $"{ModulePathFor(ns, kindFolder, name)}.ts";
+
+    /// <summary>
+    /// The folder a file of <paramref name="kindFolder"/> lives in. Default: the context folder plus the kind
+    /// subfolder. Under the opt-in layer-first layout (#2111) the layer is the root — <c>infrastructure/</c>
+    /// (layer kind folder dropped) or <c>domain/</c> (kind subfolder kept) — then the context folder.
+    /// </summary>
+    private string FolderOf(string ns, string kindFolder)
     {
         var folder = FolderFor(ns);
-        return kindFolder.Length == 0 ? $"{folder}/{name}.ts" : $"{folder}/{kindFolder}/{name}.ts";
+        if (_options.LayerFirst)
+        {
+            return kindFolder == KindFolder.Infrastructure
+                ? $"infrastructure/{folder}"
+                : kindFolder.Length == 0 ? $"domain/{folder}" : $"domain/{folder}/{kindFolder}";
+        }
+
+        return kindFolder.Length == 0 ? folder : $"{folder}/{kindFolder}";
     }
 
     /// <summary>The import module path (no extension) a type's file is reachable at, for cross-file imports.</summary>
-    private static string ModulePathFor(string ns, string kindFolder, string name)
-    {
-        var folder = FolderFor(ns);
-        return kindFolder.Length == 0 ? $"{folder}/{name}" : $"{folder}/{kindFolder}/{name}";
-    }
+    private string ModulePathFor(string ns, string kindFolder, string name) => $"{FolderOf(ns, kindFolder)}/{name}";
 
     /// <summary>
     /// The owning context while a shared-kernel type is being emitted (#2108). A kernel namespace
@@ -146,7 +156,7 @@ public sealed partial class TypeScriptEmitter
     /// </summary>
     private string Assemble(TsEmitContext emit, string ns, string kindFolder, string body, string? name, SourceSpan declSpan)
     {
-        var folder = kindFolder.Length == 0 ? FolderFor(ns) : $"{FolderFor(ns)}/{kindFolder}";
+        var folder = FolderOf(ns, kindFolder);
         var present = new HashSet<string>(StringComparer.Ordinal);
         foreach (Match m in IdentifierRegex.Matches(body))
         {
@@ -354,7 +364,7 @@ public sealed partial class TypeScriptEmitter
     // Type-location map (typeName -> import module + export name)
     // ----------------------------------------------------------------------
 
-    private static IReadOnlyList<TsTypeLocation> BuildTypeNamespaces(KoineModel model)
+    private IReadOnlyList<TsTypeLocation> BuildTypeNamespaces(KoineModel model)
     {
         var locations = new List<TsTypeLocation>();
         ModelIndex index = new SemanticModel(model).Index;
@@ -394,7 +404,7 @@ public sealed partial class TypeScriptEmitter
         return locations;
     }
 
-    private static void Record(List<TsTypeLocation> locations, string context, TypeDecl type, string ns, IReadOnlySet<string> rootEntityNames)
+    private void Record(List<TsTypeLocation> locations, string context, TypeDecl type, string ns, IReadOnlySet<string> rootEntityNames)
     {
         switch (type)
         {
@@ -427,7 +437,7 @@ public sealed partial class TypeScriptEmitter
         ts + "FromName", ts + "FromValue", ts + "TryFromName", ts + "TryFromValue",
     };
 
-    private static void Add(List<TsTypeLocation> locations, string context, string name, string ns, string kindFolder, IReadOnlyList<string>? aux = null)
+    private void Add(List<TsTypeLocation> locations, string context, string name, string ns, string kindFolder, IReadOnlyList<string>? aux = null)
     {
         var ts = TypeScriptNaming.ToPascalCase(name);
         locations.Add(new TsTypeLocation(context, ModulePathFor(ns, kindFolder, ts), ts, aux ?? Array.Empty<string>()));

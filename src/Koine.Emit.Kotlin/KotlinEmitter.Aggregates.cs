@@ -20,7 +20,14 @@ public sealed partial class KotlinEmitter
     {
         foreach (TypeDecl nested in agg.Types)
         {
-            EmitType(emit, files, context, nested);
+            if (nested is EntityDecl root && root.Name == agg.RootName)
+            {
+                EmitEntity(emit, files, context, root, isAggregateRoot: true);
+            }
+            else
+            {
+                EmitType(emit, files, context, nested);
+            }
         }
 
         // The aggregate root's persistence-ignorant repository interface. The per-context DomainEvent sealed

@@ -3,8 +3,8 @@ package koine.generated.sales
 
 class Order(
     id: OrderId,
-) {
-    val id: OrderId = id
+) : koine.runtime.AggregateRoot<OrderId> {
+    override val id: OrderId = id
     var status: OrderStatus = OrderStatus.Draft
         private set
     val paid: Boolean = false
