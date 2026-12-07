@@ -162,7 +162,8 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
         }
       }
       stage = 'session/new';
-      deps.sessions?.save(key, await client.newSession({ cwd: spec.cwd, mcpServers }));
+      const sessionId = await client.newSession({ cwd: spec.cwd, mcpServers });
+      deps.sessions?.save(key, sessionId);
     };
     try {
       await Promise.race([handshake(), stopped, timedOut]);

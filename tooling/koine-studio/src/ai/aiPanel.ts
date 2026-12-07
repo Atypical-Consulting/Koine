@@ -50,7 +50,7 @@ import type { ComposerQuickAction } from '@/ai/components/Composer';
 import type { TranscriptNotice, TurnMechanism } from '@/ai/components/Transcript';
 import { buildDisplayIndex } from '@/ai/assistantTools';
 import { createEditSession, newFileKeyInRoot, parseNewFileKey, type EditSession, type StagedEdit } from '@/ai/editSession';
-import type { AcpChat } from '@/acp/acpChat';
+import { AgentStartError, type AcpChat } from '@/acp/acpChat';
 import { applySessionUpdate } from '@/acp/sessionUpdate';
 import { loadChat, saveChat, clearChat } from '@/settings/persistence';
 import { appStore, type AppState } from '@/store/index';
@@ -353,6 +353,8 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
           if (busy()) return;
           store.getState().clearChatTranscript();
           clearChat(opts.getWorkspaceKey());
+          // The agent's session holds the same conversation: end it, and never resume it (#2229).
+          void opts.acp?.clear();
           clearTurnEphemera();
           rerender();
         },
@@ -789,6 +791,8 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
           snapshot,
           signal: aborter.signal,
           onUpdate: (u) => store.getState().updateChatTurn((t) => applySessionUpdate(t, u)),
+          // A resumed session's replay is the agent's own record: it replaces the local copy (#2229).
+          onHistory: (history) => store.getState().replaceChatHistory(history),
           requestPermission: permissionPromptHandler(
             opts.container.querySelector<HTMLElement>(`.${PERMISSION_HOST_CLASS}`) ?? opts.container,
           ),
@@ -998,7 +1002,7 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
               openSettings: true,
             };
           } else {
-            notice = { kind: 'error', text: 'Request failed: ' + (jsonMsg ?? raw) };
+            notice = { kind: 'error', text: e instanceof AgentStartError ? raw : 'Request failed: ' + (jsonMsg ?? raw) };
           }
         }
         rerender();

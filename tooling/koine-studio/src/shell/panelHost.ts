@@ -14,7 +14,7 @@ import { AssistantView, ASSISTANT_MOUNT_CLASS } from '@atypical/koine-ui';
 import { createScenarioPanel, type ScenarioPanel } from '@/scenarios/scenarioPanel';
 import { createTerminalPanel, type TerminalPanel } from '@/shell/terminal/terminalPanel';
 import { createReviewPanel, type ReviewPanel } from '@/review/ReviewPanel';
-import { loadSettings } from '@/settings/persistence';
+import { loadAcpSession, loadSettings, saveAcpSession } from '@/settings/persistence';
 import { createCollabGate, type CollabGate } from '@/collab/CollabGate';
 import { resolveCollabIdentity } from '@/collab/collabIdentity';
 import { createCollabSession, type CollabEditorPort, type CollabSession } from '@/editor/collab/session';
@@ -269,6 +269,8 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
             // The session's commands and modes (#2229) feed the composer through the chat slice.
             onSessionUpdate: (u) => deps.store.getState().updateChatAgent((a) => applyAgentUpdate(a, u)),
             onSessionReset: (modes) => deps.store.getState().updateChatAgent(() => ({ commands: [], modes })),
+            // A relaunched agent resumes its last session in this folder when it can (#2229).
+            sessions: { load: loadAcpSession, save: saveAcpSession },
           }))
         : undefined,
       onApplyChangeSet: async (files) => {
