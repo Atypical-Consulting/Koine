@@ -322,4 +322,45 @@ public class R18CSharpLayoutTests
         var files = EmitLayout(CSharpEmitterOptions.Empty with { Layers = AllLayers, EmitArchTest = true });
         files.ShouldNotContain(f => f.RelativePath.StartsWith("Tests/", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Layer_first_keeps_module_folders_in_the_domain_tree()
+    {
+        const string fixture = """
+            context Billing {
+              module Pricing { value Money { amount: Decimal } }
+              module Invoicing {
+                aggregate Invoice root Invoice {
+                  repository { operations: getById, add, update }
+                  entity Invoice identified by InvoiceId {
+                    total: Money
+                    paid:  Bool = false
+                    command pay { paid -> true }
+                  }
+                }
+              }
+            }
+            """;
+        // Infrastructure is left out: its UnitOfWork misses the `using` for a module-scoped repository
+        // interface under every layout (a pre-existing gap, tracked separately).
+        var files = EmitLayout(
+            LayerFirstAll with { Layers = new HashSet<CSharpLayer> { CSharpLayer.Domain, CSharpLayer.Application, CSharpLayer.Api } },
+            fixture);
+
+        var money = files.Single(f => f.RelativePath.EndsWith("/Money.cs", StringComparison.Ordinal));
+        money.RelativePath.ShouldStartWith("Domain/Billing/Pricing/");
+        money.Contents.ShouldContain("namespace Billing.Pricing;");
+
+        files.ShouldContain(f => f.RelativePath == "Domain/Billing/Invoicing/Invoice.cs");
+
+        // The application layer emits into the context namespace even for a module's aggregate,
+        // so its handlers land under Application/<Context>/ in <Context>.Application.
+        var appFiles = files.Where(f => f.RelativePath.StartsWith("Application/", StringComparison.Ordinal)).ToList();
+        appFiles.ShouldNotBeEmpty();
+        appFiles.ShouldAllBe(f => f.RelativePath.StartsWith("Application/Billing/", StringComparison.Ordinal)
+            && f.Contents.Contains("namespace Billing.Application;"));
+
+        var (_, errors) = TestSupport.Compile(files);
+        errors.ShouldBeEmpty(string.Join("\n", errors));
+    }
 }

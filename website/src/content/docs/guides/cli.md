@@ -199,8 +199,11 @@ koine build templates/pizzeria --target csharp --layers domain,application,infra
 | `MyApp.Application` | `Application/**/*.cs` | Domain |
 | `MyApp.Infrastructure` | `Infrastructure/**/*.cs` | Domain |
 | `MyApp.Api` | `Api/**/*.cs` | Domain, Application |
+| `MyApp.ArchitectureTests` (with `--emit-arch-test`) | `Tests/**/*.cs` | Domain, plus xUnit |
 
-The test suite compiles exactly this split, so it stays buildable.
+The test suite compiles exactly this split, so it stays buildable. With `--app-mapping mapperly`, the generated Mapperly mapper sits next to its read model under `Domain/`, so the Domain project also needs the `Riok.Mapperly` package.
+
+**Point `--out` at a folder Koine owns.** Each run replaces every top-level folder it emits as a whole. Under `layerFirst` those folders are `Domain/`, `Application/`, `Infrastructure/`, `Api/`, `Tests/` and `Koine/`, so a hand-written folder with one of those names in the same `--out` directory would be overwritten. Use a dedicated folder such as `Generated/`.
 
 **Enforcing the boundary (`--emit-arch-test`).** A folder documents a layer but doesn't enforce it. Add `--emit-arch-test` (or `targets.csharp.archTest = true`) to also emit `Tests/LayerBoundaryTests.cs`, a self-contained xUnit test. It needs only the BCL and the xUnit your test project already references; Koine refers to xUnit by fully qualified name and adds no package. It reflects over the Domain assembly and fails if any Domain type's API surface references an `*.Application`, `*.Infrastructure` or `*.Api` type. The API surface here means base types, interfaces, fields, properties, constructor and method signatures, attributes and generic arguments. Leave `Tests/**` out of your application project and add it to a test project that references the Domain. The test reads signatures, not method bodies, so a Domain method that creates an Infrastructure object internally won't be caught. `--emit-arch-test` requires `--layout layerFirst`, because only that layout gives the layers distinct namespaces. Without it, the build stops with an error.
 
