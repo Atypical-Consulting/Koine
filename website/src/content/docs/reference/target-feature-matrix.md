@@ -33,10 +33,10 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | **Python** | 45 | 0 | 0 | 0 | 0 | 100% |
 | **PHP** | 40 | 0 | 0 | 5 | 0 | 89% |
 | **Rust** | 36 | 1 | 0 | 8 | 0 | 80% |
-| **Java** | 41 | 1 | 0 | 3 | 0 | 91% |
+| **Java** | 43 | 0 | 0 | 2 | 0 | 96% |
 | **Kotlin** | 39 | 0 | 0 | 6 | 0 | 87% |
 
-Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers every row. **Python** is complete: batch 3 added the application, API and realtime layers. **Java** covers the tactical core, CQRS, the dependency-light infrastructure layer and the layer-first layout, and misses the application, API and realtime layers. **PHP** covers the tactical core, CQRS, the layer-first layout, reference-only emit and source maps, and the infrastructure pipeline behaviors, but not the concrete repositories or the outbox. **Rust** covers the tactical core, including versioned aggregates, state-machine guards, specifications and domain services. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are the application, infrastructure, API and realtime layers.
+Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers every row. **Python** is complete: batch 3 added the application, API and realtime layers. **Java** covers the tactical core, CQRS, the dependency-light infrastructure and application layers and the layer-first layout, and misses the API and realtime layers. **PHP** covers the tactical core, CQRS, the layer-first layout, reference-only emit and source maps, and the infrastructure pipeline behaviors, but not the concrete repositories or the outbox. **Rust** covers the tactical core, including versioned aggregates, state-machine guards, specifications and domain services. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are the application, infrastructure, API and realtime layers.
 
 ## Tactical
 
@@ -77,13 +77,13 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [A06](#ev-a06) | Integration events (+ marker) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [A07](#ev-a07) | Publish clause (`IntegrationEvents`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [A08](#ev-a08) | Subscribers (`IHandle<Event>`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [A09](#ev-a09) | Concrete application layer (`--layers application`) | ✅ | ✅ | ✅ | ❌ [#2136](https://github.com/Atypical-Consulting/Koine/issues/2136) | ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164) | ❌ [#2188](https://github.com/Atypical-Consulting/Koine/issues/2188) | ❌ [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207) |
+| [A09](#ev-a09) | Concrete application layer (`--layers application`) | ✅ | ✅ | ✅ | ❌ [#2136](https://github.com/Atypical-Consulting/Koine/issues/2136) | ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164) | ✅ | ❌ [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207) |
 
 ## Strategic
 
 | ID | Feature | C# | TypeScript | Python | PHP | Rust | Java | Kotlin |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| [S01](#ev-s01) | Multi-context, `module`s & cross-context refs | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2189](https://github.com/Atypical-Consulting/Koine/issues/2189) | ✅ |
+| [S01](#ev-s01) | Multi-context, `module`s & cross-context refs | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [S02](#ev-s02) | Namespace / package remap | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [S03](#ev-s03) | Shared kernel (dedicated kernel namespace) | ✅ | ✅ | ✅ | ✅ | 🟡 [#2167](https://github.com/Atypical-Consulting/Koine/issues/2167) | ✅ | ✅ |
 | [S04](#ev-s04) | ACL translators | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -481,7 +481,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: `<ctx>/application/handlers.py` of frozen request dataclasses and async command/factory/query handlers (load → run → relay integration events → commit → dispatch domain events through the `DomainEventDispatcher` Protocol), parameter-only validators and a `create_<ctx>_handlers` wiring function (`PythonEmitter.Application.cs`); `PythonParityBatch3Tests.Application_handlers_commit_dispatch_project_and_reject_at_runtime`.
 - **PHP** ❌ [#2136](https://github.com/Atypical-Consulting/Koine/issues/2136): no layers at all; `--layers` ignored.
 - **Rust** ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164): no layers; `--layers` ignored.
-- **Java** ❌ [#2188](https://github.com/Atypical-Consulting/Koine/issues/2188): `JavaLayer` is {Domain, Infrastructure}; `application` accepted and ignored.
+- **Java** ✅: `JavaEmitter.Application.cs` EmitApplication: per-command/factory request record + `koine.runtime.Validator` + handler (load or create, invoke, save, relay integration events, commit, then dispatch through the runtime `DomainEventDispatcher` seam), concrete query handlers, service implementations and a `<Context>Application.create` wiring record in the `<context>.application` package; `JavaParityBatch4Tests.Command_dispatched_through_the_application_handler_mutates_state_and_raises_events`.
 - **Kotlin** ❌ [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207): no layers; `--layers` ignored.
 
 <a id="ev-s01"></a>
@@ -493,7 +493,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: module sub-packages.
 - **PHP** ✅: `module` types emit under `Koine\<Ctx>\<Module>\<Kind>` (PSR-4 path `src/<Ctx>/<Module>/<Kind>/`) with precise `use` imports; PhpParityBatch1Tests.
 - **Rust** ✅: module per context; a `module` nests as `pub mod <module> { use super::*; … }` with a `pub use <module>::*;` re-export, so types stay reachable by bare name; RustParityBatch4Tests.Nested_modules_compile_and_reach_each_other_by_bare_name (cargo test).
-- **Java** 🟡 [#2189](https://github.com/Atypical-Consulting/Koine/issues/2189): package per context OK; `module` flattened into the context package.
+- **Java** ✅: `module` types emit into `<base>.<context>.<module>` packages (`RelocateToModule` in JavaEmitter.Support.cs) and every file of such a context star-imports its sibling packages; a foreign context qualifies a module type with its sub-package (`JavaTypeMapper.ModuleSuffix`); events stay in the context package (the sealed `DomainEvent` needs one package). Proven by `JavaParityBatch4Tests.Emitted_module_sub_packages_compile_and_run`.
 - **Kotlin** ✅: `module` types emit into `<base>.<context>.<module>` packages (`PackageOfDecl` in KotlinEmitter.Support.cs) and every file of such a context star-imports its sibling packages; events stay in the context package (the sealed `DomainEvent` needs one package). Proven by `KotlinConformanceTests.Emitted_kotlin_module_sub_packages_compile_and_run`.
 
 <a id="ev-s02"></a>

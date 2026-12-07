@@ -34,6 +34,9 @@ public sealed partial class JavaEmitter
     {
         /// <summary>Per-type-file declaration spans awaiting source-map materialization (#2194).</summary>
         public List<(int Index, SourceSpan Span, string Context)> SourceMaps { get; } = new();
+
+        /// <summary>Indices of event files, which stay in the context package when their declaration sits in a module (#2189).</summary>
+        public HashSet<int> EventFiles { get; } = new();
     }
 
     // ----------------------------------------------------------------------
@@ -58,10 +61,17 @@ public sealed partial class JavaEmitter
         var package = ContextPackage(context);
         if (!_options.LayerFirst)
         {
-            return package;
+            // The application layer (#2188) gets its own `<context>.application` sub-package, so its handlers
+            // never share a package with the domain types they orchestrate.
+            return layer == JavaLayer.Application ? package + ".application" : package;
         }
 
-        var segment = layer == JavaLayer.Infrastructure ? "infrastructure" : "domain";
+        var segment = layer switch
+        {
+            JavaLayer.Infrastructure => "infrastructure",
+            JavaLayer.Application => "application",
+            _ => "domain",
+        };
         var cut = package.LastIndexOf('.');
         if (!_options.PackageMap.ContainsKey(context.ToLowerInvariant())
             && package.StartsWith(_options.BasePackage + ".", StringComparison.Ordinal))
@@ -131,19 +141,22 @@ public sealed partial class JavaEmitter
 
         for (var i = 0; i < files.Count; i++)
         {
-            var import = ImportLine.Match(files[i].Contents);
-            if (!import.Success || !domainByPackage.TryGetValue(import.Groups[1].Value, out var clashes))
+            // Last import first, so the earlier match offsets stay valid as lines are inserted.
+            foreach (var import in ImportLine.Matches(files[i].Contents).Reverse())
             {
-                continue;
-            }
+                if (!domainByPackage.TryGetValue(import.Groups[1].Value, out var clashes))
+                {
+                    continue;
+                }
 
-            var own = files[i].RelativePath[(files[i].RelativePath.LastIndexOf('/') + 1)..^".java".Length];
-            var extra = string.Concat(clashes.Where(c => c != own).OrderBy(c => c, StringComparer.Ordinal)
-                .Select(c => "import " + import.Groups[1].Value + "." + c + ";\n"));
-            if (extra.Length > 0)
-            {
-                var at = import.Index + import.Length;
-                files[i] = files[i] with { Contents = files[i].Contents.Insert(at + 1, extra) };
+                var own = files[i].RelativePath[(files[i].RelativePath.LastIndexOf('/') + 1)..^".java".Length];
+                var extra = string.Concat(clashes.Where(c => c != own).OrderBy(c => c, StringComparer.Ordinal)
+                    .Select(c => "import " + import.Groups[1].Value + "." + c + ";\n"));
+                if (extra.Length > 0)
+                {
+                    var at = import.Index + import.Length;
+                    files[i] = files[i] with { Contents = files[i].Contents.Insert(at + 1, extra) };
+                }
             }
         }
     }
@@ -156,18 +169,90 @@ public sealed partial class JavaEmitter
     /// out of its owning context's package into the dedicated kernel package: the path directory and the
     /// <c>package</c> declaration both change, nothing else.
     /// </summary>
-    private void RelocateToKernel(List<EmittedFile> files, int start, string context, string kernelNamespace)
+    private void RelocateToKernel(List<EmittedFile> files, int start, string context, string kernelNamespace) =>
+        Relocate(files, start, PackageFor(context), PackageFor(kernelNamespace), keep: null);
+
+    /// <summary>
+    /// Moves the files appended since <paramref name="start"/> (one <c>module</c> declaration, issue #2189) into
+    /// its <c>&lt;context package&gt;.&lt;module&gt;</c> sub-package, except the files in <paramref name="keep"/> —
+    /// an aggregate's events, which stay beside the context's sealed <c>DomainEvent</c>.
+    /// </summary>
+    private void RelocateToModule(List<EmittedFile> files, int start, string context, string suffix, IReadOnlySet<int> keep) =>
+        Relocate(files, start, PackageFor(context), PackageFor(context) + suffix, keep);
+
+    private static void Relocate(List<EmittedFile> files, int start, string from, string to, IReadOnlySet<int>? keep)
     {
-        var from = PackageFor(context);
-        var to = PackageFor(kernelNamespace);
         for (var i = start; i < files.Count; i++)
         {
+            if (keep?.Contains(i) == true)
+            {
+                continue;
+            }
+
             var file = files[i];
             files[i] = file with
             {
                 RelativePath = to.Replace('.', '/') + file.RelativePath[from.Length..],
                 Contents = file.Contents.Replace("package " + from + ";", "package " + to + ";", StringComparison.Ordinal),
             };
+        }
+    }
+
+    /// <summary>
+    /// Module sub-packages (issue #2189): every file of a context split across <c>module</c> sub-packages
+    /// star-imports the context's other packages, so the bare same-context references the construct emitters
+    /// write keep resolving across the module boundary. A context without modules is left byte-identical.
+    /// </summary>
+    private void ImportModulePackages(KoineModel model, ModelIndex index, List<EmittedFile> files)
+    {
+        foreach (ContextNode ctx in model.Contexts)
+        {
+            var root = PackageFor(ctx.Name);
+            var visible = ctx.Types
+                .Select(t => JavaTypeMapper.ModuleSuffix(index, ctx.Name, t.Name))
+                .Where(suffix => suffix.Length > 0)
+                .Select(suffix => root + suffix)
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal)
+                .Prepend(root)
+                .ToList();
+            if (visible.Count == 1)
+            {
+                continue;
+            }
+
+            var owned = new HashSet<string>(visible, StringComparer.Ordinal)
+            {
+                PackageForLayer(ctx.Name, JavaLayer.Infrastructure),
+                PackageForLayer(ctx.Name, JavaLayer.Application),
+            };
+            for (var i = 0; i < files.Count; i++)
+            {
+                var contents = files[i].Contents;
+                if (PackageLine.Match(contents) is not { Success: true } pkg || !owned.Contains(pkg.Groups[1].Value))
+                {
+                    continue;
+                }
+
+                var imports = string.Concat(visible
+                    .Where(p => p != pkg.Groups[1].Value && !contents.Contains("import " + p + ".*;", StringComparison.Ordinal))
+                    .Select(p => "import " + p + ".*;\n"));
+                if (imports.Length == 0)
+                {
+                    continue;
+                }
+
+                // After `package …;\n\n`: appended to an existing import block, or opening one followed by a blank line.
+                var at = pkg.Index + pkg.Length + 2;
+                var tail = "\n";
+                while (contents.AsSpan(at).StartsWith("import ", StringComparison.Ordinal))
+                {
+                    at = contents.IndexOf('\n', at) + 1;
+                    tail = "";
+                }
+
+                files[i] = files[i] with { Contents = contents.Insert(at, imports + tail) };
+            }
         }
     }
 
@@ -216,7 +301,9 @@ public sealed partial class JavaEmitter
     private EmittedFile TypeFile(string context, string javaTypeName, string body, JavaLayer layer = JavaLayer.Domain)
     {
         var package = PackageForLayer(context, layer);
-        var import = _options.LayerFirst && layer == JavaLayer.Infrastructure ? PackageFor(context) : null;
+        var import = (_options.LayerFirst && layer == JavaLayer.Infrastructure) || layer == JavaLayer.Application
+            ? PackageFor(context)
+            : null;
         return new EmittedFile(FilePathFor(package, javaTypeName), Assemble(package, body, import));
     }
 

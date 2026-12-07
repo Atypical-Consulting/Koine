@@ -54,9 +54,8 @@ public sealed class JavaEmitterProvider : IEmitterProvider
     /// Parses the comma-separated <c>layers</c> selector into a <see cref="JavaLayer"/> set, mirroring the
     /// C#/Python providers' parsers. <c>null</c> (the default) maps to <c>null</c> ⇒ Domain-only; the
     /// opt-in <c>infrastructure</c> (issue #241) always implies <c>domain</c>. Names are case-insensitive;
-    /// unknown names are dropped here (the CLI rejects them up front). The Java target has no separate
-    /// Application layer — its application surface (services, read models, queries) is part of the domain
-    /// emit — so <c>application</c> is accepted and ignored (it still implies <c>domain</c>).
+    /// unknown names are dropped here (the CLI rejects them up front). The opt-in <c>application</c> layer
+    /// (issue #2188) also implies <c>domain</c>; <c>api</c> and <c>realtime</c> are not emitted for Java yet.
     /// </summary>
     private static IReadOnlySet<JavaLayer>? ParseLayers(string? layers)
     {
@@ -71,6 +70,10 @@ public sealed class JavaEmitterProvider : IEmitterProvider
             if (string.Equals(name, "infrastructure", StringComparison.OrdinalIgnoreCase))
             {
                 set.Add(JavaLayer.Infrastructure);
+            }
+            else if (string.Equals(name, "application", StringComparison.OrdinalIgnoreCase))
+            {
+                set.Add(JavaLayer.Application);
             }
         }
 
