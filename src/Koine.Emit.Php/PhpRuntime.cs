@@ -331,7 +331,173 @@ internal static class PhpRuntime
         "    /** @param callable(): mixed $next */\n" +
         "    public function handle(object $request, callable $next): mixed;\n" +
         "}\n" +
-        ValidationContracts;
+        ValidationContracts +
+        StoreContracts;
+
+    /// <summary>
+    /// The storage seam the concrete repositories persist through (#2139) and its zero-dependency in-memory default,
+    /// keyed on each aggregate's id compared by value; appended only under <c>--layers infrastructure</c>.
+    /// </summary>
+    private const string StoreContracts = "\n" + """
+        /**
+         * The storage seam a repository persists through; swap the in-memory default for a real datastore.
+         *
+         * @template TId of object
+         * @template TAggregate of object
+         */
+        interface AggregateStore
+        {
+            /**
+             * @param TId $id
+             *
+             * @return TAggregate|null
+             */
+            public function get(object $id): ?object;
+
+            /** @param TAggregate $aggregate */
+            public function add(object $aggregate): void;
+
+            /** @param TAggregate $aggregate */
+            public function update(object $aggregate): void;
+
+            /** @param TAggregate $aggregate */
+            public function remove(object $aggregate): void;
+
+            /** @return list<TAggregate> */
+            public function all(): array;
+        }
+
+        /**
+         * Zero-dependency in-memory AggregateStore keyed on each aggregate's id, compared by value.
+         *
+         * @template TId of object
+         * @template TAggregate of object
+         *
+         * @implements AggregateStore<TId, TAggregate>
+         */
+        final class InMemoryStore implements AggregateStore
+        {
+            /** @var array<string, TAggregate> */
+            private array $items = [];
+
+            /** @param \Closure(TAggregate): TId $keyOf */
+            public function __construct(private readonly \Closure $keyOf)
+            {
+            }
+
+            public function get(object $id): ?object
+            {
+                return $this->items[serialize($id)] ?? null;
+            }
+
+            public function add(object $aggregate): void
+            {
+                $this->items[$this->key($aggregate)] = $aggregate;
+            }
+
+            public function update(object $aggregate): void
+            {
+                $this->items[$this->key($aggregate)] = $aggregate;
+            }
+
+            public function remove(object $aggregate): void
+            {
+                unset($this->items[$this->key($aggregate)]);
+            }
+
+            public function all(): array
+            {
+                return array_values($this->items);
+            }
+
+            /** @param TAggregate $aggregate */
+            private function key(object $aggregate): string
+            {
+                return serialize(($this->keyOf)($aggregate));
+            }
+        }
+        """ + "\n";
+
+    /// <summary>
+    /// The transactional-outbox primitives (#2140), appended under <c>--layers infrastructure</c> when a context publishes
+    /// integration events: the serialized <c>OutboxMessage</c>, the <c>OutboxStore</c> seam with an in-memory default, and
+    /// the single <c>IntegrationEventHandler</c> delivery seam the per-context dispatcher drains to.
+    /// </summary>
+    private const string OutboxContracts = "\n" + """
+        /**
+         * A serialized integration event awaiting dispatch (transactional outbox). The payload is PHP-serialized:
+         * read it back only from your own outbox store.
+         */
+        final class OutboxMessage
+        {
+            public ?\DateTimeImmutable $processedOn = null;
+
+            public function __construct(
+                public readonly string $id,
+                public readonly string $type,
+                public readonly string $payload,
+                public readonly \DateTimeImmutable $occurredOn,
+            ) {
+            }
+
+            public static function from(IntegrationEvent $integrationEvent): self
+            {
+                return new self(bin2hex(random_bytes(16)), $integrationEvent::class, serialize($integrationEvent), new \DateTimeImmutable());
+            }
+
+            public function deserialize(): ?IntegrationEvent
+            {
+                $event = unserialize($this->payload);
+
+                return $event instanceof IntegrationEvent ? $event : null;
+            }
+        }
+
+        /**
+         * Where the unit of work writes outbox messages and the dispatcher reads them back.
+         */
+        interface OutboxStore
+        {
+            public function add(OutboxMessage $message): void;
+
+            /** @return list<OutboxMessage> the messages not yet processed, oldest first */
+            public function unprocessed(): array;
+
+            public function markProcessed(OutboxMessage $message): void;
+        }
+
+        /**
+         * Zero-dependency in-memory OutboxStore.
+         */
+        final class InMemoryOutboxStore implements OutboxStore
+        {
+            /** @var list<OutboxMessage> */
+            private array $messages = [];
+
+            public function add(OutboxMessage $message): void
+            {
+                $this->messages[] = $message;
+            }
+
+            public function unprocessed(): array
+            {
+                return array_values(array_filter($this->messages, static fn (OutboxMessage $m): bool => $m->processedOn === null));
+            }
+
+            public function markProcessed(OutboxMessage $message): void
+            {
+                $message->processedOn = new \DateTimeImmutable();
+            }
+        }
+
+        /**
+         * The single delivery seam the outbox dispatcher hands each message to; fan out to the subscribers here.
+         */
+        interface IntegrationEventHandler
+        {
+            public function handle(OutboxMessage $message): void;
+        }
+        """ + "\n";
 
     /// <summary>The validator seam and its failure, shared by the infrastructure behaviors and the application handlers.</summary>
     private const string ValidationContracts =
@@ -396,9 +562,10 @@ internal static class PhpRuntime
     /// The runtime source, with the optional marker interfaces appended only when the model uses them
     /// (so a model without the construct keeps byte-identical output).
     /// </summary>
-    public static string Compose(bool aggregateRoot, bool integrationEvent, bool infrastructure = false, bool application = false) =>
+    public static string Compose(bool aggregateRoot, bool integrationEvent, bool infrastructure = false, bool application = false,
+        bool outbox = false) =>
         Source + (aggregateRoot ? AggregateRootInterface : "") + (integrationEvent ? IntegrationEventInterface : "")
-        + (infrastructure ? InfrastructureInterfaces : "")
+        + (infrastructure ? InfrastructureInterfaces : "") + (outbox ? OutboxContracts : "")
         + (application ? ApplicationInterfaces + (infrastructure ? "" : ValidationContracts) : "");
 
     /// <summary>
@@ -423,6 +590,23 @@ internal static class PhpRuntime
         "        \"sort-packages\": true\n" +
         "    }\n" +
         "}\n";
+
+    /// <summary>
+    /// The <c>composer.json</c> with one extra PSR-4 entry per <c>(namespace prefix, folder)</c> pair: a context remapped by
+    /// <c>targets.php.namespaces</c> lives outside <c>Koine\</c>, so the autoloader needs its own mapping. No pair keeps
+    /// <see cref="ComposerJson"/> byte-identical.
+    /// </summary>
+    public static string ComposerJsonWith(IReadOnlyList<(string Prefix, string Folder)> extra)
+    {
+        if (extra.Count == 0)
+        {
+            return ComposerJson;
+        }
+
+        var entries = extra.Select(e => $"            \"{e.Prefix.Replace("\\", "\\\\", StringComparison.Ordinal)}\\\\\": \"{e.Folder}\"")
+            .Prepend("            \"Koine\\\\\": \"src/\"");
+        return ComposerJson.Replace("            \"Koine\\\\\": \"src/\"\n", string.Join(",\n", entries) + "\n", StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// The layer-boundary rule for the layer-first layout (#2144): a <c>deptrac.yaml</c> that forbids anything
