@@ -1613,4 +1613,22 @@ public class KotlinConformanceTests
 
         return null;
     }
+
+    /// <summary>
+    /// Issue #1104 Task 1: read models (direct + derived fields, an Int projection widened into a Decimal),
+    /// a criteria query (<c>data class</c>), a criteria-less query (<c>data object</c>), their
+    /// <c>fun interface</c> handlers and the runtime <c>QueryHandler</c> seam must all emit Kotlin
+    /// <c>kotlinc</c> accepts (skipped if no toolchain).
+    /// </summary>
+    [Fact]
+    public void Harness_accepts_read_models_and_queries()
+    {
+        var result = new KoineCompiler().Compile(KotlinCqrsTests.Fixture, new KotlinEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.CompileKotlin(result.Files);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }
