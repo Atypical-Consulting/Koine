@@ -10,8 +10,35 @@ namespace Koine.Compiler;
 /// is byte-identical to the unconfigured emitter.
 /// </summary>
 internal sealed record RustEmitterOptions(
-    IReadOnlyDictionary<string, string> ModuleMap)
+    IReadOnlyDictionary<string, string> ModuleMap,
+    bool LayerFirst = false,
+    bool EmitArchTest = false,
+    bool ReferenceOnly = false,
+    bool EmitSourceMaps = false)
 {
+    /// <summary>The layer module (<c>src/domain/</c>) the layer-first layout (issue #2174) homes every context under.</summary>
+    public const string DomainLayer = "domain";
+
+    /// <summary>
+    /// The full module path a bounded context emits into: the remapped snake_case context name, prefixed
+    /// with the <see cref="DomainLayer"/> module under the layer-first layout (<c>domain::billing</c>).
+    /// </summary>
+    public string ModulePath(string snakeContext) => Layered(RemapModule(snakeContext));
+
+    /// <summary>
+    /// The module path of a shared-kernel namespace (<c>Menu__Ordering.Kernel</c> →
+    /// <c>menu__ordering_kernel</c>), homed beside the context modules (so under the domain layer when
+    /// layer-first).
+    /// </summary>
+    public string KernelModulePath(string kernelNamespace) => Layered(KernelModuleName(kernelNamespace));
+
+    /// <summary>The layer-less module name of a shared-kernel namespace (<c>menu__ordering_kernel</c>).</summary>
+    public static string KernelModuleName(string kernelNamespace) =>
+        string.Join("__", kernelNamespace.Split('.')[0].Split("__").Select(RustNaming.ToSnakeCase)) + "_kernel";
+
+    /// <summary>Prefixes <see cref="DomainLayer"/> to a module path under the layer-first layout; identity otherwise.</summary>
+    public string Layered(string module) => LayerFirst ? DomainLayer + "::" + module : module;
+
     /// <summary>An options bag that applies no remapping and uses all defaults.</summary>
     public static readonly RustEmitterOptions Empty =
         new(new Dictionary<string, string>(StringComparer.Ordinal));

@@ -48,7 +48,9 @@ public sealed partial class RustEmitter : IEmitter
                 _options.ModuleMap
                     .OrderBy(kv => kv.Key, StringComparer.Ordinal)
                     .Select(kv => kv.Key + "=" + kv.Value));
-            return string.Join("|", GetType().FullName, "modules=" + map);
+            return string.Join("|", GetType().FullName, "modules=" + map,
+                "layerFirst=" + _options.LayerFirst, "archTest=" + _options.EmitArchTest,
+                "refOnly=" + _options.ReferenceOnly, "sourceMaps=" + _options.EmitSourceMaps);
         }
     }
 
@@ -68,16 +70,39 @@ public sealed partial class RustEmitter : IEmitter
             // and the precomputed `NeedsAdd` union — off a single analyzer entry.
             OperatorNeedsAnalyzer.BuildValueObjectOperatorNeeds(model, index));
 
+        var kernels = KernelModules(model, index);
         var files = new List<EmittedFile>
         {
             new("Cargo.toml", RustRuntime.CargoToml(ModelUsesGuidFactories(model)) + "\n"),
             new(RustRuntime.FileName, RustRuntime.Source + "\n" + (ModelHasIntegrationEvents(model) ? RustRuntime.IntegrationEventMarker + "\n" : string.Empty)),
-            new("src/lib.rs", EmitLibRs(model)),
+            new("src/lib.rs", EmitLibRs(model, kernels)),
         };
+
+        if (_options.LayerFirst)
+        {
+            files.Add(EmitDomainLayerModule(model, kernels));
+        }
 
         foreach (ContextNode ctx in model.Contexts)
         {
             files.Add(EmitContextModule(emit, ctx, model.ContextMap));
+        }
+
+        foreach (var kernel in kernels)
+        {
+            files.Add(EmitKernelModule(kernel));
+        }
+
+        // Source maps are computed over the final (possibly reference-only stubbed) text.
+        if (_options.EmitSourceMaps)
+        {
+            AttachSourceMaps(files, model);
+        }
+
+        // The opt-in layer-boundary test goes last so it never scans itself.
+        if (EmitArchTest(model) is { } archTest)
+        {
+            files.Add(archTest);
         }
 
         return files;
@@ -103,6 +128,13 @@ public sealed partial class RustEmitter : IEmitter
         var modules = new Dictionary<string, StringBuilder>(StringComparer.Ordinal);
         foreach (TypeDecl type in ctx.Types)
         {
+            // A shared-kernel type is emitted once, by its owning context; partners reach it through the
+            // kernel module (#2167), so a partner's duplicate declaration is dropped.
+            if (emit.Index.IsSharedKernelType(type.Name) && emit.Index.KernelOwnerOfType(type.Name) != ctx.Name)
+            {
+                continue;
+            }
+
             if (type.ModulePath.Count == 0)
             {
                 EmitType(emit, body, type, ctx.Name, adoptedIdentityNames);
@@ -145,7 +177,8 @@ public sealed partial class RustEmitter : IEmitter
         // A context module is therefore a mix of DDD building blocks with no single stereotype, so
         // EmittedFile.Kind stays null here — there is nothing additive to populate for the #1170 rail.
         var moduleDoc = $"//! The `{ctx.Name}` bounded context.";
-        return new EmittedFile($"src/{ModuleNameFor(ctx.Name)}.rs", Assemble(body.ToString(), moduleDoc));
+        var source = _options.ReferenceOnly ? StubBodies(body.ToString(), ReferenceEnumNames(ctx)) : body.ToString();
+        return new EmittedFile(ModuleFilePath(ModuleNameFor(ctx.Name)), Assemble(source, moduleDoc, _options.ReferenceOnly));
     }
 
     /// <summary>
