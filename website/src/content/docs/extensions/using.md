@@ -31,7 +31,9 @@ Select an extension to open its detail view. The view always shows the same thin
      example, needs the desktop app; the browser build cannot spawn one.
 3. **The actions.** An extension that declares no capabilities offers **Install**. One that declares
    any offers **Grant access and install**, or **Install disabled** if you want to install it now and
-   decide later.
+   decide later. An extension from the registry offers only **Install disabled**: Studio first
+   downloads its archive and checks the SHA-256 the index pins, and installs nothing if it does not
+   match. Grant its access afterwards, or turn it on if it declares none, to enable it.
 
 Installing never runs anything. It records the extension's validated manifest and, if you granted
 access, your grant for that extension alone. Grants are kept per extension in Studio's own storage,

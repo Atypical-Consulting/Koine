@@ -80,9 +80,13 @@ We will:
   folder holding `index.json`, because `raw.githubusercontent.com` serves every repository). Studio's
   gallery refuses the same entries. `koine ext install <id>` downloads with a size cap and
   passes the entry's `sha256` to `ExtensionInstaller.Install`, which hashes the archive before
-  `SafeArchiveExtractor` touches it. A mismatch writes nothing under the extensions root.
+  `SafeArchiveExtractor` touches it. A mismatch writes nothing under the extensions root. Studio's
+  gallery applies the same rule (#2257): it downloads the archive with the same 128 MiB cap, hashes it
+  with Web Crypto (`crypto.subtle.digest`) and records nothing unless the digest matches, refusing an
+  unreachable archive, a non-OK response or a mismatch with the CLI's messages.
 * **Never auto-install or auto-run.** Fetching the index lists entries and nothing more. Installing
-  stays an explicit user action, and the capability consent from #1941 still applies.
+  stays an explicit user action, and the capability consent from #1941 still applies. In Studio a
+  registry install always lands disabled with nothing granted; the user consents afterwards (#2257).
 
 ### Provenance: what the client checks, and what it does not
 
@@ -95,10 +99,35 @@ integrity chain is:
 
 1. the index, fetched over https from the registry the user configured;
 2. an artifact under that index's own folder, which an entry cannot point elsewhere;
-3. the SHA-256 the index pins, checked before extraction.
+3. the SHA-256 the index pins, checked before extraction by the CLI and before install by Studio.
 
 Only the publishing workflow can write that index, and only after it validated and attested the
-archive. Client-side attestation verification is a follow-up, recorded below.
+archive. Client-side attestation verification is deferred; the next section records how it will be
+added.
+
+### Deferred: how attestation verification will be added
+
+Nothing below ships yet. It is recorded so the follow-up does not have to re-derive it.
+
+* **Where.** At the same point as the SHA-256 check: after the download, before
+  `ExtensionInstaller.Install` in the CLI and before the gallery records anything in Studio. A failed
+  verification is one more refusal with the same rule: nothing is written or enabled.
+* **What is checked.** The Sigstore bundle `actions/attest-build-provenance` produces: the signing
+  certificate chains to the Sigstore public-good root, the bundle carries a transparency-log inclusion
+  proof, the in-toto subject digest equals the archive's SHA-256, and the certificate's workflow
+  identity is `publish-extensions.yml` in `Atypical-Consulting/Koine` on `refs/heads/main`.
+* **How the bundle is fetched.** Not from the attestations API (60 requests an hour unauthenticated).
+  The publish job writes each archive's bundle next to it (`artifacts/<archive>.sigstore.json`) and the
+  index entry gains an optional `attestation` field, held to the same folder rule as `artifact`, so
+  both clients fetch it from `raw.githubusercontent.com` under the existing CORS and CSP rules.
+* **Trust root.** The client ships a pinned copy of Sigstore's `trusted_root.json`, refreshed with each
+  release, rather than running a TUF client at install time.
+* **Rollout.** `schemaVersion` stays 1 while `attestation` is optional: clients verify it when present
+  and report, without refusing, when it is missing. Once every published entry carries one, a
+  `schemaVersion` 2 makes it required and a missing or failing attestation is refused.
+* **Dependency.** Both hosts have the primitives (.NET's `X509Chain` and ECDSA; Web Crypto's ECDSA
+  verify), but bundle and certificate parsing would be hand-rolled. Adopting a Sigstore library instead
+  is a repository-wide dependency and needs its own ADR.
 
 ## Consequences
 
@@ -112,8 +141,9 @@ archive. Client-side attestation verification is a follow-up, recorded below.
   is rebuilt from the folders on `main`.
 * Bad: takedown removes an extension from the index, and so from future installs, but does not
   uninstall copies already installed. A blocklist the client consults is a follow-up.
-* Bad: Studio installs an entry's `contributes` straight from the index without downloading the
-  archive, so in Studio the https index is the whole integrity chain. Only the CLI checks the SHA-256.
+* Good: the CLI and Studio apply the same integrity rule to the same registry. Studio downloads the
+  archive and checks its SHA-256 before it records an entry's `contributes`, even though it installs
+  from the index's copy of them (#2257).
 * Bad: the client trusts the registry's https origin, not a signature. Someone with write access to
   the registry repository could publish an archive the workflow never built. Client-side attestation
   verification would close that gap. It is a follow-up.

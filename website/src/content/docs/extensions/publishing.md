@@ -114,12 +114,13 @@ that built it. Verify one yourself with:
 gh attestation verify acme-dark-1.2.0.zip --repo Atypical-Consulting/Koine
 ```
 
-The CLI and Studio do not verify attestations yet. That needs a Sigstore verifier on both hosts.
-ADR 0034 records it as a follow-up.
+Hash verification applies on both the CLI and Studio. `koine ext install` checks the SHA-256 before
+extracting the archive. Studio's gallery downloads the archive and checks the same SHA-256 before it
+installs anything, and refuses an unreachable archive, one over 128 MiB or a mismatch with the message
+the CLI prints. In Studio a registry extension then lands disabled until you consent to its access.
 
-Studio does not download the archive. Installing in the gallery records the entry's `contributes`
-straight from the index, so in Studio the https index is the whole integrity chain. The CLI is the
-path that downloads and checks the SHA-256.
+The CLI and Studio do not verify attestations yet. That needs a Sigstore verifier on both hosts.
+ADR 0034 records how it will be added.
 
 Installing from the registry never runs anything, and the capability consent from
 [Installing and managing extensions](/Koine/extensions/using/) still applies. An extension that
