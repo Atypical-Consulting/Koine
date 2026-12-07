@@ -197,6 +197,7 @@ export default defineConfig({
 					items: [
 						{ label: 'Authoring an extension', slug: 'extensions/authoring' },
 						{ label: 'Capabilities and versioning', slug: 'extensions/capabilities' },
+						{ label: 'Template-pack emit targets', slug: 'extensions/template-pack-emitters' },
 						{ label: 'Path containment', slug: 'extensions/path-containment' },
 					],
 				},

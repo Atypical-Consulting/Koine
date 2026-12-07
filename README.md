@@ -771,6 +771,15 @@ emitters = ./build/Acme.GoEmitter.dll
   the other executable kinds are reserved and rejected for now. See
   [Authoring an extension](https://atypical-consulting.github.io/Koine/extensions/authoring/) and the
   worked example in [`extensions/examples/acme-dark`](extensions/examples/acme-dark).
+- **Emit targets as templates.** An extension can also contribute a whole **emit target** declaratively:
+  an `emitTargets` entry plus a folder of templates, with no C# and no compiled assembly. Name the
+  extension folder in `koine.config`'s `emitters` key and `koine build --target <id>` emits through it
+  like a built-in. Templates render a read-only, target-agnostic view of the model in a sandboxed
+  language with no file, process or reflection access
+  ([ADR 0032](adr/0032-template-pack-emit-targets.md)). v1 emits structure (aggregates, entities, value
+  objects, events, enums) and leaves behaviour bodies as `TODO`s. See
+  [Template-pack emit targets](https://atypical-consulting.github.io/Koine/extensions/template-pack-emitters/)
+  and the worked Go pack in [`extensions/examples/go-emitter`](extensions/examples/go-emitter).
 
 ## Koine in the AI workflow
 
@@ -803,7 +812,9 @@ exposed as the `koine_coverage` MCP tool). The
 [feature catalogue](https://atypical-consulting.github.io/Koine/guides/feature-catalogue/) maps every
 construct to the C# it emits. The current version is shown by the NuGet badge above.
 
-**Recently landed:** the **Java** emitter's strategic/CQRS layer — read models, queries, service
+**Recently landed:** the **Kotlin** emitter's strategic/CQRS layer — read models, queries, service
+boundaries, policies, state-machine transition guards, context-map/ACL translators and integration
+subscribers ([#1104](https://github.com/Atypical-Consulting/Koine/issues/1104)); the **Java** emitter's strategic/CQRS layer — read models, queries, service
 boundaries, policies, state-machine transition guards, context-map/ACL translators, integration
 subscribers, and an opt-in infrastructure layer — bringing it to parity with Python
 ([#1090](https://github.com/Atypical-Consulting/Koine/issues/1090)); **Java 17** and **Kotlin 2.x**

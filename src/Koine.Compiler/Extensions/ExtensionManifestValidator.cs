@@ -41,7 +41,7 @@ public static partial class ExtensionManifestValidator
     };
 
     private const string SupportedKinds =
-        "themes, snippets, templates, commands, settings, mcpServers, exportPresets, severityProfiles, analyzers";
+        "themes, snippets, templates, commands, settings, mcpServers, exportPresets, severityProfiles, emitTargets, analyzers";
 
     [GeneratedRegex("^[a-z0-9][a-z0-9-]*$")]
     private static partial Regex IdPattern();
@@ -122,6 +122,19 @@ public static partial class ExtensionManifestValidator
             }
         }
 
+        // A template-pack emit target's template folder: contained, and a real folder (issue #1938).
+        foreach (EmitTargetContribution target in c.EmitTargets)
+        {
+            if (!ContainedPath.TryResolve(extensionFolder, target.Templates, out string resolved, out PathEscapeReason reason))
+            {
+                Error(DiagnosticCodes.ExtensionPathEscapes, $"emitTargets templates '{target.Templates}' does not resolve inside the extension folder ({reason}).");
+            }
+            else if (Path.TrimEndingDirectorySeparator(resolved) == root || !Directory.Exists(resolved))
+            {
+                Error(DiagnosticCodes.ExtensionPathMissing, $"emitTargets templates '{target.Templates}' is not a folder in the extension folder.");
+            }
+        }
+
         // 4. commands run only existing commands.
         foreach (CommandContribution command in c.Commands.Where(cmd => !knownCommandIds.Contains(cmd.Runs)))
         {
@@ -151,6 +164,7 @@ public static partial class ExtensionManifestValidator
             ("mcpServers", c.McpServers.Select(x => x.Id)),
             ("exportPresets", c.ExportPresets.Select(x => x.Id)),
             ("severityProfiles", c.SeverityProfiles.Select(x => x.Id)),
+            ("emitTargets", c.EmitTargets.Select(x => x.Target)),
             ("analyzers", c.Analyzers.Select(x => x.Id)),
         ];
         foreach ((string kind, IEnumerable<string> ids) in idsByKind)
@@ -190,6 +204,15 @@ public static partial class ExtensionManifestValidator
     private static readonly HashSet<string> ExportFormats = new(StringComparer.Ordinal) { "svg", "png", "plantuml" };
     private static readonly HashSet<string> Severities = new(StringComparer.Ordinal) { "none", "hidden", "info", "warning", "error" };
 
+    /// <summary>
+    /// The template stereotypes a template-pack emit target renders, one <c>&lt;name&gt;.tmpl</c> each,
+    /// and the keys its <c>layout</c> may use (issue #1938).
+    /// </summary>
+    public static readonly IReadOnlyList<string> TemplateStereotypes = ["aggregate", "entity", "value-object", "event", "enum"];
+
+    [GeneratedRegex(@"^\.[A-Za-z0-9]+(\.[A-Za-z0-9]+)*$")]
+    private static partial Regex FileExtensionPattern();
+
     [GeneratedRegex("^KOI[0-9]{4}$")]
     private static partial Regex DiagnosticCodePattern();
 
@@ -207,6 +230,11 @@ public static partial class ExtensionManifestValidator
             .. c.McpServers.SelectMany(x => new[] { ("mcpServers[].label", x.Label), ("mcpServers[].command", x.Command) }),
             .. c.ExportPresets.Select(x => ("exportPresets[].label", x.Label)),
             .. c.SeverityProfiles.Select(x => ("severityProfiles[].label", x.Label)),
+            .. c.EmitTargets.SelectMany(x => new[]
+            {
+                ("emitTargets[].displayName", x.DisplayName), ("emitTargets[].fileExtension", x.FileExtension),
+                ("emitTargets[].templates", x.Templates),
+            }),
             .. c.Analyzers.Select(x => ("analyzers[].path", x.Path)),
         ];
         foreach ((string where, _) in required.Where(r => string.IsNullOrWhiteSpace(r.Value)))
@@ -220,6 +248,7 @@ public static partial class ExtensionManifestValidator
             .. c.McpServers.Select(x => ("mcpServers", x.Id)),
             .. c.ExportPresets.Select(x => ("exportPresets", x.Id)),
             .. c.SeverityProfiles.Select(x => ("severityProfiles", x.Id)),
+            .. c.EmitTargets.Select(x => ("emitTargets target", x.Target)),
             .. c.Analyzers.Select(x => ("analyzers", x.Id)),
         ];
         foreach ((string kind, string id) in kebabIds.Where(x => !IdPattern().IsMatch(x.Id)))
@@ -259,6 +288,19 @@ public static partial class ExtensionManifestValidator
                 {
                     yield return $"Severity profile '{p.Id}' maps '{code}' to '{severity}'; expected KOIxxxx → none, hidden, info, warning or error.";
                 }
+            }
+        }
+
+        foreach (EmitTargetContribution t in c.EmitTargets)
+        {
+            if (!FileExtensionPattern().IsMatch(t.FileExtension))
+            {
+                yield return $"Emit target '{t.Target}' has fileExtension '{t.FileExtension}'; expected a dot and letters or digits, e.g. '.go'.";
+            }
+
+            foreach (string key in t.Layout.Keys.Where(k => !TemplateStereotypes.Contains(k)))
+            {
+                yield return $"Emit target '{t.Target}' has a layout for '{key}'; expected one of {string.Join(", ", TemplateStereotypes)}.";
             }
         }
 

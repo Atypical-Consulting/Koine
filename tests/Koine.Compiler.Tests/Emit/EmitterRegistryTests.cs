@@ -323,4 +323,16 @@ public class EmitterRegistryTests
 
         public IReadOnlyList<EmittedFile> Emit(KoineModel model) => new[] { File };
     }
+
+    [Fact]
+    public void Template_pack_folder_resolves_through_the_cli_path()
+    {
+        Cli.Infrastructure.EmitterRegistry.TryCreate(
+            "go",
+            Cli.TargetOptions.Empty,
+            new[] { TestSupport.RepoPath("extensions/examples/go-emitter") },
+            out var emitter).ShouldBeTrue();
+
+        emitter.ShouldBeOfType<TemplatePackEmitter>();
+    }
 }

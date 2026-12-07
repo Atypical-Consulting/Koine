@@ -268,4 +268,30 @@ public sealed class ExtensionManifestValidatorTests : IDisposable
     [Fact]
     public void DiagnosticsPointAtTheManifestFile() =>
         Validate(Manifest(id: "nope")).ShouldAllBe(d => d.Span.File == Path.Combine(_folder, ExtensionManifest.FileName));
+
+    [Theory]
+    [InlineData("go", "templates", "fileExtension", DiagnosticCodes.ExtensionInvalidValue)]
+    [InlineData(".go", "templates", "service", DiagnosticCodes.ExtensionInvalidValue)]
+    [InlineData(".go", "themes/acme-dark.json", "aggregate", DiagnosticCodes.ExtensionPathMissing)]
+    [InlineData(".go", "../outside", "aggregate", DiagnosticCodes.ExtensionPathEscapes)]
+    public void EmitTargetValuesOutsideTheSchemaAreRejected(string fileExtension, string templates, string layoutKey, string code)
+    {
+        var target = new EmitTargetContribution
+        {
+            Target = "go",
+            DisplayName = "Go",
+            FileExtension = fileExtension,
+            Templates = templates,
+            Layout = new Dictionary<string, string> { [layoutKey] = "{{ context }}/{{ name }}.go" },
+        };
+
+        Validate(Manifest(new() { EmitTargets = [target] })).ShouldContain(d => d.Code == code);
+    }
+
+    [Fact]
+    public void AWellFormedEmitTargetHasNoDiagnostics() =>
+        Validate(Manifest(new()
+        {
+            EmitTargets = [new() { Target = "go", DisplayName = "Go", FileExtension = ".go", Templates = "templates" }],
+        })).ShouldBeEmpty();
 }
