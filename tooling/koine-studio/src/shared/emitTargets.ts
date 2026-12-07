@@ -1,8 +1,8 @@
 // The single front-end source of truth for Koine's emit targets (issue #282).
 //
 // The backend's `EmitterRegistry` knows every target the compiler supports; this list mirrors it so
-// the output-language picker, the generate-project wizard, the Generated-tab labels and the
-// assistant's compile-tool enum all read ONE list instead of re-declaring the set. The list is
+// the output-language picker, the generate-project wizard and the Generated-tab labels all read ONE
+// list instead of re-declaring the set. The list is
 // SEEDED at boot from the backend capability query (`koine/emitTargets` / the WASM `ListEmitTargets`
 // bridge) via `setEmitTargets`, so adding a target to the registry surfaces it in the IDE with no
 // front-end edit. The built-ins below are the offline fallback when that query is unavailable.

@@ -67,7 +67,8 @@ public sealed partial class PhpEmitter : IEmitter
             index,
             BuildEnumMemberMap(model),
             OperatorNeedsAnalyzer.BuildValueObjectOperatorNeeds(model, index),
-            BuildRootEntityNames(model));
+            BuildRootEntityNames(model),
+            BuildVersionedRootNames(model));
 
         // Build the cross-namespace type catalog (short class name → FQN) so each emitted file can
         // import the sibling-namespace types it references via `use`. Includes the runtime types

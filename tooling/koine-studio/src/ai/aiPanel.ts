@@ -1,56 +1,29 @@
-// The AI assistant host factory. `createAssistantChat` binds the host deps (provider settings, editor
-// context, the compiler/edit tools, persistence) into the send effect behind the declarative
-// AssistantChat view (src/ai/components/AssistantChat.tsx — Transcript + ChangeSetPanel + Composer
-// over the store's `chat` slice) and returns the small imperative handle the shell consumes
-// (focusInput / syncWorkspace / explainSelection).
+// The AI assistant host factory. `createAssistantChat` binds the host deps (the ACP agent session,
+// editor context, persistence) into the send effect behind the declarative AssistantChat view
+// (src/ai/components/AssistantChat.tsx — Transcript + ChangeSetPanel + Composer over the store's `chat`
+// slice) and returns the small imperative handle the shell consumes (focusInput / syncWorkspace /
+// explainSelection).
 //
-// #990 Task 6 retired the imperative DOM panel that used to live here (transcript bubbles, tool
-// cards, the change-set island, the controls row — all repainted by hand): rendering is now Preact
-// over the chat slice, and this module keeps ONLY the effectful host logic — the AbortController, the
-// agentic turn loop wiring (ai.ts), the grammar-constraint/repair loop (#257/#446), the apply-gate
-// (#444/#561), the change-set apply flow with drift detection (#473/#633/#684), the saveChat commit
-// points, and the workspace-sync deferral. Ephemeral view state the slice deliberately doesn't carry
-// (the API-key/error notice, the "Stopped." marker, the mechanism chip + repair counter, the per-apply
-// wording) lives in this factory's closure and re-renders AssistantChat as props.
-//
-// Needs a user-supplied API key for remote providers (set in Preferences, stored locally). With no
-// key it shows a prompt to add one rather than calling the API.
+// The only send path is the ACP coding agent (#2123, ADR 0022 — the raw-LLM chat, its tool loop and its
+// grammar/apply gate went in #2229): this module keeps the effectful host logic — the AbortController,
+// the agent turn (its updates stream into the chat slice, Stop sends `session/cancel`), the change-set
+// apply flow with drift detection (#473/#633/#684) for the agent's staged fs writes, the saveChat commit
+// points, and the workspace-sync deferral. Ephemeral view state the slice deliberately doesn't carry (the
+// error notice, the "Stopped." marker) lives in this factory's closure and re-renders AssistantChat as props.
 import { createElement, render } from 'preact';
-import {
-  isLocalProviderUrl,
-  runAssistant,
-  type AiProvider,
-  type ChatMessage,
-} from '@/ai/ai';
-import {
-  chooseMechanism,
-  isGrammarCapable,
-  parseValidationOutcome,
-  probeGrammarCapability,
-  repairBudgetFor,
-  repairToValid,
-  type ConstraintMechanism,
-} from '@/ai/grammarConstraint';
-// The pure prompt builders + context types (the system/explain/repair prompts) live in ./aiPrompts;
-// re-export them so existing importers keep resolving `import { … } from '@/ai/aiPanel'` unchanged,
-// and import the subset this factory's turn loop references.
+import type { ChatMessage } from '@/ai/chatTypes';
+// The pure prompt builders + context types live in ./aiPrompts; re-export them so existing importers
+// keep resolving `import { … } from '@/ai/aiPanel'` unchanged.
 export * from '@/ai/aiPrompts';
-import {
-  buildExplainPrompt,
-  buildRepairPrompt,
-  buildSystem,
-  WORKSPACE_EDIT_GUIDE,
-  type AssistantContext,
-} from '@/ai/aiPrompts';
+import { buildExplainPrompt, type AssistantContext } from '@/ai/aiPrompts';
 import { AssistantChat, PERMISSION_HOST_CLASS } from '@/ai/components/AssistantChat';
 import { permissionPromptHandler } from '@/ai/components/PermissionPrompt';
 import { files } from '@/ai/components/ChangeSetPanel';
-import { makeTextCoalescer } from '@/ai/textCoalescer';
 import type { ComposerQuickAction } from '@/ai/components/Composer';
-import type { TranscriptNotice, TurnMechanism } from '@/ai/components/Transcript';
+import type { TranscriptNotice } from '@/ai/components/Transcript';
 import { buildDisplayIndex } from '@/ai/assistantTools';
-import { createEditSession, newFileKeyInRoot, parseNewFileKey, type EditSession, type StagedEdit } from '@/ai/editSession';
-import type { AcpChat } from '@/acp/acpChat';
+import { newFileKeyInRoot, parseNewFileKey, type EditSession, type StagedEdit } from '@/ai/editSession';
+import { AgentStartError, type AcpChat } from '@/acp/acpChat';
 import { applySessionUpdate } from '@/acp/sessionUpdate';
 import { loadChat, saveChat, clearChat } from '@/settings/persistence';
 import { appStore, type AppState } from '@/store/index';
@@ -58,18 +31,11 @@ import type { ChangeSetFileState } from '@/store/slices/chat';
 import type { StoreApi } from 'zustand/vanilla';
 
 /**
- * Most parse-and-repair rounds the assistant will attempt before declaring it could not produce a
- * model that parses (issue #257). Each round is a full extra LLM turn (latency + tokens), so this is
- * a small constant rather than the larger {@link import('@/ai/ai').MAX_TOOL_ROUNDS} agentic-loop cap.
- */
-export const MAX_REPAIR_ROUNDS: number = 3;
-
-/**
- * The per-send workspace snapshot for multi-file agentic editing (#472): the current text of every
- * `.koi` buffer keyed by its OPAQUE session key (the buffer uri — unique even when two roots of a
- * multi-root workspace hold the same workspace-relative path; single-root/legacy hosts key by relPath),
- * plus each key's workspace-relative display path. The keys seed the per-turn {@link EditSession}; the
- * display paths are what the model (and the change-set review) see.
+ * The per-send workspace snapshot (#472): the current text of every `.koi` buffer keyed by its OPAQUE
+ * session key (the buffer uri — unique even when two roots of a multi-root workspace hold the same
+ * workspace-relative path; single-root/legacy hosts key by relPath), plus each key's workspace-relative
+ * display path. The keys seed the agent turn's {@link EditSession}; the display paths are what the
+ * change-set review shows.
  */
 export interface WorkspaceFilesSnapshot {
   /** Current text per session key (buffer uri, or relPath in single-root hosts). */
@@ -113,23 +79,11 @@ export interface AssistantPanelOptions {
    * state across tests — the same injection pattern as `useAppStore`'s two-argument overload.
    */
   store?: StoreApi<AppState>;
-  /** The configured provider ('anthropic' | 'openai'). */
-  getProvider: () => AiProvider;
-  /** The OpenAI-compatible base URL (used only when the provider is 'openai'). */
-  getBaseUrl: () => string;
-  /** The API key (empty string when unset; not required for local servers). */
-  getApiKey: () => string;
-  /** The model id to use (provider-appropriate defaults handled in ai.ts). */
-  getModel: () => string;
-  /** The assistant sampling temperature (Settings → Assistant, #750); omitted ⇒ the provider default. */
-  getTemperature?: () => number;
-  /** The current editor model + diagnostics, captured fresh on each send (may be async). */
+  /** The current editor model + diagnostics, read when a quick action or Explain builds its prompt. */
   getContext: () => AssistantContext | Promise<AssistantContext>;
   /** The current editor selection (the construct to explain), or null when there's nothing useful. */
   getSelection: () => { text: string } | null;
-  /** Replace the active editor document with a generated model. */
-  onApplyModel: (source: string) => void;
-  /** Open Preferences (so the user can add their API key). */
+  /** Open Preferences (a transcript notice's "Open Settings" link). */
   onOpenPrefs: () => void;
   /**
    * The per-workspace storage key for the conversation (the folder identity, or the literal
@@ -137,42 +91,14 @@ export interface AssistantPanelOptions {
    */
   getWorkspaceKey: () => string;
   /**
-   * Execute a Koine compiler tool (validate/compile/format) by name with JSON args, for the
-   * assistant's tool loop (OpenAI-compatible path). Omitted when the host can't run tools, in which
-   * case the assistant stays plain chat.
-   */
-  runCompilerTool?: (name: string, argsJson: string) => Promise<string>;
-  /**
-   * Whether to advertise the compiler tools to the model. Off keeps replies streaming — local
-   * servers (LM Studio / Ollama) buffer the whole completion when tools are present. When false we
-   * withhold `runCompilerTool` so ai.ts runs a plain single-round streaming chat.
-   */
-  getUseTools: () => boolean;
-  /**
-   * Whether to constrain/guarantee the assistant's generated `.koi` parses (issue #257, on by default).
-   * When on: a grammar-capable local backend has its decoding constrained by the GBNF; every other
-   * provider validates-and-repairs the candidate, and "Apply to editor" stays disabled until it parses.
-   */
-  getConstrainGrammar: () => boolean;
-  /**
-   * Fetch the llama.cpp GBNF grammar from the host, to constrain a grammar-capable local model's
-   * decoding (issue #257). Browser-host ONLY — the desktop host omits it, in which case the panel
-   * falls back to the parse-and-repair path. Fetched defensively (a throw is treated as "unavailable").
-   */
-  getGrammar?: () => Promise<string>;
-  /**
    * Snapshot the open workspace's .koi files (key→current-text plus key→display-relPath, #472),
-   * captured fresh per send. When present & non-empty together with {@link runEditTool}, the
-   * assistant can edit ACROSS files.
+   * captured fresh per send: the agent turn's staging session is seeded from it, and an apply re-reads
+   * it to detect drift.
    */
   getWorkspaceFiles?: () => WorkspaceFilesSnapshot;
-  /** Host executor for the list/read/write edit tools against the per-turn staging session. */
-  runEditTool?: (name: string, argsJson: string, session: EditSession) => Promise<string>;
   /**
-   * Validate the WHOLE staged workspace once, at end of an agentic turn (host-supplied: browser WASM
-   * `DiagnoseWorkspace`, desktop MCP `koine_validate`). Wired into the request so `runToolLoop` runs it
-   * a SINGLE time after the turn instead of after each `koine_write_file` (issue #474); the resulting
-   * diagnostics are shown in the change-set panel for pre-apply review.
+   * Validate the WHOLE staged workspace once, after a turn that staged writes (desktop MCP
+   * `koine_validate`, issue #474); the diagnostics are shown in the change-set panel for pre-apply review.
    */
   validateStaged?: (session: EditSession) => Promise<string>;
   /**
@@ -183,11 +109,11 @@ export interface AssistantPanelOptions {
    */
   onApplyChangeSet?: (files: StagedEdit[]) => Promise<{ failed: string[] }>;
   /**
-   * The ACP agent session (#2123, desktop): when present, a send prompts the selected agent instead
-   * of a raw LLM API — its updates stream into the transcript, Stop sends `session/cancel`, and its
-   * `fs/write_text_file` calls come back staged for the change-set review below.
+   * The ACP agent session (#2123): a send prompts the selected agent — its updates stream into the
+   * transcript, Stop sends `session/cancel`, and its `fs/write_text_file` calls come back staged for the
+   * change-set review below.
    */
-  acp?: AcpChat;
+  acp: AcpChat;
 }
 
 export interface AssistantPanel {
@@ -208,18 +134,6 @@ export interface AssistantPanel {
   explainSelection(): void;
 }
 
-/**
- * The model source from a markdown reply: prefer a ```koine / ```koi fenced block (tolerating an
- * info string and trailing whitespace on the opening fence — e.g. ```koine billing.koi), and fall
- * back to the first fenced block of any language. Returns null when there is no fenced block.
- */
-function extractKoine(markdown: string): string | null {
-  const koine = markdown.match(/```[ \t]*(?:koine|koi)\b[^\n]*\n([\s\S]*?)```/);
-  if (koine) return koine[1].replace(/\n+$/, '');
-  const any = markdown.match(/```[^\n]*\n([\s\S]*?)```/);
-  return any ? any[1].replace(/\n+$/, '') : null;
-}
-
 export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel {
   // The transcript + turn lifecycle live in the app store's `chat` slice (#984): chat.messages is
   // the conversation for the workspace this panel is pointed at, chat.workspaceKey tracks which one,
@@ -236,55 +150,10 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
   // from the chat slice, to which the components subscribe on their own.
   let notice: TranscriptNotice | null = null;
   let stoppedPartial = false;
-  let mechanismView: TurnMechanism | null = null;
-  // The live apply-gate (#444): registered per generative turn BEFORE the reply commits, so the
-  // committed bubble's `getApplyCandidate` call resolves with THIS turn's validated (possibly
-  // repaired, #257) candidate instead of re-running the legacy re-validation.
-  let liveGate: { content: string; promise: Promise<string | null> } | null = null;
 
   function busy(): boolean {
     return chat().status === 'streaming';
   }
-
-  // The validate seam for the apply-gate: adapt the host's `koine_validate` tool (in-WASM in the
-  // browser, the MCP sidecar on desktop) into a {ok, diagnostics}. Null when the host can't run tools,
-  // in which case the gate is skipped (we can't parse, so we fall back to the unguarded affordance).
-  function makeValidate(): ((source: string) => Promise<{ ok: boolean; diagnostics: string }>) | null {
-    const run = opts.runCompilerTool;
-    if (!run) return null;
-    return async (source) => parseValidationOutcome(await run('koine_validate', JSON.stringify({ source })));
-  }
-
-  // Should a model-bearing LEGACY turn (transcript replay / stop-mid-stream partial) offer Apply?
-  // With the constraint toggle OFF the apply-gate claims nothing, so behave as the legacy path always
-  // did — offer Apply for any extracted model. With it ON, run the live path's validate adapter and
-  // offer Apply only when the model parses; fail CLOSED (no Apply) when the adapter is unavailable or
-  // throws, since we then can't prove the model is valid (#444).
-  async function shouldOfferApply(koine: string): Promise<boolean> {
-    if (!opts.getConstrainGrammar()) return true;
-    const validate = makeValidate();
-    if (!validate) return false;
-    try {
-      return (await validate(koine)).ok;
-    } catch {
-      return false;
-    }
-  }
-
-  // The apply-gate behind every assistant bubble's "Apply to editor" affordance. A STABLE closure
-  // (the bubble's mount effect depends on it — a fresh identity per render would re-validate every
-  // bubble on every re-render). The LIVE turn resolves through `liveGate` (whose candidate may be the
-  // REPAIRED source, not the text in the markdown); the two legacy entry points — transcript replay
-  // and the stop-mid-stream partial — re-validate here (#444), recovering a BARE grammar-constrained
-  // candidate (no ```koine fence) when the constraint toggle is on (#561) and staying fenced-only
-  // (never validating) when it's off.
-  const getApplyCandidate = async (markdown: string): Promise<string | null> => {
-    const gate = liveGate;
-    if (gate && gate.content === markdown) return gate.promise;
-    const candidate = extractKoine(markdown) ?? (opts.getConstrainGrammar() ? markdown.trim() || null : null);
-    if (!candidate) return null;
-    return (await shouldOfferApply(candidate)) ? candidate : null;
-  };
 
   // The canned quick-action prompts by Composer identity; each is built from FRESH editor context.
   const QUICK_PROMPTS: Record<ComposerQuickAction, (ctx: AssistantContext) => string> = {
@@ -300,16 +169,13 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
       'Propose one additional aggregate that would round out this domain, and give the full updated model.',
   };
 
-  // Drop the trailing-turn ephemera (the notice/error bubble, the "Stopped." marker, the mechanism
-  // chip/counter, the live gate) — called whenever the transcript moves on: a new send, a workspace
-  // swap, Clear conversation. The caller re-renders. Tool cards are NOT ephemera (#1133): they live
+  // Drop the trailing-turn ephemera (the notice/error bubble, the "Stopped." marker) — called whenever
+  // the transcript moves on: a new send, a workspace swap, Clear conversation. The caller re-renders. Tool cards are NOT ephemera (#1133): they live
   // on their committed message in the chat slice, so a failed follow-up's rollback — which pops only
   // the trailing user message — leaves a previous turn's cards untouched without any help from here.
   function clearTurnEphemera(): void {
     notice = null;
     stoppedPartial = false;
-    mechanismView = null;
-    liveGate = null;
   }
 
   function focusComposer(): void {
@@ -317,28 +183,23 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
   }
 
   // (Re)render AssistantChat with the current ephemeral state. Preact diffs against the previous
-  // render, so component state (a bubble's resolved Apply candidate, an open tool card) survives.
+  // render, so component state (an open tool card) survives.
   function rerender(): void {
     render(
       createElement(AssistantChat, {
         store,
-        onApplyModel: opts.onApplyModel,
         onOpenPrefs: opts.onOpenPrefs,
-        getApplyCandidate,
         notice,
         stoppedPartial,
-        mechanism: mechanismView,
         onApplyChangeSet: applyChangeSet,
         onDiscardChangeSet: () => store.getState().discardChangeSet(),
-        onSend: (draft) => void send(draft, undefined, { fromInput: true }),
+        onSend: (draft) => void send(draft, { fromInput: true }),
         onStop: () => aborter?.abort(),
+        // The composer's mode select moves only once the agent accepts; a refused switch leaves it be.
+        onSetMode: (id: string) => void opts.acp.setMode(id).catch(() => {}),
         onQuickAction: (id) => {
           if (busy()) return;
-          // Await getContext once and reuse it for both the action prompt and the system prompt.
-          void (async () => {
-            const ctx = await opts.getContext();
-            await send(QUICK_PROMPTS[id](ctx), ctx);
-          })();
+          void (async () => send(QUICK_PROMPTS[id](await opts.getContext())))();
         },
         onExplain: () => {
           if (busy()) return;
@@ -351,6 +212,8 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
           if (busy()) return;
           store.getState().clearChatTranscript();
           clearChat(opts.getWorkspaceKey());
+          // The agent's session holds the same conversation: end it, and never resume it (#2229).
+          void opts.acp.clear();
           clearTurnEphemera();
           rerender();
         },
@@ -360,13 +223,12 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
   }
 
   // "Explain this construct": an EXPLANATORY turn for a non-coding domain expert — explains the
-  // selection (or whole model) in plain language, with the Apply affordance suppressed (offerApply
-  // false) since the reply is prose, not a model to apply. Reuses the resolved context for both prompts.
+  // selection (or whole model) in plain language.
   async function runExplain(): Promise<void> {
     if (busy()) return;
     const sel = opts.getSelection();
     const ctx = await opts.getContext();
-    await send(buildExplainPrompt(sel?.text ?? null, ctx.source), ctx, { offerApply: false });
+    await send(buildExplainPrompt(sel?.text ?? null, ctx.source));
   }
 
   // Whether a workspace sync arrived while a request was streaming; send()'s finally replays it.
@@ -387,7 +249,7 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
     if (key === chat().workspaceKey) return;
     store.getState().hydrateChat(key, loadChat(key));
     // The agent session belongs to the folder it was launched in (#2123): end it with the switch.
-    void opts.acp?.close();
+    void opts.acp.close();
     // The replaced transcript takes its trailing ephemera with it (the imperative rebuild did too).
     clearTurnEphemera();
     rerender();
@@ -551,114 +413,7 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
       });
   }
 
-  function setMechanism(patch: Partial<TurnMechanism>): void {
-    mechanismView = { chip: null, repairCounter: '', invalidNotice: null, ...mechanismView, ...patch };
-    rerender();
-  }
-
-  /**
-   * Settle a finished, CONSTRAINED generative reply (issue #257) into the trailing bubble's view
-   * state: the mechanism chip, the live "repair k/N" counter, and — through `resolveGate` — the
-   * apply-gate candidate the bubble offers "Apply to editor" for.
-   *
-   *  • `off`    → exactly the legacy behavior: offer Apply unconditionally (no chip).
-   *  • `gbnf`   → the output is meant to be valid by construction; we validate, and the "grammar-constrained"
-   *               chip stays only while that holds. If the backend silently ignored the grammar so the
-   *               candidate fails to parse, the path SELF-HEALS into the same bounded repair loop as
-   *               `repair` (issue #446) — relabelling the chip to "parse-and-repair" — so it's never
-   *               strictly worse than parse-and-repair.
-   *  • `repair` → bounded parse-and-repair against the real Koine parser, a live "repair k/N" counter
-   *               and a "parse-and-repair" chip; Apply is enabled only when a candidate finally parses,
-   *               else a "couldn't produce valid Koine" notice is shown and Apply stays withheld.
-   *
-   * Never throws — a failed/aborted repair turn is folded into an `ok:false` outcome — so it can be
-   * awaited inside `send`'s try without disturbing its abort/error handling.
-   */
-  async function resolveConstrainedOutcome(
-    content: string,
-    offerApply: boolean,
-    mechanism: ConstraintMechanism,
-    ctx: AssistantContext,
-    resolveGate: (candidate: string | null) => void,
-  ): Promise<void> {
-    if (!offerApply) {
-      resolveGate(null); // explanatory turn — no model to apply, no chip, no gate
-      return;
-    }
-    // On the grammar-constrained path the GBNF root is a BARE `.koi` program — the grammar can't emit a
-    // ```` ```koine ```` fence — so a genuinely constrained reply is the model itself with no fence.
-    // Fall back to the whole body there; the other paths still require a fenced block (prose ⇒ nothing).
-    const candidate = extractKoine(content) ?? (mechanism === 'gbnf' ? content.trim() || null : null);
-    if (!candidate) {
-      resolveGate(null); // prose reply — nothing to apply or gate
-      return;
-    }
-    const validate = makeValidate();
-    // Legacy / no-gate path: the toggle is off, or the host can't validate, so behave as before.
-    if (mechanism === 'off' || !validate) {
-      resolveGate(candidate);
-      return;
-    }
-
-    setMechanism({ chip: mechanism === 'gbnf' ? 'grammar-constrained' : 'parse-and-repair' });
-
-    // Both 'gbnf' and 'repair' self-heal (issue #446): validate once and, on failure, fall into the
-    // SAME bounded repair loop — so the gbnf path is never strictly worse than parse-and-repair. A
-    // grammar that was honored makes the first candidate valid (rounds:0 → no repair, chip unchanged); a
-    // grammar the backend silently ignored (Ollama) fails that validate and degrades into the repair
-    // loop. The round budget lives in `repairBudgetFor` so the policy is in one place. The counter is
-    // ticked only when a repair round actually runs (so it stays empty on the gbnf happy path and a
-    // first-try-valid repair); its polite live region announces each tick (WCAG 4.1.3).
-    const maxRounds = repairBudgetFor(mechanism, MAX_REPAIR_ROUNDS);
-    let round = 0;
-    let result: { source: string; ok: boolean; rounds: number };
-    try {
-      result = await repairToValid(
-        candidate,
-        {
-          validate,
-          regenerate: async (previous, diagnostics) => {
-            round++;
-            setMechanism({ repairCounter: `repair ${round}/${maxRounds}` });
-            const repaired = await runAssistant({
-              provider: opts.getProvider(),
-              baseUrl: opts.getBaseUrl(),
-              apiKey: opts.getApiKey(),
-              model: opts.getModel(),
-              temperature: opts.getTemperature?.(),
-              system: buildSystem(ctx),
-              messages: [...chat().messages, { role: 'user', content: buildRepairPrompt(previous, diagnostics) }],
-              signal: aborter?.signal,
-              // Stream nothing into the transcript — we only want the corrected candidate, not a second body.
-              onText: () => {},
-            });
-            return extractKoine(repaired) ?? repaired;
-          },
-        },
-        maxRounds,
-      );
-    } catch {
-      // A network error / user-abort during a repair turn: treat it as "could not validate".
-      result = { source: candidate, ok: false, rounds: round };
-    }
-
-    // A gbnf turn that had to repair means the grammar wasn't actually honored — relabel the chip so it
-    // stops claiming a constraint that didn't hold (the capability probe makes this case rare to begin with).
-    if (mechanism === 'gbnf' && result.rounds > 0) setMechanism({ chip: 'parse-and-repair' });
-
-    if (result.ok) {
-      resolveGate(result.source);
-    } else {
-      // Both paths spend repair rounds now, so the message reflects the attempts that were made.
-      setMechanism({
-        invalidNotice: `Couldn't produce valid Koine after ${maxRounds} repair attempt${maxRounds === 1 ? '' : 's'} — Apply is disabled.`,
-      });
-      resolveGate(null);
-    }
-  }
-
-  // Stage a turn's multi-file edits for per-file review BEFORE any disk write — the raw-LLM tool loop's
-  // session and an ACP agent's fs writes (#2123) alike.
+  // Stage an agent turn's fs writes (#2123) for per-file review BEFORE any disk write.
   function stageEdits(
     editSession: EditSession,
     snapshot: WorkspaceFilesSnapshot | null,
@@ -675,9 +430,8 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
       const sendTime = snapshot?.files[edit.key];
       if (sendTime !== undefined) before[edit.key] = sendTime;
     }
-    // Carry the TOOL-LAYER display labels onto the staged rows — the SAME per-session index the
-    // edit tools addressed files by (buildDisplayIndex, #472) — so the review renders exactly the
-    // paths the model listed/wrote. Row order is STAGE order, which for colliding twins can be the
+    // Carry the display labels onto the staged rows — the per-session index that disambiguates
+    // colliding relPaths across roots (buildDisplayIndex, #472). Row order is STAGE order, which for colliding twins can be the
     // OPPOSITE of the index's session order; a label re-derived from row order would swap them.
     const displayFor = buildDisplayIndex(editSession).displayFor;
     const display: Record<string, string> = {};
@@ -700,36 +454,24 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
     rerender();
   }
 
-  async function send(
-    text: string,
-    ctxOverride?: AssistantContext,
-    sendOpts?: { offerApply?: boolean; fromInput?: boolean },
-  ): Promise<void> {
-    // An agent edits through fs writes (#2123), so its replies never offer "Apply to editor" — live,
-    // stopped or replayed.
-    const offerApply = (sendOpts?.offerApply ?? true) && !opts.acp;
+  // The once-per-turn whole-staged-workspace validation (issue #474). A failure must NOT sink a turn the
+  // agent already finished: it becomes a diagnostics note, and the staged files stay reviewable.
+  async function validateStaged(edits: EditSession): Promise<string | null> {
+    if (!opts.validateStaged) return null;
+    try {
+      return await opts.validateStaged(edits);
+    } catch (e) {
+      return `ok: false — could not validate the staged workspace: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+
+  async function send(text: string, sendOpts?: { fromInput?: boolean }): Promise<void> {
     // Whether the prompt came from the composer (Send button / Ctrl+Enter). Quick actions and
     // Explain pass their own built prompt, so they must not clear — or, on rollback, overwrite —
     // a draft the user typed but hasn't sent.
     const fromInput = sendOpts?.fromInput ?? false;
     const prompt = text.trim();
     if (!prompt || busy()) return;
-
-    const provider = opts.getProvider();
-    const baseUrl = opts.getBaseUrl();
-    const apiKey = opts.getApiKey();
-    // Whether a *usable* key was configured for this turn: a whitespace-only stored value is truthy
-    // but unusable, so trim before deciding. Captured once so both the pre-flight guard and the
-    // catch-block auth-error copy agree on whether a key was actually present (#530).
-    const hasKey = !!apiKey.trim();
-    // A key is required for Anthropic and for any remote OpenAI-compatible endpoint; local servers
-    // (Ollama / LM Studio on localhost) need no auth, so a blank key is fine there.
-    const needsKey = provider === 'anthropic' || !isLocalProviderUrl(baseUrl);
-    if (!opts.acp && needsKey && !hasKey) {
-      notice = { kind: 'note', text: 'Add your API key in Settings to use the assistant. ', openSettings: true };
-      rerender();
-      return;
-    }
 
     // #473: a new turn supersedes any still-un-applied change set from a prior turn — its staged bodies
     // were computed against an older workspace snapshot, so retire it (disable Apply + accept checkboxes,
@@ -742,8 +484,8 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
     // this turn must never be pushed onto the previous folder's transcript.
     syncWorkspace();
 
-    // The transcript moves on: the prior turn's trailing ephemera (a notice, a Stopped marker, the
-    // mechanism chip) must not annotate this turn's bubbles.
+    // The transcript moves on: the prior turn's trailing ephemera (a notice, a Stopped marker) must
+    // not annotate this turn's bubbles.
     clearTurnEphemera();
     rerender();
 
@@ -751,219 +493,50 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
     store.getState().appendChatMessage({ role: 'user', content: prompt });
 
     // Acquire the busy lock synchronously — BEFORE the first await — so a second rapid send (Enter
-    // twice, or Enter then a quick action) can't slip past the busy() guard while getContext, now
-    // async, is in flight: startChatTurn flips chat.status to 'streaming', which is what busy()
-    // reads. Capture the workspace key now, so a folder switch mid-stream can't persist this turn
-    // under the wrong workspace; the transcript needs no capture — hydrateChat is a no-op while
-    // streaming, so the slice transcript can't be swapped out from under the in-flight turn.
+    // twice, or Enter then a quick action) can't slip past the busy() guard while the agent starts:
+    // startChatTurn flips chat.status to 'streaming', which is what busy() reads. Capture the
+    // workspace key now, so a folder switch mid-stream can't persist this turn under the wrong
+    // workspace; the transcript needs no capture — hydrateChat is a no-op while streaming, so the
+    // slice transcript can't be swapped out from under the in-flight turn.
     aborter = new AbortController();
     store.getState().startChatTurn();
     const workspaceKey = opts.getWorkspaceKey();
-    // Commit a finished assistant turn to history + storage under the captured key, carrying the apply
-    // opt-out so a replay of an explanatory turn stays apply-free. `commitChatTurn` (#1133) appends the
-    // message — carrying the live turn's settled tool cards, if any — AND clears the ephemeral turn in
-    // ONE store transition, so no subscriber ever sees the committed bubble without its cards, nor the
-    // stale live cards still hanging around next to it while the busy window stays open (the repair
-    // loop below still runs under it).
+    // Commit a finished assistant turn to history + storage under the captured key. An agent edits
+    // through fs writes (#2123), so its replies never offer "Apply to editor" — live, stopped or
+    // replayed. `commitChatTurn` (#1133) appends the message — carrying the live turn's settled tool
+    // cards, if any — AND clears the ephemeral turn in ONE store transition, so no subscriber ever sees
+    // the committed bubble without its cards.
     const commitAssistantTurn = (content: string): void => {
-      const turn: ChatMessage = { role: 'assistant', content };
-      if (!offerApply) turn.offerApply = false;
+      const turn: ChatMessage = { role: 'assistant', content, offerApply: false };
       store.getState().commitChatTurn(turn);
       saveChat(workspaceKey, [...chat().messages]);
       rerender();
     };
     let full = '';
-    // Coalesce streamed deltas into ONE appendStreamingText per animation frame: a store set() per
-    // token makes every subscriber (the Transcript's keyed re-render + autoscroll layout read, the
-    // StoreInspector) pay per delta. The buffer is INVISIBLE to the store, so it is drained with a
-    // synchronous flushNow() at every boundary that reads or clears the live turn's text — a tool
-    // call starting, the commit/abort settles below — before that boundary dispatches.
-    const streamText = makeTextCoalescer((text) => store.getState().appendStreamingText(text));
     try {
-      if (opts.acp) {
-        // ponytail: one store set() per agent update; coalesce like the raw-LLM stream if it lags.
-        const snapshot = opts.getWorkspaceFiles?.() ?? { files: {}, displayPath: {} };
-        const edits = await opts.acp.prompt(prompt, {
-          snapshot,
-          signal: aborter.signal,
-          onUpdate: (u) => store.getState().updateChatTurn((t) => applySessionUpdate(t, u)),
-          requestPermission: permissionPromptHandler(
-            opts.container.querySelector<HTMLElement>(`.${PERMISSION_HOST_CLASS}`) ?? opts.container,
-          ),
-        });
-        full = (chat().turn?.text ?? '').trimEnd();
-        // A stopped turn resolves `cancelled` agent-side: settle it through the abort path below.
-        if (aborter.signal.aborted) throw new Error('stopped');
-        commitAssistantTurn(full);
-        if (edits.staged().length > 0) stageEdits(edits, snapshot, (await opts.validateStaged?.(edits)) ?? null);
-        return;
-      }
-      // Fetch the grounding context ONCE (a quick-action caller passes the one it already resolved, so
-      // getContext — which may hit the LSP to build the domain index — isn't run twice).
-      const ctx = ctxOverride ?? (await opts.getContext());
-
-      // Decide the constraint mechanism (issue #257). Only bother fetching the GBNF when the toggle is
-      // on AND the backend is grammar-capable (a local OpenAI-compatible server) AND the host exposes a
-      // grammar accessor (browser only) — otherwise the parse-and-repair fallback covers it. The fetch
-      // is defensive: a throw / missing export degrades to repair rather than crashing the send.
-      //
-      // Gate the whole mechanism on `offerApply`: only GENERATIVE turns produce a `.koi` model to
-      // constrain. An explanatory turn (Explain, `offerApply:false`) must stay plain prose — constraining
-      // it to the grammar would force the model to answer with a `.koi` model instead of an explanation.
-      const constrainOn = opts.getConstrainGrammar() && offerApply;
-      let gbnf: string | null = null;
-      if (constrainOn && opts.getGrammar && isGrammarCapable(provider, baseUrl)) {
-        // Don't TRUST the URL that a loopback OpenAI endpoint honours a GBNF grammar (issue #446):
-        // Ollama's OpenAI-compatible endpoint looks identical but ignores a top-level `grammar` (it
-        // constrains via its own `format`), which would light a LYING "grammar-constrained" chip and skip
-        // the repair loop. Probe the endpoint's ACTUAL behaviour (cached per endpoint) with a tiny
-        // sentinel-only grammar, and only attach the real GBNF when the probe confirms the grammar took.
-        // A not-capable / errored probe leaves `gbnf` null → `chooseMechanism` returns 'repair' → the
-        // honest parse-and-repair path (and the gbnf self-heal is the belt-and-braces backstop).
-        const honoursGrammar = await probeGrammarCapability(provider, baseUrl, (grammar) =>
-          runAssistant({
-            provider,
-            baseUrl,
-            apiKey,
-            model: opts.getModel(),
-            temperature: opts.getTemperature?.(),
-            system: 'Probe.',
-            messages: [{ role: 'user', content: 'ping' }],
-            grammar,
-            signal: aborter?.signal,
-            // Stream nothing into the transcript and don't commit it — the probe is invisible plumbing.
-            onText: () => {},
-          }),
-        );
-        if (honoursGrammar) {
-          try {
-            gbnf = await opts.getGrammar();
-          } catch {
-            gbnf = null;
-          }
-        }
-      }
-      const mechanism = chooseMechanism(constrainOn, provider, baseUrl, !!gbnf);
-
-      // #447: the compiler/edit tools and a GBNF grammar are mutually exclusive at the decoder — a
-      // grammar that only accepts `.koi` can't also emit the tool-call JSON the agentic loop needs. So
-      // when the grammar is EFFECTIVE for this turn (mechanism === 'gbnf'), grammar wins: we withhold
-      // the tools entirely rather than advertise tools the GBNF would silently render uncallable. When
-      // the grammar isn't effective ('off'/'repair' — non-capable backend, no GBNF, or an explanatory
-      // turn) the tools run exactly as before. The settings UI also makes the two mutually exclusive
-      // (prefs.ts), so this is the belt-and-braces guard for any stale/legacy both-on state.
-      const toolsEffective = opts.getUseTools() && mechanism !== 'gbnf';
-
-      // Build the per-turn multi-file staging session ONLY for a GENERATIVE workspace turn: offerApply
-      // (an Explain turn must never stage/apply edits) AND tools are effective (so not a gbnf turn) AND
-      // the host supplies the edit executor AND there are workspace files to edit across. The model's
-      // writes land in `editSession`, keyed by the snapshot's opaque keys with the display map carrying
-      // each key's relPath (#472); after the turn resolves, `editSession.staged()` holds the files.
-      const snapshot =
-        offerApply && toolsEffective && opts.runEditTool && opts.getWorkspaceFiles ? opts.getWorkspaceFiles() : null;
-      const editSession =
-        snapshot && Object.keys(snapshot.files).length > 0
-          ? createEditSession(snapshot.files, snapshot.displayPath)
-          : null;
-
-      // The once-per-turn whole-staged-workspace validation (issue #474): the loop runs `validateStaged`
-      // a single time at end of turn and hands the diagnostics back here via `onStagedValidation`, so
-      // the change-set review can show a write that broke the model BEFORE the user applies it.
-      let stagedDiagnostics: string | null = null;
-
-      full = await runAssistant({
-        provider,
-        baseUrl,
-        apiKey,
-        model: opts.getModel(),
-        temperature: opts.getTemperature?.(),
-        // In workspace mode, steer the model toward the multi-file edit tools (otherwise the primer's
-        // "output one ```koine block" instruction wins and the change-set path never fires).
-        system: editSession ? `${buildSystem(ctx)}\n\n${WORKSPACE_EDIT_GUIDE}` : buildSystem(ctx),
-        messages: [...chat().messages],
+      // ponytail: one store set() per agent update; coalesce per animation frame if a long stream lags.
+      const snapshot = opts.getWorkspaceFiles?.() ?? { files: {}, displayPath: {} };
+      const edits = await opts.acp.prompt(prompt, {
+        snapshot,
         signal: aborter.signal,
-        // Attach the grammar only on the grammar-constrained path; a no-op for providers that ignore it.
-        ...(mechanism === 'gbnf' && gbnf ? { grammar: gbnf } : {}),
-        onText: (delta) => {
-          full += delta;
-          streamText.push(delta);
-        },
-        // Withhold the tools when the user hasn't opted into the agentic loop (plain streaming request —
-        // no `tools` ⇒ local servers stream instead of buffering), AND whenever the grammar is effective
-        // for this turn (#447): a GBNF that only accepts `.koi` can't emit the tool-call JSON, so
-        // advertising tools alongside it would silently disable them. `toolsEffective` folds in both.
-        runCompilerTool: toolsEffective ? opts.runCompilerTool : undefined,
-        // Offer the multi-file edit surface alongside the compiler tools when this is a workspace turn.
-        ...(editSession && opts.runEditTool ? { editSession, runEditTool: opts.runEditTool } : {}),
-        // Validate the staged workspace ONCE at end of turn (issue #474): bind the host validator to
-        // this turn's session, and capture the diagnostics for the change-set review below.
-        ...(editSession && opts.validateStaged
-          ? {
-              validateStaged: () => opts.validateStaged!(editSession),
-              onStagedValidation: (diagnostics: string) => {
-                stagedDiagnostics = diagnostics;
-              },
-            }
-          : {}),
-        // Expandable tool-call cards render from the EPHEMERAL chat.turn (#984): open a live "pending"
-        // card on START, then settle the SAME entry on END (ok/error state, summary, duration, result).
-        onToolCallStart: (start) => {
-          // Any text streamed this round was a "thinking" preamble before the tool call — the slice
-          // clears the turn text (so the card and the eventual answer render in chronological order),
-          // and the local accumulator must agree so the eventual commit is the post-tools answer only.
-          // Drain the coalescer FIRST so startToolCall's clear disposes of ALL of the preamble — a
-          // late frame flush would otherwise resurrect its tail after the card opened.
-          streamText.flushNow();
-          full = '';
-          store.getState().startToolCall({ id: start.id, name: start.name, args: start.argsJson });
-        },
-        onToolCallEnd: (end) => {
-          store.getState().completeToolCall({
-            id: end.id,
-            state: end.ok ? 'ok' : 'error',
-            summary: end.summary,
-            // On failure the executor sends an empty resultText + an `error` message — that's the body.
-            result: end.ok ? end.resultText : (end.error ?? 'failed'),
-            durationMs: end.durationMs,
-          });
-        },
+        onUpdate: (u) => store.getState().updateChatTurn((t) => applySessionUpdate(t, u)),
+        // A resumed session's replay is the agent's own record: it replaces the local copy (#2229).
+        onHistory: (history) => store.getState().replaceChatHistory(history),
+        requestPermission: permissionPromptHandler(
+          opts.container.querySelector<HTMLElement>(`.${PERMISSION_HOST_CLASS}`) ?? opts.container,
+        ),
       });
-      // The stream is over: drain the buffered tail (and cancel the pending frame) BEFORE the commit
-      // below clears the live turn — an uncancelled frame could otherwise fire into a LATER turn.
-      streamText.flushNow();
-      // Register the live apply-gate BEFORE the commit renders the bubble: the bubble's mount effect
-      // asks `getApplyCandidate` for this content, and it must resolve with THIS turn's outcome (the
-      // repaired candidate, or null for a staged/explanatory/invalid turn) rather than re-validating.
-      let resolveGate!: (candidate: string | null) => void;
-      liveGate = {
-        content: full,
-        promise: new Promise<string | null>((r) => {
-          resolveGate = r;
-        }),
-      };
+      full = (chat().turn?.text ?? '').trimEnd();
+      // A stopped turn resolves `cancelled` agent-side: settle it through the abort path below.
+      if (aborter.signal.aborted) throw new Error('stopped');
       commitAssistantTurn(full);
-      if (editSession && editSession.staged().length > 0) {
-        // The model staged a multi-file change: review it per file BEFORE any disk write. The
-        // single-file Apply gate is for non-staged replies, so this turn's bubble offers nothing.
-        resolveGate(null);
-        stageEdits(editSession, snapshot, stagedDiagnostics);
-      } else {
-        // The apply-gate lives here: a constrained turn validates (and, on the repair path, re-prompts)
-        // before "Apply to editor" is enabled, so unparseable text can never be applied (#257).
-        await resolveConstrainedOutcome(full, offerApply, mechanism, ctx, resolveGate);
-      }
+      if (edits.staged().length > 0) stageEdits(edits, snapshot, await validateStaged(edits));
     } catch (e) {
-      // The stream ended mid-flight: drain the buffered tail (and cancel the pending frame) before
-      // either settle path below commits or rolls back the live turn.
-      streamText.flushNow();
       // Keep the stored history in lock-step with the transcript on both failure paths.
       const aborted = aborter?.signal.aborted ?? false;
       if (aborted && full.trim()) {
         // Stopped mid-stream with usable output: commit the (user, partial-assistant) pair so the
-        // visible reply and the history agree, mark the bubble with the ephemeral "Stopped." note, and
-        // still offer to apply a generated model — through the SAME legacy gate as a replay, so a
-        // truncated/invalid partial must clear re-validation before Apply is offered (#444/#561).
-        liveGate = null;
+        // visible reply and the history agree, and mark the bubble with the ephemeral "Stopped." note.
         commitAssistantTurn(full);
         stoppedPartial = true;
         rerender();
@@ -978,26 +551,9 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
           notice = { kind: 'error', text: 'Stopped.' };
         } else {
           const raw = e instanceof Error ? e.message : String(e);
-          // A rejected/invalid key (the pre-flight check only catches a BLANK key) surfaces a raw
-          // "401 {json}" otherwise — turn it into actionable guidance. Other errors get their human
-          // "message" extracted from any JSON body rather than dumping the whole blob.
-          // Not for an agent: its login is not an API key Settings could fix (#2123).
-          const isAuth = !opts.acp && /\b401\b|authentication|invalid[\s_-]*(x-)?api[\s_-]*key|unauthor/i.test(raw);
+          // Extract the human "message" from any JSON error body rather than dumping the whole blob.
           const jsonMsg = raw.match(/"message"\s*:\s*"([^"]+)"/)?.[1];
-          if (isAuth) {
-            // "Rejected" only makes sense if a key was actually sent; a 401 with no usable key (a
-            // keyless local/remote endpoint that still demands auth) is a missing-key situation, not
-            // a bad one — so word it as "not configured" to match the pre-flight guard (#530).
-            notice = {
-              kind: 'note',
-              text: hasKey
-                ? 'The provider rejected your API key. Check it in Settings → Assistant. '
-                : 'No API key configured — add one in Settings → Assistant. ',
-              openSettings: true,
-            };
-          } else {
-            notice = { kind: 'error', text: 'Request failed: ' + (jsonMsg ?? raw) };
-          }
+          notice = { kind: 'error', text: e instanceof AgentStartError ? raw : 'Request failed: ' + (jsonMsg ?? raw) };
         }
         rerender();
       }

@@ -264,7 +264,10 @@ export function createSettingsPage(
       // cover — mirror the Visual form's Theme control, which commits via setTheme. Without this a JSON
       // theme edit would persist but never re-skin the studio.
       setTheme(res.settings.theme);
-      cb.onChange(res.settings); // the single live-apply hook the Visual form also commits through
+      // The single live-apply hook the Visual form also commits through — handed the custom agents as
+      // PERSISTED (credential values blanked; the secret cache serves launches), so the host's in-memory
+      // settings never hold a plaintext token.
+      cb.onChange({ ...res.settings, acpCustomAgents: loadSettings().acpCustomAgents });
     } else if (res.errors) {
       renderDiagnostics(res.errors); // surface the messages; do NOT persist
     }

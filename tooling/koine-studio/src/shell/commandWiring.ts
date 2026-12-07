@@ -174,6 +174,7 @@ export function createCommandWiring(deps: CommandWiringDeps): CommandWiring {
       // module so the list is unit-tested; each run() drives the layoutActions wired at boot above.
       ...layoutCommands(deps.layoutActions),
       { id: 'prefs', title: 'Settings…', hint: 'mod+,', group: 'View', run: () => deps.openSettings() },
+      { id: 'extensions', title: 'Extensions…', group: 'View', run: () => deps.openSettings('extensions') },
       { id: 'help', title: 'Keyboard shortcuts', hint: 'F1', group: 'Help', run: () => deps.openHelp() },
       { id: 'about', title: 'About Koine Studio', group: 'Help', run: () => deps.openSettings('about') },
       ...devCommands(() => void deps.toggleStoreInspector()),

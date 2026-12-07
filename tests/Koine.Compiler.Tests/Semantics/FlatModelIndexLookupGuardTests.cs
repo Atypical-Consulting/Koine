@@ -366,6 +366,7 @@ public class FlatModelIndexLookupGuardTests
         ("src/Koine.Emit.CSharp/CSharpEmitter.cs", "BuildStateMachineConditions", "EnumsDeclaring", 1, "BuildStateMachineConditions' literal-target check, reached only for a model validation already accepted, where the target IS a legal state of the bound enum"),
         ("src/Koine.Emit.Java/JavaEmitter.Behaviors.cs", "BuildStateMachineConditions", "EnumsDeclaring", 1, "BuildStateMachineConditions' literal-target check, Java peer of the C# site — same post-validation reachability"),
         ("src/Koine.Emit.Python/PythonEmitter.Behaviors.cs", "BuildStateMachineConditions", "EnumsDeclaring", 1, "BuildStateMachineConditions' literal-target check, Python peer of the C# site — same post-validation reachability"),
+        ("src/Koine.Emit.Php/PhpEmitter.Behaviors.cs", "BuildStateMachineConditions", "EnumsDeclaring", 1, "BuildStateMachineConditions' literal-target check, PHP peer of the C# site — same post-validation reachability"),
 
         // --- No site remains with a bounded context in a LOCAL of the same method that it then ignores:
         //     #1870 worked through every one of those. That is the literal claim, and it is weaker than
@@ -475,7 +476,7 @@ public class FlatModelIndexLookupGuardTests
         // merge today is SymbolTable.StrongSymbol's two separate TryGetDecl call sites) — so the *tuple*
         // count shrinks, but the sum of ExpectedCount must not: a silently-dropped count would
         // permanently (and invisibly) excuse a real flat call site.
-        const int PreMigrationSiteCount = 43; // 46 before #1906 retired the three SemanticTokenProvider entries
+        const int PreMigrationSiteCount = 44; // 46 before #1906 retired the three SemanticTokenProvider entries; +1 for the PHP state-machine site
         Allowlist.Sum(a => a.ExpectedCount).ShouldBe(PreMigrationSiteCount);
     }
 }
