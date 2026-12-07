@@ -2653,4 +2653,57 @@ public class JavaConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>#2184/#2156: <c>distinctBy</c> used to lower to <c>/* unsupported call */ false</c>, so the invariant ALWAYS rejected.</summary>
+    private const string DistinctByFixture = """
+        context Shop {
+          value Line {
+            pizza: String
+          }
+          value Order {
+            lines: List<Line>
+            invariant lines.distinctBy(l => l.pizza) "no duplicate pizzas in an order"
+          }
+        }
+        """;
+
+    /// <summary>
+    /// Issue #2184: <c>lines.distinctBy(l =&gt; l.pizza)</c> lowers to a real distinct-count check. Compiled AND
+    /// executed: distinct lines are accepted, a duplicate is rejected with the declared message.
+    /// </summary>
+    [Fact]
+    public void DistinctBy_invariant_accepts_distinct_and_rejects_duplicate_at_runtime()
+    {
+        var result = new KoineCompiler().Compile(DistinctByFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var order = result.Files.Single(f => f.RelativePath.EndsWith("Order.java", StringComparison.Ordinal)).Contents;
+        order.ShouldContain(".distinct().count() ==");
+        order.ShouldNotContain("unsupported call");
+
+        const string driver = """
+            import java.util.List;
+            import koine.generated.shop.Line;
+            import koine.generated.shop.Order;
+
+            public class DistinctByDriver {
+                public static void main(String[] args) {
+                    new Order(List.of(new Line("margherita"), new Line("funghi"))); // distinct: must not throw
+                    try {
+                        new Order(List.of(new Line("margherita"), new Line("margherita")));
+                    } catch (koine.runtime.DomainException e) {
+                        if (!e.getMessage().contains("no duplicate pizzas")) throw new AssertionError(e.getMessage());
+                        return;
+                    }
+                    throw new AssertionError("a duplicate pizza must be rejected");
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("DistinctByDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "DistinctByDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }
