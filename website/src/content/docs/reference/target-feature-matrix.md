@@ -33,10 +33,10 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | **Python** | 45 | 0 | 0 | 0 | 0 | 100% |
 | **PHP** | 37 | 0 | 0 | 8 | 0 | 82% |
 | **Rust** | 34 | 2 | 0 | 9 | 0 | 76% |
-| **Java** | 42 | 0 | 0 | 3 | 0 | 93% |
+| **Java** | 43 | 0 | 0 | 2 | 0 | 96% |
 | **Kotlin** | 37 | 0 | 0 | 8 | 0 | 82% |
 
-Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers every row. **Python** is complete: batch 3 added the application, API and realtime layers. **Java** covers the tactical core, CQRS, the dependency-light infrastructure layer and the layer-first layout, and misses the application, API and realtime layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core, including versioned aggregates, state-machine guards, specifications and domain services. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are module and shared-kernel sub-packages and a few silent drops.
+Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers every row. **Python** is complete: batch 3 added the application, API and realtime layers. **Java** covers the tactical core, CQRS, the dependency-light infrastructure and application layers and the layer-first layout, and misses the API and realtime layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core, including versioned aggregates, state-machine guards, specifications and domain services. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are module and shared-kernel sub-packages and a few silent drops.
 
 ## Tactical
 
@@ -77,7 +77,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [A06](#ev-a06) | Integration events (+ marker) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [A07](#ev-a07) | Publish clause (`IntegrationEvents`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [A08](#ev-a08) | Subscribers (`IHandle<Event>`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [A09](#ev-a09) | Concrete application layer (`--layers application`) | ✅ | ✅ | ✅ | ❌ [#2136](https://github.com/Atypical-Consulting/Koine/issues/2136) | ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164) | ❌ [#2188](https://github.com/Atypical-Consulting/Koine/issues/2188) | ❌ [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207) |
+| [A09](#ev-a09) | Concrete application layer (`--layers application`) | ✅ | ✅ | ✅ | ❌ [#2136](https://github.com/Atypical-Consulting/Koine/issues/2136) | ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164) | ✅ | ❌ [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207) |
 
 ## Strategic
 
@@ -481,7 +481,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: `<ctx>/application/handlers.py` of frozen request dataclasses and async command/factory/query handlers (load → run → relay integration events → commit → dispatch domain events through the `DomainEventDispatcher` Protocol), parameter-only validators and a `create_<ctx>_handlers` wiring function (`PythonEmitter.Application.cs`); `PythonParityBatch3Tests.Application_handlers_commit_dispatch_project_and_reject_at_runtime`.
 - **PHP** ❌ [#2136](https://github.com/Atypical-Consulting/Koine/issues/2136): no layers at all; `--layers` ignored.
 - **Rust** ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164): no layers; `--layers` ignored.
-- **Java** ❌ [#2188](https://github.com/Atypical-Consulting/Koine/issues/2188): `JavaLayer` is {Domain, Infrastructure}; `application` accepted and ignored.
+- **Java** ✅: `JavaEmitter.Application.cs` EmitApplication: per-command/factory request record + `koine.runtime.Validator` + handler (load or create, invoke, save, relay integration events, commit, then dispatch through the runtime `DomainEventDispatcher` seam), concrete query handlers, service implementations and a `<Context>Application.create` wiring record in the `<context>.application` package; `JavaParityBatch4Tests.Command_dispatched_through_the_application_handler_mutates_state_and_raises_events`.
 - **Kotlin** ❌ [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207): no layers; `--layers` ignored.
 
 <a id="ev-s01"></a>

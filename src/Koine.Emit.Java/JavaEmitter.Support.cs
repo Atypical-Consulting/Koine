@@ -61,10 +61,17 @@ public sealed partial class JavaEmitter
         var package = ContextPackage(context);
         if (!_options.LayerFirst)
         {
-            return package;
+            // The application layer (#2188) gets its own `<context>.application` sub-package, so its handlers
+            // never share a package with the domain types they orchestrate.
+            return layer == JavaLayer.Application ? package + ".application" : package;
         }
 
-        var segment = layer == JavaLayer.Infrastructure ? "infrastructure" : "domain";
+        var segment = layer switch
+        {
+            JavaLayer.Infrastructure => "infrastructure",
+            JavaLayer.Application => "application",
+            _ => "domain",
+        };
         var cut = package.LastIndexOf('.');
         if (!_options.PackageMap.ContainsKey(context.ToLowerInvariant())
             && package.StartsWith(_options.BasePackage + ".", StringComparison.Ordinal))
@@ -214,7 +221,11 @@ public sealed partial class JavaEmitter
                 continue;
             }
 
-            var owned = new HashSet<string>(visible, StringComparer.Ordinal) { PackageForLayer(ctx.Name, JavaLayer.Infrastructure) };
+            var owned = new HashSet<string>(visible, StringComparer.Ordinal)
+            {
+                PackageForLayer(ctx.Name, JavaLayer.Infrastructure),
+                PackageForLayer(ctx.Name, JavaLayer.Application),
+            };
             for (var i = 0; i < files.Count; i++)
             {
                 var contents = files[i].Contents;
@@ -231,9 +242,15 @@ public sealed partial class JavaEmitter
                     continue;
                 }
 
-                // After `package …;\n\n`: joins an existing import block, or opens one followed by a blank line.
+                // After `package …;\n\n`: appended to an existing import block, or opening one followed by a blank line.
                 var at = pkg.Index + pkg.Length + 2;
-                var tail = contents.AsSpan(at).StartsWith("import ", StringComparison.Ordinal) ? "" : "\n";
+                var tail = "\n";
+                while (contents.AsSpan(at).StartsWith("import ", StringComparison.Ordinal))
+                {
+                    at = contents.IndexOf('\n', at) + 1;
+                    tail = "";
+                }
+
                 files[i] = files[i] with { Contents = contents.Insert(at, imports + tail) };
             }
         }
@@ -284,7 +301,9 @@ public sealed partial class JavaEmitter
     private EmittedFile TypeFile(string context, string javaTypeName, string body, JavaLayer layer = JavaLayer.Domain)
     {
         var package = PackageForLayer(context, layer);
-        var import = _options.LayerFirst && layer == JavaLayer.Infrastructure ? PackageFor(context) : null;
+        var import = (_options.LayerFirst && layer == JavaLayer.Infrastructure) || layer == JavaLayer.Application
+            ? PackageFor(context)
+            : null;
         return new EmittedFile(FilePathFor(package, javaTypeName), Assemble(package, body, import));
     }
 

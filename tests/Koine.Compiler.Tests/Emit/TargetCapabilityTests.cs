@@ -173,7 +173,7 @@ public class TargetCapabilityTests
     {
         var options = new EmitterOptions(
             new Dictionary<string, string>(StringComparer.Ordinal),
-            Layers: "domain,infrastructure,application,api");
+            Layers: "domain,infrastructure,application,api,realtime");
         const string src = "context C {\n  value Money { amount: Decimal }\n}\n";
 
         var result = new KoineCompiler().Compile(
@@ -181,7 +181,7 @@ public class TargetCapabilityTests
 
         var warnings = Koi1701(result);
         warnings.Select(d => d.Properties!["construct"]).ShouldBe(
-            [nameof(EmitConstruct.ApplicationLayer), nameof(EmitConstruct.ApiLayer)]);
+            [nameof(EmitConstruct.ApiLayer), nameof(EmitConstruct.RealtimeLayer)]);
         warnings.ShouldAllBe(d => d.Span == SourceSpan.None);
     }
 

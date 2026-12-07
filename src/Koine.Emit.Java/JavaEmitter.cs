@@ -208,6 +208,13 @@ public sealed partial class JavaEmitter : IEmitter
             EmitInfrastructure(emit, model, files);
         }
 
+        // The opt-in Application layer (issue #2188): handlers, validators and per-context wiring over the
+        // domain's unit-of-work contract. Off by default, so the domain output above is byte-identical.
+        if (_options.EmitsApplication)
+        {
+            EmitApplication(emit, model, files);
+        }
+
         // The regex helper every `matches` guard calls — gated on an emitted file actually using it, so a
         // model with no `matches` stays byte-identical.
         if (files.Any(f => f.Contents.Contains(JavaRuntime.RegexReference, StringComparison.Ordinal)))
