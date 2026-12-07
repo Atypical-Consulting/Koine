@@ -324,10 +324,8 @@ public class R18CSharpLayoutTests
         files.ShouldNotContain(f => f.RelativePath.StartsWith("Tests/", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void Layer_first_keeps_module_folders_in_the_domain_tree()
-    {
-        const string fixture = """
+    /// <summary>A context whose aggregate lives in a module (R13.3), with a value object in another.</summary>
+    private const string ModuleFixture = """
             context Billing {
               module Pricing { value Money { amount: Decimal } }
               module Invoicing {
@@ -342,11 +340,32 @@ public class R18CSharpLayoutTests
               }
             }
             """;
-        // Infrastructure is left out: its UnitOfWork misses the `using` for a module-scoped repository
-        // interface under every layout (a pre-existing gap, tracked separately).
+
+    /// <summary>Issue #2087: the infrastructure unit of work and DI extension name a module-scoped
+    /// <c>I&lt;Root&gt;Repository</c> and must import its module namespace, under both layouts.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Module_aggregate_infrastructure_compiles(bool layerFirst)
+    {
         var files = EmitLayout(
-            LayerFirstAll with { Layers = new HashSet<CSharpLayer> { CSharpLayer.Domain, CSharpLayer.Application, CSharpLayer.Api } },
-            fixture);
+            CSharpEmitterOptions.Empty with
+            {
+                Layers = new HashSet<CSharpLayer> { CSharpLayer.Domain, CSharpLayer.Infrastructure },
+                Layout = layerFirst ? CSharpLayout.LayerFirst : CSharpLayout.FilePerType,
+            },
+            ModuleFixture);
+
+        files.Single(f => f.RelativePath.EndsWith("/UnitOfWork.cs", StringComparison.Ordinal))
+            .Contents.ShouldContain("using Billing.Invoicing;");
+        var (_, errors) = TestSupport.Compile(files);
+        errors.ShouldBeEmpty(string.Join("\n", errors));
+    }
+
+    [Fact]
+    public void Layer_first_keeps_module_folders_in_the_domain_tree()
+    {
+        var files = EmitLayout(LayerFirstAll, ModuleFixture);
 
         var money = files.Single(f => f.RelativePath.EndsWith("/Money.cs", StringComparison.Ordinal));
         money.RelativePath.ShouldStartWith("Domain/Billing/Pricing/");
