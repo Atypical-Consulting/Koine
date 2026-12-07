@@ -124,7 +124,9 @@ export interface AcpTransport {
 export interface TerminalTransport {
   /** Spawn the shell, rooted at `cwd` when given (null lets the host pick the default). `shellArgs`
    *  overrides the shell's arguments (the Studio `terminal.shellArgs` setting, #467); an omitted, null,
-   *  or empty value keeps the host's built-in default (a `-l` login shell). */
+   *  or empty value keeps the host's built-in default (a `-l` login shell). The host decides the rest
+   *  (#2082): the shell is always the user's login shell, `cwd` must be an opened workspace folder,
+   *  and only login/interactive flags are accepted — anything else rejects the start. */
   start: (cwd: string | null, shellArgs?: string[] | null) => Promise<void>;
   /** Feed keystrokes / pasted text to the shell. */
   write: (data: string) => Promise<void>;
