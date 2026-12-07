@@ -9,6 +9,7 @@ import { createSettingsPage, type SettingsPageHandle } from '@/settings/settings
 import { createAssistantChat, type AssistantPanel, type AssistantContext } from '@/ai/aiPanel';
 import { createAcpChat, type AcpChat } from '@/acp/acpChat';
 import { agentRegistry, selectedAgent, toAgentSpec } from '@/acp/registry';
+import { applyAgentUpdate } from '@/acp/sessionUpdate';
 import { AssistantView, ASSISTANT_MOUNT_CLASS } from '@atypical/koine-ui';
 import { createScenarioPanel, type ScenarioPanel } from '@/scenarios/scenarioPanel';
 import { createTerminalPanel, type TerminalPanel } from '@/shell/terminal/terminalPanel';
@@ -175,6 +176,7 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
     if (!assistantMount) throw new Error('missing assistant mount node');
     assistant = createAssistantChat({
       container: assistantMount,
+      store: deps.store, // the same store the agent session state below lands in
       getProvider: () => loadSettings().aiProvider,
       getBaseUrl: () => loadSettings().aiBaseUrl,
       getApiKey: () => loadSettings().aiApiKey,
@@ -263,6 +265,9 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
             },
             mcpEndpoint: () => deps.platform.mcpEndpoint(),
             readFile: (path) => deps.platform.readTextFile(path),
+            // The session's commands and modes (#2229) feed the composer through the chat slice.
+            onSessionUpdate: (u) => deps.store.getState().updateChatAgent((a) => applyAgentUpdate(a, u)),
+            onSessionReset: (modes) => deps.store.getState().updateChatAgent(() => ({ commands: [], modes })),
           }))
         : undefined,
       onApplyChangeSet: async (files) => {

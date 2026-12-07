@@ -117,4 +117,33 @@ describe('createAcpChat', () => {
     await chat.close();
     expect(agents[0].stopped).toBe(true);
   });
+
+  it('relays session-scoped updates, resets session state on start and close, and sets the mode (#2229)', async () => {
+    const MODES = { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'code', name: 'Code' }] };
+    const onSessionUpdate = vi.fn();
+    const onSessionReset = vi.fn();
+    const agents: FakeAcpAgent[] = [];
+    const { chat, turn } = setup({
+      onSessionUpdate,
+      onSessionReset,
+      createTransport: () => {
+        const a = new FakeAcpAgent();
+        a.modes = MODES;
+        agents.push(a);
+        return a;
+      },
+    });
+    await chat.prompt('hi', turn());
+    expect(onSessionReset).toHaveBeenLastCalledWith(MODES);
+
+    agents[0].update({ sessionUpdate: 'available_commands_update', availableCommands: [] });
+    await vi.waitFor(() => expect(onSessionUpdate).toHaveBeenCalledOnce());
+
+    await chat.setMode('code');
+    expect(agents[0].calls('session/set_mode')[0].params).toEqual({ sessionId: 'sess-1', modeId: 'code' });
+    expect(onSessionUpdate).toHaveBeenLastCalledWith({ sessionUpdate: 'current_mode_update', currentModeId: 'code' });
+
+    await chat.close();
+    expect(onSessionReset).toHaveBeenLastCalledWith(null);
+  });
 });

@@ -5,11 +5,12 @@
 // and settle the SAME tool card the legacy tool loop renders (`ChatToolCall`). ACP correlates tool
 // calls by a string `toolCallId`; the card keeps the numeric per-turn `id` Transcript keys by (#1286)
 // and carries the agent's id alongside as `acpId`, so an update finds its card instead of opening a
-// second one. Update kinds this mapper does not render yet (plans, commands, modes) return the turn
-// unchanged — ignored, never half-rendered.
+// second one. A `plan` replaces the turn's plan wholesale — ACP sends the COMPLETE plan every time
+// (#2229). Session-scoped kinds (commands, modes) are {@link applyAgentUpdate}'s, not the turn's; any
+// other kind returns the turn unchanged — ignored, never half-rendered.
 import type { SessionUpdate, ToolCallContent, ToolCallUpdate } from '@agentclientprotocol/sdk';
 import type { ChatToolCall } from '@/ai/ai';
-import type { ChatStreamingTurn } from '@/store/slices/chat';
+import type { ChatAgentSession, ChatStreamingTurn } from '@/store/slices/chat';
 
 /** JSON for a raw tool input/output, '' when the agent sent none. */
 function json(value: unknown): string {
@@ -73,7 +74,19 @@ export function applySessionUpdate(turn: ChatStreamingTurn, update: SessionUpdat
         toolCalls: turn.toolCalls.map((c) => (c.acpId === update.toolCallId ? settle(c, update) : c)),
       };
     }
+    case 'plan':
+      return { ...turn, plan: update.entries };
     default:
       return turn;
   }
+}
+
+/** Map the session-scoped updates (#2229) onto the agent session state; other kinds change nothing.
+ *  A mode update is dropped when `session/new` declared no modes — there is no control to move. */
+export function applyAgentUpdate(agent: ChatAgentSession, update: SessionUpdate): ChatAgentSession {
+  if (update.sessionUpdate === 'available_commands_update') return { ...agent, commands: update.availableCommands };
+  if (update.sessionUpdate === 'current_mode_update' && agent.modes) {
+    return { ...agent, modes: { ...agent.modes, currentModeId: update.currentModeId } };
+  }
+  return agent;
 }

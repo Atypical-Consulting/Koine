@@ -1,7 +1,8 @@
 // A scripted ACP agent behind a fake {@link AcpTransport} (#2123), for the session-driver and panel
 // tests. Like `src/acp/client.test.ts`'s own fake, it moves whole JSON-RPC envelopes through OUR
 // transport adapter rather than the SDK's in-process connection, so the wiring under test is the real
-// one. The agent answers `initialize` and `session/new` on its own; a test scripts the turn through
+// one. The agent answers `initialize`, `session/new` (with optional `modes`) and `session/set_mode` on
+// its own; a test scripts the turn through
 // `onPrompt`, which can stream updates, call back into the client (`request`) and pick a stop reason.
 import type { AcpTransport, AgentSpec } from '@/host/types';
 
@@ -19,6 +20,10 @@ export class FakeAcpAgent implements AcpTransport {
   stopped = false;
   /** The capabilities `initialize` answers with. */
   agentCapabilities: Record<string, unknown> = {};
+  /** The `modes` `session/new` answers with (declaring `session/set_mode`); null omits them. */
+  modes: Record<string, unknown> | null = null;
+  /** Updates streamed right after the `session/new` reply, as agents announce their commands. */
+  updatesAfterNewSession: Record<string, unknown>[] = [];
   /** Scripts a `session/prompt`: resolve with the stop reason (default `end_turn`). */
   onPrompt: (params: Record<string, unknown>) => Promise<string | void> = async () => {};
   private msgCb?: (json: string) => void;
@@ -48,14 +53,17 @@ export class FakeAcpAgent implements AcpTransport {
     }
     const reply = (result: unknown) => queueMicrotask(() => this.deliver({ id: msg.id, result }));
     if (msg.method === 'initialize') reply({ protocolVersion: 1, agentCapabilities: this.agentCapabilities, authMethods: [] });
-    else if (msg.method === 'session/new') reply({ sessionId: 'sess-1' });
+    else if (msg.method === 'session/new') {
+      reply(this.modes ? { sessionId: 'sess-1', modes: this.modes } : { sessionId: 'sess-1' });
+      for (const u of this.updatesAfterNewSession) queueMicrotask(() => this.update(u));
+    } else if (msg.method === 'session/set_mode') reply({});
     else if (msg.method === 'session/prompt') {
       void this.onPrompt(msg.params ?? {}).then((stop) => reply({ stopReason: stop ?? 'end_turn' }));
     }
   }
-  /** Stream one `session/update` for the open session. */
-  update(update: Record<string, unknown>): void {
-    this.deliver({ method: 'session/update', params: { sessionId: 'sess-1', update } });
+  /** Stream one `session/update` for the open session (or the one named). */
+  update(update: Record<string, unknown>, sessionId = 'sess-1'): void {
+    this.deliver({ method: 'session/update', params: { sessionId, update } });
   }
   /** Call a client method (e.g. `fs/write_text_file`) and resolve with the client's reply. */
   request(method: string, params: Record<string, unknown>): Promise<Wire> {

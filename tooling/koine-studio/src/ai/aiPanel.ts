@@ -332,6 +332,8 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
         onDiscardChangeSet: () => store.getState().discardChangeSet(),
         onSend: (draft) => void send(draft, undefined, { fromInput: true }),
         onStop: () => aborter?.abort(),
+        // The composer's mode select moves only once the agent accepts; a refused switch leaves it be.
+        onSetMode: opts.acp ? (id: string) => void opts.acp?.setMode(id).catch(() => {}) : undefined,
         onQuickAction: (id) => {
           if (busy()) return;
           // Await getContext once and reuse it for both the action prompt and the system prompt.

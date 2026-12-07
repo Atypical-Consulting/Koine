@@ -1,4 +1,5 @@
 import type { StoreApi } from 'zustand/vanilla';
+import { useId, useState } from 'preact/hooks';
 import { useAppStore } from '@/store/hooks';
 import type { AppState } from '@/store/index';
 
@@ -19,6 +20,11 @@ import type { AppState } from '@/store/index';
 // transcript clear all belong to the host (Task 6), never to this component. All controls are
 // refused while busy, belt-and-braces past their disabled attributes, exactly like the imperative
 // panel's `if (busy()) return` guards.
+//
+// An ACP agent's session state (#2229) adds two affordances, both shown only when the agent offers
+// them: a leading `/` lists the commands it advertised (`chat.agent.commands`) as a listbox the
+// textarea drives through `aria-activedescendant` (arrows move, Enter inserts `/name `, Escape
+// closes), and a mode select appears only when `session/new` declared modes (`chat.agent.modes`).
 
 /**
  * The four canned quick actions, by identity. The Composer owns their LABELS (the DOM contract);
@@ -56,11 +62,27 @@ export interface ComposerProps {
   onExplain: () => void;
   /** "Clear conversation" clicked: the host empties the transcript and drops the stored blob. */
   onClear: () => void;
+  /** A mode picked (`session/set_mode`). The select only moves once the store reports the agent's new
+   *  mode, so a refused switch never shows as applied. Omitted, no mode control is shown. */
+  onSetMode?: (modeId: string) => void;
 }
 
-export function Composer({ store, onSend, onStop, onQuickAction, onExplain, onClear }: ComposerProps) {
+export function Composer({ store, onSend, onStop, onQuickAction, onExplain, onClear, onSetMode }: ComposerProps) {
   const draft = useAppStore(store, (s) => s.chat.draft);
   const busy = useAppStore(store, (s) => s.chat.status) === 'streaming';
+  const commands = useAppStore(store, (s) => s.chat.agent.commands);
+  const modes = useAppStore(store, (s) => s.chat.agent.modes);
+  const listId = useId();
+  const [active, setActive] = useState(0);
+  // The draft Escape was pressed at: the list stays closed until the draft changes.
+  const [dismissed, setDismissed] = useState<string | null>(null);
+
+  const query = /^\/(\S*)$/.exec(draft)?.[1];
+  const matches = query === undefined ? [] : commands.filter((c) => c.name.startsWith(query));
+  const open = !busy && matches.length > 0 && dismissed !== draft;
+  const selected = Math.min(active, matches.length - 1);
+  const optionId = (i: number) => `${listId}-${i}`;
+  const pick = (name: string) => store.getState().setChatDraft(`/${name} `);
 
   return (
     <div class="koi-assistant-controls">
@@ -101,6 +123,24 @@ export function Composer({ store, onSend, onStop, onQuickAction, onExplain, onCl
           Clear conversation
         </button>
       </div>
+      {open && (
+        <ul id={listId} class="koi-assistant-commands" role="listbox" aria-label="Agent commands">
+          {matches.map((c, i) => (
+            <li
+              key={c.name}
+              id={optionId(i)}
+              role="option"
+              aria-selected={i === selected}
+              // A mousedown would move focus off the textarea; keep it there.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pick(c.name)}
+            >
+              <strong>/{c.name}</strong> {c.description}
+              {c.input?.hint ? ` (${c.input.hint})` : ''}
+            </li>
+          ))}
+        </ul>
+      )}
       <div class="koi-assistant-inputrow">
         <textarea
           class="koi-assistant-input"
@@ -109,8 +149,24 @@ export function Composer({ store, onSend, onStop, onQuickAction, onExplain, onCl
           aria-label="Assistant prompt"
           value={draft}
           disabled={busy}
-          onInput={(e) => store.getState().setChatDraft(e.currentTarget.value)}
+          aria-autocomplete={commands.length ? 'list' : undefined}
+          aria-controls={open ? listId : undefined}
+          aria-activedescendant={open ? optionId(selected) : undefined}
+          onInput={(e) => {
+            setActive(0);
+            store.getState().setChatDraft(e.currentTarget.value);
+          }}
           onKeyDown={(e) => {
+            if (open && !e.metaKey && !e.ctrlKey) {
+              const n = matches.length;
+              const move = ({ ArrowDown: 1, ArrowUp: n - 1 } as Record<string, number>)[e.key];
+              if (move !== undefined) setActive((selected + move) % n);
+              else if (e.key === 'Enter') pick(matches[selected].name);
+              else if (e.key === 'Escape') setDismissed(draft);
+              else return;
+              e.preventDefault();
+              return;
+            }
             if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
               e.preventDefault();
               // Read the draft from the STORE at gesture time (not the render closure): the input
@@ -121,6 +177,25 @@ export function Composer({ store, onSend, onStop, onQuickAction, onExplain, onCl
             }
           }}
         />
+        {modes && onSetMode && (
+          <select
+            class="koi-assistant-mode"
+            aria-label="Agent mode"
+            value={modes.currentModeId}
+            disabled={busy}
+            onChange={(e) => {
+              const id = e.currentTarget.value;
+              e.currentTarget.value = modes.currentModeId; // it moves when the agent confirms (store)
+              if (!busy) onSetMode(id);
+            }}
+          >
+            {modes.availableModes.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        )}
         <button
           type="button"
           class="koi-assistant-send"

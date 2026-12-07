@@ -553,3 +553,42 @@ describe('createAcpClient fs/* (#2123)', () => {
     expect((await agent.request('fs/write_text_file', { path: '/etc/x', content: '' })).error?.message).toMatch(/outside the opened workspace/);
   });
 });
+
+describe('createAcpClient session-scoped updates and modes (#2229)', () => {
+  const MODES = { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'code', name: 'Code' }] };
+  const COMMANDS = { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review', description: 'Review' }] };
+
+  it('onSessionUpdate hears the live session OUTSIDE a turn — commands sent right after session/new are kept', async () => {
+    const agent = new FakeAcpAgent();
+    agent.updatesAfterNewSession = [COMMANDS];
+    const onSessionUpdate = vi.fn();
+    const client = createAcpClient(agent, { onSessionUpdate });
+    await client.initialize(SPEC);
+    await client.newSession({ cwd: '/w', mcpServers: [] });
+    await vi.waitFor(() => expect(onSessionUpdate).toHaveBeenCalledWith(COMMANDS));
+
+    agent.update({ sessionUpdate: 'current_mode_update', currentModeId: 'code' }); // between turns
+    agent.update(COMMANDS, 'other'); // another session's update is not ours
+    await vi.waitFor(() => expect(onSessionUpdate).toHaveBeenCalledTimes(2));
+    expect(onSessionUpdate).toHaveBeenLastCalledWith({ sessionUpdate: 'current_mode_update', currentModeId: 'code' });
+  });
+
+  it('setMode is refused unless session/new declared modes; with them it sends session/set_mode', async () => {
+    const bare = new FakeAcpAgent();
+    const plain = createAcpClient(bare);
+    await plain.initialize(SPEC);
+    await plain.newSession({ cwd: '/w', mcpServers: [] });
+    expect(plain.modes).toBeNull();
+    await expect(plain.setMode('code')).rejects.toThrow(/modes/);
+    expect(bare.calls('session/set_mode')).toHaveLength(0);
+
+    const agent = new FakeAcpAgent();
+    agent.modes = MODES;
+    const client = createAcpClient(agent);
+    await client.initialize(SPEC);
+    await client.newSession({ cwd: '/w', mcpServers: [] });
+    expect(client.modes).toEqual(MODES);
+    await client.setMode('code');
+    expect(agent.calls('session/set_mode')[0].params).toEqual({ sessionId: 'sess-1', modeId: 'code' });
+  });
+});

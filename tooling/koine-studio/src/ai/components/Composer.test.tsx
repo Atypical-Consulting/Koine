@@ -22,6 +22,7 @@ function mount(store: StoreApi<AppState>, extra?: Partial<ComposerProps>) {
       onQuickAction={extra?.onQuickAction ?? (() => {})}
       onExplain={extra?.onExplain ?? (() => {})}
       onClear={extra?.onClear ?? (() => {})}
+      onSetMode={extra?.onSetMode}
     />,
   );
 }
@@ -196,5 +197,94 @@ describe('Composer (#990)', () => {
 
     const busy = mount(streamingStore());
     expect(await axe(busy.container)).toHaveNoViolations();
+  });
+});
+
+describe('Composer — agent commands and modes (#2229)', () => {
+  const COMMANDS = [
+    { name: 'review', description: 'Review the model' },
+    { name: 'rename', description: 'Rename a term', input: { hint: 'old new' } },
+    { name: 'test', description: 'Run the tests' },
+  ];
+  const MODES = { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'code', name: 'Code' }] };
+  const listbox = (c: Element) => c.querySelector('[role="listbox"]');
+  const options = (c: Element) => [...c.querySelectorAll('[role="option"]')];
+  const type = (c: Element, text: string) => fireEvent.input(input(c), { target: { value: text } });
+
+  function agentStore(commands = COMMANDS, modes: typeof MODES | null = null): StoreApi<AppState> {
+    const store = createAppStore();
+    store.getState().updateChatAgent(() => ({ commands, modes }));
+    return store;
+  }
+
+  test('`/` opens the command list only when the agent advertised commands', () => {
+    const none = mount(createAppStore());
+    type(none.container, '/');
+    expect(listbox(none.container)).toBeNull();
+
+    const { container } = mount(agentStore());
+    type(container, '/');
+    expect(options(container).map((o) => o.textContent)).toEqual([
+      expect.stringContaining('/review'),
+      expect.stringContaining('/rename'),
+      expect.stringContaining('/test'),
+    ]);
+    type(container, '/re');
+    expect(options(container)).toHaveLength(2); // filtered by prefix
+    type(container, '/review now');
+    expect(listbox(container)).toBeNull(); // past the command name, the list closes
+    type(container, 'hello /re');
+    expect(listbox(container)).toBeNull(); // only a leading slash is a command
+  });
+
+  test('arrows move the active option, Enter inserts `/name `, Escape closes without inserting', async () => {
+    const onSend = vi.fn();
+    const store = agentStore();
+    const { container } = mount(store, { onSend });
+    type(container, '/');
+    const ta = input(container);
+    expect(ta.getAttribute('aria-activedescendant')).toBe(options(container)[0].id);
+    fireEvent.keyDown(ta, { key: 'ArrowDown' });
+    expect(options(container)[1].getAttribute('aria-selected')).toBe('true');
+    expect(ta.getAttribute('aria-activedescendant')).toBe(options(container)[1].id);
+    fireEvent.keyDown(ta, { key: 'ArrowUp' });
+    fireEvent.keyDown(ta, { key: 'ArrowUp' }); // wraps to the last
+    expect(options(container)[2].getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(ta, { key: 'Enter' });
+    expect(store.getState().chat.draft).toBe('/test ');
+    expect(onSend).not.toHaveBeenCalled();
+    expect(listbox(container)).toBeNull();
+
+    type(container, '/r');
+    expect(listbox(container)).not.toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+    fireEvent.keyDown(ta, { key: 'Escape' });
+    expect(listbox(container)).toBeNull();
+    expect(store.getState().chat.draft).toBe('/r');
+  });
+
+  test('clicking an option inserts it', () => {
+    const store = agentStore();
+    const { container } = mount(store);
+    type(container, '/');
+    fireEvent.click(options(container)[1]);
+    expect(store.getState().chat.draft).toBe('/rename ');
+  });
+
+  test('the mode control is hidden unless the session declared modes, and a pick goes to the host', async () => {
+    const onSetMode = vi.fn();
+    const without = mount(agentStore(COMMANDS, null), { onSetMode });
+    expect(without.container.querySelector('select')).toBeNull();
+
+    const store = agentStore(COMMANDS, MODES);
+    const { container, getByRole } = mount(store, { onSetMode });
+    const select = getByRole('combobox', { name: 'Agent mode' }) as HTMLSelectElement;
+    expect(select.value).toBe('ask');
+    fireEvent.change(select, { target: { value: 'code' } });
+    expect(onSetMode).toHaveBeenCalledWith('code');
+    expect(select.value).toBe('ask'); // the store (the agent's confirmation) moves it, not the click
+    await act(() => store.getState().updateChatAgent((a) => ({ ...a, modes: { ...MODES, currentModeId: 'code' } })));
+    expect(select.value).toBe('code');
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

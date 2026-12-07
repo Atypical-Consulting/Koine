@@ -3,6 +3,7 @@
 // fs writes → the change-set review, permission requests → the PermissionPrompt.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createAcpChat } from '@/acp/acpChat';
+import { applyAgentUpdate } from '@/acp/sessionUpdate';
 import { createAssistantChat, type AssistantPanelOptions } from '@/ai/aiPanel';
 import { runAssistant } from '@/ai/ai';
 import { createAppStore } from '@/store/index';
@@ -19,6 +20,7 @@ const text = (t: string) => ({ type: 'text', text: t });
 function setup(
   onPrompt: (agent: FakeAcpAgent, params: Record<string, unknown>) => Promise<string | void>,
   workspaceKey: () => string = () => 'ws',
+  configure: (agent: FakeAcpAgent) => void = () => {},
 ) {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -28,12 +30,16 @@ function setup(
     createTransport: () => {
       const a = new FakeAcpAgent();
       a.onPrompt = (params) => onPrompt(a, params);
+      configure(a);
       agents.push(a);
       return a;
     },
     agentSpec: () => ({ command: 'npx', args: ['agent'], cwd: '/w' }),
     mcpEndpoint: async () => null,
     readFile: () => Promise.reject(new Error('ENOENT')), // nothing on disk beyond the open buffers
+    // As panelHost wires them (#2229).
+    onSessionUpdate: (u) => store.getState().updateChatAgent((a) => applyAgentUpdate(a, u)),
+    onSessionReset: (modes) => store.getState().updateChatAgent(() => ({ commands: [], modes })),
   });
   const opts: AssistantPanelOptions = {
     container,
@@ -70,6 +76,39 @@ afterEach(() => {
 });
 
 describe('assistant panel over an ACP session', () => {
+  test('a live plan renders as one checklist that each plan update replaces; commands and modes reach the composer (#2229)', async () => {
+    let release!: () => void;
+    const entry = (content: string, status: string) => ({ content, status, priority: 'medium' });
+    const { container, agents } = setup(
+      async (agent) => {
+        agent.update({ sessionUpdate: 'plan', entries: [entry('Read the model', 'in_progress')] });
+        agent.update({ sessionUpdate: 'plan', entries: [entry('Read the model', 'completed'), entry('Validate', 'pending')] });
+        await new Promise<void>((r) => (release = r));
+      },
+      undefined,
+      (a) => {
+        a.modes = { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'code', name: 'Code' }] };
+        a.updatesAfterNewSession = [{ sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review', description: 'Review' }] }];
+      },
+    );
+    send(container, 'hi');
+    await vi.waitFor(() => expect(container.querySelectorAll('.koi-agent-plan li')).toHaveLength(2));
+    release();
+    await vi.waitFor(() => expect(container.querySelector('.koi-agent-plan')).toBeNull()); // left with the turn
+
+    const select = container.querySelector<HTMLSelectElement>('select.koi-assistant-mode')!;
+    expect(select.value).toBe('ask');
+    select.value = 'code';
+    select.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(select.value).toBe('code'));
+    expect(agents[0].calls('session/set_mode')[0].params).toEqual({ sessionId: 'sess-1', modeId: 'code' });
+
+    const input = container.querySelector<HTMLTextAreaElement>('.koi-assistant-input')!;
+    input.value = '/';
+    input.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(container.querySelector('[role="option"]')?.textContent).toContain('/review'));
+  });
+
   test('streams the reply and the reasoning as separate channels, and commits the reply', async () => {
     let release!: () => void;
     const { container, store } = setup(async (agent) => {

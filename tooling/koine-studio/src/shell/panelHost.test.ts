@@ -36,6 +36,7 @@ vi.mock('@/editor/collab/session', () => ({ createCollabSession }));
 import { createPanelHost } from '@/shell/panelHost';
 import type { AssistantPanelOptions } from '@/ai/aiPanel';
 import { FakeAcpAgent } from '@/testUtils/fakeAcpAgent';
+import { createAppStore } from '@/store/index';
 
 const PANEL_IDS = ['view-assistant', 'view-scenarios', 'panel-terminal', 'panel-review', 'panel-collab', 'settings-page-header', 'settings-page-body'];
 
@@ -213,7 +214,10 @@ describe('panelHost', () => {
 
   it('drives the assistant through an ACP session on a host that can spawn agents, ended on dispose (#2123)', async () => {
     const agent = new FakeAcpAgent();
+    const modes = { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }] };
+    agent.modes = modes;
     const deps = makeDeps();
+    deps.store = createAppStore();
     let root = '';
     deps.workspace.folderRootToken = () => root;
     deps.platform = {
@@ -232,9 +236,11 @@ describe('panelHost', () => {
     root = '/w';
     await acp!.prompt('hi', turn);
     expect(agent.started).toMatchObject({ command: 'npx', cwd: '/w', label: 'Claude Code' });
+    expect(deps.store.getState().chat.agent.modes).toEqual(modes); // the session state reaches the store (#2229)
 
     host.dispose();
     await vi.waitFor(() => expect(agent.stopped).toBe(true));
+    expect(deps.store.getState().chat.agent.modes).toBeNull();
   });
 
   it('a host that cannot spawn agents gets no ACP session (the web build)', () => {

@@ -1,4 +1,5 @@
 import type { StoreApi } from 'zustand/vanilla';
+import type { AvailableCommand, PlanEntry, SessionModeState } from '@agentclientprotocol/sdk';
 import type { ChatMessage, ChatToolCall } from '@/ai/ai';
 import type { StagedEdit } from '@/ai/editSession';
 
@@ -51,6 +52,9 @@ export interface ChatStreamingTurn {
    *  apart from the reply and never committed. Absent until the first thought arrives. */
   readonly thought?: string;
   readonly toolCalls: readonly ChatToolCall[];
+  /** An ACP agent's latest `plan` (#2229) — each update carries the whole plan and REPLACES this.
+   *  Absent until the first plan arrives; dropped with the turn when it commits. */
+  readonly plan?: readonly PlanEntry[];
   /**
    * A stable per-turn id (#1286), assigned by `startChatTurn` from the slice's monotonic
    * `nextTurnId` counter and copied onto the committed {@link ChatMessage} by `commitChatTurn`. Lets
@@ -60,6 +64,19 @@ export interface ChatStreamingTurn {
    */
   readonly turnId: number;
 }
+
+/**
+ * What the live ACP session advertised (#2229): its slash commands (`available_commands_update`) and,
+ * when `session/new` declared them, its modes — `null` means the agent does not take `session/set_mode`.
+ * Session-scoped, not turn-scoped: it arrives between turns. EPHEMERAL — never persisted, reset when a
+ * session starts or ends and by a workspace swap.
+ */
+export interface ChatAgentSession {
+  readonly commands: readonly AvailableCommand[];
+  readonly modes: SessionModeState | null;
+}
+
+export const NO_AGENT_SESSION: ChatAgentSession = { commands: [], modes: null };
 
 export type ChangeSetPhase =
   | { kind: 'reviewing'; note?: string } // note carries the #633 apply-failure / partial-failure message
@@ -104,12 +121,15 @@ export interface ChatSlice {
      * turn lifecycle / hydrateChat, so unsent text survives a failed turn and a workspace swap.
      */
     readonly draft: string;
+    /** The live agent session's commands and modes; see {@link ChatAgentSession}. */
+    readonly agent: ChatAgentSession;
   };
   /**
    * Replace key + transcript on workspace switch. NO-OP while streaming — a mid-stream workspace
    * reassignment must not clobber the live turn. A DIFFERENT-key hydrate also drops the pending
-   * change set (its staged bodies were computed against the old workspace's buffers) and the
-   * ephemeral turn (belt-and-braces — already null when not streaming); a same-key hydrate keeps
+   * change set (its staged bodies were computed against the old workspace's buffers), the
+   * ephemeral turn (belt-and-braces — already null when not streaming) and the agent session state
+   * (the agent belongs to the old folder); a same-key hydrate keeps
    * them, so a panel re-show never kills a review in progress.
    */
   hydrateChat(workspaceKey: string, messages: readonly ChatMessage[]): void;
@@ -143,6 +163,8 @@ export interface ChatSlice {
   /** Replace the live turn with `fn(turn)` — the ACP session-update reducer's entry (#2123); no-op
    *  when no turn is streaming. */
   updateChatTurn(fn: (turn: ChatStreamingTurn) => ChatStreamingTurn): void;
+  /** Replace the agent session state with `fn(agent)` (#2229) — works in or out of a turn. */
+  updateChatAgent(fn: (agent: ChatAgentSession) => ChatAgentSession): void;
   /**
    * Open a pending tool-call card on the live turn. Also clears the accumulated text — anything
    * streamed before a tool call was a "thinking" preamble, and the imperative panel cleared it so
@@ -260,6 +282,7 @@ export function createChatSlice(
       turn: null,
       changeSet: null,
       draft: '',
+      agent: NO_AGENT_SESSION,
     },
     hydrateChat: (workspaceKey, messages) => {
       const chat = get().chat;
@@ -268,7 +291,7 @@ export function createChatSlice(
         // A workspace SWAP takes the staged review with it: the change set's bodies were computed
         // against the old workspace's buffers, so it must not stay applyable over another folder.
         // The ephemeral turn is dropped too (belt-and-braces — already null when not streaming).
-        set({ chat: { ...chat, workspaceKey, messages: [...messages], changeSet: null, turn: null } });
+        set({ chat: { ...chat, workspaceKey, messages: [...messages], changeSet: null, turn: null, agent: NO_AGENT_SESSION } });
         return;
       }
       set({ chat: { ...chat, workspaceKey, messages: [...messages] } });
@@ -312,6 +335,10 @@ export function createChatSlice(
       const chat = get().chat;
       if (!chat.turn) return;
       set({ chat: { ...chat, turn: fn(chat.turn) } });
+    },
+    updateChatAgent: (fn) => {
+      const chat = get().chat;
+      set({ chat: { ...chat, agent: fn(chat.agent) } });
     },
     startToolCall: (call) => {
       const chat = get().chat;

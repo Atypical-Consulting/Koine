@@ -1,7 +1,7 @@
 // The Agent Client Protocol client core (#1970 Task 3, ADR 0022).
 //
 // Adapts Studio's callback-shaped {@link AcpTransport} onto the ACP SDK's `Stream` and exposes the
-// four calls the assistant panel needs: `initialize`, `newSession`, `prompt`, `cancel`.
+// calls the assistant panel needs: `initialize`, `newSession`, `prompt`, `setMode`, `cancel`.
 //
 // WHY NOT `ndJsonStream`. The SDK ships a helper that frames newline-delimited JSON over byte
 // streams — but our Rust broker ALREADY owns that framing (`acp.rs`: `write_line` appends the `\n`,
@@ -22,6 +22,7 @@ import type {
   ClientConnection,
   RequestPermissionRequest,
   RequestPermissionResponse,
+  SessionModeState,
   SessionUpdate,
   Stream,
   WriteTextFileRequest,
@@ -60,6 +61,15 @@ export interface AcpClientOptions {
   requestPermission?: (request: PermissionRequest, signal: AbortSignal) => Promise<string | null>;
   /** Serve `fs/read_text_file` / `fs/write_text_file`. Omitted, the `fs` capability is not advertised. */
   fs?: AcpFs;
+  /**
+   * Every `session/update` of the LIVE session, in or out of a turn (#2229). Session-scoped kinds —
+   * `available_commands_update`, `current_mode_update` — typically arrive right after `session/new`
+   * or between turns, where the per-turn `onUpdate` cannot hear them.
+   */
+  onSessionUpdate?: (update: SessionUpdate) => void;
+  /** A session opened, with the modes its `session/new` declared (or null) — called before any of its
+   *  updates reach `onSessionUpdate`, so state from the previous session can be dropped first. */
+  onSessionStart?: (modes: SessionModeState | null) => void;
 }
 
 /** The client side of ACP's `fs/*` methods. A throw is answered to the agent as a JSON-RPC error. */
@@ -75,12 +85,16 @@ export interface AcpClient {
   readonly capabilities: AgentCapabilities | null;
   /** The live session id, or null before `newSession`. */
   readonly sessionId: string | null;
+  /** The modes `session/new` declared, or null — the agent then takes no `session/set_mode`. */
+  readonly modes: SessionModeState | null;
   /** Spawn the agent and negotiate versions/capabilities. */
   initialize(spec: AgentSpec): Promise<InitializeResponse>;
   /** Open a session and remember its id. Returns the id. */
   newSession(params: NewSessionParams): Promise<string>;
   /** Send a prompt turn; resolves with the agent's stop reason. */
   prompt(text: string, options?: AcpPromptOptions): Promise<string>;
+  /** Switch the live session's mode (`session/set_mode`); refused unless `session/new` declared modes. */
+  setMode(modeId: string): Promise<void>;
   /** Cancel the turn in flight. A no-op when no session is open. */
   cancel(): Promise<void>;
   /** Close the connection and stop the agent. */
@@ -147,6 +161,7 @@ export function createAcpClient(
   // cancelled-but-still-draining turn are dropped rather than appended to the next one.
   let active: ActiveTurn | null = null;
   let sessionId: string | null = null;
+  let modes: SessionModeState | null = null;
   let capabilities: AgentCapabilities | null = null;
   let connection: ClientConnection | null = null;
 
@@ -156,8 +171,9 @@ export function createAcpClient(
     // Match the session as well as the turn: `session/update` is connection-scoped, so after a second
     // `newSession` a late notification from the previous one would otherwise be appended to the
     // current turn's text.
-    if (!active || params.sessionId !== active.sessionId) return;
     const update = params.update;
+    if (params.sessionId === sessionId) options.onSessionUpdate?.(update);
+    if (!active || params.sessionId !== active.sessionId) return;
     active.options.onUpdate?.(update);
     if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
       active.options.onText?.(update.content.text);
@@ -256,6 +272,9 @@ export function createAcpClient(
     get sessionId() {
       return sessionId;
     },
+    get modes() {
+      return modes;
+    },
 
     async initialize(spec: AgentSpec): Promise<InitializeResponse> {
       // A second `initialize` would re-register the transport's single `onMessage`, silently orphaning
@@ -285,9 +304,19 @@ export function createAcpClient(
       // forgotten, and no request from it is answered while `session/new` is in flight.
       abortPermissions(true);
       sessionId = null;
+      modes = null;
       const response = await requireConnection().agent.request('session/new', params);
       sessionId = response.sessionId;
+      modes = response.modes ?? null;
+      options.onSessionStart?.(modes);
       return response.sessionId;
+    },
+
+    async setMode(modeId: string): Promise<void> {
+      const session = requireSession();
+      // A `modes` field in the `session/new` response is how an agent declares `session/set_mode`.
+      if (!modes) throw new Error('the agent declared no session modes');
+      await requireConnection().agent.request('session/set_mode', { sessionId: session, modeId });
     },
 
     async prompt(text: string, promptOptions: AcpPromptOptions = {}): Promise<string> {
@@ -334,6 +363,7 @@ export function createAcpClient(
       connection?.close();
       connection = null;
       sessionId = null;
+      modes = null;
       active = null;
       // Cleared too: `capabilities` is what callers gate optional affordances on, so leaving the dead
       // agent's capabilities behind would keep offering session-resume or image attachment against a

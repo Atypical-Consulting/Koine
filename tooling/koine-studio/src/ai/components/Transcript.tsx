@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/hooks';
 import type { AppState } from '@/store/index';
 import type { ChatToolCall } from '@/ai/ai';
 import { MdHtml } from '@/ai/components/MdHtml';
+import { AgentPlan } from '@/ai/components/AgentPlan';
 
 // The assistant transcript as a declarative Preact component (#990 Task 4). It replaces the
 // imperative panel's transcript half (rebuildTranscript / replayMessage / addBubble /
@@ -352,6 +353,8 @@ export function Transcript({
               which was only a correct stand-in for the eventual settled index because nothing else
               was expected to append mid-turn. */}
           {turn.toolCalls.map((c) => toolCard(`${workspaceKey}:${turn.turnId}:t${c.id}`, c))}
+          {/* An ACP agent's live plan (#2229) — the latest one only; it leaves with the turn. */}
+          {turn.plan && <AgentPlan key="plan" entries={turn.plan} />}
           {/* An ACP agent's reasoning streams on its own channel (#2123), set apart from the reply. */}
           {turn.thought && (
             <div key="thought" class="koi-msg koi-msg-thought" aria-label="Agent reasoning">

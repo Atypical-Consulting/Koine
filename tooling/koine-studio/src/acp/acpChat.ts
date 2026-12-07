@@ -10,7 +10,7 @@
 // Each turn gets its own staging session: the agent's `fs/write_text_file` calls land there through
 // `createFsBridge` and come back to the panel, which stages them into the change-set review. A write
 // arriving between turns is refused — there is no review for it to land in.
-import type { SessionUpdate } from '@agentclientprotocol/sdk';
+import type { SessionModeState, SessionUpdate } from '@agentclientprotocol/sdk';
 import { createAcpClient, type AcpClient, type AcpClientOptions } from '@/acp/client';
 import { createFsBridge, type FsBridge } from '@/acp/fsBridge';
 import { koineMcpServers } from '@/acp/mcpHandoff';
@@ -27,6 +27,11 @@ export interface AcpChatDeps {
   mcpEndpoint: () => Promise<McpEndpoint | null>;
   /** `Platform.readTextFile` — the host-gated read behind `fs/read_text_file`. */
   readFile: (path: string) => Promise<string>;
+  /** Every `session/update` of the live session, in or out of a turn — commands and modes (#2229). */
+  onSessionUpdate?: (update: SessionUpdate) => void;
+  /** A session started (with the modes `session/new` declared, or null) or ended (null): whatever the
+   *  previous session advertised no longer holds. */
+  onSessionReset?: (modes: SessionModeState | null) => void;
 }
 
 export interface AcpTurnOptions {
@@ -44,6 +49,9 @@ export interface AcpTurnOptions {
 export interface AcpChat {
   /** Run one prompt turn and resolve with its staging session (empty when the agent wrote nothing). */
   prompt(text: string, turn: AcpTurnOptions): Promise<EditSession>;
+  /** Switch the live session's mode; reported back through `onSessionUpdate` once the agent accepts.
+   *  Refused when no session is live or the agent declared no modes. */
+  setMode(modeId: string): Promise<void>;
   /** End the session and stop the agent; open permission prompts resolve `cancelled`. */
   close(): Promise<void>;
 }
@@ -60,6 +68,7 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
   async function close(): Promise<void> {
     const ending = live;
     live = null;
+    if (ending) deps.onSessionReset?.(null);
     await ending?.client.close();
   }
 
@@ -77,6 +86,7 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
       onExit: (cb) =>
         t.onExit((code) => {
           session.dead = true;
+          if (live === session) deps.onSessionReset?.(null);
           cb(code);
         }),
       stop: () => t.stop(),
@@ -84,6 +94,8 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
     session.client = createAcpClient(watched, {
       requestPermission: (request, signal) => (ask ? ask(request, signal) : Promise.resolve(null)),
       fs: { read: (p) => turnBridge().read(p), write: (p) => turnBridge().write(p) },
+      onSessionUpdate: (u) => deps.onSessionUpdate?.(u),
+      onSessionStart: (modes) => deps.onSessionReset?.(modes),
     });
     // Stop must work while the agent is still starting (a cold `npx` install, an agent waiting on a
     // login, a command that never speaks ACP): the handshake races the turn's abort.
@@ -104,6 +116,7 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
     } catch (e) {
       // A refused consent, a missing command or a failed handshake leaves no half-open agent behind.
       await session.client.close().catch(() => {});
+      deps.onSessionReset?.(null);
       throw e;
     }
     live = session;
@@ -128,6 +141,11 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
         bridge = null;
         ask = null;
       }
+    },
+    async setMode(modeId) {
+      if (!live || live.dead) throw new Error('no agent session is live');
+      await live.client.setMode(modeId);
+      deps.onSessionUpdate?.({ sessionUpdate: 'current_mode_update', currentModeId: modeId });
     },
     close,
   };

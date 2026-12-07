@@ -103,6 +103,35 @@
   color: var(--koi-muted);
   font-style: italic;
 }
+/* An ACP agent's live plan (#2229): a checklist whose status is stated in text (sr-only) as well as
+   by the aria-hidden mark — never by colour alone. Completed entries are struck through. */
+.koi-agent-plan {
+  align-self: stretch;
+  padding: var(--koi-space-2) var(--koi-space-3);
+  border: 1px solid var(--koi-line);
+  border-radius: var(--koi-radius-sm);
+  background: var(--koi-paper-2);
+  font-family: var(--koi-font-body);
+  font-size: var(--koi-text-xs);
+}
+.koi-agent-plan ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.koi-agent-plan-entry {
+  display: flex;
+  gap: var(--koi-space-1-5);
+  align-items: baseline;
+}
+.koi-agent-plan-completed .koi-agent-plan-content {
+  text-decoration: line-through;
+}
+.koi-agent-plan-priority {
+  border: 1px solid var(--koi-line);
+  border-radius: var(--koi-radius-sm);
+  padding: 0 var(--koi-space-1);
+}
 .koi-assistant-stopped {
   margin-top: var(--koi-space-1-5);
   color: var(--koi-muted);
@@ -454,6 +483,36 @@
   font-family: var(--koi-font-body);
   font-size: var(--koi-text-base);
   line-height: 1.5;
+}
+/* The agent's slash commands (#2229), listed above the prompt while a leading `/name` is typed. */
+.koi-assistant-commands {
+  margin: 0 0 var(--koi-space-2);
+  padding: var(--koi-space-1) 0;
+  list-style: none;
+  max-height: 12rem;
+  overflow-y: auto;
+  border: 1px solid var(--koi-line);
+  border-radius: var(--koi-radius-sm);
+  background: var(--koi-paper-2);
+  color: var(--koi-fg);
+  font-family: var(--koi-font-body);
+  font-size: var(--koi-text-xs);
+}
+.koi-assistant-commands [role='option'] {
+  padding: var(--koi-space-1) var(--koi-space-2);
+  cursor: pointer;
+}
+.koi-assistant-commands [aria-selected='true'] {
+  outline: 1px solid var(--koi-accent);
+  outline-offset: -1px;
+}
+.koi-assistant-mode {
+  align-self: flex-end;
+  background: var(--koi-surface);
+  color: var(--koi-fg);
+  border: 1px solid var(--koi-line);
+  border-radius: var(--koi-radius-sm);
+  font-family: var(--koi-font-body);
 }
 .koi-assistant-input:focus-visible {
   outline: none;

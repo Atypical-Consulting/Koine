@@ -44,6 +44,8 @@ export interface AssistantChatProps {
   onExplain: () => void;
   /** "Clear conversation" clicked: the host empties the transcript and drops the stored blob. */
   onClear: () => void;
+  /** A mode picked in the composer (ACP `session/set_mode`, #2229); omitted, no mode control. */
+  onSetMode?: (modeId: string) => void;
 }
 
 /** The slot an ACP turn's `permissionPromptHandler` renders into (src/ai/aiPanel.ts). */
@@ -73,6 +75,7 @@ export function AssistantChat(p: AssistantChatProps) {
         onQuickAction={p.onQuickAction}
         onExplain={p.onExplain}
         onClear={p.onClear}
+        onSetMode={p.onSetMode}
       />
     </>
   );
