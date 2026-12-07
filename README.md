@@ -768,6 +768,15 @@ emitters = ./build/Acme.GoEmitter.dll
   contributions after their built-ins. Executable kinds are reserved and rejected for now. See
   [Authoring an extension](https://atypical-consulting.github.io/Koine/extensions/authoring/) and the
   worked example in [`extensions/examples/acme-dark`](extensions/examples/acme-dark).
+- **Emit targets as templates.** An extension can also contribute a whole **emit target** declaratively:
+  an `emitTargets` entry plus a folder of templates, with no C# and no compiled assembly. Name the
+  extension folder in `koine.config`'s `emitters` key and `koine build --target <id>` emits through it
+  like a built-in. Templates render a read-only, target-agnostic view of the model in a sandboxed
+  language with no file, process or reflection access
+  ([ADR 0032](adr/0032-template-pack-emit-targets.md)). v1 emits structure (aggregates, entities, value
+  objects, events, enums) and leaves behaviour bodies as `TODO`s. See
+  [Template-pack emit targets](https://atypical-consulting.github.io/Koine/extensions/template-pack-emitters/)
+  and the worked Go pack in [`extensions/examples/go-emitter`](extensions/examples/go-emitter).
 
 ## Koine in the AI workflow
 

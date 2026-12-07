@@ -91,6 +91,7 @@ public sealed record ExtensionManifest
         RejectNulls("contributes.mcpServers", c.McpServers);
         RejectNulls("contributes.exportPresets", c.ExportPresets);
         RejectNulls("contributes.severityProfiles", c.SeverityProfiles);
+        RejectNulls("contributes.emitTargets", c.EmitTargets);
         foreach (ExtensionCapabilityDeclaration cap in manifest.Capabilities)
         {
             RejectNulls("capabilities[].paths", cap.Paths);
@@ -112,6 +113,12 @@ public sealed record ExtensionManifest
         foreach (SeverityProfileContribution profile in c.SeverityProfiles)
         {
             RejectNulls("contributes.severityProfiles[].rules", profile.Rules.Values);
+        }
+
+        foreach (EmitTargetContribution target in c.EmitTargets)
+        {
+            RejectNulls("contributes.emitTargets[].layout", target.Layout.Values);
+            RejectNulls("contributes.emitTargets[].typeMap", target.TypeMap.Values);
         }
 
         return manifest;
@@ -190,6 +197,9 @@ public sealed record ExtensionContributions
 
     /// <summary>Diagnostic severity profiles (<c>KOIxxxx</c> → severity).</summary>
     [JsonPropertyName("severityProfiles")] public IReadOnlyList<SeverityProfileContribution> SeverityProfiles { get; init; } = [];
+
+    /// <summary>Template-pack emit targets: a new output language as templates, no code (issue #1938).</summary>
+    [JsonPropertyName("emitTargets")] public IReadOnlyList<EmitTargetContribution> EmitTargets { get; init; } = [];
 
     [JsonExtensionData]
     [JsonInclude]
@@ -328,4 +338,35 @@ public sealed record SeverityProfileContribution
 
     /// <summary><c>KOIxxxx</c> → <c>none</c>|<c>hidden</c>|<c>info</c>|<c>warning</c>|<c>error</c>.</summary>
     [JsonPropertyName("rules")] public IReadOnlyDictionary<string, string> Rules { get; init; } = new Dictionary<string, string>();
+}
+
+/// <summary>
+/// A template-pack emit target (issue #1938, ADR 0032): an output language contributed as a folder of
+/// templates rendered over the target-agnostic view model, with no compiled code. The host registers it
+/// as an ordinary emitter provider, so <c>koine build --target</c> sees it like a built-in.
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record EmitTargetContribution
+{
+    /// <summary>The target id (<c>--target</c>), kebab-case; it may not collide with a built-in or another pack.</summary>
+    [JsonPropertyName("target")] public required string Target { get; init; }
+
+    /// <summary>The human-facing name, e.g. <c>Go</c>.</summary>
+    [JsonPropertyName("displayName")] public required string DisplayName { get; init; }
+
+    /// <summary>The file extension the target emits, with its dot, e.g. <c>.go</c>.</summary>
+    [JsonPropertyName("fileExtension")] public required string FileExtension { get; init; }
+
+    /// <summary>The template folder, inside the extension folder.</summary>
+    [JsonPropertyName("templates")] public required string Templates { get; init; }
+
+    /// <summary>
+    /// Output path patterns keyed by template stereotype (<c>aggregate</c>, <c>entity</c>,
+    /// <c>value-object</c>, <c>event</c>, <c>enum</c>), rendered with the same engine as the templates.
+    /// A stereotype with no entry uses <c>{{ context | snake }}/{{ name | snake }}</c> plus the file extension.
+    /// </summary>
+    [JsonPropertyName("layout")] public IReadOnlyDictionary<string, string> Layout { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>Koine type name to target type spelling, applied by the <c>type</c> template filter.</summary>
+    [JsonPropertyName("typeMap")] public IReadOnlyDictionary<string, string> TypeMap { get; init; } = new Dictionary<string, string>();
 }

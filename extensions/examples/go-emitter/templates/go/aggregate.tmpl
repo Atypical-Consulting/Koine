@@ -1,0 +1,22 @@
+{{ include "helpers" }}
+// {{ identity }} is the identity of {{ root }}.
+type {{ identity }} string
+
+// {{ root }} is the root of the {{ name }} aggregate.{{ if doc }} {{ doc }}{{ end }}
+type {{ root }} struct {
+	ID {{ identity }} `json:"id"`
+{{ include "fields" }}
+}
+{{ for f in fields }}
+{{ if f.is_derived }}
+
+// {{ f.name | pascal }} is derived in the model. A template pack emits structure only, so the
+// expression is yours to write.
+func (v {{ root }}) {{ f.name | pascal }}() {{ f.type_name | type }} {
+	panic("TODO: derive {{ root }}.{{ f.name }}")
+}
+{{ end }}
+{{ end }}
+
+// TODO: the {{ name }} aggregate's commands, invariants and state transitions are behaviour, which a
+// template pack does not translate. Add them as methods on {{ root }}.

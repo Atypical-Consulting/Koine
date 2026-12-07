@@ -1,0 +1,1 @@
+	{{ f.name | pascal }} {{ if f.is_collection }}[]{{ end }}{{ if f.is_optional }}*{{ end }}{{ f.type_name | type }} `json:"{{ f.name | camel }}{{ if f.is_optional }},omitempty{{ end }}"`
