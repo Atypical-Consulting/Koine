@@ -75,6 +75,10 @@ export interface PrefsCallbacks {
      */
     hasIntegratedTerminal?: boolean;
 
+    /** Whether this host can launch ACP coding agents (Tauri desktop only). When false or omitted the
+     *  Assistant section's "Coding agent" picker is hidden. */
+    canHostAgents?: boolean;
+
     /** Return the remembered workspace root's display name (for Settings), or null if not yet set. */
     workspaceRootName?: () => Promise<string | null>;
 
@@ -260,7 +264,9 @@ export function mountPreferencesPane(
     // the on-open secret back-fill (backfillSecret) — extracted whole into prefsSections/assistant.ts
     // (#987 task 6).
 
-    const assistant = buildAssistantSection(sectionCtx);
+    const assistant = buildAssistantSection(sectionCtx, {
+        canHostAgents: cb.canHostAgents,
+    });
 
     // --- MCP server (Settings → MCP) -------------------------------------------
     // Construction + control wiring — including the sidecar start/stop lifecycle, the copy-confirmation

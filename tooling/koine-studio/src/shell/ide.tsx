@@ -1171,6 +1171,8 @@ export function init(hooks: IdeHooks = {}): () => void {
     mcpHostable: platform.canHostMcp,
     // Terminal shell args row: only shown where the integrated terminal exists (Tauri desktop).
     hasIntegratedTerminal: platform.canRunShell,
+    // Coding-agent picker: only where the host can launch an ACP agent (Tauri desktop, #1970).
+    canHostAgents: platform.canHostAgents,
     // Workspace root: only the browser (File System Access API) can save projects to a root dir.
     canSaveProjects: platform.canSaveProjects,
     workspaceRootName: () => platform.workspaceRootName(),
