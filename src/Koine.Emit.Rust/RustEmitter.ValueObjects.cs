@@ -223,6 +223,31 @@ public sealed partial class RustEmitter
         StringBuilder sb, string typeName, Expr condition, string rule, RustExpressionTranslator translator,
         string indent, RustExpressionTranslator.NameMode mode, RustTypeMapper? typeMapper, bool localsCanShadow)
     {
+        if (mode != RustExpressionTranslator.NameMode.Parameter)
+        {
+            WriteGuardedClauseCore(sb, typeName, condition, rule, translator, indent, mode, typeMapper, localsCanShadow);
+            return;
+        }
+
+        // Derived members the clause references are `let`-bound ahead of it, once each (#1774).
+        var clause = new StringBuilder();
+        translator.BeginHoist();
+        try
+        {
+            WriteGuardedClauseCore(clause, typeName, condition, rule, translator, indent, mode, typeMapper, localsCanShadow);
+        }
+        finally
+        {
+            translator.FlushHoist(sb, indent);
+        }
+
+        sb.Append(clause);
+    }
+
+    private void WriteGuardedClauseCore(
+        StringBuilder sb, string typeName, Expr condition, string rule, RustExpressionTranslator translator,
+        string indent, RustExpressionTranslator.NameMode mode, RustTypeMapper? typeMapper, bool localsCanShadow)
+    {
         if (condition is GuardExpr guard && typeMapper is not null
             && TryFindPresenceNarrowing(guard.Condition, translator, mode, localsCanShadow) is { } narrowing)
         {

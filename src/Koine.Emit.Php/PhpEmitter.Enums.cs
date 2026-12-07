@@ -96,7 +96,8 @@ public sealed partial class PhpEmitter
                     EnumMember member = @enum.Members[i];
                     var paramIdx = sig.TakeWhile(pp => pp.Name != p.Name).Count();
                     var argExpr = paramIdx < member.Args.Count
-                        ? translator.Translate(member.Args[paramIdx])
+                        ? translator.TranslateReconciled(
+                            member.Args[paramIdx], PhpExpressionTranslator.NameMode.Property, null, p.Type)
                         : "null";
                     sb.Append(Indent).Append(Indent).Append(Indent)
                       .Append("self::").Append(caseNames[i]).Append(" => ").Append(argExpr).Append(",\n");

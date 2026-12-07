@@ -118,7 +118,9 @@ public sealed partial class KotlinEmitter
     {
         if (arg is not null)
         {
-            return translator.Translate(arg);
+            // Int literal on a Decimal field widens (#1891), via the shared reconciler.
+            return translator.TranslateReconciled(
+                arg, KotlinExpressionTranslator.NameMode.Parameter, null, type);
         }
 
         return type.Name switch

@@ -52,7 +52,7 @@
     "@storybook/preact-vite": "^11.0.2",
     "@testing-library/preact": "^3.2.6",
     "@types/node": "^26.6.11",
-    "axe-core": "~4.12.1",
+    "axe-core": "^4.14.1",
     "happy-dom": "^21.0.4",
     "preact": "^11.3.0",
     "storybook": "^11.0.2",
