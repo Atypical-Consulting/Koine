@@ -3796,4 +3796,78 @@ public class PhpConformanceTests
         types.Ok.ShouldBeFalse();
         types.Errors.ShouldContain(e => e.Contains("$sku", StringComparison.Ordinal) && e.Contains("Missing parameter", StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// Q03 / #2146: every shipped template emits PHP that parses (<c>php -l</c>) and passes
+    /// <c>phpstan --level max</c>. Skipped locally without the toolchain; a hard failure in CI.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TemplatesValidationTests.TemplateFolders), MemberType = typeof(TemplatesValidationTests))]
+    public void Template_emits_php_that_typechecks(string folder)
+    {
+        var sources = Directory
+            .EnumerateFiles(folder, "*.koi", SearchOption.AllDirectories)
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .Select(p => new SourceFile(p, File.ReadAllText(p)))
+            .ToList();
+        var result = new KoineCompiler().Compile(sources, new PhpEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var syntax = TestSupport.SyntaxCheckPhp(result.Files);
+        TestSupport.RequireOrSkip(syntax.ToolchainAvailable, NoInterpreterNotice);
+        syntax.Ok.ShouldBeTrue("emitted PHP should parse (php -l):\n" + string.Join("\n", syntax.Errors));
+
+        var types = TestSupport.TypeCheckPhp(result.Files);
+        TestSupport.RequireOrSkip(types.ToolchainAvailable, NoToolchainNotice);
+        types.Ok.ShouldBeTrue(string.Join("\n", types.Errors));
+    }
+
+    /// <summary>
+    /// Bug exposed by #2146: <c>total == 0</c> (Decimal vs Int literal) used to emit a native strict
+    /// <c>$total === 0</c>, which is always false for a Decimal OBJECT (phpstan caught it; a runtime
+    /// never would). The Int operand is now promoted to a Decimal and compared through
+    /// <c>equals()</c>. Executed, so the spec is proven true for a zero total and false otherwise.
+    /// </summary>
+    [Fact]
+    public void Decimal_equals_Int_literal_is_true_for_a_zero_total_at_runtime()
+    {
+        const string src =
+            """
+            context Promo {
+              value Discount {
+                orderTotal: Decimal
+                amountOff:  Decimal
+                total:      Decimal = orderTotal - amountOff
+              }
+              spec IsFree on Discount = total == 0
+              spec IsPaid on Discount = 0 != total
+            }
+            """;
+        var result = new KoineCompiler().Compile(new[] { new SourceFile("promo.koi", src) }, new PhpEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        const string driver = """
+            <?php
+            declare(strict_types=1);
+            require __DIR__ . '/KoineRuntime.php';
+            spl_autoload_register(function (string $c): void {
+                $f = __DIR__ . '/src/' . str_replace('\\', '/', substr($c, 6)) . '.php';
+                if (is_file($f)) { require $f; }
+            });
+            use Koine\Promo\Specifications\PromoSpecifications as S;
+            use Koine\Promo\ValueObjects\Discount;
+            use Koine\Runtime\Decimal;
+
+            $free = new Discount(new Decimal('10'), new Decimal('10'));
+            $paid = new Discount(new Decimal('10'), new Decimal('4'));
+            if (S::isFree($free) !== true) { fwrite(STDERR, "isFree(zero total) must be true\n"); exit(1); }
+            if (S::isFree($paid) !== false) { fwrite(STDERR, "isFree(non-zero total) must be false\n"); exit(1); }
+            if (S::isPaid($free) !== false) { fwrite(STDERR, "isPaid(zero total) must be false\n"); exit(1); }
+            if (S::isPaid($paid) !== true) { fwrite(STDERR, "isPaid(non-zero total) must be true\n"); exit(1); }
+            """;
+
+        TestSupport.PhpCheck run = TestSupport.RunPhp(result.Files, driver);
+        TestSupport.RequireOrSkip(run.ToolchainAvailable, NoInterpreterNotice);
+        run.Ok.ShouldBeTrue(string.Join("\n", run.Errors));
+    }
 }

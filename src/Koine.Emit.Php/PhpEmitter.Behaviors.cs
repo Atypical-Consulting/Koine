@@ -273,6 +273,18 @@ public sealed partial class PhpEmitter
         if (transitions.Count > 0 && entity.Invariants.Count > 0)
         {
             sb.Append(Indent).Append(Indent).Append("$this->checkInvariants();\n");
+
+            // phpstan forgets a property's narrowing across the (possibly impure) re-check call, so a
+            // member this command just set to a present value would read as optional again in the event
+            // payloads below. Re-assert it; the assignment above makes it true by construction.
+            foreach (Transition tr in transitions)
+            {
+                if (memberTypes.TryGetValue(tr.Field, out TypeRef? mt) && mt.IsOptional && translator.IsPresentValue(tr.Value))
+                {
+                    sb.Append(Indent).Append(Indent).Append("\\assert($this->")
+                      .Append(PhpNaming.EscapeIdentifier(PhpNaming.PropertyName(tr.Field))).Append(" !== null);\n");
+                }
+            }
         }
 
         // 4. Compute the hoisted result (once) BEFORE the events so a payload can carry the same
