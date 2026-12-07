@@ -96,8 +96,20 @@ public sealed partial class TypeScriptEmitter
         return kindFolder.Length == 0 ? $"{folder}/{name}" : $"{folder}/{kindFolder}/{name}";
     }
 
-    private static string ContextOf(string ns)
+    /// <summary>
+    /// The owning context while a shared-kernel type is being emitted (#2108). A kernel namespace
+    /// (<c>A__B.Kernel</c>) is not a real context, so type resolution inside the kernel file must run
+    /// against the context that declares the type. <c>null</c> outside a kernel emission.
+    /// </summary>
+    private string? _kernelOwnerContext;
+
+    private string ContextOf(string ns)
     {
+        if (_kernelOwnerContext is not null)
+        {
+            return _kernelOwnerContext;
+        }
+
         var dot = ns.IndexOf('.');
         return dot < 0 ? ns : ns[..dot];
     }
@@ -108,7 +120,7 @@ public sealed partial class TypeScriptEmitter
 
     /// <summary>The runtime symbols any file may reference, and the order they import in.</summary>
     private static readonly IReadOnlyList<string> RuntimeSymbols =
-        new[] { "DomainInvariantViolationError", "DomainEvent", "Decimal", "Instant", "structuralEquals", "ValueObject", "Range", "defaultCompare", "regexMatch" };
+        new[] { "DomainInvariantViolationError", "DomainEvent", "Decimal", "Instant", "structuralEquals", "ValueObject", "AggregateRoot", "QueryHandler", "Range", "defaultCompare", "regexMatch" };
 
     private static readonly Regex IdentifierRegex = new(@"\b[A-Za-z_][A-Za-z0-9_]*\b", RegexOptions.Compiled);
 
@@ -358,7 +370,7 @@ public sealed partial class TypeScriptEmitter
             var idsHere = new HashSet<string>(StringComparer.Ordinal);
             foreach (TypeDecl type in ctx.AllTypeDecls())
             {
-                var ns = ModelIndex.NamespaceOf(ctx.Name, type.ModulePath);
+                var ns = index.KernelNamespaceOfType(type.Name) ?? ModelIndex.NamespaceOf(ctx.Name, type.ModulePath);
                 Record(locations, ctx.Name, type, ns, rootEntityNames);
                 if (type is EntityDecl entity)
                 {
@@ -397,6 +409,9 @@ public sealed partial class TypeScriptEmitter
                 break;
             case EventDecl ev:
                 Add(locations, context, ev.Name, ns, KindFolder.Events);
+                break;
+            case ReadModelDecl rm:   // a query's result type is imported by the query's handler alias (#2106)
+                Add(locations, context, rm.Name, ns, KindFolder.ReadModels);
                 break;
             case IntegrationEventDecl ie:
                 Add(locations, context, ie.Name, ns, KindFolder.IntegrationEvents);
@@ -487,15 +502,24 @@ public sealed partial class TypeScriptEmitter
     // ----------------------------------------------------------------------
 
     /// <summary>Renders a target-agnostic doc string as a TSDoc block comment.</summary>
-    private static void WriteDoc(StringBuilder sb, string? doc, string indent)
+    private static void WriteDoc(StringBuilder sb, string? doc, string indent, string? deprecated = null)
     {
-        if (string.IsNullOrEmpty(doc))
+        var hasDoc = !string.IsNullOrEmpty(doc);
+        var hasDeprecated = !string.IsNullOrEmpty(deprecated);
+        if (!hasDoc && !hasDeprecated)
         {
             return;
         }
 
-        var lines = doc.Split('\n');
-        if (lines.Length == 1)
+        // The `@deprecated` JSDoc tag (R15.1, #2105) is what TS tooling strikes through; the reason is
+        // its text. Flattened to one line, the way C# folds it into [Obsolete("...")].
+        var lines = hasDoc ? doc!.Split('\n').ToList() : new List<string>();
+        if (hasDeprecated)
+        {
+            lines.Add("@deprecated " + deprecated!.Replace("\r", "").Replace('\n', ' '));
+        }
+
+        if (lines.Count == 1)
         {
             sb.Append(indent).Append("/** ").Append(lines[0]).Append(" */\n");
             return;

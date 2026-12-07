@@ -352,6 +352,12 @@ export function Transcript({
               which was only a correct stand-in for the eventual settled index because nothing else
               was expected to append mid-turn. */}
           {turn.toolCalls.map((c) => toolCard(`${workspaceKey}:${turn.turnId}:t${c.id}`, c))}
+          {/* An ACP agent's reasoning streams on its own channel (#2123), set apart from the reply. */}
+          {turn.thought && (
+            <div key="thought" class="koi-msg koi-msg-thought" aria-label="Agent reasoning">
+              {turn.thought}
+            </div>
+          )}
           {/* The live reply streams as PLAIN TEXT ('…' until the first delta); markdown renders only
               once the turn commits to `messages`. */}
           <div key="stream" class="koi-msg koi-msg-assistant">

@@ -637,19 +637,22 @@ aggregate Order root Order {
 ```csharp
 public partial interface ISalesRealtimeClient
 {
-    Task OrderPlaced(OrderPlaced domainEvent);
+    Task OrderPlaced(OrderPlaced domainEvent, CancellationToken cancellationToken = default);
 }
 
 public sealed partial class SalesHub : Hub<ISalesRealtimeClient>
 {
     public Task JoinOrder(string id)
-        => Groups.AddToGroupAsync(Context.ConnectionId, "Order:" + id);
+        => Groups.AddToGroupAsync(Context.ConnectionId, OrderGroup(id));
 
     public Task LeaveOrder(string id)
-        => Groups.RemoveFromGroupAsync(Context.ConnectionId, "Order:" + id);
+        => Groups.RemoveFromGroupAsync(Context.ConnectionId, OrderGroup(id));
+
+    private static string OrderGroup(string id)
+        => OrderId.TryParse(id, out var parsed) ? "Order:" + parsed.Value : throw new HubException($"'{id}' is not a valid OrderId.");
 }
 
-public sealed class SalesRealtimeBroadcaster : IDomainEventDispatcher
+public sealed class SalesRealtimeBroadcaster : IRealtimeBroadcaster
 {
     private readonly IHubContext<SalesHub, ISalesRealtimeClient> _hub;
 
@@ -658,16 +661,27 @@ public sealed class SalesRealtimeBroadcaster : IDomainEventDispatcher
 
     public Task DispatchAsync(IDomainEvent domainEvent, CancellationToken ct = default) => domainEvent switch
     {
-        OrderPlaced e => _hub.Clients.Group("Order:" + e.OrderId.Value).OrderPlaced(e),
+        OrderPlaced e => _hub.Clients.Group("Order:" + e.OrderId.Value).OrderPlaced(e, ct),
         _ => Task.CompletedTask,
     };
+}
+
+public static class SalesRealtimeServiceCollectionExtensions
+{
+    public static IServiceCollection AddSalesRealtime(this IServiceCollection services)
+    {
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRealtimeBroadcaster, SalesRealtimeBroadcaster>());
+        services.TryAddSingleton<IDomainEventDispatcher, RealtimeDomainEventDispatcher>();
+        return services;
+    }
 }
 ```
 
 - **Events.** One client method per distinct event the context's aggregate roots `emit` — aggregate by aggregate, each root's commands first, then its factories — counting only the behaviors the Application layer emits a handler for (a command needs the `getById` repository operation, a factory `add`). The domain-event record is the payload. A context with nothing to broadcast gets no realtime file.
-- **Groups.** The convention is one group per aggregate instance, named `"<Aggregate>:" + identity`. The broadcaster keys an event by its first required field typed as the recording root's identity (`orderId: OrderId`); a client joins with the identity's string form. When several roots record the same event, it routes to the first whose identity it carries. An event with no such field goes to `Clients.All` — so map the hub behind authorization (`app.MapHub<SalesHub>("/hubs/sales").RequireAuthorization()`) when those payloads are not public. Custom group keys are not modeled yet.
+- **Groups.** The convention is one group per aggregate instance, named `"<Aggregate>:" + identity`. The broadcaster keys an event by its first required field typed as the recording root's identity (`orderId: OrderId`). A client joins with any string the identity's `TryParse` accepts (an uppercase or braced Guid joins the same group), and the hub rejects anything else with a `HubException`. When several roots record the same event, it routes to the first whose identity it carries. An event with no such field is **not broadcast** by default: the switch carries a comment instead. `--realtime-broadcast-all` (or `targets.csharp.realtime.broadcastAll = true`) sends it to `Clients.All`. Either way, map the hub behind authorization (`app.MapHub<SalesHub>("/hubs/sales").RequireAuthorization()`) when payloads are not public. Custom group keys are not modeled yet.
+- **Cancellation.** The broadcaster passes its `CancellationToken` to each send. SignalR uses a trailing `CancellationToken` on a typed client method for the send and does not transmit it.
 - **Unknown events** fall through to `Task.CompletedTask`, so the broadcaster never throws on an event it does not route.
-- **Wiring is yours.** Koine emits no csproj and no registration: reference `Microsoft.AspNetCore.App`, call `AddSignalR()`, register `AddScoped<IDomainEventDispatcher, SalesRealtimeBroadcaster>()` and map the hub with `app.MapHub<SalesHub>("/hubs/sales")`. With several contexts, register a dispatcher that fans out to each context's broadcaster.
+- **Registration.** `AddSalesRealtime()` adds the broadcaster as an `IRealtimeBroadcaster` and registers the runtime `RealtimeDomainEventDispatcher` as the `IDomainEventDispatcher`. That dispatcher fans each committed event out to every registered broadcaster, so with several contexts you call each `Add<Context>Realtime()` and every context receives its events. An `IDomainEventDispatcher` you registered earlier is kept. Koine emits no csproj: reference `Microsoft.AspNetCore.App`, call `AddSignalR()` and map the hub with `app.MapHub<SalesHub>("/hubs/sales")`.
 - Client-callable methods beyond join/leave, connection lifecycle and hub authorization stay hand-written — the hub and the client contract are emitted `partial`, so a second file can add members, `OnConnectedAsync` or an `[Authorize]` attribute to the same hub the broadcaster pushes through. Without `--layers realtime`, the emitted C# is unchanged.
 
 ## See also

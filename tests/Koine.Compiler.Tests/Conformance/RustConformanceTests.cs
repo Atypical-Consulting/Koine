@@ -5298,4 +5298,50 @@ public class RustConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>#2184/#2156: <c>distinctBy</c> used to lower to <c>/* unsupported call */ false</c>, so the invariant ALWAYS rejected.</summary>
+    private const string DistinctByFixture = """
+        context Shop {
+          value Line {
+            pizza: String
+          }
+          value Order {
+            lines: List<Line>
+            invariant lines.distinctBy(l => l.pizza) "no duplicate pizzas in an order"
+          }
+        }
+        """;
+
+    /// <summary>
+    /// Issue #2156: <c>lines.distinctBy(l =&gt; l.pizza)</c> lowers to a <c>HashSet</c> of projected keys. Compiled
+    /// AND run with <c>cargo test</c>: distinct lines are accepted, a duplicate is rejected.
+    /// </summary>
+    [Fact]
+    public void DistinctBy_invariant_accepts_distinct_and_rejects_duplicate_at_runtime()
+    {
+        var result = new KoineCompiler().Compile(DistinctByFixture, new RustEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        const string integrationTest =
+            """
+            use koine_domain::shop::{Line, Order};
+
+            #[test]
+            fn distinct_lines_are_accepted() {
+                let lines = vec![Line::new("margherita".to_string()).unwrap(), Line::new("funghi".to_string()).unwrap()];
+                assert!(Order::new(lines).is_ok());
+            }
+
+            #[test]
+            fn duplicate_lines_are_rejected() {
+                let lines = vec![Line::new("margherita".to_string()).unwrap(), Line::new("margherita".to_string()).unwrap()];
+                assert!(Order::new(lines).is_err());
+            }
+            """;
+
+        var r = TestSupport.RunRust(result.Files, integrationTest);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }

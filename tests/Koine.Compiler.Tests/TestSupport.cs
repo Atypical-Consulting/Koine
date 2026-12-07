@@ -1382,7 +1382,7 @@ public static class TestSupport
     /// because the toolchain is missing/old. CI is expected to install a JDK 17+ and run this for real.
     /// </para>
     /// </summary>
-    public static JavaCheck CompileJava(IReadOnlyList<EmittedFile> files)
+    public static JavaCheck CompileJava(IReadOnlyList<EmittedFile> files, string? mainClass = null)
     {
         if (ResolveJavac() is not { } javac || JavacMajorVersion(javac) is not { } major || major < 17)
         {
@@ -1424,6 +1424,18 @@ public static class TestSupport
             {
                 // javac refused to launch (e.g. a broken JAVA_HOME); treat as no toolchain.
                 return JavaCheck.Skipped;
+            }
+
+            if (run.ExitCode == 0 && mainClass is not null)
+            {
+                // Behavioural check: RUN the compiled `mainClass` (a default-package driver passed in
+                // `files`). A non-zero exit (an uncaught exception / failed check) fails the result.
+                if (OnPath("java") is not { } java || RunProcess(java, ["-cp", classesDir, mainClass], root) is not { } exec)
+                {
+                    return JavaCheck.Skipped;
+                }
+
+                run = exec;
             }
 
             if (run.ExitCode == 0)
@@ -1774,7 +1786,11 @@ public static class TestSupport
     /// </summary>
     private static string? RepoLocalTsc()
     {
-        string relative = Path.Combine("tooling", "koine-textmate", "node_modules", ".bin", "tsc");
+        string[] relatives =
+        [
+            Path.Combine("node_modules", ".bin", "tsc"),
+            Path.Combine("tooling", "koine-textmate", "node_modules", ".bin", "tsc"),
+        ];
         for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
             if (!Directory.Exists(Path.Combine(dir.FullName, ".git")) &&
@@ -1783,8 +1799,7 @@ public static class TestSupport
                 continue;
             }
 
-            string candidate = Path.Combine(dir.FullName, relative);
-            return File.Exists(candidate) ? candidate : null;
+            return relatives.Select(r => Path.Combine(dir.FullName, r)).FirstOrDefault(File.Exists);
         }
 
         return null;

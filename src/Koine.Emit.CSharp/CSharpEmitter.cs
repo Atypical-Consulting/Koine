@@ -95,6 +95,8 @@ public sealed partial class CSharpEmitter : IEmitter
                 "notFound=" + _options.NotFound,
                 "layout=" + _options.Layout,
                 "archTest=" + _options.EmitArchTest,
+                "dispatchEvents=" + _options.DispatchEvents,
+                "broadcastAll=" + _options.RealtimeBroadcastAll,
                 "ns=" + map);
         }
     }
@@ -419,9 +421,15 @@ public sealed partial class CSharpEmitter : IEmitter
         //     byte-identical when the layer is not requested.
         if (_options.EmitsRealtime)
         {
+            var emittedRealtime = false;
             foreach (ContextNode ctx in model.Contexts)
             {
-                EmitRealtimeLayer(emit, files, ctx, index);
+                emittedRealtime |= EmitRealtimeLayer(emit, files, ctx, index);
+            }
+
+            if (emittedRealtime)
+            {
+                files.Add(EmitRealtimeDispatcher(emit));
             }
         }
 
