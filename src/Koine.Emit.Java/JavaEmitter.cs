@@ -115,6 +115,21 @@ public sealed partial class JavaEmitter : IEmitter
         {
             foreach (TypeDecl type in ctx.Types)
             {
+                // A shared-kernel value object / enum (R14.2) is emitted once, by its owning context, into
+                // the dedicated `<base>.<a>__<b>.kernel` package; the other partner's declaration is skipped
+                // (its references qualify to the kernel package through JavaTypeMapper).
+                if (emit.Index.IsSharedKernelType(type.Name) && type is ValueObjectDecl or EnumDecl)
+                {
+                    if (emit.Index.KernelOwnerOfType(type.Name) == ctx.Name)
+                    {
+                        var start = files.Count;
+                        EmitType(emit, files, ctx.Name, type);
+                        RelocateToKernel(files, start, ctx.Name, emit.Index.KernelNamespaceOfType(type.Name)!);
+                    }
+
+                    continue;
+                }
+
                 EmitType(emit, files, ctx.Name, type);
             }
 

@@ -3061,4 +3061,51 @@ public class JavaConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>
+    /// Issue #2190: a shared-kernel enum / value object is emitted once into <c>&lt;base&gt;.&lt;a&gt;__&lt;b&gt;.kernel</c>
+    /// and both partner contexts use that single type. Compiled AND executed.
+    /// </summary>
+    [Fact]
+    public void Shared_kernel_types_live_in_one_kernel_package_at_runtime()
+    {
+        var result = new KoineCompiler().Compile("""
+            context Sales {
+              enum Currency { EUR, USD }
+              value Money { amount: Decimal  currency: Currency }
+              value Price { total: Money }
+            }
+            context Shipping {
+              enum Currency { EUR, USD }
+              value Money { amount: Decimal  currency: Currency }
+              value Tariff { cost: Money  c: Currency }
+            }
+            contextmap { Sales <-> Shipping : shared-kernel { Currency, Money } }
+            """, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        const string driver = """
+            import java.math.BigDecimal;
+            import koine.generated.sales.Price;
+            import koine.generated.sales__shipping.kernel.Currency;
+            import koine.generated.sales__shipping.kernel.Money;
+            import koine.generated.shipping.Tariff;
+
+            public class KernelDriver {
+                public static void main(String[] args) {
+                    Money money = new Money(BigDecimal.TEN, Currency.EUR);
+                    Price price = new Price(money);
+                    Tariff tariff = new Tariff(money, Currency.USD);
+                    if (price.total() != money || tariff.cost() != money) throw new AssertionError("both contexts share the kernel Money");
+                    if (!Money.class.getPackageName().equals("koine.generated.sales__shipping.kernel")) throw new AssertionError("wrong package");
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("KernelDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "KernelDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }

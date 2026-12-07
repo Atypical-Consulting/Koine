@@ -42,9 +42,35 @@ public sealed partial class JavaEmitter
     /// <c>koine.generated</c> + context <c>Billing</c> → <c>koine.generated.billing</c>).
     /// </summary>
     private string PackageFor(string context) =>
-        _options.PackageMap.TryGetValue(context.ToLowerInvariant(), out var mapped)
-            ? mapped
-            : $"{_options.BasePackage}.{JavaNaming.Package(context)}";
+        context.EndsWith(KernelSuffix, StringComparison.Ordinal)
+            // A shared-kernel namespace (`Lo__Hi.Kernel`, ModelIndex.KernelNamespaceOf) keeps its `__`
+            // pair separator: <base>.lo__hi.kernel.
+            ? $"{_options.BasePackage}.{context[..^KernelSuffix.Length].ToLowerInvariant()}.kernel"
+            : _options.PackageMap.TryGetValue(context.ToLowerInvariant(), out var mapped)
+                ? mapped
+                : $"{_options.BasePackage}.{JavaNaming.Package(context)}";
+
+    private const string KernelSuffix = ".Kernel";
+
+    /// <summary>
+    /// Moves the files appended since <paramref name="start"/> (one shared-kernel value object or enum, R14.2)
+    /// out of its owning context's package into the dedicated kernel package: the path directory and the
+    /// <c>package</c> declaration both change, nothing else.
+    /// </summary>
+    private void RelocateToKernel(List<EmittedFile> files, int start, string context, string kernelNamespace)
+    {
+        var from = PackageFor(context);
+        var to = PackageFor(kernelNamespace);
+        for (var i = start; i < files.Count; i++)
+        {
+            var file = files[i];
+            files[i] = file with
+            {
+                RelativePath = to.Replace('.', '/') + file.RelativePath[from.Length..],
+                Contents = file.Contents.Replace("package " + from + ";", "package " + to + ";", StringComparison.Ordinal),
+            };
+        }
+    }
 
     /// <summary>
     /// The source path for a top-level type: the package's dot segments become directories and the Java

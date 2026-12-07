@@ -456,4 +456,32 @@ public class JavaSnapshotTests
 
         return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
+
+    /// <summary>#2190: a shared-kernel enum and value object emit once into a dedicated kernel package.</summary>
+    private const string SharedKernelFixture = """
+        context Sales {
+          enum Currency { EUR, USD }
+          value Money { amount: Decimal  currency: Currency }
+          value Price { total: Money }
+        }
+        context Shipping {
+          enum Currency { EUR, USD }
+          value Money { amount: Decimal  currency: Currency }
+          value Tariff { cost: Money  c: Currency }
+        }
+        contextmap { Sales <-> Shipping : shared-kernel { Currency, Money } }
+        """;
+
+    [Fact]
+    public Task Java_shared_kernel_package_emit_expected_java()
+    {
+        var result = new KoineCompiler().Compile(SharedKernelFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        result.Files.ShouldContain(f => f.RelativePath == "koine/generated/sales__shipping/kernel/Currency.java");
+        result.Files.ShouldContain(f => f.RelativePath == "koine/generated/sales__shipping/kernel/Money.java");
+        result.Files.Count(f => f.RelativePath.EndsWith("/Currency.java", StringComparison.Ordinal)).ShouldBe(1);
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
 }
