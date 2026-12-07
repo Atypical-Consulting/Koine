@@ -403,7 +403,7 @@ public class R18CSharpRealtimeTests
     /// <summary>Issue #2084: the emitted registration resolves through real SignalR + DI, and the
     /// broadcasters send through the typed hub proxy with the forwarded token.</summary>
     [Fact]
-    public void Realtime_registration_dispatches_through_real_signalr()
+    public async Task Realtime_registration_dispatches_through_real_signalr()
     {
         var (assembly, errors) = TestSupport.Compile(Gen(RealtimeOn, TwoContextFixture));
         assembly.ShouldNotBeNull(string.Join("\n", errors));
@@ -431,7 +431,7 @@ public class R18CSharpRealtimeTests
             var id = assembly.GetType(idType, throwOnError: true)!.GetMethod("New")!.Invoke(null, null);
             var ev = Activator.CreateInstance(assembly.GetType(eventType, throwOnError: true)!, id)!;
             var send = (Task)dispatcherType.GetMethod("DispatchAsync")!.Invoke(dispatcher, [ev, cts.Token])!;
-            Should.NotThrow(() => send.GetAwaiter().GetResult()); // no client connected: the send is a no-op
+            await send; // no client connected: the send is a no-op, and must not throw
         }
     }
 
@@ -478,7 +478,7 @@ public class R18CSharpRealtimeTests
     /// IRealtimeBroadcaster behind one fan-out IDomainEventDispatcher, so both contexts' events
     /// reach their broadcaster instead of the last registration winning.</summary>
     [Fact]
-    public void Realtime_layers_of_two_contexts_all_receive_their_events()
+    public async Task Realtime_layers_of_two_contexts_all_receive_their_events()
     {
         var files = Gen(RealtimeOn, TwoContextFixture);
         files.Count(f => f.RelativePath.EndsWith("/RealtimeDomainEventDispatcher.cs", StringComparison.Ordinal)).ShouldBe(1);
@@ -529,7 +529,7 @@ public class R18CSharpRealtimeTests
         foreach (var eventType in new[] { "Sales.OrderPlaced", "Shipping.ShipmentSent" })
         {
             var ev = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(assembly.GetType(eventType, throwOnError: true)!);
-            ((Task)dispatch.Invoke(dispatcher, [ev, CancellationToken.None])!).GetAwaiter().GetResult();
+            await (Task)dispatch.Invoke(dispatcher, [ev, CancellationToken.None])!;
         }
 
         var seen = (List<string>)recorderType.GetField("Seen")!.GetValue(null)!;
