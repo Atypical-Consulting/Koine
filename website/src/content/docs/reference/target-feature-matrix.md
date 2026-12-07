@@ -29,7 +29,7 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | Target | ✅ | 🟡 partial | 🟡 in progress | ❌ | n/a | ✅ share |
 |---|---:|---:|---:|---:|---:|---:|
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
-| **TypeScript** | 43 | 0 | 0 | 2 | 0 | 96% |
+| **TypeScript** | 44 | 0 | 0 | 1 | 0 | 98% |
 | **Python** | 39 | 0 | 0 | 6 | 0 | 87% |
 | **PHP** | 34 | 2 | 0 | 9 | 0 | 76% |
 | **Rust** | 24 | 5 | 0 | 16 | 0 | 53% |
@@ -96,7 +96,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [O02](#ev-o02) | Infrastructure: transactional outbox | ✅ | ✅ | ✅ | ❌ [#2140](https://github.com/Atypical-Consulting/Koine/issues/2140) | ❌ [#2170](https://github.com/Atypical-Consulting/Koine/issues/2170) | ✅ | ❌ [#2212](https://github.com/Atypical-Consulting/Koine/issues/2212) |
 | [O03](#ev-o03) | Infrastructure: pipeline behaviors + composition root | ✅ | ✅ | ✅ | ❌ [#2141](https://github.com/Atypical-Consulting/Koine/issues/2141) | ❌ [#2171](https://github.com/Atypical-Consulting/Koine/issues/2171) | ✅ | ❌ [#2213](https://github.com/Atypical-Consulting/Koine/issues/2213) |
 | [O04](#ev-o04) | API layer (`--layers api`, `@route`/`@auth`) | ✅ | ❌ [#2109](https://github.com/Atypical-Consulting/Koine/issues/2109) | ❌ [#2121](https://github.com/Atypical-Consulting/Koine/issues/2121) | ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142) | ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172) | ❌ [#2191](https://github.com/Atypical-Consulting/Koine/issues/2191) | ❌ [#2214](https://github.com/Atypical-Consulting/Koine/issues/2214) |
-| [O05](#ev-o05) | Realtime layer (`--layers realtime`) | 🟡 [#2084](https://github.com/Atypical-Consulting/Koine/issues/2084) | ❌ [#2110](https://github.com/Atypical-Consulting/Koine/issues/2110) | ❌ [#2122](https://github.com/Atypical-Consulting/Koine/issues/2122) | ❌ [#2143](https://github.com/Atypical-Consulting/Koine/issues/2143) | ❌ [#2173](https://github.com/Atypical-Consulting/Koine/issues/2173) | ❌ [#2192](https://github.com/Atypical-Consulting/Koine/issues/2192) | ❌ [#2215](https://github.com/Atypical-Consulting/Koine/issues/2215) |
+| [O05](#ev-o05) | Realtime layer (`--layers realtime`) | 🟡 [#2084](https://github.com/Atypical-Consulting/Koine/issues/2084) | ✅ | ❌ [#2122](https://github.com/Atypical-Consulting/Koine/issues/2122) | ❌ [#2143](https://github.com/Atypical-Consulting/Koine/issues/2143) | ❌ [#2173](https://github.com/Atypical-Consulting/Koine/issues/2173) | ❌ [#2192](https://github.com/Atypical-Consulting/Koine/issues/2192) | ❌ [#2215](https://github.com/Atypical-Consulting/Koine/issues/2215) |
 | [O06](#ev-o06) | Layer-first layout + arch test | 🟡 [#2087](https://github.com/Atypical-Consulting/Koine/issues/2087) | ✅ | ❌ [#2124](https://github.com/Atypical-Consulting/Koine/issues/2124) | ❌ [#2144](https://github.com/Atypical-Consulting/Koine/issues/2144) | ❌ [#2174](https://github.com/Atypical-Consulting/Koine/issues/2174) | ❌ [#2193](https://github.com/Atypical-Consulting/Koine/issues/2193) | ❌ [#2216](https://github.com/Atypical-Consulting/Koine/issues/2216) |
 | [O07](#ev-o07) | Reference-only emit & source maps | ✅ | ✅ | ❌ [#2125](https://github.com/Atypical-Consulting/Koine/issues/2125) | ❌ [#2145](https://github.com/Atypical-Consulting/Koine/issues/2145) | ❌ [#2175](https://github.com/Atypical-Consulting/Koine/issues/2175) | ❌ [#2194](https://github.com/Atypical-Consulting/Koine/issues/2194) | ❌ [#2217](https://github.com/Atypical-Consulting/Koine/issues/2217) |
 
@@ -585,7 +585,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **O05 · Realtime layer (`--layers realtime`)**
 
 - **C#**: `CSharpEmitter.Realtime.cs :: EmitRealtimeLayer`; proven by `R18CSharpRealtimeTests.Realtime_layer_output_compiles` (shipped; follow-ups in #2084).
-- **TypeScript** ❌ [#2110](https://github.com/Atypical-Consulting/Koine/issues/2110): `realtime` silently dropped.
+- **TypeScript** ✅: `TypeScriptEmitter.Realtime.cs` EmitRealtimeLayer: a typed `<Context>RealtimeClient` contract, a hub joining/leaving a connection to an aggregate group, and a broadcaster implementing the application layer's `DomainEventDispatcher`, all over the runtime `RealtimeTransport` seam (no framework); `TypeScriptParityBatch3Tests.Committed_event_is_broadcast_to_its_aggregate_group`.
 - **Python** ❌ [#2122](https://github.com/Atypical-Consulting/Koine/issues/2122): `realtime` silently dropped.
 - **PHP** ❌ [#2143](https://github.com/Atypical-Consulting/Koine/issues/2143): none.
 - **Rust** ❌ [#2173](https://github.com/Atypical-Consulting/Koine/issues/2173): none.

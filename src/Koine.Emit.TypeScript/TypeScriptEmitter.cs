@@ -154,6 +154,10 @@ public sealed partial class TypeScriptEmitter : IEmitter
         {
             runtimeSource += "\n" + TsRuntime.ApplicationSource;   // #2107: the dispatcher + not-found seams
         }
+        if (_options.EmitsRealtime && model.Contexts.Any(c => RealtimeEvents(c, index).Any(e => e.Target is not null)))
+        {
+            runtimeSource += "\n" + TsRuntime.RealtimeSource;   // #2110: the transport seam
+        }
         files.Add(new EmittedFile(TsRuntime.FileName, runtimeSource + "\n"));
 
         // A tsconfig so the emitted tree type-checks AS SHIPPED: the runtime and enums use
@@ -273,6 +277,10 @@ public sealed partial class TypeScriptEmitter : IEmitter
             foreach (ContextNode ctx in model.Contexts)
             {
                 EmitApplicationLayer(emit, files, ctx, typeMapper);
+                if (_options.EmitsRealtime)
+                {
+                    EmitRealtimeLayer(emit, files, ctx);
+                }
             }
         }
 

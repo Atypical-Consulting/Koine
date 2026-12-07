@@ -142,6 +142,25 @@ internal static class TsRuntime
         }
         """;
 
+    /// <summary>
+    /// The realtime transport seam (#2110), appended only when <c>--layers realtime</c> emits a broadcaster.
+    /// The TS analogue of SignalR's hub context, kept framework-free.
+    /// </summary>
+    public const string RealtimeSource =
+        """
+
+        /**
+         * The realtime transport seam the generated hub and broadcaster write to. Adapt it to your
+         * server: with socket.io, `send` is `io.to(group).emit(event, payload)` and `join`/`leave` are
+         * `socket.join(group)`/`socket.leave(group)` for the connection's socket.
+         */
+        export interface RealtimeTransport {
+          send(group: string, event: string, payload: unknown): Promise<void>;
+          join(connectionId: string, group: string): Promise<void>;
+          leave(connectionId: string, group: string): Promise<void>;
+        }
+        """;
+
     /// <summary>The full source of the runtime module.</summary>
     public const string Source =
         """

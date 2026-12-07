@@ -72,6 +72,12 @@ public sealed class TypeScriptEmitterProvider : IEmitterProvider
             {
                 set.Add(TsLayer.Application);
             }
+            else if (string.Equals(name, "realtime", StringComparison.OrdinalIgnoreCase))
+            {
+                // The broadcaster is dispatched by the Application-layer handlers, so it implies application.
+                set.Add(TsLayer.Application);
+                set.Add(TsLayer.Realtime);
+            }
         }
 
         return set;

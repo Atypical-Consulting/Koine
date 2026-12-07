@@ -136,4 +136,69 @@ public class TypeScriptParityBatch3Tests
         TestSupport.RequireOrSkip(check.ToolchainAvailable, NoToolchainNotice);
         check.Ok.ShouldBeTrue(string.Join("\n", check.Errors));
     }
+
+    // ---- #2110 realtime layer -----------------------------------------------------------------------
+
+    /// <summary>The realtime layer (it implies the application layer) over the in-memory infrastructure.</summary>
+    internal static readonly TsEmitterOptions RealtimeOptions = new()
+    {
+        Layers = new HashSet<TsLayer> { TsLayer.Domain, TsLayer.Application, TsLayer.Realtime, TsLayer.Infrastructure },
+    };
+
+    [Fact]
+    public Task TypeScript_realtime_layer_emits_client_contract_hub_and_broadcaster()
+    {
+        var result = Compile(R18CSharpApplicationTests.Fixture, RealtimeOptions);
+        return Snapshot.Match(TestSupport.Render(result.Files.Where(f => f.RelativePath.Contains("/realtime/", StringComparison.Ordinal)).ToList()), "Snapshots");
+    }
+
+    [Fact]
+    public void Committed_event_is_broadcast_to_its_aggregate_group()
+    {
+        const string driver = """
+            import { Decimal, RealtimeTransport } from './runtime';
+            import { registerSalesApplication } from './Sales/application/SalesApplication';
+            import { UnitOfWork } from './Sales/infrastructure/UnitOfWork';
+            import { SalesRealtimeBroadcaster, SalesRealtimeHub } from './Sales/realtime/SalesRealtime';
+            import { CustomerIdNew } from './Sales/value-objects/CustomerId';
+            import { Money } from './Sales/value-objects/Money';
+            (async () => {
+              const log: string[] = [];
+              const transport: RealtimeTransport = {
+                send: (group, event) => { log.push('send ' + group + ' ' + event); return Promise.resolve(); },
+                join: (connection, group) => { log.push('join ' + connection + ' ' + group); return Promise.resolve(); },
+                leave: (connection, group) => { log.push('leave ' + connection + ' ' + group); return Promise.resolve(); },
+              };
+              const app = registerSalesApplication(new UnitOfWork(), new SalesRealtimeBroadcaster(transport));
+              const order = await app.orderOpen.handle({ customer: CustomerIdNew(), total: new Money(new Decimal('5'), 'EUR') });
+              await new SalesRealtimeHub(transport).joinOrder('c1', order.id.value);
+              await app.orderPlace.handle({ id: order.id });
+              const group = 'Order:' + order.id.value;
+              console.log('sends=' + log.filter((l) => l === 'send ' + group + ' OrderPlaced').length);
+              console.log('joined=' + log.includes('join c1 ' + group));
+            })();
+            """;
+        var stdout = RunOk(Compile(R18CSharpApplicationTests.Fixture, RealtimeOptions), driver);
+        stdout.ShouldContain("sends=2");
+        stdout.ShouldContain("joined=true");
+    }
+
+    [Fact]
+    public void Realtime_layer_is_skipped_when_no_event_carries_its_root_identity()
+    {
+        const string source = """
+            context Shop {
+              event Pinged { note: String }
+              aggregate Cart root Cart {
+                entity Cart identified by CartId {
+                  items: Int
+                  command ping { emit Pinged(note: "hi") }
+                }
+              }
+            }
+            """;
+        var result = Compile(source, RealtimeOptions);
+        result.Files.ShouldNotContain(f => f.RelativePath.Contains("/realtime/", StringComparison.Ordinal));
+        result.Files.Single(f => f.RelativePath == "runtime.ts").Contents.ShouldNotContain("RealtimeTransport");
+    }
 }

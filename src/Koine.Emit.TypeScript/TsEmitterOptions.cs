@@ -19,6 +19,9 @@ internal enum TsLayer
 
     /// <summary>The opt-in application layer: command/factory/query handlers, validators and a wiring function (#2107).</summary>
     Application,
+
+    /// <summary>The opt-in realtime layer: a typed client contract, per-aggregate groups and a broadcasting dispatcher (#2110).</summary>
+    Realtime,
 }
 
 /// <summary>
@@ -86,6 +89,9 @@ internal sealed record TsEmitterOptions
 
     /// <summary>True when the opt-in Application layer (#2107) is requested.</summary>
     public bool EmitsApplication => Layers is not null && Layers.Contains(TsLayer.Application);
+
+    /// <summary>True when the opt-in Realtime layer (#2110) is requested; it implies the Application layer.</summary>
+    public bool EmitsRealtime => Layers is not null && Layers.Contains(TsLayer.Realtime);
 
     /// <summary>
     /// Opt-in layer-first layout (#2111, ADR 0029): files go under <c>domain/</c> or <c>infrastructure/</c>
