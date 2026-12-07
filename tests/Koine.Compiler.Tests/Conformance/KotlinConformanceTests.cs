@@ -1647,4 +1647,20 @@ public class KotlinConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>
+    /// Issue #1104 Task 4: a policy reactor seam and a cross-context integration-subscriber seam must emit
+    /// Kotlin <c>kotlinc</c> accepts (skipped if no toolchain).
+    /// </summary>
+    [Fact]
+    public void Harness_accepts_policies_and_integration_subscribers()
+    {
+        var result = new KoineCompiler().Compile(KotlinPoliciesTests.Fixture, new KotlinEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.CompileKotlin(result.Files);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }

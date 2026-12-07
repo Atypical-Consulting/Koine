@@ -102,6 +102,18 @@ public sealed partial class KotlinEmitter : IEmitter
                 }
             }
 
+            // Policies (R10.3) live on ContextNode.Policies: each emits a reactor `fun interface` seam.
+            foreach (PolicyDecl policy in ctx.Policies)
+            {
+                files.Add(EmitPolicy(emit, ctx.Name, policy));
+            }
+
+            // Integration-event subscriptions (R14.3) emit a `Handle<Event>` seam into the SUBSCRIBING context.
+            foreach (SubscribeDecl sub in ctx.Subscribes)
+            {
+                files.Add(EmitIntegrationEventHandler(emit, ctx.Name, sub));
+            }
+
             EmitContextExtras(emit, files, ctx);
         }
 
