@@ -1515,7 +1515,7 @@ public static class TestSupport
     /// be located — callers SKIP (not fail) so <c>dotnet test</c> stays green without a Kotlin toolchain. When
     /// the toolchain IS usable, <see cref="Ok"/> reflects whether <c>kotlinc</c> reported errors.
     /// </summary>
-    public readonly record struct KotlinCheck(bool ToolchainAvailable, bool Ok, IReadOnlyList<string> Errors)
+    public readonly record struct KotlinCheck(bool ToolchainAvailable, bool Ok, IReadOnlyList<string> Errors, string Output = "")
     {
         /// <summary>A skipped result: no usable <c>kotlinc</c> toolchain present, so nothing was verified.</summary>
         public static KotlinCheck Skipped { get; } =
@@ -1535,7 +1535,19 @@ public static class TestSupport
     /// this for real.
     /// </para>
     /// </summary>
-    public static KotlinCheck CompileKotlin(IReadOnlyList<EmittedFile> files)
+    public static KotlinCheck CompileKotlin(IReadOnlyList<EmittedFile> files) => CompileKotlin(files, mainClass: null);
+
+    /// <summary>
+    /// Compiles the emitted tree (plus a driver <c>.kt</c> the test appends to <paramref name="files"/>) with
+    /// <c>kotlinc -include-runtime</c> and EXECUTES <paramref name="mainClass"/> with <c>java -cp</c> — the
+    /// Kotlin analogue of the Roslyn compile-and-reflect harness (issue #2218). The driver's stdout lands in
+    /// <see cref="KotlinCheck.Output"/>; a non-zero exit from the JVM is reported as a failure with stderr.
+    /// Skipped (not failed) when <c>kotlinc</c> or <c>java</c> is absent.
+    /// </summary>
+    public static KotlinCheck RunKotlin(IReadOnlyList<EmittedFile> files, string mainClass) =>
+        CompileKotlin(files, mainClass);
+
+    private static KotlinCheck CompileKotlin(IReadOnlyList<EmittedFile> files, string? mainClass)
     {
         if (ResolveKotlinc() is not { } kotlinc)
         {
@@ -1571,12 +1583,34 @@ public static class TestSupport
             // + its implementing event data classes, an entity + its branded id value class) resolve together;
             // classes land in a throwaway jar that is wiped with the temp tree.
             var args = new List<string>(kotlinc.Arguments) { "-d", Path.Combine(root, "out.jar") };
+            if (mainClass is not null)
+            {
+                args.Add("-include-runtime");
+            }
+
             args.AddRange(sources);
 
             if (RunProcess(kotlinc.FileName, args, root) is not { } run)
             {
                 // kotlinc refused to launch (e.g. a broken JAVA_HOME); treat as no toolchain.
                 return KotlinCheck.Skipped;
+            }
+
+            if (run.ExitCode == 0 && mainClass is not null)
+            {
+                if (OnPath("java") is not { } java)
+                {
+                    return KotlinCheck.Skipped;
+                }
+
+                if (RunProcess(java, new List<string> { "-cp", Path.Combine(root, "out.jar"), mainClass }, root) is not { } exec)
+                {
+                    return KotlinCheck.Skipped;
+                }
+
+                return exec.ExitCode == 0
+                    ? new KotlinCheck(ToolchainAvailable: true, Ok: true, Array.Empty<string>(), exec.StdOut)
+                    : new KotlinCheck(ToolchainAvailable: true, Ok: false, new List<string> { (exec.StdOut + exec.StdErr).Trim() }, exec.StdOut);
             }
 
             if (run.ExitCode == 0)

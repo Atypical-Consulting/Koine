@@ -116,6 +116,64 @@ public class KotlinConformanceTests
         }
         """;
 
+    /// <summary>
+    /// Compiles <paramref name="koi"/> with the Kotlin emitter, appends <paramref name="driver"/> as
+    /// <c>Driver.kt</c> (its <c>main</c> prints one line per check), EXECUTES it on the JVM and returns stdout
+    /// (issue #2218). Skipped without <c>kotlinc</c>/<c>java</c>.
+    /// </summary>
+    private static string RunDriver(string koi, string driver)
+    {
+        var result = new KoineCompiler().Compile(koi, new KotlinEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var files = result.Files.Append(new EmittedFile("Driver.kt", driver)).ToList();
+        var r = TestSupport.RunKotlin(files, "DriverKt");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+        return r.Output;
+    }
+
+    private const string DriverPrelude = """
+        import koine.generated.billing.*
+        import koine.runtime.DomainException
+
+        fun rejects(name: String, block: () -> Unit) {
+            try { block() } catch (e: DomainException) { println("REJECTED $name: ${e.message}"); return }
+            println("ACCEPTED $name")
+        }
+        """;
+
+    /// <summary>
+    /// The emitted Kotlin is EXECUTED, not just type-checked: value-object invariants (range and regex) accept
+    /// good input and reject bad input, and an entity command's <c>requires</c> guard rejects an illegal
+    /// transition while the legal one mutates state and records the event, the behavioural corpus
+    /// <see cref="CrossEmitterConformanceTests"/> asserts for the other targets.
+    /// </summary>
+    [Fact]
+    public void Emitted_kotlin_executes_invariants_and_command_guards()
+    {
+        string output = RunDriver(BillingFixture, DriverPrelude + """
+
+            fun main() {
+                println("MONEY ${Money(java.math.BigDecimal("5"), Currency.EUR).amount}")
+                rejects("money") { Money(java.math.BigDecimal("-1"), Currency.EUR) }
+                println("EMAIL ${Email("a@b.c").raw}")
+                rejects("email") { Email("nope") }
+                val invoice = Invoice(InvoiceId.generate(), Money(java.math.BigDecimal.TEN, Currency.USD), null)
+                invoice.issue()
+                println("STATUS ${invoice.status} EVENTS ${invoice.domainEvents().size}")
+                rejects("reissue") { invoice.issue() }
+            }
+            """);
+
+        output.ShouldContain("MONEY 5");
+        output.ShouldContain("REJECTED money: a monetary amount cannot be negative");
+        output.ShouldContain("EMAIL a@b.c");
+        output.ShouldContain("REJECTED email: invalid email address");
+        output.ShouldContain("STATUS Issued EVENTS 1");
+        output.ShouldContain("REJECTED reissue: only a draft invoice can be issued");
+    }
+
     /// <summary>A representative model must emit Kotlin that <c>kotlinc</c> accepts (skipped if no toolchain).</summary>
     [Fact]
     public void Harness_accepts_the_billing_tactical_core()

@@ -34,7 +34,7 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | **PHP** | 34 | 2 | 0 | 9 | 0 | 76% |
 | **Rust** | 17 | 12 | 0 | 16 | 0 | 38% |
 | **Java** | 35 | 3 | 0 | 7 | 0 | 78% |
-| **Kotlin** | 13 | 14 | 8 | 10 | 0 | 29% |
+| **Kotlin** | 14 | 13 | 8 | 10 | 0 | 31% |
 
 Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript**, **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core only: services, policies, subscribers and ACL are dropped. **Kotlin** covers the tactical core, and its strategic/CQRS layer is in review in [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065).
 
@@ -105,7 +105,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | ID | Feature | C# | TypeScript | Python | PHP | Rust | Java | Kotlin |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | [Q01](#ev-q01) | Snapshot coverage | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Q02](#ev-q02) | Real-toolchain conformance | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2195](https://github.com/Atypical-Consulting/Koine/issues/2195) | 🟡 [#2218](https://github.com/Atypical-Consulting/Koine/issues/2218) |
+| [Q02](#ev-q02) | Real-toolchain conformance | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2195](https://github.com/Atypical-Consulting/Koine/issues/2195) | ✅ |
 | [Q03](#ev-q03) | Template coverage | ✅ | ✅ | ✅ | 🟡 [#2146](https://github.com/Atypical-Consulting/Koine/issues/2146) | 🟡 [#2176](https://github.com/Atypical-Consulting/Koine/issues/2176) | ✅ | 🟡 [#2219](https://github.com/Atypical-Consulting/Koine/issues/2219) |
 
 ## Evidence by row
@@ -638,7 +638,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **PHP** ✅: `phpstan --level max` + `php` runs.
 - **Rust** ✅: `cargo check` + `cargo test`.
 - **Java** 🟡 [#2195](https://github.com/Atypical-Consulting/Koine/issues/2195): `javac` only: emitted code is never executed (the T20 `distinctBy` bug passes).
-- **Kotlin** 🟡 [#2218](https://github.com/Atypical-Consulting/Koine/issues/2218): `kotlinc` only: emitted code is never executed.
+- **Kotlin** ✅: every emitted tree is compiled with `kotlinc -include-runtime` and EXECUTED with `java -cp` (`TestSupport.RunKotlin`); `KotlinConformanceTests.Emitted_kotlin_executes_invariants_and_command_guards` asserts the invariant and command-guard rejections at runtime.
 
 <a id="ev-q03"></a>
 
