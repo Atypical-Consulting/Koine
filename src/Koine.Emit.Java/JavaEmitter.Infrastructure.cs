@@ -190,7 +190,7 @@ public sealed partial class JavaEmitter
         WriteOverride(sb);
         sb.Append(Indent).Append("public void update(").Append(rootName).Append(" aggregate, long expectedVersion) {\n");
         sb.Append(Indent).Append(Indent).Append("long actual = this.store.get(aggregate.id()).map(").Append(rootName)
-          .Append("::version).orElse(expectedVersion);\n");
+          .Append("::version).orElse(-1L);\n");
         sb.Append(Indent).Append(Indent).Append("if (actual != expectedVersion) {\n");
         sb.Append(Indent).Append(Indent).Append(Indent).Append("throw new ").Append(JavaRuntime.Package)
           .Append(".ConcurrencyConflictException(\"").Append(rootName).Append("\", expectedVersion, actual);\n");

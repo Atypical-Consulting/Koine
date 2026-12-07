@@ -78,7 +78,7 @@ public final class InMemoryLoanRepository implements LoanRepository {
 
     @Override
     public void update(Loan aggregate, long expectedVersion) {
-        long actual = this.store.get(aggregate.id()).map(Loan::version).orElse(expectedVersion);
+        long actual = this.store.get(aggregate.id()).map(Loan::version).orElse(-1L);
         if (actual != expectedVersion) {
             throw new koine.runtime.ConcurrencyConflictException("Loan", expectedVersion, actual);
         }
