@@ -263,7 +263,7 @@ describe('commandWiring', () => {
         'check', 'generate-project', 'export-source-zip', 'export-diagram-svg', 'export-diagram-png',
         'export-diagram-plantuml', 'copy-diagram-mermaid', 'save-project-to-disk', 'toggle-theme',
         'layout.panelSide', 'layout.sideRail', 'layout.toggleProperties', 'layout.toggleNavigator',
-        'prefs', 'help', 'about', 'toggle-store-inspector', 'view-preview', 'view-glossary',
+        'prefs', 'extensions', 'help', 'about', 'toggle-store-inspector', 'view-preview', 'view-glossary',
         'view-decisions', 'view-notes', 'view-diagrams', 'split-code-canvas', 'view-contextmap',
         'view-check', 'view-scenarios', 'view-assistant', 'assistant-explain', 'add-comment',
         'view-review', 'stop-compile',

@@ -215,7 +215,9 @@ const LINE_BUDGETS: readonly LineBudget[] = [
   // buildAdvancedSection can't reach into directly. onKeybindingsApplied (repaint Keyboard + live-apply
   // via cb.onKeybindingsChanged) stays in the assembler for the same reason onReset does. Measured
   // end-state 519 LOC, ceil(519 × 1.02) = 530.
-  { file: 'src/settings/prefs.ts', maxLines: 530 },
+  // Raised 530 → 533: #1941 added the Extensions category — its import, section build, rail entry and
+  // rail icon. Measured end-state 533 LOC (the section body itself lives in prefsSections/extensions.ts).
+  { file: 'src/settings/prefs.ts', maxLines: 533 },
   // Frozen 2026-07-02 at 1745 LOC, ceil(1745 × 1.02) = 1780. #986 ratchets this down as it decomposes
   // editor.ts. Freezing prevents further regrowth; it does not mandate the split — #986 owns that.
   // Lowered 1780 → 953: #986 split editor.ts's 38-export grab-bag into four sibling modules behind

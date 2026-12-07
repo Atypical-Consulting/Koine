@@ -6,6 +6,7 @@
 // override a built-in. DOM-free.
 import type { FieldDef } from '@/settings/settingsSchema';
 import type { CatalogEntry } from '@/launcher/catalog';
+import { loadInstalled, toContributedSet } from '@/extensions/gallery';
 
 /** A colour theme a registry can offer (built-ins: dark, light). Must satisfy ADR 0004's Concept-Colors contract. */
 export interface ThemeDef {
@@ -112,13 +113,13 @@ export function mergeContributions(
   return merged;
 }
 
-// ponytail: nothing installs an extension yet — install/enable and the gallery are Stage 3 (#1941).
-// This is the seam they fill; until then every registry below resolves to exactly its built-ins.
-const installed: ContributedSet[] = [];
-
-/** The installed extensions' contribution sets (always empty in Stage 0). */
+/**
+ * The installed extensions' contribution sets, read from the gallery's installed store (#1941) on every
+ * call — so a registry resolved lazily (the palette's commands) sees an enable/disable at once, while
+ * one frozen into a module-level constant (themes, MCP servers, export presets) picks it up on reload.
+ */
 export function installedContributions(): readonly ContributedSet[] {
-  return installed;
+  return Object.values(loadInstalled()).map(toContributedSet);
 }
 
 /** One registry's built-ins plus every enabled extension's contributions of that kind. */
@@ -126,5 +127,5 @@ export function withContributions<K extends keyof ExtensionContributionSet>(
   kind: K,
   builtIns: ExtensionContributionSet[K],
 ): ExtensionContributionSet[K] {
-  return mergeContributions({ ...NO_CONTRIBUTIONS, [kind]: builtIns }, installed)[kind];
+  return mergeContributions({ ...NO_CONTRIBUTIONS, [kind]: builtIns }, installedContributions())[kind];
 }
