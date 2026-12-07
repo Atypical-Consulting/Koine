@@ -64,6 +64,25 @@ describe('host capability — hosting an ACP agent', () => {
     expect(p.createAcpTransport).toBeUndefined();
     expect(p.listApprovedAgents).toBeUndefined();
     expect(p.revokeApprovedAgent).toBeUndefined();
+    expect(p.acpTerminal).toBeUndefined();
+  });
+
+  // #2229: the agent's terminal/* map one-to-one onto acp_terminal_* commands (no PTY, no shell).
+  it('the desktop host brokers agent terminals over acp_terminal_* commands', async () => {
+    const t = new TauriPlatform().acpTerminal;
+    invokeMock.mockResolvedValueOnce('term-1');
+    const request = { command: 'dotnet', args: ['test'], cwd: null, outputByteLimit: 100 };
+    await expect(t.create(request)).resolves.toBe('term-1');
+    expect(invokeMock).toHaveBeenLastCalledWith('acp_terminal_create', { request });
+    for (const [call, cmd] of [
+      [() => t.output('term-1'), 'acp_terminal_output'],
+      [() => t.waitForExit('term-1'), 'acp_terminal_wait'],
+      [() => t.kill('term-1'), 'acp_terminal_kill'],
+      [() => t.release('term-1'), 'acp_terminal_release'],
+    ] as const) {
+      await call();
+      expect(invokeMock).toHaveBeenLastCalledWith(cmd, { terminalId: 'term-1' });
+    }
   });
 
   // ADR 0027 rule 2: a read-only listing and a delete-only revoke — the only two approval commands.

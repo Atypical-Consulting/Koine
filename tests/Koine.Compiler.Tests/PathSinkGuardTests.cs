@@ -761,6 +761,16 @@ public class PathSinkGuardTests
             "absolutizes the plugin assembly path the user named in their own koine.config (it replaces the "
             + "Assembly.LoadFrom(Path.GetFullPath(path)) the loaders used before #1939); no plugin-supplied path "
             + "is composed here"),
+        ($"{NetExtensionLayer}/ExtensionInstaller.cs", "Path.Combine(root, StateFileName)",
+            "appends the CONSTANT state file name (.koine-extensions.json) to the extensions root the CALLER "
+            + "chose (--root, KOINE_EXTENSIONS_DIR or ~/.koine/extensions); nothing an extension supplies is composed"),
+        ($"{NetExtensionLayer}/ExtensionInstaller.cs", "Path.GetFullPath(folder)",
+            "absolutizes the dev-install folder the USER named on the command line (`koine ext install --dev "
+            + "<path>`), to record where the extension lives; nothing a manifest supplies is composed — every "
+            + "id- or entry-derived path in the installer goes through ContainedPath.TryResolve"),
+        ($"{NetExtensionLayer}/LocalExtensionCatalogue.cs", "Path.GetFullPath(e.FolderPath)",
+            "absolutizes a folder Discover enumerated under the catalogue root the CALLER chose (`--from <dir>`), "
+            + "to report where the installable artifact lives; no manifest-supplied path is composed here"),
     ];
 
     private static IReadOnlyList<NetSite> FindNetPathCompositions()

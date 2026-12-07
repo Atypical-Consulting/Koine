@@ -1,34 +1,26 @@
 // Bridge tests for #984 Task 3 (ported to the #990 Task 6 assembly): the assistant's transcript +
 // turn lifecycle live in the app store's `chat` slice, not in host closures. Each test drives the
-// assembled AssistantChat through its DOM (the same fake-provider harness as aiPanel.test.ts) while
+// assembled AssistantChat through its DOM (the same scripted agent as aiPanel.test.ts) while
 // observing the INJECTED store, proving the slice is the single source of truth for the conversation:
 // a completed send lands the turn in `chat.messages` with an idle → streaming → idle lifecycle,
 // syncWorkspace() hydrates the slice from the new folder's stored transcript, and the mid-stream
 // deferral is observable in state.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createAssistantChat, type AssistantPanelOptions } from '@/ai/aiPanel';
-import { runAssistant, type AssistantRequest } from '@/ai/ai';
 import { loadChat, saveChat } from '@/settings/persistence';
 import { createAppStore, type AppState } from '@/store/index';
 import type { StoreApi } from 'zustand/vanilla';
+import { fakeAcpChat, type FakeAcpChat } from '@/testUtils/fakeAcpChat';
 
-// Fake provider, modeled on aiPanel.test.ts's harness: the default implementation streams a plain
-// reply and resolves; tests that need a gated stream install their own implementation.
-vi.mock('@/ai/ai', async (orig) => ({
-  ...(await orig<typeof import('@/ai/ai')>()),
-  runAssistant: vi.fn(async (req: { onText: (t: string) => void }) => {
-    req.onText('reply');
-    return 'reply';
-  }),
-}));
+// The scripted agent: by default it says "reply"; tests that need a gated turn install their own.
+let acp: FakeAcpChat;
+beforeEach(() => {
+  acp = fakeAcpChat();
+});
 
 describe('assistant ↔ chat slice bridge (#984 Task 3)', () => {
   beforeEach(() => {
     localStorage.clear();
-    vi.mocked(runAssistant).mockImplementation(async (req: { onText: (t: string) => void }) => {
-      req.onText('reply');
-      return 'reply';
-    });
   });
   afterEach(() => {
     localStorage.clear();
@@ -42,17 +34,11 @@ describe('assistant ↔ chat slice bridge (#984 Task 3)', () => {
     return {
       container,
       store,
-      getProvider: () => 'anthropic',
-      getBaseUrl: () => '',
-      getApiKey: () => 'sk',
-      getModel: () => '',
+      acp,
       getContext: () => ({ fileName: 'm.koi', source: 'context X {}', diagnostics: [] }),
-      onApplyModel: () => {},
       onOpenPrefs: () => {},
       getWorkspaceKey: () => 'A',
       getSelection: () => null,
-      getUseTools: () => false,
-      getConstrainGrammar: () => false,
       ...over,
     };
   }
@@ -115,13 +101,12 @@ describe('assistant ↔ chat slice bridge (#984 Task 3)', () => {
     saveChat('B', [{ role: 'user', content: 'b history' }]);
     let key = 'A';
     let finish!: () => void;
-    vi.mocked(runAssistant).mockImplementation(async (req: { onText: (t: string) => void }) => {
-      req.onText('partial…');
+    acp.turn = async (_session, say) => {
+      say('A reply');
       await new Promise<void>((r) => {
         finish = r;
       });
-      return 'A reply';
-    });
+    };
     const store = createAppStore();
     const container = document.createElement('div');
     const panel = createAssistantChat(opts(container, store, { getWorkspaceKey: () => key }));
@@ -153,15 +138,13 @@ describe('assistant ↔ chat slice bridge (#984 Task 3)', () => {
 describe('assistant ↔ chat slice change-set bridge (#984 Task 4)', () => {
   beforeEach(() => {
     localStorage.clear();
-    vi.mocked(runAssistant).mockReset();
   });
   afterEach(() => {
     localStorage.clear();
-    vi.mocked(runAssistant).mockReset();
   });
 
   // Options for a workspace turn that can stage multi-file edits, modeled on aiPanel.test.ts's
-  // change-set harness (tools on, a one-file workspace snapshot, a stub edit-tool executor).
+  // change-set harness (a one-file workspace snapshot the agent's writes stage against).
   function csOpts(
     container: HTMLElement,
     store: StoreApi<AppState>,
@@ -170,39 +153,31 @@ describe('assistant ↔ chat slice change-set bridge (#984 Task 4)', () => {
     return {
       container,
       store,
-      getProvider: () => 'anthropic',
-      getBaseUrl: () => '',
-      getApiKey: () => 'sk',
-      getModel: () => '',
+      acp,
       getContext: () => ({ fileName: 'm.koi', source: 'context X {}', diagnostics: [] }),
-      onApplyModel: () => {},
       onOpenPrefs: () => {},
       getWorkspaceKey: () => 'ws',
       getSelection: () => null,
-      getUseTools: () => true,
-      getConstrainGrammar: () => false,
       // The #472 snapshot shape: single-root harness — relPath keys with an identity display map.
       getWorkspaceFiles: () => ({
         files: { 'orders.koi': 'context Orders {}' },
         displayPath: { 'orders.koi': 'orders.koi' },
       }),
-      runEditTool: vi.fn(async () => 'ok'),
       onApplyChangeSet: vi.fn(async () => ({ failed: [] as string[] })),
       ...over,
     };
   }
 
-  // Drive a generative send via the first quick action (offerApply defaults true).
+  // Drive a send via the first quick action.
   function fire(container: HTMLElement): void {
     container.querySelector<HTMLButtonElement>('.koi-assistant-quick .koi-assistant-action')!.click();
   }
 
   test('a DOM-driven Apply walks the store through reviewing → applying → applied', async () => {
-    vi.mocked(runAssistant).mockImplementation(async (req: AssistantRequest) => {
-      req.editSession?.stage('orders.koi', 'context Orders { /* edited */ }');
-      req.onText('Edit.');
-      return 'Edit.';
-    });
+    acp.turn = (session, say) => {
+      session.stage('orders.koi', 'context Orders { /* edited */ }');
+      say('Edit.');
+    };
     const store = createAppStore();
     // Record every change-set phase-kind transition, so the DOM gesture's path through the state
     // machine is pinned (not just the terminal state).
@@ -236,12 +211,11 @@ describe('assistant ↔ chat slice change-set bridge (#984 Task 4)', () => {
     // Turn 1 stages a set; turn 2 is a plain reply, so the store's set after turn 2 is still turn 1's
     // — now invalidated('superseded') by the send, with the DOM treatment rendered by ChangeSetPanel.
     let turn = 0;
-    vi.mocked(runAssistant).mockImplementation(async (req: AssistantRequest) => {
+    acp.turn = (session, say) => {
       turn++;
-      if (turn === 1) req.editSession?.stage('orders.koi', 'context Orders { /* t1 */ }');
-      req.onText('done');
-      return 'done';
-    });
+      if (turn === 1) session.stage('orders.koi', 'context Orders { /* t1 */ }');
+      say('done');
+    };
     const store = createAppStore();
     const container = document.createElement('div');
     createAssistantChat(csOpts(container, store));
@@ -263,11 +237,10 @@ describe('assistant ↔ chat slice change-set bridge (#984 Task 4)', () => {
   });
 
   test('a REJECTED apply returns the store to reviewing with the error note and re-enables Apply (#633)', async () => {
-    vi.mocked(runAssistant).mockImplementation(async (req: AssistantRequest) => {
-      req.editSession?.stage('orders.koi', 'context Orders { /* edited */ }');
-      req.onText('Edit.');
-      return 'Edit.';
-    });
+    acp.turn = (session, say) => {
+      session.stage('orders.koi', 'context Orders { /* edited */ }');
+      say('Edit.');
+    };
     const store = createAppStore();
     const container = document.createElement('div');
     createAssistantChat(
@@ -292,12 +265,11 @@ describe('assistant ↔ chat slice change-set bridge (#984 Task 4)', () => {
   });
 
   test('accept-checkbox toggles land in chat.changeSet.files[].accepted', async () => {
-    vi.mocked(runAssistant).mockImplementation(async (req: AssistantRequest) => {
-      req.editSession?.stage('orders.koi', 'context Orders { /* edited */ }');
-      req.editSession?.stage('events.koi', 'integration event OrderPlaced {}');
-      req.onText('Two edits.');
-      return 'Two edits.';
-    });
+    acp.turn = (session, say) => {
+      session.stage('orders.koi', 'context Orders { /* edited */ }');
+      session.stage('events.koi', 'integration event OrderPlaced {}');
+      say('Two edits.');
+    };
     const store = createAppStore();
     const container = document.createElement('div');
     createAssistantChat(csOpts(container, store));

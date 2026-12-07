@@ -252,12 +252,21 @@ public class TargetCapabilityTests
     [Fact]
     public void Each_occurrence_is_reported_not_just_each_construct()
     {
-        // The pizzeria's delivery, kitchen and payment contexts each subscribe to Ordering.OrderPlaced.
-        var subscribers = Koi1701(new KoineCompiler().Compile(Pizzeria(), Create("rust")))
-            .Where(d => d.Properties!["construct"] == nameof(EmitConstruct.Subscriber))
+        // Three contexts, each in its own file, each declaring a spec (still unsupported by the Rust target).
+        static SourceFile Ctx(string name) => new(name + ".koi",
+            "context " + name + " {\n" +
+            "  aggregate Orders root Order {\n" +
+            "    entity Order identified by id {\n" +
+            "      total: Int\n" +
+            "    }\n" +
+            "    spec IsBig on Order = total > 100\n" +
+            "  }\n" +
+            "}\n");
+        var specs = Koi1701(new KoineCompiler().Compile([Ctx("Sales"), Ctx("Billing"), Ctx("Shipping")], Create("rust")))
+            .Where(d => d.Properties!["construct"] == nameof(EmitConstruct.Specification))
             .ToList();
 
-        subscribers.Count.ShouldBe(3);
-        subscribers.Select(d => d.File).Distinct().Count().ShouldBe(3);
+        specs.Count.ShouldBe(3);
+        specs.Select(d => d.File).Distinct().Count().ShouldBe(3);
     }
 }

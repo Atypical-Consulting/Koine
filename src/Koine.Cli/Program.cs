@@ -81,6 +81,23 @@ internal static class Program
                 ext.AddCommand<ExtValidateCommand>("validate")
                     .WithDescription("Validate an extension folder, or every extension under a folder.")
                     .WithExample("ext", "validate", "./extensions/examples");
+                ext.AddCommand<ExtSearchCommand>("search")
+                    .WithDescription("List catalogue extensions and the capabilities they declare, before installing.")
+                    .WithExample("ext", "search", "dark", "--from", "./extensions/examples");
+                ext.AddCommand<ExtInstallCommand>("install")
+                    .WithDescription("Install an extension folder or archive (--dev registers a folder in place).")
+                    .WithExample("ext", "install", "./acme-dark.zip", "--sha256", "<hex>")
+                    .WithExample("ext", "install", "--dev", "./my-extension");
+                ext.AddCommand<ExtUpdateCommand>("update")
+                    .WithDescription("Update an installed extension; new capabilities need --yes.");
+                ext.AddCommand<ExtUninstallCommand>("uninstall")
+                    .WithDescription("Remove an installed extension and its grants.");
+                ext.AddCommand<ExtEnableCommand>("enable")
+                    .WithDescription("Enable an installed extension (--yes approves its declared capabilities).");
+                ext.AddCommand<ExtDisableCommand>("disable")
+                    .WithDescription("Disable an installed extension, keeping it installed.");
+                ext.AddCommand<ExtListCommand>("list")
+                    .WithDescription("List installed extensions and whether each is enabled.");
             });
 
             config.AddCommand<LspCommand>("lsp")
