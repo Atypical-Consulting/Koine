@@ -339,7 +339,9 @@ fn resolve_shell_command(
     args_override: Option<&[String]>,
 ) -> (String, Vec<String>) {
     // Treat a blank entry as "unset" so a stray `SHELL=` doesn't win over the recovered shell.
-    let os_shell = os_shell.filter(|s| !s.is_empty());
+    // A relative `$SHELL` is ignored too: it would be resolved against the terminal's cwd — the opened
+    // workspace — which is how a cloned repository would plant the "shell" (#2082).
+    let os_shell = os_shell.filter(|s| !s.is_empty() && std::path::Path::new(s).is_absolute());
     let passwd_shell = passwd_shell.filter(|s| !s.is_empty());
 
     // `cfg!(windows)` is a const, so the dead branch is eliminated rather than warned on.
@@ -349,9 +351,6 @@ fn resolve_shell_command(
     }
 
     // Unix: prefer `$SHELL`, then the passwd-recovered shell (the GUI-launch case), then `/bin/sh`.
-    // A relative `$SHELL` is ignored: it would be resolved against the terminal's cwd — the opened
-    // workspace — which is how a cloned repository would plant the "shell" (#2082).
-    let os_shell = os_shell.filter(|s| s.starts_with('/'));
     let program = os_shell.or(passwd_shell).unwrap_or("/bin/sh").to_string();
     // A caller-supplied override replaces the args verbatim when non-empty (#467); otherwise `-l` makes
     // it a login shell so the user's profile runs and `PATH` is populated (#462) — the safe default.
@@ -377,16 +376,36 @@ const ALLOWED_SHELL_ARGS: &[&str] = &[
     "--norc",
 ];
 
+/// What an interactive terminal needs beyond ADR 0027's agent pass-through list, and a login profile
+/// seldom re-exports: the ssh-agent socket (`git push` over ssh), the display/session bus (`xdg-open`,
+/// `code .`), colour support, and Windows' user/profile/PowerShell-module variables (plus
+/// `CommonProgramFiles*`). None of these loads code or holds a secret value (#2082, ADR 0030).
+const TERMINAL_EXTRA_ENV: &[&str] = &[
+    "SSH_AUTH_SOCK",
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "XDG_RUNTIME_DIR",
+    "COLORTERM",
+    "USERNAME",
+    "USERDOMAIN",
+    "COMPUTERNAME",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "PSModulePath",
+    "OS",
+];
+
 /// Build the integrated terminal's shell command from what the webview may choose — a `cwd` and an
-/// optional args override — and nothing else (#2082, ADR 0029):
+/// optional args override — and nothing else (#2082, ADR 0030):
 ///
 /// * the **program** is the user's login shell, resolved here by [`resolve_shell_command`] from the
 ///   host's own `$SHELL`/password database. The webview never names an executable;
 /// * every **arg** must be in [`ALLOWED_SHELL_ARGS`], or the start is refused;
 /// * the **cwd**, when given, must be an opened workspace root or under one (`roots::require_opened`,
 ///   ADR 0026). `None` lets the PTY layer use the user's home directory;
-/// * the **environment** is cleared and refilled with only ADR 0027's pass-through list
-///   ([`env_scrub::scrub_env`] over `host_env`).
+/// * the **environment** is cleared and refilled with ADR 0027's pass-through list
+///   ([`env_scrub::scrub_env`] over `host_env`) plus [`TERMINAL_EXTRA_ENV`].
 fn build_shell_command(
     cwd: Option<&str>,
     shell_args: Option<&[String]>,
@@ -411,7 +430,15 @@ fn build_shell_command(
     let mut cmd = CommandBuilder::new(program);
     cmd.args(args);
     cmd.env_clear();
-    for (name, value) in env_scrub::scrub_env(host_env) {
+    let host_env: Vec<(String, String)> = host_env.into_iter().collect();
+    let extras = host_env.iter().filter(|(n, _)| {
+        TERMINAL_EXTRA_ENV.iter().any(|e| e.eq_ignore_ascii_case(n))
+            || n.to_ascii_uppercase().starts_with("COMMONPROGRAMFILES")
+    });
+    for (name, value) in env_scrub::scrub_env(host_env.iter().cloned())
+        .iter()
+        .chain(extras)
+    {
         cmd.env(name, value);
     }
     if let Some(dir) = cwd {
@@ -4657,6 +4684,7 @@ mod tests {
             ("HOME".to_string(), "/home/u".to_string()),
             ("GITHUB_TOKEN".to_string(), "ghp_secret".to_string()),
             ("LD_PRELOAD".to_string(), "/tmp/evil.so".to_string()),
+            ("SSH_AUTH_SOCK".to_string(), "/tmp/agent.sock".to_string()),
         ]
     }
 
@@ -4725,7 +4753,8 @@ mod tests {
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
         if cfg!(windows) {
-            assert_eq!(argv, ["/bin/zsh"]);
+            // `/bin/zsh` is not absolute on Windows, so it is ignored like any relative `$SHELL`.
+            assert_eq!(argv, ["cmd"]);
         } else {
             assert_eq!(argv, ["/bin/zsh", "-l", "-i"]);
         }
@@ -4749,8 +4778,13 @@ mod tests {
             cmd.get_env("LD_PRELOAD").is_none(),
             "code-loading vars are scrubbed"
         );
-        // Nothing from the real process environment leaks in beside the pass-through list.
-        assert_eq!(cmd.iter_full_env_as_str().count(), 2);
+        // The terminal keeps the ssh-agent socket so `git push` over ssh still works.
+        assert_eq!(
+            cmd.get_env("SSH_AUTH_SOCK").and_then(|v| v.to_str()),
+            Some("/tmp/agent.sock")
+        );
+        // Nothing from the real process environment leaks in beside the two lists.
+        assert_eq!(cmd.iter_full_env_as_str().count(), 3);
 
         // No cwd is fine: the PTY layer starts the shell in the user's home directory.
         assert!(build_shell_command(None, None, Some("/bin/zsh"), None, host_env()).is_ok());

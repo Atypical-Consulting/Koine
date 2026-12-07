@@ -1,5 +1,5 @@
 ---
-id: 0029
+id: 0030
 title: The integrated terminal spawns only the host-resolved login shell, in an opened root, with a scrubbed environment
 status: proposed
 date: 2026-12-07
@@ -45,8 +45,11 @@ We will:
   `-li`, `--noprofile`, `--norc`) in the `terminal.shellArgs` override (#467), and refuse the start
   on anything else;
 * check a given `cwd` with `roots::require_opened`. With no `cwd` the shell starts in the user's home;
-* clear the child's environment and pass through only ADR 0027's list, through the shared
-  `env_scrub::scrub_env` helper that agent launches (#1970) use too.
+* clear the child's environment and pass through ADR 0027's list, through the shared
+  `env_scrub::scrub_env` helper that agent launches (#1970) use too, plus a short terminal-only
+  list (`TERMINAL_EXTRA_ENV`) an interactive session needs and a login profile seldom re-exports:
+  `SSH_AUTH_SOCK`, the display/session-bus variables, `COLORTERM`, and Windows' user, profile and
+  PowerShell module variables. None of them loads code or carries a secret value.
 
 ## Consequences
 
@@ -54,8 +57,11 @@ We will:
   shell in a folder the user never opened, or a child carrying Studio's ambient credentials or
   code-loading variables.
 * Good: one scrub helper for every webview-requested spawn, so the terminal and agents cannot drift.
-* Bad: a `terminal.shellArgs` value outside the allowlist that used to work now fails with "failed
-  to start shell"; the settings hint lists the accepted flags.
+* Bad: a `terminal.shellArgs` value outside the allowlist that used to work (`-o vi`,
+  `--rcfile …`) now fails with "failed to start shell"; the settings hint lists the accepted flags.
+* Bad, accepted: the terminal keeps `SSH_AUTH_SOCK`, so a script typing into an open terminal can
+  use the user's ssh-agent. It could do that through `pty_write` anyway, and dropping it breaks
+  `git push` over ssh for everyone.
 * Bad, accepted: once the terminal is open, `pty_write` still types into a real interactive shell.
   That is what a terminal is. A script that controls the webview can type commands into it, so this
   decision narrows XSS-to-execution rather than closing it. Closing it would need option B per

@@ -132,7 +132,7 @@ export function buildAdvancedSection(
     );
     const shellArgsRow = row(
         "Terminal shell args",
-        "Flags passed to the login shell when the integrated terminal opens: `-l`/`--login`, `-i`/`--interactive`, `-il`, `--noprofile`, `--norc`. Empty uses the shell default (`-l`).",
+        "Flags passed to the login shell when the integrated terminal opens: `-l`/`--login`, `-i`/`--interactive`, `-il`, and (bash only) `--noprofile`, `--norc`. Empty uses the shell default (`-l`).",
         shellArgsControl.el,
     );
     shellArgsRow.hidden = !deps.hasIntegratedTerminal;
