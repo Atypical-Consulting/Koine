@@ -51,7 +51,7 @@ public sealed partial class RustEmitter : IEmitter
             return string.Join("|", GetType().FullName, "modules=" + map,
                 "layerFirst=" + _options.LayerFirst, "archTest=" + _options.EmitArchTest,
                 "refOnly=" + _options.ReferenceOnly, "sourceMaps=" + _options.EmitSourceMaps,
-                "application=" + _options.EmitApplication);
+                "application=" + _options.EmitApplication, "infrastructure=" + _options.EmitInfrastructure);
         }
     }
 
@@ -96,9 +96,15 @@ public sealed partial class RustEmitter : IEmitter
 
         // The opt-in application layer (issue #2164): handlers, validators and per-context wiring over the
         // domain's UnitOfWork. Off by default, so the domain output above is byte-identical.
+        // The opt-in infrastructure layer (issues #2169–#2171) builds on it: in-memory repositories, a unit of work
+        // with a transactional outbox, the pipeline behaviors and a composition root per context.
         if (_options.EmitApplication)
         {
-            EmitApplication(emit, model, files);
+            var wiring = EmitApplication(emit, model, files);
+            if (_options.EmitInfrastructure)
+            {
+                EmitInfrastructure(emit, model, files, wiring);
+            }
         }
 
         // Source maps are computed over the final (possibly reference-only stubbed) text.
@@ -120,7 +126,7 @@ public sealed partial class RustEmitter : IEmitter
     private EmittedFile EmitContextModule(RustEmitContext emit, ContextNode ctx, ContextMapNode? map)
     {
         var body = new StringBuilder();
-        WriteDomainError(body, ctx.AllTypeDecls().OfType<AggregateDecl>().Any(a => a.IsVersioned), _options.EmitApplication);
+        WriteDomainError(body, ctx.AllTypeDecls().OfType<AggregateDecl>().Any(a => a.IsVersioned), _options.EmitApplication, _options.EmitInfrastructure);
 
         // #1848: identity names this context's entities ADOPT from an explicitly declared `value`
         // (rather than a synthesized wrapper) — the declared value object must then derive `Hash`

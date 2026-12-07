@@ -32,11 +32,11 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | **TypeScript** | 45 | 0 | 0 | 0 | 0 | 100% |
 | **Python** | 45 | 0 | 0 | 0 | 0 | 100% |
 | **PHP** | 41 | 0 | 0 | 4 | 0 | 91% |
-| **Rust** | 40 | 0 | 0 | 5 | 0 | 89% |
+| **Rust** | 43 | 0 | 0 | 2 | 0 | 96% |
 | **Java** | 45 | 0 | 0 | 0 | 0 | 100% |
 | **Kotlin** | 40 | 0 | 0 | 5 | 0 | 89% |
 
-Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers every row. **Python** is complete: batch 3 added the application, API and realtime layers. **Java** covers every row: batch 5 added the framework-free API and realtime layers. **PHP** covers the tactical core, CQRS, the application layer, the layer-first layout, reference-only emit and source maps, and the infrastructure pipeline behaviors, but not the concrete repositories, the outbox, or the API and realtime layers. **Rust** covers the tactical core, including versioned aggregates, state-machine guards, specifications and domain services, plus the shared-kernel module, the layer-first layout, reference-only emit and the application layer; it misses the infrastructure, API and realtime layers. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer and, since [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207), the application layer; its remaining gaps are the infrastructure, API and realtime layers.
+Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers every row. **Python** is complete: batch 3 added the application, API and realtime layers. **Java** covers every row: batch 5 added the framework-free API and realtime layers. **PHP** covers the tactical core, CQRS, the application layer, the layer-first layout, reference-only emit and source maps, and the infrastructure pipeline behaviors, but not the concrete repositories, the outbox, or the API and realtime layers. **Rust** covers the tactical core, including versioned aggregates, state-machine guards, specifications and domain services, plus the shared-kernel module, the layer-first layout, reference-only emit, the application layer and the in-memory infrastructure layer; it misses the API and realtime layers. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer and, since [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207), the application layer; its remaining gaps are the infrastructure, API and realtime layers.
 
 ## Tactical
 
@@ -92,9 +92,9 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 
 | ID | Feature | C# | TypeScript | Python | PHP | Rust | Java | Kotlin |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| [O01](#ev-o01) | Infrastructure: repositories + unit of work | ✅ | ✅ | ✅ | ❌ [#2139](https://github.com/Atypical-Consulting/Koine/issues/2139) | ❌ [#2169](https://github.com/Atypical-Consulting/Koine/issues/2169) | ✅ | ❌ [#2211](https://github.com/Atypical-Consulting/Koine/issues/2211) |
-| [O02](#ev-o02) | Infrastructure: transactional outbox | ✅ | ✅ | ✅ | ❌ [#2140](https://github.com/Atypical-Consulting/Koine/issues/2140) | ❌ [#2170](https://github.com/Atypical-Consulting/Koine/issues/2170) | ✅ | ❌ [#2212](https://github.com/Atypical-Consulting/Koine/issues/2212) |
-| [O03](#ev-o03) | Infrastructure: pipeline behaviors + composition root | ✅ | ✅ | ✅ | ✅ | ❌ [#2171](https://github.com/Atypical-Consulting/Koine/issues/2171) | ✅ | ❌ [#2213](https://github.com/Atypical-Consulting/Koine/issues/2213) |
+| [O01](#ev-o01) | Infrastructure: repositories + unit of work | ✅ | ✅ | ✅ | ❌ [#2139](https://github.com/Atypical-Consulting/Koine/issues/2139) | ✅ | ✅ | ❌ [#2211](https://github.com/Atypical-Consulting/Koine/issues/2211) |
+| [O02](#ev-o02) | Infrastructure: transactional outbox | ✅ | ✅ | ✅ | ❌ [#2140](https://github.com/Atypical-Consulting/Koine/issues/2140) | ✅ | ✅ | ❌ [#2212](https://github.com/Atypical-Consulting/Koine/issues/2212) |
+| [O03](#ev-o03) | Infrastructure: pipeline behaviors + composition root | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ [#2213](https://github.com/Atypical-Consulting/Koine/issues/2213) |
 | [O04](#ev-o04) | API layer (`--layers api`, `@route`/`@auth`) | ✅ | ✅ | ✅ | ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142) | ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172) | ✅ | ❌ [#2214](https://github.com/Atypical-Consulting/Koine/issues/2214) |
 | [O05](#ev-o05) | Realtime layer (`--layers realtime`) | 🟡 [#2084](https://github.com/Atypical-Consulting/Koine/issues/2084) | ✅ | ✅ | ❌ [#2143](https://github.com/Atypical-Consulting/Koine/issues/2143) | ❌ [#2173](https://github.com/Atypical-Consulting/Koine/issues/2173) | ✅ | ❌ [#2215](https://github.com/Atypical-Consulting/Koine/issues/2215) |
 | [O06](#ev-o06) | Layer-first layout + arch test | 🟡 [#2087](https://github.com/Atypical-Consulting/Koine/issues/2087) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -540,7 +540,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: in-memory `AggregateStore` behind an injectable seam (dependency-light by design, #241).
 - **Python** ✅: in-memory store behind an injectable seam (by design, #241).
 - **PHP** ❌ [#2139](https://github.com/Atypical-Consulting/Koine/issues/2139): no infrastructure layer.
-- **Rust** ❌ [#2169](https://github.com/Atypical-Consulting/Koine/issues/2169): no infrastructure layer.
+- **Rust** ✅: under `--layers infrastructure` (which implies `application`), per context an `InMemory<Root>Repository` implementing each repository trait (finders as value-equality filters; a versioned root checks and bumps its version) and an `InMemory<Ctx>UnitOfWork` whose `commit` records the state `rollback` restores; std only, no ORM (RustEmitter.Infrastructure.cs). `RustParityBatch7Tests.Infrastructure_layer_persists_relays_validates_and_rolls_back_at_runtime` (cargo test).
 - **Java** ✅: in-memory repos + UnitOfWork (by design, #1090/#1726).
 - **Kotlin** ❌ [#2211](https://github.com/Atypical-Consulting/Koine/issues/2211): no infrastructure layer.
 
@@ -552,7 +552,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: Infrastructure.Outbox.cs.
 - **Python** ✅: Infrastructure.Outbox.cs.
 - **PHP** ❌ [#2140](https://github.com/Atypical-Consulting/Koine/issues/2140): none.
-- **Rust** ❌ [#2170](https://github.com/Atypical-Consulting/Koine/issues/2170): none.
+- **Rust** ✅: a publishing context's repositories take the integration events off each saved aggregate and the unit of work's `commit` writes them as `OutboxMessage` rows into an in-memory `Outbox`; an `IntegrationEventDispatcher` drains the pending rows through an `IntegrationEventHandler` (at-least-once); RustParityBatch7Tests (cargo test).
 - **Java** ✅: outbox + IntegrationEventDispatcher.
 - **Kotlin** ❌ [#2212](https://github.com/Atypical-Consulting/Koine/issues/2212): none.
 
@@ -564,7 +564,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: Infrastructure.Behaviors.cs + composition root.
 - **Python** ✅: behaviors + provider.
 - **PHP** ✅: under `--layers infrastructure`, per context `ValidationBehavior`, `TransactionBehavior` and a `<Ctx>Infrastructure::compose()` composition root over the caller's unit of work, with `PipelineBehavior`/`Validator`/`ValidationException` in the runtime; PhpParityBatch3Tests. Concrete repositories and the outbox stay with O01/O02.
-- **Rust** ❌ [#2171](https://github.com/Atypical-Consulting/Koine/issues/2171): none.
+- **Rust** ✅: per context `ValidationBehavior` (fails with `DomainError::Invalid` before the handler runs) and `TransactionBehavior` (rolls the unit of work back when the handler fails; the handlers already commit) decorating any `Handler`, plus a `<ctx>_infrastructure()` composition root wiring the `<Ctx>Application` over the in-memory unit of work; RustParityBatch7Tests (cargo test).
 - **Java** ✅: Infrastructure.Behaviors.cs + `<Ctx>Infrastructure.create()`.
 - **Kotlin** ❌ [#2213](https://github.com/Atypical-Consulting/Koine/issues/2213): none.
 

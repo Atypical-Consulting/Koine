@@ -124,7 +124,7 @@ public sealed partial class RustEmitter
     /// behavior. One <c>InvariantViolation</c> variant carries the violated type name and rule text;
     /// a <c>UnitMismatch</c> variant supports the unit-checked quantity arithmetic.
     /// </summary>
-    private static void WriteDomainError(StringBuilder sb, bool versioned = false, bool application = false)
+    private static void WriteDomainError(StringBuilder sb, bool versioned = false, bool application = false, bool infrastructure = false)
     {
         sb.Append("/// The errors a domain operation in this context can fail with.\n");
         sb.Append("#[derive(Debug, Clone, PartialEq, Eq)]\n");
@@ -149,6 +149,13 @@ public sealed partial class RustEmitter
             sb.Append(Indent).Append("Unimplemented { operation: &'static str },\n");
         }
 
+        // The infrastructure layer's `ValidationBehavior` rejection (issue #2171).
+        if (infrastructure)
+        {
+            sb.Append(Indent).Append("/// The request broke the validation rules listed in `errors`.\n");
+            sb.Append(Indent).Append("Invalid { errors: Vec<String> },\n");
+        }
+
         sb.Append("}\n\n");
 
         sb.Append("impl std::fmt::Display for DomainError {\n");
@@ -170,6 +177,12 @@ public sealed partial class RustEmitter
               .Append("DomainError::NotFound { type_name, id } => write!(f, \"{type_name} {id} was not found\"),\n");
             sb.Append(Indent).Append(Indent).Append(Indent)
               .Append("DomainError::Unimplemented { operation } => write!(f, \"{operation} is not implemented\"),\n");
+        }
+
+        if (infrastructure)
+        {
+            sb.Append(Indent).Append(Indent).Append(Indent)
+              .Append("DomainError::Invalid { errors } => write!(f, \"invalid request: {}\", errors.join(\"; \")),\n");
         }
 
         sb.Append(Indent).Append(Indent).Append("}\n");

@@ -409,6 +409,11 @@ internal sealed class BuildCommand : Command<BuildSettings>
             Console.Error.WriteLine(ignored);
         }
 
+        if (RustIgnoredAppOptionsWarning(r.Target, r.Options) is { } ignoredApp)
+        {
+            Console.Error.WriteLine(ignoredApp);
+        }
+
         // A path may be a single .koi file or a directory of them (compiled as one model).
         if (!SourceLoader.TryReadSources(r.File, "file", out var sources, out var exitCode))
         {
@@ -576,6 +581,50 @@ internal sealed class BuildCommand : Command<BuildSettings>
         return options.RealtimeBroadcastAll
             ? $"warning: realtime.broadcastAll (--realtime-broadcast-all) applies to the csharp target only; ignored for target '{target}'"
             : null;
+    }
+
+    /// <summary>
+    /// The application sub-options (<c>--app-*</c>, or their <c>application.*</c> config keys) shape the C# application
+    /// layer only. For Rust they still turn its application layer on (issue #618's implication), but the option itself
+    /// changes nothing, so say so rather than ignore it silently (follow-up of #2276). <c>null</c> for any other target
+    /// or when none is set.
+    /// </summary>
+    internal static string? RustIgnoredAppOptionsWarning(string target, TargetOptions options)
+    {
+        if (!string.Equals(target, "rust", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var flags = new List<string>();
+        if (options.ApplicationMediatr)
+        {
+            flags.Add("--app-mediatr");
+        }
+
+        if (options.ApplicationMapping is not null)
+        {
+            flags.Add("--app-mapping");
+        }
+
+        if (options.ApplicationHandlerResult is not null)
+        {
+            flags.Add("--app-handler-result");
+        }
+
+        if (options.ApplicationNotFound is not null)
+        {
+            flags.Add("--app-not-found");
+        }
+
+        if (options.ApplicationDispatchEvents)
+        {
+            flags.Add("--app-dispatch-events");
+        }
+
+        return flags.Count == 0
+            ? null
+            : $"warning: {string.Join(", ", flags)} appl{(flags.Count == 1 ? "ies" : "y")} to the csharp target only; ignored for target '{target}' (its application layer is still emitted)";
     }
 
     /// <summary>
