@@ -78,6 +78,14 @@ describe('createAcpChat', () => {
     expect((refused as { message?: unknown } | undefined)?.message).toMatch(/outside/);
   });
 
+  it('an fs write arriving after the turn resolved is refused — there is no review to land it in', async () => {
+    const { chat, agents, turn } = setup();
+    const edits = await chat.prompt('hi', turn());
+    const late = await agents[0].request('fs/write_text_file', { path: '/w/billing.koi', content: 'late' });
+    expect(late.error?.message).toMatch(/no turn is in flight/);
+    expect(edits.staged()).toEqual([]);
+  });
+
   it('refuses to start without an opened folder, and a dead agent is replaced on the next prompt', async () => {
     const { chat, agents, turn, setSpec } = setup();
     setSpec(null);

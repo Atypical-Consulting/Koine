@@ -109,6 +109,19 @@ describe('assistant panel over an ACP session', () => {
     await vi.waitFor(() => expect(container.querySelector('.koi-assistant-stopped')).not.toBeNull());
   });
 
+  test("an agent's fs writes land in the change-set review — a new file under its own root — not on disk", async () => {
+    const { container, store } = setup(async (agent) => {
+      // Only a new file: no existing-file edit to infer a root from, so the key's own root must win.
+      await agent.request('fs/write_text_file', { path: '/w/sub/orders.koi', content: 'context Orders {}' });
+      agent.update({ sessionUpdate: 'agent_message_chunk', content: text('Added a file.') });
+    });
+    send(container, 'edit');
+    await vi.waitFor(() => expect(store.getState().chat.changeSet).not.toBeNull());
+    const rows = store.getState().chat.changeSet!.files.map((f) => ({ key: f.key, isNew: f.isNew, targetRoot: f.targetRoot, before: f.before }));
+    expect(rows).toEqual([{ key: 'new-in:%2Fw:sub/orders.koi', isNew: true, targetRoot: '/w', before: '' }]);
+    expect(store.getState().chat.messages.at(-1)?.content).toBe('Added a file.');
+  });
+
   test('a dead agent fails the turn with its exit code instead of hanging', async () => {
     const { container, store } = setup(async (agent) => {
       agent.die(137);
