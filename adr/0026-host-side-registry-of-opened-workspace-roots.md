@@ -40,8 +40,9 @@ root does not open its target. Handles were rejected because every frontend toke
 * Good, because a forged root is refused before any filesystem access.
 * Good, because the registry reuses ADR 0021's single primitive rather than adding a second
   containment check.
-* Bad, because `read_text_file` / `write_text_file` / `write_bytes` still accept a bare absolute path
-  (they serve the save dialog). The registry refuses them its own store file, but it bounds the
-  workspace commands, not those sinks. That is tracked as a follow-up.
+* Good, because the raw-path sinks `read_text_file` / `write_text_file` / `write_bytes` are bounded
+  too (#2076): a path must resolve under an opened root, or be the exact path the user picked in the
+  host's own native save dialog (`pick_save_path`, a one-shot grant). A file directly inside the
+  host's config folder, the registry store included, is refused either way.
 * Bad, because the one-time Recents adoption trusts the webview once, on the first launch after the
   upgrade.

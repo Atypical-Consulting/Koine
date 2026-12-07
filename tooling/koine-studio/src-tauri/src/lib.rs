@@ -835,17 +835,19 @@ fn list_koi_files(dir: String) -> Result<Vec<KoiFile>, String> {
     Ok(out)
 }
 
-/// Read a file's contents as UTF-8 text. Errors are surfaced as strings.
+/// Read a file's contents as UTF-8 text. `path` must lie under an opened root or be a path the user
+/// just picked in the host's save dialog (#2076). Errors are surfaced as strings.
 #[tauri::command]
 fn read_text_file(path: String) -> Result<String, String> {
-    std::fs::read_to_string(&path).map_err(|e| format!("failed to read {path}: {e}"))
+    let target = roots::resolve_file_arg(&path)?;
+    std::fs::read_to_string(target).map_err(|e| format!("failed to read {path}: {e}"))
 }
 
-/// Write `contents` to `path`, replacing any existing file. Errors as strings.
+/// Write `contents` to `path`, replacing any existing file. Same path gate as [`read_text_file`].
 #[tauri::command]
 fn write_text_file(path: String, contents: String) -> Result<(), String> {
-    roots::refuse_store_write(&path)?;
-    std::fs::write(&path, contents).map_err(|e| format!("failed to write {path}: {e}"))
+    let target = roots::resolve_file_arg(&path)?;
+    std::fs::write(target, contents).map_err(|e| format!("failed to write {path}: {e}"))
 }
 
 /// Run `git -C <dir> <args...>` and return its stdout, for the inspector's per-element change
@@ -2006,12 +2008,42 @@ fn adopt_recent_folders(paths: Vec<String>) {
     roots::adopt_recent(&paths);
 }
 
-/// Write raw bytes to `path`, replacing any existing file. Used to save a generated-project zip
-/// picked via the dialog plugin; `write_text_file` can't carry binary. Errors as strings.
+/// Open the NATIVE save dialog and record the path the user picks as a one-shot grant for the
+/// raw-path sinks (#2076) — so an export can land outside every opened root only because the user
+/// chose that destination. `extensions` empty means no type filter. `None` when the user cancels.
+#[tauri::command]
+async fn pick_save_path(
+    app: AppHandle,
+    title: String,
+    default_name: String,
+    filter_name: String,
+    extensions: Vec<String>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title(title)
+        .set_file_name(default_name);
+    if !extensions.is_empty() {
+        let exts: Vec<&str> = extensions.iter().map(String::as_str).collect();
+        dialog = dialog.add_filter(filter_name, &exts);
+    }
+    let Some(picked) = dialog.blocking_save_file() else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    roots::grant_save_target(path.clone());
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// Write raw bytes to `path`, replacing any existing file. Used to save a generated-project zip or a
+/// diagram export to the path `pick_save_path` granted; `write_text_file` can't carry binary. Same
+/// path gate as [`read_text_file`].
 #[tauri::command]
 fn write_bytes(path: String, contents: Vec<u8>) -> Result<(), String> {
-    roots::refuse_store_write(&path)?;
-    std::fs::write(&path, contents).map_err(|e| format!("failed to write {path}: {e}"))
+    let target = roots::resolve_file_arg(&path)?;
+    std::fs::write(target, contents).map_err(|e| format!("failed to write {path}: {e}"))
 }
 
 // --- macOS Dock icon --------------------------------------------------------
@@ -2866,6 +2898,7 @@ pub fn run() {
             collab_leave,
             app_version,
             pick_folder,
+            pick_save_path,
             adopt_recent_folders,
             list_koi_files,
             read_text_file,
