@@ -84,10 +84,11 @@ export function compatibility(entry: GalleryEntry, host: HostSupport): Compatibi
   return { status: 'installable' };
 }
 
-/** Does the query match the entry's id, name or description (case-insensitive)? */
+/** Does the query match the entry's id, name or description (case-insensitive)? A field that is not a
+ *  string never matches: an entry recorded in storage is only checked for its id (`isInstalled`). */
 export function matchesQuery(entry: GalleryEntry, query: string): boolean {
   const q = query.trim().toLowerCase();
-  return q === '' || [entry.id, entry.name, entry.description].some((s) => s.toLowerCase().includes(q));
+  return q === '' || [entry.id, entry.name, entry.description].some((s) => typeof s === 'string' && s.toLowerCase().includes(q));
 }
 
 // --- the installed store -------------------------------------------------------------------------

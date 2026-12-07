@@ -11,6 +11,7 @@ import {
   installExtension,
   kindsOf,
   loadInstalled,
+  matchesQuery,
   setExtensionEnabled,
   uninstallExtension,
   updateExtension,
@@ -54,6 +55,19 @@ describe('compatibility', () => {
   it('marks an MCP-server extension unsupported where the host cannot run MCP', () => {
     expect(compatibility(mcp, browser)).toEqual({ status: 'unsupported', kind: 'mcpServers' });
     expect(compatibility(mcp, desktop)).toEqual({ status: 'installable' });
+  });
+});
+
+describe('matchesQuery', () => {
+  it('skips a stored field that is not a string instead of throwing', () => {
+    const stored = { id: 'old-record', name: 'Old', version: '1.0.0', apiVersion: '0.1.0' } as unknown as GalleryEntry;
+    localStorage.setItem('koine.studio.extensions', JSON.stringify({ 'old-record': { entry: stored, enabled: true } }));
+
+    expect(matchesQuery(stored, 'old')).toBe(true);
+    expect(matchesQuery(stored, 'description')).toBe(false);
+    render(<GalleryPage catalogue={[]} host={desktop} />);
+    fireEvent.input(screen.getByRole('searchbox', { name: 'Search extensions' }), { target: { value: 'zzz' } });
+    expect(screen.getByText(/No extensions match/)).toBeTruthy();
   });
 });
 
