@@ -177,7 +177,7 @@ public class TargetCapabilityTests
         const string src = "context C {\n  value Money { amount: Decimal }\n}\n";
 
         var result = new KoineCompiler().Compile(
-            [new SourceFile("c.koi", src)], Create("python", options), DiagnosticFilterOptions.None, options);
+            [new SourceFile("c.koi", src)], Create("java", options), DiagnosticFilterOptions.None, options);
 
         var warnings = Koi1701(result);
         warnings.Select(d => d.Properties!["construct"]).ShouldBe(

@@ -484,4 +484,77 @@ public class JavaSnapshotTests
 
         return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
+
+    private const string VersionedFixture = """
+        context Lending {
+          aggregate Lending root Loan versioned {
+            repository { operations: getById, add, update }
+            entity Loan identified by LoanId {
+              title: String
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public Task Java_versioned_aggregate_emit_expected_java()
+    {
+        var result = new KoineCompiler().Compile(VersionedFixture, new JavaEmitterProvider().Create(EmitterOptions.Empty with { Layers = "domain,infrastructure" }));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var loan = result.Files.Single(f => f.RelativePath.EndsWith("/Loan.java", StringComparison.Ordinal)).Contents;
+        loan.ShouldContain("public long version()");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
+
+    private const string SpecFixture = """
+        context Shop {
+          value Discount {
+            total: Decimal
+            discounted: Decimal
+          }
+          spec IsFree on Discount = discounted == 0
+          spec IsBigFree on Discount = IsFree && total > 100
+          value Order {
+            discount: Discount
+            invariant discount.IsFree() || discount.discounted > 0 "inconsistent"
+          }
+        }
+        """;
+
+    [Fact]
+    public Task Java_specifications_emit_expected_java()
+    {
+        var result = new KoineCompiler().Compile(SpecFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var specs = result.Files.Single(f => f.RelativePath.EndsWith("ShopSpecifications.java", StringComparison.Ordinal)).Contents;
+        specs.ShouldContain("public static boolean isFree(Discount target)");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
+
+    [Fact]
+    public Task Java_regex_timeout_configured_emit_expected_java()
+    {
+        var result = new KoineCompiler().Compile(
+            ValueObjectFixture,
+            new JavaEmitterProvider().Create(EmitterOptions.Empty with { RegexMatchTimeoutMs = 250 }));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var regex = result.Files.Single(f => f.RelativePath.EndsWith("KoineRegex.java", StringComparison.Ordinal)).Contents;
+        regex.ShouldContain("DEFAULT_TIMEOUT_MS = 250L");
+        result.Files.Single(f => f.RelativePath.EndsWith("Email.java", StringComparison.Ordinal)).Contents
+            .ShouldContain("koine.runtime.KoineRegex.matches(");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
+
+    [Fact]
+    public void Java_model_without_matches_emits_no_regex_runtime()
+    {
+        var result = new KoineCompiler().Compile(VersionedFixture, new JavaEmitter());
+        result.Files.ShouldNotContain(f => f.RelativePath.EndsWith("KoineRegex.java", StringComparison.Ordinal));
+    }
 }

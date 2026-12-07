@@ -10,6 +10,7 @@ links:
   - { type: relates-to, target: 0012 }
   - { type: relates-to, target: 0004 }
   - { type: relates-to, target: 0025 }
+  - { type: relates-to, target: 0034 }
 ---
 
 # Declarative-first extension model for Koine Studio
@@ -68,7 +69,9 @@ We will:
   superseding it. The declarative-first decision stands whatever the spike finds.
 
 This ADR records the decision, not the design. The specs live in #1937 to #1942. The template engine
-(#1938) and the registry backend (#1941) are decided separately.
+(#1938) and the registry backend (#1941) are decided separately. The registry backend is recorded in
+[ADR 0034](0034-extension-registry-backend.md): a bespoke Git-hosted index served from
+`raw.githubusercontent.com`.
 
 ## Consequences
 

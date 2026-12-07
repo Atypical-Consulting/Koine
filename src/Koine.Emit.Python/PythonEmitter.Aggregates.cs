@@ -143,7 +143,7 @@ public sealed partial class PythonEmitter
     /// attribute per aggregate root (declaration order, pluralized) plus <c>async save_changes()</c>, the
     /// persistence-ignorant contract the infrastructure unit of work implements.
     /// </summary>
-    private EmittedFile EmitUnitOfWorkContract(string contextName, IReadOnlyList<AggregateDecl> aggregates)
+    private EmittedFile EmitUnitOfWorkContract(string contextName, IReadOnlyList<AggregateDecl> aggregates, bool enqueues = false)
     {
         var sb = new StringBuilder();
         sb.Append("class ").Append(UnitOfWorkContractName(contextName)).Append("(Protocol):\n");
@@ -161,6 +161,13 @@ public sealed partial class PythonEmitter
         }
 
         sb.Append('\n');
+        if (enqueues)
+        {
+            // The application layer's integration-event relay (#2119): the infrastructure unit of work
+            // of a publishing context already implements it.
+            sb.Append(Indent).Append("def enqueue(self, integration_event: object) -> None: ...\n\n");
+        }
+
         sb.Append(Indent).Append("async def save_changes(self) -> None: ...\n");
 
         return new EmittedFile(
