@@ -1,0 +1,3 @@
+KOI0102	3	3	duplicate type 'Money'
+KOI0908	4	3	'String' is a reserved built-in type name and cannot name a type
+KOI0102	8	3	service 'Money' collides with a type or service of the same name

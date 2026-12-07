@@ -6,7 +6,8 @@ namespace Koine.Compiler.Extensions;
 /// <summary>
 /// A parsed <c>koine-extension.json</c> manifest (issue #1937, Stage 0 of the extension epic #1936,
 /// ADR 0020). Pure data: an extension contributes declarative things (themes, snippets, templates,
-/// palette commands, settings, MCP servers, export presets, severity profiles) and never code.
+/// palette commands, settings, MCP servers, export presets, severity profiles); the one executable
+/// kind, <c>analyzers</c>, ships sandboxed core wasm behind the <c>koine:host</c> ABI (ADR 0025).
 /// The shape is published as <c>extensions/koine-extension.schema.json</c>; the rules that a schema
 /// cannot express (id equals folder, path containment, namespacing, …) live in
 /// <see cref="ExtensionManifestValidator"/>.
@@ -92,6 +93,7 @@ public sealed record ExtensionManifest
         RejectNulls("contributes.exportPresets", c.ExportPresets);
         RejectNulls("contributes.severityProfiles", c.SeverityProfiles);
         RejectNulls("contributes.emitTargets", c.EmitTargets);
+        RejectNulls("contributes.analyzers", c.Analyzers);
         foreach (ExtensionCapabilityDeclaration cap in manifest.Capabilities)
         {
             RejectNulls("capabilities[].paths", cap.Paths);
@@ -208,6 +210,32 @@ public sealed record ExtensionContributions
     /// <summary>The <c>contributes</c> keys the contract does not define, in document order.</summary>
     [JsonIgnore]
     public IReadOnlyList<string> UnrecognizedKeys => Unrecognized is null ? [] : [.. Unrecognized.Keys];
+
+    /// <summary>
+    /// Executable analyzers: core wasm modules run behind the <c>koine:host</c> import ABI (ADR 0025,
+    /// #2047). A Studio-only diagnostic source; the CLI does not run them.
+    /// </summary>
+    [JsonPropertyName("analyzers")] public IReadOnlyList<AnalyzerContribution> Analyzers { get; init; } = [];
+}
+
+/// <summary>
+/// An executable analyzer (ADR 0025): <see cref="Path"/> names a core wasm module inside the extension
+/// folder, and <see cref="Abi"/> the <c>koine:host</c> ABI version it was built against.
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record AnalyzerContribution
+{
+    /// <summary>The <c>koine:host</c> ABI version this Koine implements (Studio's <c>ABI_VERSION</c>).</summary>
+    public const int SupportedAbi = 1;
+
+    /// <summary>Analyzer id, unique within the manifest.</summary>
+    [JsonPropertyName("id")] public required string Id { get; init; }
+
+    /// <summary>Relative path to the analyzer's <c>.wasm</c> module.</summary>
+    [JsonPropertyName("path")] public required string Path { get; init; }
+
+    /// <summary>The <c>koine:host</c> ABI version the module targets; must be <see cref="SupportedAbi"/>.</summary>
+    [JsonPropertyName("abi")] public required int Abi { get; init; }
 }
 
 /// <summary>A colour theme: <see cref="Path"/> names a token file inside the extension folder.</summary>

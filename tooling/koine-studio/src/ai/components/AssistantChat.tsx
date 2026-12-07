@@ -46,6 +46,9 @@ export interface AssistantChatProps {
   onClear: () => void;
 }
 
+/** The slot an ACP turn's `permissionPromptHandler` renders into (src/ai/aiPanel.ts). */
+export const PERMISSION_HOST_CLASS = 'koi-acp-permissions';
+
 export function AssistantChat(p: AssistantChatProps) {
   return (
     <>
@@ -60,6 +63,9 @@ export function AssistantChat(p: AssistantChatProps) {
       >
         <ChangeSetPanel store={p.store} onApply={p.onApplyChangeSet} onDiscard={p.onDiscardChangeSet} />
       </Transcript>
+      {/* An ACP agent's permission prompts render here, just above the composer (#2123). The host
+          owns this node's children; Preact never diffs them, since it renders none of its own. */}
+      <div class={PERMISSION_HOST_CLASS} />
       <Composer
         store={p.store}
         onSend={p.onSend}

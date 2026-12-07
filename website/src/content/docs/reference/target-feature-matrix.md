@@ -17,11 +17,11 @@ Only the **code** targets are compared. The spec/doc emitters (`glossary`, `docs
 |---|---|
 | ✅ | Supported: emits idiomatic code that compiles, proven by a snapshot and (for most rows) a real-toolchain test. |
 | 🟡 | Partial: emitted, but something the C# reference does is missing; the linked issue says what. Also used for work **in progress** in an open PR or follow-up issue. |
-| ❌ | Not supported: the construct is silently dropped (no target rejects it with a diagnostic today). |
+| ❌ | Not supported: the construct is left out of the output, and `koine build` reports a `KOI1701` warning for it (an error with `--strict-target`). |
 | n/a | The concept does not apply to that language. |
 
-:::caution[Silent drops]
-No code target rejects a construct it cannot emit. A `versioned` aggregate, a `spec`, a `states` block or an unsupported `--layers` value simply disappears from the output, and the expression translators fall back to `/* unsupported call */ false`. The output still compiles, so a green toolchain test does not prove the construct is there. Check this page before relying on a non-C# target for one of the ❌ rows.
+:::caution[Unsupported constructs are reported, not emitted]
+A construct whose cell is ❌ is left out of that target's output. Since [#2221](https://github.com/Atypical-Consulting/Koine/issues/2221) the compiler says so: every use of it (a `versioned` aggregate, a `spec`, a `states` block, a policy, a subscription, an ACL translator, …) gets a `KOI1701` warning at its source line, and so does every `--layers` value, `layerFirst` layout, `--reference-only` or `--source-maps` the target cannot honour. Pass `--strict-target` (or set `diagnostics.KOI1701` to `error` in `koine.config`) to make the build fail instead. Each emitter declares its ❌ cells next to its own code (ADR 0033), and a test keeps that declaration and this page in step, so a gap PR flips both together. 🟡 cells are not reported: the construct is emitted, minus what the linked issue describes. The expression translators' `/* unsupported call */ false` fallback is not covered yet.
 :::
 
 ## Maturity at a glance
@@ -29,8 +29,8 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 | Target | ✅ | 🟡 partial | 🟡 in progress | ❌ | n/a | ✅ share |
 |---|---:|---:|---:|---:|---:|---:|
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
-| **TypeScript** | 32 | 7 | 0 | 6 | 0 | 71% |
-| **Python** | 32 | 6 | 0 | 7 | 0 | 71% |
+| **TypeScript** | 39 | 0 | 0 | 6 | 0 | 87% |
+| **Python** | 39 | 0 | 0 | 6 | 0 | 87% |
 | **PHP** | 25 | 11 | 0 | 9 | 0 | 56% |
 | **Rust** | 17 | 12 | 0 | 16 | 0 | 38% |
 | **Java** | 35 | 3 | 0 | 7 | 0 | 78% |
@@ -44,7 +44,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | [T01](#ev-t01) | Value objects | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T02](#ev-t02) | Field typing, defaults, optional `T?` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T03](#ev-t03) | Collection fields (`List`/`Set`/`Map`) | ✅ | 🟡 [#2100](https://github.com/Atypical-Consulting/Koine/issues/2100) | ✅ | 🟡 [#2127](https://github.com/Atypical-Consulting/Koine/issues/2127) | ✅ | ✅ | ✅ |
+| [T03](#ev-t03) | Collection fields (`List`/`Set`/`Map`) | ✅ | ✅ | ✅ | 🟡 [#2127](https://github.com/Atypical-Consulting/Koine/issues/2127) | ✅ | ✅ | ✅ |
 | [T04](#ev-t04) | Invariants (range, `when`, `matches` + ReDoS bound) | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2177](https://github.com/Atypical-Consulting/Koine/issues/2177) | 🟡 [#2196](https://github.com/Atypical-Consulting/Koine/issues/2196) |
 | [T05](#ev-t05) | Derived members | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T06](#ev-t06) | Smart enums (+ associated data) | ✅ | ✅ | ✅ | ✅ | 🟡 [#2148](https://github.com/Atypical-Consulting/Koine/issues/2148) | ✅ | 🟡 [#2197](https://github.com/Atypical-Consulting/Koine/issues/2197) |
@@ -52,31 +52,31 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T08](#ev-t08) | Demand-driven VO operators | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T09](#ev-t09) | Entities (identity equality) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T10](#ev-t10) | Identity strategies (Guid / natural / sequence / declared) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T11](#ev-t11) | Aggregates (root marker, nested types) | ✅ | 🟡 [#2101](https://github.com/Atypical-Consulting/Koine/issues/2101) | ✅ | 🟡 [#2128](https://github.com/Atypical-Consulting/Koine/issues/2128) | 🟡 [#2150](https://github.com/Atypical-Consulting/Koine/issues/2150) | ✅ | 🟡 [#2199](https://github.com/Atypical-Consulting/Koine/issues/2199) |
+| [T11](#ev-t11) | Aggregates (root marker, nested types) | ✅ | ✅ | ✅ | 🟡 [#2128](https://github.com/Atypical-Consulting/Koine/issues/2128) | 🟡 [#2150](https://github.com/Atypical-Consulting/Koine/issues/2150) | ✅ | 🟡 [#2199](https://github.com/Atypical-Consulting/Koine/issues/2199) |
 | [T12](#ev-t12) | Optimistic concurrency (`versioned`) | ✅ | ❌ [#2102](https://github.com/Atypical-Consulting/Koine/issues/2102) | ✅ | 🟡 [#2129](https://github.com/Atypical-Consulting/Koine/issues/2129) | ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151) | ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180) | ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200) |
 | [T13](#ev-t13) | Commands (`requires`, `->`, `result`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T14](#ev-t14) | Domain events + `emit` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2201](https://github.com/Atypical-Consulting/Koine/issues/2201) |
 | [T15](#ev-t15) | State machines (transition guards) | ✅ | ❌ [#2103](https://github.com/Atypical-Consulting/Koine/issues/2103) | ✅ | ❌ [#2130](https://github.com/Atypical-Consulting/Koine/issues/2130) | ❌ [#2152](https://github.com/Atypical-Consulting/Koine/issues/2152) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [T16](#ev-t16) | Factories (factory-only construction) | ✅ | ✅ | ✅ | 🟡 [#2131](https://github.com/Atypical-Consulting/Koine/issues/2131) | 🟡 [#2153](https://github.com/Atypical-Consulting/Koine/issues/2153) | ✅ | 🟡 [#2202](https://github.com/Atypical-Consulting/Koine/issues/2202) |
-| [T17](#ev-t17) | Specifications | ✅ | 🟡 [#2104](https://github.com/Atypical-Consulting/Koine/issues/2104) | ❌ [#2113](https://github.com/Atypical-Consulting/Koine/issues/2113) | 🟡 [#2132](https://github.com/Atypical-Consulting/Koine/issues/2132) | ❌ [#2154](https://github.com/Atypical-Consulting/Koine/issues/2154) | ❌ [#2183](https://github.com/Atypical-Consulting/Koine/issues/2183) | ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203) |
-| [T18](#ev-t18) | Domain services (pure + seam) | ✅ | ✅ | 🟡 [#2114](https://github.com/Atypical-Consulting/Koine/issues/2114) | ✅ | ❌ [#2155](https://github.com/Atypical-Consulting/Koine/issues/2155) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
+| [T17](#ev-t17) | Specifications | ✅ | ✅ | ❌ [#2113](https://github.com/Atypical-Consulting/Koine/issues/2113) | 🟡 [#2132](https://github.com/Atypical-Consulting/Koine/issues/2132) | ❌ [#2154](https://github.com/Atypical-Consulting/Koine/issues/2154) | ❌ [#2183](https://github.com/Atypical-Consulting/Koine/issues/2183) | ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203) |
+| [T18](#ev-t18) | Domain services (pure + seam) | ✅ | ✅ | ✅ | ✅ | ❌ [#2155](https://github.com/Atypical-Consulting/Koine/issues/2155) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [T19](#ev-t19) | Expressions core (arithmetic, strings, `if`, `now`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T20](#ev-t20) | Collection ops + lambdas | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T21](#ev-t21) | Optional narrowing (`??`, `isPresent`, guards) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T22](#ev-t22) | Doc comments & `@deprecated` | ✅ | 🟡 [#2105](https://github.com/Atypical-Consulting/Koine/issues/2105) | 🟡 [#2115](https://github.com/Atypical-Consulting/Koine/issues/2115) | 🟡 [#2133](https://github.com/Atypical-Consulting/Koine/issues/2133) | 🟡 [#2157](https://github.com/Atypical-Consulting/Koine/issues/2157) | ✅ | 🟡 [#2204](https://github.com/Atypical-Consulting/Koine/issues/2204) |
+| [T22](#ev-t22) | Doc comments & `@deprecated` | ✅ | ✅ | ✅ | 🟡 [#2133](https://github.com/Atypical-Consulting/Koine/issues/2133) | 🟡 [#2157](https://github.com/Atypical-Consulting/Koine/issues/2157) | ✅ | 🟡 [#2204](https://github.com/Atypical-Consulting/Koine/issues/2204) |
 
 ## Application / CQRS
 
 | ID | Feature | C# | TypeScript | Python | PHP | Rust | Java | Kotlin |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| [A01](#ev-a01) | Repository & Unit of Work contracts | ✅ | ✅ | 🟡 [#2116](https://github.com/Atypical-Consulting/Koine/issues/2116) | 🟡 [#2134](https://github.com/Atypical-Consulting/Koine/issues/2134) | 🟡 [#2158](https://github.com/Atypical-Consulting/Koine/issues/2158) | ✅ | 🟡 [#2205](https://github.com/Atypical-Consulting/Koine/issues/2205) |
+| [A01](#ev-a01) | Repository & Unit of Work contracts | ✅ | ✅ | ✅ | 🟡 [#2134](https://github.com/Atypical-Consulting/Koine/issues/2134) | 🟡 [#2158](https://github.com/Atypical-Consulting/Koine/issues/2158) | ✅ | 🟡 [#2205](https://github.com/Atypical-Consulting/Koine/issues/2205) |
 | [A02](#ev-a02) | Application services / use cases | ✅ | ✅ | ✅ | ✅ | ❌ [#2159](https://github.com/Atypical-Consulting/Koine/issues/2159) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A03](#ev-a03) | Read models + projection | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
-| [A04](#ev-a04) | Queries + handler seam | ✅ | 🟡 [#2106](https://github.com/Atypical-Consulting/Koine/issues/2106) | ✅ | ✅ | 🟡 [#2160](https://github.com/Atypical-Consulting/Koine/issues/2160) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
+| [A04](#ev-a04) | Queries + handler seam | ✅ | ✅ | ✅ | ✅ | 🟡 [#2160](https://github.com/Atypical-Consulting/Koine/issues/2160) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A05](#ev-a05) | Policies | ✅ | ✅ | ✅ | ✅ | ❌ [#2161](https://github.com/Atypical-Consulting/Koine/issues/2161) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
-| [A06](#ev-a06) | Integration events (+ marker) | ✅ | ✅ | 🟡 [#2117](https://github.com/Atypical-Consulting/Koine/issues/2117) | 🟡 [#2135](https://github.com/Atypical-Consulting/Koine/issues/2135) | 🟡 [#2162](https://github.com/Atypical-Consulting/Koine/issues/2162) | ✅ | 🟡 [#2206](https://github.com/Atypical-Consulting/Koine/issues/2206) |
+| [A06](#ev-a06) | Integration events (+ marker) | ✅ | ✅ | ✅ | 🟡 [#2135](https://github.com/Atypical-Consulting/Koine/issues/2135) | 🟡 [#2162](https://github.com/Atypical-Consulting/Koine/issues/2162) | ✅ | 🟡 [#2206](https://github.com/Atypical-Consulting/Koine/issues/2206) |
 | [A07](#ev-a07) | Publish clause (`IntegrationEvents`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [A08](#ev-a08) | Subscribers (`IHandle<Event>`) | ✅ | ✅ | ❌ [#2118](https://github.com/Atypical-Consulting/Koine/issues/2118) | ✅ | ❌ [#2163](https://github.com/Atypical-Consulting/Koine/issues/2163) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
+| [A08](#ev-a08) | Subscribers (`IHandle<Event>`) | ✅ | ✅ | ✅ | ✅ | ❌ [#2163](https://github.com/Atypical-Consulting/Koine/issues/2163) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 | [A09](#ev-a09) | Concrete application layer (`--layers application`) | ✅ | ❌ [#2107](https://github.com/Atypical-Consulting/Koine/issues/2107) | ❌ [#2119](https://github.com/Atypical-Consulting/Koine/issues/2119) | ❌ [#2136](https://github.com/Atypical-Consulting/Koine/issues/2136) | ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164) | ❌ [#2188](https://github.com/Atypical-Consulting/Koine/issues/2188) | ❌ [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207) |
 
 ## Strategic
@@ -85,7 +85,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | [S01](#ev-s01) | Multi-context, `module`s & cross-context refs | ✅ | ✅ | ✅ | 🟡 [#2137](https://github.com/Atypical-Consulting/Koine/issues/2137) | 🟡 [#2165](https://github.com/Atypical-Consulting/Koine/issues/2165) | 🟡 [#2189](https://github.com/Atypical-Consulting/Koine/issues/2189) | 🟡 [#2208](https://github.com/Atypical-Consulting/Koine/issues/2208) |
 | [S02](#ev-s02) | Namespace / package remap | ✅ | ✅ | ✅ | ✅ | 🟡 [#2166](https://github.com/Atypical-Consulting/Koine/issues/2166) | ✅ | 🟡 [#2209](https://github.com/Atypical-Consulting/Koine/issues/2209) |
-| [S03](#ev-s03) | Shared kernel (dedicated kernel namespace) | ✅ | 🟡 [#2108](https://github.com/Atypical-Consulting/Koine/issues/2108) | 🟡 [#2120](https://github.com/Atypical-Consulting/Koine/issues/2120) | 🟡 [#2138](https://github.com/Atypical-Consulting/Koine/issues/2138) | 🟡 [#2167](https://github.com/Atypical-Consulting/Koine/issues/2167) | ✅ | 🟡 [#2210](https://github.com/Atypical-Consulting/Koine/issues/2210) |
+| [S03](#ev-s03) | Shared kernel (dedicated kernel namespace) | ✅ | ✅ | ✅ | 🟡 [#2138](https://github.com/Atypical-Consulting/Koine/issues/2138) | 🟡 [#2167](https://github.com/Atypical-Consulting/Koine/issues/2167) | ✅ | 🟡 [#2210](https://github.com/Atypical-Consulting/Koine/issues/2210) |
 | [S04](#ev-s04) | ACL translators | ✅ | ✅ | ✅ | ✅ | ❌ [#2168](https://github.com/Atypical-Consulting/Koine/issues/2168) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 
 ## Outer layers
@@ -106,7 +106,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | [Q01](#ev-q01) | Snapshot coverage | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Q02](#ev-q02) | Real-toolchain conformance | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2195](https://github.com/Atypical-Consulting/Koine/issues/2195) | 🟡 [#2218](https://github.com/Atypical-Consulting/Koine/issues/2218) |
-| [Q03](#ev-q03) | Template coverage | ✅ | 🟡 [#2112](https://github.com/Atypical-Consulting/Koine/issues/2112) | 🟡 [#2126](https://github.com/Atypical-Consulting/Koine/issues/2126) | 🟡 [#2146](https://github.com/Atypical-Consulting/Koine/issues/2146) | 🟡 [#2176](https://github.com/Atypical-Consulting/Koine/issues/2176) | ✅ | 🟡 [#2219](https://github.com/Atypical-Consulting/Koine/issues/2219) |
+| [Q03](#ev-q03) | Template coverage | ✅ | ✅ | ✅ | 🟡 [#2146](https://github.com/Atypical-Consulting/Koine/issues/2146) | 🟡 [#2176](https://github.com/Atypical-Consulting/Koine/issues/2176) | ✅ | 🟡 [#2219](https://github.com/Atypical-Consulting/Koine/issues/2219) |
 
 ## Evidence by row
 
@@ -141,7 +141,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **T03 · Collection fields (`List`/`Set`/`Map`)**
 
 - **C#**: `CSharpEmitter.cs :: AppendCopyExpression, AppendBackingFieldPopulation`; proven by `GeneratedCodeTests.Value_object_with_collections_compares_by_content`.
-- **TypeScript** 🟡 [#2100](https://github.com/Atypical-Consulting/Koine/issues/2100): `readonly T[]`/`ReadonlySet`/`ReadonlyMap` types, but the ctor assigns the caller's collection as-is (`Types.cs` WriteAssignment): no defensive copy.
+- **TypeScript** ✅: `Types.cs` WriteAssignment copies every `List`/`Set`/`Map` ctor argument (`[...xs]`, `new Set(xs)`, `new Map(m)`); `TypeScriptParityBatch1Tests.Mutating_the_callers_collection_does_not_change_the_instance`.
 - **Python** ✅: immutable `tuple`/`frozenset`/`Mapping` by type.
 - **PHP** 🟡 [#2127](https://github.com/Atypical-Consulting/Koine/issues/2127): all collections lower to `array` (PhpTypeMapper.Map); a `Set` is never de-duplicated.
 - **Rust** ✅: `Vec`/`HashSet`/`HashMap`; ownership replaces the copy.
@@ -237,7 +237,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **T11 · Aggregates (root marker, nested types)**
 
 - **C#**: `CSharpEmitter.Aggregates.cs :: EmitAggregate; CSharpEmitter.Runtime.cs :: EmitAggregateRootInterface`; proven by `R13ModulesImportsTests`.
-- **TypeScript** 🟡 [#2101](https://github.com/Atypical-Consulting/Koine/issues/2101): nested types recursed, but no `AggregateRoot` marker for the root.
+- **TypeScript** ✅: `TypeScriptEmitter.Types.cs` EmitEntity: the root class `implements AggregateRoot<IdType>` (marker in `runtime.ts`, emitted only when the model has an aggregate); `TypeScriptParityBatch1Tests.Aggregate_root_implements_the_AggregateRoot_marker`.
 - **Python** ✅: PyRuntime `AggregateRoot` Protocol.
 - **PHP** 🟡 [#2128](https://github.com/Atypical-Consulting/Koine/issues/2128): nested types recursed, but no `AggregateRoot` marker interface.
 - **Rust** 🟡 [#2150](https://github.com/Atypical-Consulting/Koine/issues/2150): nested types recursed, but no `AggregateRoot` marker trait.
@@ -309,7 +309,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **T17 · Specifications**
 
 - **C#**: `CSharpEmitter.Behaviors.cs :: EmitSpecifications (+ spec-body inlining in CSharpExpressionTranslator)`; proven by `R10ServicesTests.Spec_call_as_a_let_body_compiles_and_runs`.
-- **TypeScript** 🟡 [#2104](https://github.com/Atypical-Consulting/Koine/issues/2104): `is<Spec>` functions emitted (TypeScriptEmitter.Services.cs EmitSpecifications), but spec references are not inlined: no `specBodies` in the translator.
+- **TypeScript** ✅: `is<Spec>` functions plus spec references inlined into invariants, commands and other specs via `specBodies` in the translator; `TypeScriptParityBatch1Tests.Spec_references_are_inlined_in_invariants_and_other_specs`.
 - **Python** ❌ [#2113](https://github.com/Atypical-Consulting/Koine/issues/2113): no spec handling; specs silently dropped.
 - **PHP** 🟡 [#2132](https://github.com/Atypical-Consulting/Koine/issues/2132): `<Ctx>Specifications` emitted, but a spec call inside an expression renders `null /* unsupported call */`.
 - **Rust** ❌ [#2154](https://github.com/Atypical-Consulting/Koine/issues/2154): `Specs` never read: silently dropped.
@@ -322,7 +322,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 
 - **C#**: `CSharpEmitter.Behaviors.cs :: EmitService`; proven by `R10ServicesTests.Seam_operation_emits_an_abstract_class`.
 - **TypeScript** ✅: TypeScriptServicesSnapshotTests.
-- **Python** 🟡 [#2114](https://github.com/Atypical-Consulting/Koine/issues/2114): bodied operations are emitted inside a `Protocol`, which cannot be instantiated.
+- **Python** ✅: plain class when every operation has a body, `ABC` + `@abstractmethod` seams otherwise; Domain_service_is_instantiable_and_seams_are_abstract.
 - **PHP** ✅: PhpServicesTests.
 - **Rust** ❌ [#2155](https://github.com/Atypical-Consulting/Koine/issues/2155): no `ServiceDecl` case; `ctx.Services` never read.
 - **Java** ✅: interface with `default` bodies + abstract seams.
@@ -369,8 +369,8 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **T22 · Doc comments & `@deprecated`**
 
 - **C#**: `CSharpEmitter.cs :: WriteXmlDoc, WriteObsolete`; proven by `R4DocsTests.Deprecated_field_emits_Obsolete_on_the_property` (`[Obsolete]`; `@since` is metadata only).
-- **TypeScript** 🟡 [#2105](https://github.com/Atypical-Consulting/Koine/issues/2105): `///` becomes JSDoc, but `@deprecated` is dropped.
-- **Python** 🟡 [#2115](https://github.com/Atypical-Consulting/Koine/issues/2115): docstrings, but `@deprecated` is dropped.
+- **TypeScript** ✅: `WriteDoc` appends a `@deprecated <reason>` JSDoc tag for a deprecated type or field; `TypeScriptParityBatch1Tests.Deprecated_type_and_field_emit_the_JSDoc_deprecated_tag`.
+- **Python** ✅: docstrings, `@deprecated` (`typing_extensions`) on types and a `.. deprecated::` docstring note on fields; Deprecated_type_warns_at_runtime_and_typechecks.
 - **PHP** 🟡 [#2133](https://github.com/Atypical-Consulting/Koine/issues/2133): PHPDoc, but `@deprecated` is dropped.
 - **Rust** 🟡 [#2157](https://github.com/Atypical-Consulting/Koine/issues/2157): `///` docs, but `Deprecated` is never read.
 - **Java** ✅: WriteJavadoc emits a Javadoc `@deprecated` tag plus `@Deprecated` on a deprecated type and member (record components included); `Deprecated_type_and_member_carry_the_Deprecated_annotation_at_runtime`.
@@ -382,7 +382,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 
 - **C#**: `CSharpEmitter.Aggregates.cs :: EmitRepository; CSharpEmitter.Cqrs.cs :: EmitUnitOfWork`; proven by `R11IdentityRepositoryTests`.
 - **TypeScript** ✅: EmitRepository + UnitOfWork.cs; TypeScriptUnitOfWorkSnapshotTests.
-- **Python** 🟡 [#2116](https://github.com/Atypical-Consulting/Koine/issues/2116): repository Protocol + finders OK; no domain-level per-context `UnitOfWork` contract (only the concrete one in infra).
+- **Python** ✅: repository Protocol + finders, plus a domain-level per-context `<Context>UnitOfWork` Protocol the infrastructure unit of work implements; Infrastructure_unit_of_work_satisfies_the_domain_contract.
 - **PHP** 🟡 [#2134](https://github.com/Atypical-Consulting/Koine/issues/2134): repository + finders OK; no per-context unit of work.
 - **Rust** 🟡 [#2158](https://github.com/Atypical-Consulting/Koine/issues/2158): repository trait + finders OK; no per-context unit of work.
 - **Java** ✅: A per-context `<Context>UnitOfWork` interface (repository accessors, `enqueue` for a publishing context, `saveChanges`) is emitted in the domain layer (JavaEmitter.Infrastructure.UnitOfWork.cs) and the infrastructure `UnitOfWork` implements it; `Infrastructure_unit_of_work_satisfies_the_domain_contract_at_runtime`.
@@ -417,7 +417,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **A04 · Queries + handler seam**
 
 - **C#**: `CSharpEmitter.Cqrs.cs :: EmitQuery, EmitQueryHandlerInterface`; proven by `R12ApplicationTests.Query_handler_runtime_type_is_emitted_once`.
-- **TypeScript** 🟡 [#2106](https://github.com/Atypical-Consulting/Koine/issues/2106): query DTO interface only; no generic `QueryHandler<TQuery, TResult>` seam.
+- **TypeScript** ✅: `runtime.ts` gains the generic `QueryHandler<TQuery, TResult>` (only when the model has a query) and each query module a `<Query>Handler` alias; `TypeScriptParityBatch1Tests.Query_emits_the_generic_QueryHandler_seam_and_a_handler_alias`.
 - **Python** ✅: PyRuntime `QueryHandler` Protocol.
 - **PHP** ✅: runtime `QueryHandler` (emitted once).
 - **Rust** 🟡 [#2160](https://github.com/Atypical-Consulting/Koine/issues/2160): query DTO struct only; no handler seam.
@@ -442,7 +442,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 
 - **C#**: `CSharpEmitter.cs :: EmitIntegrationEvent; CSharpEmitter.Runtime.cs :: EmitIntegrationEventInterface`; proven by `R14IntegrationEventsTests.Integration_event_emits_a_record_with_the_runtime_marker`.
 - **TypeScript** ✅: readonly class; no marker needed under structural typing.
-- **Python** 🟡 [#2117](https://github.com/Atypical-Consulting/Koine/issues/2117): emitted as a plain event; no `IntegrationEvent` marker base.
+- **Python** ✅: integration events subclass the `IntegrationEvent` runtime marker (`occurred_on`); Marker_and_handler_typecheck_and_work_at_runtime.
 - **PHP** 🟡 [#2135](https://github.com/Atypical-Consulting/Koine/issues/2135): no `IntegrationEvent` marker interface.
 - **Rust** 🟡 [#2162](https://github.com/Atypical-Consulting/Koine/issues/2162): no marker; integration events join the `DomainEvent` enum.
 - **Java** ✅: Integration-event records implement `koine.runtime.IntegrationEvent` (JavaRuntime.IntegrationEventSource) instead of the sealed `DomainEvent`, and the publish list is typed on the marker; `Integration_event_implements_the_IntegrationEvent_marker_at_runtime`.
@@ -466,7 +466,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 
 - **C#**: `CSharpEmitter.cs :: EmitIntegrationEventHandler`; proven by `R14IntegrationEventsTests.Subscriber_gets_a_handler_interface_with_a_precise_publisher_using`.
 - **TypeScript** ✅: `IHandle<Event>`, publisher-qualified on collision.
-- **Python** ❌ [#2118](https://github.com/Atypical-Consulting/Koine/issues/2118): no `SubscribeDecl` handling (CrossEmitterSubscriberParityTests.Python_is_collision_safe_with_no_subscriber_seam).
+- **Python** ✅: one `Handle<Event>` Protocol per `subscribes`, publisher-qualified on a name collision; CrossEmitterSubscriberParityTests.Python_qualifies_the_colliding_subscriber_seams_by_publisher.
 - **PHP** ✅: PhpCrossContextTests.
 - **Rust** ❌ [#2163](https://github.com/Atypical-Consulting/Koine/issues/2163): `ctx.Subscribes` never read.
 - **Java** ✅: `Handle<Pub><Event>` on collision.
@@ -513,8 +513,8 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **S03 · Shared kernel (dedicated kernel namespace)**
 
 - **C#**: `CSharpEmitter.cs :: Emit (index.IsSharedKernelType / KernelNamespaceOfType branch)`; proven by `R14SharedKernelAclTests.A_shared_enum_emits_into_the_kernel_namespace_and_compiles`.
-- **TypeScript** 🟡 [#2108](https://github.com/Atypical-Consulting/Koine/issues/2108): shared type emitted once in its owner context; no dedicated kernel module.
-- **Python** 🟡 [#2120](https://github.com/Atypical-Consulting/Koine/issues/2120): shared type stays in its owner package; no `shared_kernel` package.
+- **TypeScript** ✅: shared-kernel types emit once, by their owning context, into `<A>__<B>/Kernel/` (`TypeScriptEmitter.cs` Emit loop; type resolution runs against the owner context); `TypeScriptParityBatch1Tests.Shared_kernel_types_emit_once_into_a_dedicated_kernel_module`.
+- **Python** ✅: a shared type is emitted once into a dedicated `<a>_<b>/kernel/` package that both partners import; Both_partners_import_the_kernel_type_and_typecheck.
 - **PHP** 🟡 [#2138](https://github.com/Atypical-Consulting/Koine/issues/2138): shared type stays in its owner namespace; no kernel namespace.
 - **Rust** 🟡 [#2167](https://github.com/Atypical-Consulting/Koine/issues/2167): shared type homed in its owner module (RustTypeMapper.ResolveOwnerContext); no kernel module.
 - **Java** ✅: Shared-kernel value objects and enums are emitted once into `<base>.<a>__<b>.kernel` (JavaEmitter.Support.cs PackageFor/RelocateToKernel) and referenced through JavaTypeMapper; `Shared_kernel_types_live_in_one_kernel_package_at_runtime`.
@@ -645,8 +645,8 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **Q03 · Template coverage**
 
 - **C#**: TemplatesValidationTests.Template_emits_csharp_that_compiles (theory over every template) (every template, Roslyn).
-- **TypeScript** 🟡 [#2112](https://github.com/Atypical-Consulting/Koine/issues/2112): only `starters/ordering` goes through tsc + node (DemoBuildTests).
-- **Python** 🟡 [#2126](https://github.com/Atypical-Consulting/Koine/issues/2126): only `starters/ordering` goes through mypy (DemoBuildTests).
+- **TypeScript** ✅: `TypeScriptParityBatch1Tests.Template_emits_typescript_that_typechecks` runs `tsc --strict` over every template folder (theory over `TemplatesValidationTests.TemplateFolders`).
+- **Python** ✅: every template is emitted and type-checked with `mypy --strict`; Template_emits_python_that_typechecks.
 - **PHP** 🟡 [#2146](https://github.com/Atypical-Consulting/Koine/issues/2146): only `starters/ordering` is phpstan-checked; pizzeria checked for layout only.
 - **Rust** 🟡 [#2176](https://github.com/Atypical-Consulting/Koine/issues/2176): all but `ticketing` are cargo-checked.
 - **Java** ✅: JavaConformanceTests.Template_emits_java_that_compiles over every template.

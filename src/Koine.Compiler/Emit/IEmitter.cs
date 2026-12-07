@@ -40,6 +40,17 @@ public interface IEmitter
     /// </summary>
     string CacheDiscriminator => GetType().FullName!;
 
+    /// <summary>
+    /// The Koine constructs (and opt-in emit options) this target cannot emit yet (issue #2221,
+    /// ADR 0033). <see cref="Services.KoineCompiler"/> reports a <c>KOI1701</c> warning for every
+    /// occurrence of one of these in the model (or every one the build requests), so a construct the
+    /// target would drop never vanishes silently. Each backend keeps its declaration next to its own
+    /// code and removes an entry in the same change that implements the construct. The default is
+    /// <see cref="EmitConstructs.None"/>: the emitter claims everything, as the C# reference and the
+    /// doc emitters do.
+    /// </summary>
+    IReadOnlySet<EmitConstruct> UnsupportedConstructs => EmitConstructs.None;
+
     /// <summary>Emits source files for the whole model.</summary>
     IReadOnlyList<EmittedFile> Emit(KoineModel model);
 

@@ -60,7 +60,7 @@ internal sealed class CoverageCommand : Command<CoverageSettings>
         // Validate the per-target options the same way `build` does (issue #794), so a bad
         // regexMatchTimeoutMs gives the same friendly diagnostic here instead of letting the C# emitter's
         // last-resort guard throw an unhandled exception.
-        if (!targetOptions.TryValidate(out var optionsError))
+        if (!targetOptions.TryValidate(resolvedTarget, out var optionsError))
         {
             return CliError.Runtime(optionsError!);
         }
@@ -79,7 +79,7 @@ internal sealed class CoverageCommand : Command<CoverageSettings>
         var externalAnalyzers = Compiler.Semantics.AnalyzerLoader.Load(config.Analyzers);
         var compiler = new KoineCompiler(externalAnalyzers);
         var filterOptions = new Compiler.Diagnostics.DiagnosticFilterOptions(config.DiagnosticSeverity, WarningsAsErrors: false);
-        var result = compiler.Compile(sources, emitter, filterOptions);
+        var result = compiler.Compile(sources, emitter, filterOptions, EmitterRegistry.ToEmitterOptions(targetOptions));
 
         if (DiagnosticPrinter.Print(result.Diagnostics, sources, settings.Path) || result.Model is null)
         {

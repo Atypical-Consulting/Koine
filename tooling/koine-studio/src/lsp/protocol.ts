@@ -17,6 +17,7 @@ export interface LspDiagnostic {
   severity?: 1 | 2 | 3 | 4; // 1=error, 2=warning, 3=info, 4=hint
   code?: string | number;
   message: string;
+  source?: string; // who produced it; an analyzer extension's id (#2047). Absent for the compiler's own.
 }
 export interface EmitFile {
   path: string;
