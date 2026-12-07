@@ -64,7 +64,6 @@ import type { AppState } from '@/store/index';
 import { createInspectorSheet, type InspectorSheet } from '@/shell/inspectorSheet';
 import { createNarrowCrossHandler, isNarrowViewport } from '@/shared/breakpoint';
 import { DEFAULT_CENTER, DEFAULT_DECK_STATE, isValidCenter, type DeckState, type RightView } from '@/store/slices/uiChrome';
-import type { DomainIndex } from '@/ai/aiPanel';
 import { fileUriToPath } from '@/shell/ideUtils';
 import { createContextMapPanel } from '@/shell/inspector/contextMapPanel';
 import {
@@ -298,8 +297,6 @@ export interface InspectorController {
 
   /** Build (or reuse) the joined model index — ide.ts's diagram-click selection resolves names through it. */
   ensureModelIndex: () => Promise<ModelIndex>;
-  /** The assistant's domain index, built lazily from the compiled model and cached until the next edit. */
-  getCachedDomainIndex(): Promise<DomainIndex | undefined>;
 
   /** Boot the chrome into the restored mode (no fetch) + label the Generated tab. Called from ide.ts's boot. */
   init(): void;
@@ -553,7 +550,7 @@ export function createInspectorController(deps: InspectorControllerDeps): Inspec
   }
   sbContextEl.addEventListener('click', toggleScopeMenu);
 
-  // --- doc-view cache + assistant domain index -------------------------------
+  // --- doc-view cache ----------------------------------------------------------
 
   // Which lazily-loaded, model-derived surfaces need a (re)fetch is owned ENTIRELY by the docViews
   // slice (#193) — there is no controller-local `loaded` record any more. Every such surface (the
@@ -565,93 +562,11 @@ export function createInspectorController(deps: InspectorControllerDeps): Inspec
   // (interactive) are not model-derived, so they're excluded; the Explorer/Overview ('model') is always
   // visible, so it repaints on every edit.
 
-  // Two LifecycleSequence axes (#1352), replacing a hand-rolled `cacheGeneration` counter (#1447,
-  // refactored in #1457 to reuse the primitive DomainNavigator.tsx / contextMapPanel.tsx already use for
-  // this exact race). getCachedDomainIndex() and ensureModelIndex() each capture a token via their OWN
-  // sequence's next() before awaiting their build, guard their post-await write with isCurrent(token), and
-  // invalidateModelDerivedCaches() calls next() on BOTH to supersede any in-flight build of either cache.
-  // isCurrent() also folds in the guard's disposed flag, so no separate `!lifecycle.isDisposed()` check is
-  // needed at each write site (see getCachedDomainIndex() below for the full guard rationale).
-  //
-  // Deliberately TWO independent sequences, not one shared between them: `cachedDomainIndex` and
-  // `modelIndex`/`indexPromise` are unrelated caches that can build concurrently (the assistant panel vs.
-  // a model reload/canvas click) — createSequence()'s own contract is "once per concurrent async race a
-  // controller runs" (lifecycleGuard.ts), and surfaceLoaders.tsx's own previewGen/diagramsGen split is the
-  // established precedent for this. A single shared sequence would let either build's mere START (next()
-  // is called there too, not just on invalidation) silently supersede the OTHER'S still in-flight token
-  // even with no edit involved, dropping a perfectly valid write and forcing a redundant LSP round-trip.
-  const domainIndexGen = lifecycle.createSequence();
+  // A LifecycleSequence (#1352) guards ensureModelIndex()'s post-await write (#1447, #1457): the build
+  // captures a token via next() before awaiting, writes only if isCurrent(token) still holds, and
+  // invalidateModelDerivedCaches() calls next() to supersede any in-flight build. isCurrent() also folds in
+  // the guard's disposed flag, so a torn-down facade can never resurrect a cache entry.
   const modelIndexGen = lifecycle.createSequence();
-
-  // The assistant's domain index is another model-derived view (built from the same context-map +
-  // glossary the views above use), so it's cached the same way: `null` = stale/unbuilt, `{ value }` =
-  // built (value undefined for a scratch/empty model). invalidateDocViews() clears it on any model
-  // change, so a chat about an unedited model reuses it instead of re-running the LSP recompiles.
-  let cachedDomainIndex: { value: DomainIndex | undefined } | null = null;
-
-  // Build the assistant's domain index from the COMPILED workspace (contexts/aggregates/relations +
-  // glossary coverage), best-effort: any failing LSP endpoint just drops the index — this never
-  // throws. Returns undefined for a scratch/empty model so the system prompt stays clean.
-  async function buildDomainIndex(): Promise<DomainIndex | undefined> {
-    try {
-      // glossaryModel rides the shared fetchGlossaryModel() memoizer (#1405, the fourth consumer): a
-      // debounced post-edit refresh often has its own glossaryModel fetch already in flight when the
-      // assistant asks for a fresh domain index, so this reuses that one instead of paying for a second.
-      // contextMap has no memoizer — it's this builder's only per-edit consumer, so nothing to share.
-      const [contextMap, glossaryModel] = await Promise.all([
-        lsp.contextMap().catch(() => null),
-        fetchGlossaryModel().catch(() => null),
-      ]);
-      const contexts = contextMap?.contexts ?? [];
-      if (!contexts.length) return undefined;
-
-      const entries = glossaryModel?.entries ?? [];
-      // The aggregate root isn't exposed directly: derive it from the nested entities. Koine's
-      // `aggregate X root X` convention means the root entity usually shares the aggregate's name;
-      // else, if there's exactly one nested entity, use it; otherwise leave it blank.
-      const aggregates = entries
-        .filter((e) => e.kind === 'aggregate')
-        .map((agg) => {
-          const nested = entries.filter(
-            (e) => e.kind === 'entity' && e.qualifiedName.startsWith(agg.qualifiedName + '.'),
-          );
-          const root =
-            nested.find((e) => e.name === agg.name)?.name ?? (nested.length === 1 ? nested[0].name : '');
-          return { name: agg.name, root };
-        });
-
-      return {
-        contexts,
-        aggregates,
-        relations: (contextMap?.relations ?? []).map((r) => ({
-          upstream: r.upstream,
-          downstream: r.downstream,
-          kind: r.kind,
-        })),
-        glossaryCoverage: {
-          documented: entries.filter((e) => e.doc != null).length,
-          total: entries.length,
-        },
-      };
-    } catch {
-      return undefined;
-    }
-  }
-
-  // Lazily build + cache the assistant's domain index (the expensive part — two LSP recompiles), reused
-  // until the next edit clears it (invalidateDocViews). ide.ts's assistant getContext awaits this.
-  async function getCachedDomainIndex(): Promise<DomainIndex | undefined> {
-    if (cachedDomainIndex === null) {
-      const seq = domainIndexGen.next();
-      const value = await buildDomainIndex();
-      // A later next() call on THIS sequence — a fresher getCachedDomainIndex() build starting, or an
-      // invalidation — already superseded this token while this build was in flight; drop this stale
-      // write and let the next caller redo the check-and-build itself. isCurrent() also returns false
-      // post-teardown, so a disposed facade can never resurrect a cache entry.
-      if (domainIndexGen.isCurrent(seq)) cachedDomainIndex = { value };
-    }
-    return cachedDomainIndex ? cachedDomainIndex.value : undefined;
-  }
 
   // --- Source Control (git) right-rail panel (#272) -------------------------
   // Folder-derived like the docs pages: lazily mounted on the first Source-Control tab open, re-fetched
@@ -824,9 +739,8 @@ export function createInspectorController(deps: InspectorControllerDeps): Inspec
   // in-flight promise here means whichever caller asks first kicks off the one lsp call and the other
   // awaits that same promise, so the request count halves WITHOUT delaying either caller — both still
   // kick off their fetch immediately, in parallel with everything else loadModel does. `fetchGlossaryModel`
-  // now has four consumers sharing this one in-flight fetch: the navigator reload + ensureModelIndex above,
-  // activeContextController's refreshContextList (#1258, the third), and buildDomainIndex — the assistant's
-  // domain-index builder (#1405, the fourth) — below.
+  // now has three consumers sharing this one in-flight fetch: the navigator reload + ensureModelIndex above,
+  // and activeContextController's refreshContextList (#1258, the third).
   let glossaryFetch: Promise<GlossaryModel> | null = null;
   function fetchGlossaryModel(): Promise<GlossaryModel> {
     glossaryFetch ??= lsp.glossaryModel().finally(() => {
@@ -862,14 +776,10 @@ export function createInspectorController(deps: InspectorControllerDeps): Inspec
       ])
         .then(([glossary, docs, model]) => {
           const built = buildModelIndex(glossary, docs, model ?? undefined);
-          // Same TOCTOU guard as getCachedDomainIndex() above (#1447, #1457) — own sequence, own token.
+          // The modelIndexGen TOCTOU guard (#1447, #1457): a superseded build drops its write.
           if (modelIndexGen.isCurrent(seq)) modelIndex = built;
-          // Caller-facing asymmetry, accepted as-is (#1457): a dropped write still resolves THIS call to
-          // its own now-stale `built` (return type is Promise<ModelIndex>, so it can't resolve
-          // undefined), whereas getCachedDomainIndex() above resolves undefined in the same situation
-          // (its return type allows it). Both are safe — no crash, and getCachedDomainIndex()'s
-          // undefined is already null-guarded by its callers (e.g. panelHost.ts) — just a known, documented
-          // difference rather than a follow-up requirement.
+          // A dropped write still resolves THIS call to its own now-stale `built` (#1457) — the return
+          // type is Promise<ModelIndex>, so it can't resolve undefined; the caller just gets that build.
           return modelIndex ?? built;
         })
         .finally(() => {
@@ -964,11 +874,9 @@ export function createInspectorController(deps: InspectorControllerDeps): Inspec
     applySelectionHighlight();
   }
 
-  // Drop the facade's OWN model-derived caches — the joined model index, its in-flight builder, and the
-  // assistant's domain index — so the next model load / getCachedDomainIndex call rebuilds against the
-  // current model. Called from surfaceLoaders' invalidateDocViews() on every model edit.
+  // Drop the facade's OWN model-derived caches — the joined model index and its in-flight builder — so
+  // the next model load rebuilds against the current model. Called from surfaceLoaders' invalidateDocViews() on every model edit.
   function invalidateModelDerivedCaches(): void {
-    domainIndexGen.next();
     modelIndexGen.next();
     modelIndex = null;
     indexPromise = null;
@@ -981,7 +889,6 @@ export function createInspectorController(deps: InspectorControllerDeps): Inspec
     // next caller to kick off a fresh request for the current model.
     glossaryFetch = null;
     structuredModelFetch = null;
-    cachedDomainIndex = null;
   }
 
   // The inspector + cross-highlight track the app store's `selection` slice for the app's lifetime (a
@@ -1361,7 +1268,6 @@ export function createInspectorController(deps: InspectorControllerDeps): Inspec
     restoreActiveContext: activeContextCtrl.restoreActiveContext,
     followActiveFileContext: activeContextCtrl.followActiveFileContext,
     ensureModelIndex,
-    getCachedDomainIndex,
     init,
     dispose,
   };

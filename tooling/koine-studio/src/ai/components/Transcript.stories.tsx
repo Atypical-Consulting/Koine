@@ -4,7 +4,7 @@ import { createAppStore, type AppState } from '@/store/index';
 import type { StoreApi } from 'zustand/vanilla';
 
 // The assistant transcript as a declarative Preact component (#990 Task 4): the keyed message list
-// (user text verbatim, assistant markdown through MdHtml with the gated Apply affordance), the
+// (user text verbatim, assistant markdown through MdHtml), the
 // ephemeral streaming turn (live text + `koi-assistant-tool` cards) from `chat.turn`, and the
 // ephemeral note/error bubbles the imperative panel painted as loose DOM. Each story seeds its own
 // `createAppStore()` and drives the chat slice through the real actions (appendChatMessage →
@@ -47,7 +47,6 @@ const meta = {
   parameters: { layout: 'padded' },
   args: {
     store: createAppStore(),
-    onApplyModel: () => {},
     onOpenPrefs: () => {},
   },
 } satisfies Meta<typeof Transcript>;
@@ -61,15 +60,9 @@ export const EmptyIntro: Story = {
 };
 
 /** A finished user → assistant exchange: the user's text verbatim, the assistant's markdown through
- *  MdHtml, and — once the host's apply-gate resolves the fenced model — the "Apply to editor"
- *  affordance on the assistant bubble. */
-export const ExchangeWithApply: Story = {
-  args: {
-    store: exchangeStore(),
-    // The host's #444 apply-gate: extract + validate the candidate. Stories resolve it directly.
-    getApplyCandidate: () =>
-      Promise.resolve('context Ordering {\n  aggregate Order {\n    id: OrderId\n    total: Money\n  }\n}'),
-  },
+ *  MdHtml. */
+export const Exchange: Story = {
+  args: { store: exchangeStore() },
 };
 
 /** A reply mid-stream: the live turn's accumulated text renders as a plain-text assistant bubble

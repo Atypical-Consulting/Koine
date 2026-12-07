@@ -100,8 +100,8 @@ Koine Studio surfaces the **enriched** language server, the same one the VS Code
   **Rust** for the current model in a read-only pane (`koine/emitPreview`); if the model has errors,
   nothing is emitted and the diagnostics are shown instead. The list of targets the picker offers is
   **derived from the backend** — Studio asks the language server which targets the compiler's emitter
-  registry supports (`koine/emitTargets`) and renders the picker, the Generate-project wizard and the
-  assistant's compile tool from that one list, so a new emitter target appears automatically with no
+  registry supports (`koine/emitTargets`) and renders the picker and the Generate-project wizard from
+  that one list, so a new emitter target appears automatically with no
   front-end change. Syntax highlighting for a target without a bundled editor mode degrades gracefully
   to plain (unhighlighted) text rather than hiding the target.
 - **Glossary** — the ubiquitous-language glossary the `glossary` emitter produces.
@@ -131,6 +131,15 @@ Koine Studio surfaces the **enriched** language server, the same one the VS Code
   executed](#scenario-runner-interpreted-vs-executed).
 - **Hover & navigation** — type/member hover cards and go-to-definition, served by the same LSP that
   powers the editors.
+- **Coding agent (desktop only)** — the **Assistant** tab runs a coding agent (Claude Code, Codex,
+  Goose against a local model, or your own) over the Agent Client Protocol, with Koine's MCP server
+  handed to it. The host asks for consent in a native dialog before the first launch of each agent in
+  each workspace, and the files the agent writes come back as a change set for you to review. The web
+  edition has no assistant: ACP agents are child processes, which a browser cannot start. See
+  [Coding agents in Studio](/Koine/guides/studio-coding-agents/).
+- **Inline completions (desktop only)** — optional ghost-text suggestions from an LLM endpoint you
+  configure separately from the agent, local or hosted. See
+  [Inline completions](/Koine/guides/assistant-local-llm/).
 - **Syntax tree** — a right-rail panel (the tree glyph in the tool stripe, beside Properties / AI Chat /
   Source Control) that renders the **raw parse tree** of the active `.koi` file — the Koine equivalent of
   Roslyn's *Syntax Visualizer*. One collapsible row per parse node shows its **kind** (the node's type
@@ -407,7 +416,8 @@ the deployed web playground.
 
 ## See also
 
-- [Local LLM in the Assistant](/Koine/guides/assistant-local-llm/) — point the built-in Assistant at a local model, and how grammar-constrained generation keeps its output valid `.koi`.
+- [Coding agents in Studio](/Koine/guides/studio-coding-agents/) — install, pick and approve the agent the desktop Assistant runs.
+- [Inline completions](/Koine/guides/assistant-local-llm/) — ghost text from a local model or a hosted API.
 - [Editor tooling](/Koine/guides/editor-tooling/) — the TextMate grammar, `koine lsp`, and the VS Code extension.
 - [CLI reference](/Koine/guides/cli/) — `koine build` and `koine check`, which share the server's parser and validator.
 - [Reading the generated C#](/Koine/start/reading-the-output/) — what the emitted-code preview shows you.

@@ -32,7 +32,7 @@ This roadmap was produced by analysing the current compiler (`src/Koine.Compiler
 14. **Context Mapping & Integration Events** — 3 stories (3 high)
 15. **Model Versioning & Evolution** — 2 stories (0 high)
 16. **Multi-Target Emitters & Emitter Configuration** — 4 stories (2 high)
-17. **Editor Tooling & Developer Experience** — 3 stories (0 high)
+17. **Editor Tooling & Developer Experience** — 4 stories (0 high)
 18. **Model as Spec & Coverage** — 1 story (1 high)
 
 ---
@@ -897,6 +897,19 @@ _BRIEF §8 lists LSP/editor tooling as a v0 non-goal, but it is squarely in scop
 - `koine init [dir]` scaffolds a starter .koi, a koine.config, and a README stub; it refuses to overwrite without `--force`; the scaffold builds end-to-end via `koine build` immediately
 - `koine watch` monitors input(s) and re-runs the build on change (honoring the same --target/--out/config), debounces rapid saves, keeps watching after reporting errors, and prints a timestamped result
 - Tests cover formatter idempotency, that the init scaffold builds, and that a simulated file change triggers a re-emit
+
+### R17.4 Host coding agents over ACP in Koine Studio Desktop  ·  🟡 Medium
+✅ **Delivered** (#1970, #2123, #2229; ADR 0022, ADR 0027) — *As a Domain Developer, I want Koine Studio Desktop to run the coding agent of my choice (Claude Code, Codex, a local model through Goose, or my own) over the Agent Client Protocol, with Koine's tools handed to it, so that I can model a domain with an agent without Studio integrating each vendor separately.*
+
+**Acceptance criteria**
+- The desktop Assistant launches the agent picked under Settings → Assistant → Coding agent as a child process and speaks ACP over stdio; three version-pinned built-in entries ship, and `ai.customAgents` in settings.json adds more (`id`, `label`, `command`, `args`, `env`)
+- `session/new` hands the agent Koine's own MCP server, so validate/compile/format need no per-agent adapter
+- Before the first launch of each exact command line in each workspace, the host shows a native consent dialog (Deny default, Allow once, Always allow; closing denies); Always allow pins an HMAC fingerprint that no IPC can write, and Settings lists and revokes approvals
+- The host resolves the executable on the scrubbed `PATH` (never the workspace), requires `cwd` to be an opened root, passes only a scrubbed environment plus the entry's `env`, and refuses Windows cmd metacharacters
+- `session/request_permission` is shown verbatim (allow-always for the session only); `fs/read_text_file` is confined to opened roots; `fs/write_text_file` stages into the change-set review; `terminal/*` runs with no shell, asks before every create, bounds output and is released at session end
+- Agent plans, slash commands and modes render when the agent offers them; a relaunch resumes the session with `session/load` when supported, and Clear conversation forgets it; a failed or silent start fails the turn with the host's reason
+- Credential-named custom-agent env values are kept in the encrypted secret store and shown blank in settings.json
+- Inline completions keep their own endpoint (Settings → Assistant → Inline completions), separate from the agent; the web build has no assistant, because a browser cannot spawn an agent process
 
 ---
 

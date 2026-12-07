@@ -1,7 +1,7 @@
 // The Agent Client Protocol client core (#1970 Task 3, ADR 0022).
 //
 // Adapts Studio's callback-shaped {@link AcpTransport} onto the ACP SDK's `Stream` and exposes the
-// four calls the assistant panel needs: `initialize`, `newSession`, `prompt`, `cancel`.
+// calls the assistant panel needs: `initialize`, `newSession`, `loadSession`, `prompt`, `setMode`, `cancel`.
 //
 // WHY NOT `ndJsonStream`. The SDK ships a helper that frames newline-delimited JSON over byte
 // streams — but our Rust broker ALREADY owns that framing (`acp.rs`: `write_line` appends the `\n`,
@@ -10,26 +10,34 @@
 // framing where it belongs: at the process boundary.
 //
 // CAPABILITIES ARE PROMISES. `fs` is advertised only when the caller hands in an {@link AcpFs} (the
-// assistant panel's change-set bridge, #2123), and `terminal` stays FALSE until a terminal bridge
-// exists: an agent told we can `terminal/create` would call a method that does not exist.
-// Under-promising degrades; over-promising breaks the turn.
+// assistant panel's change-set bridge, #2123), and `terminal` only with an {@link AcpTerminal} (the
+// host's agent-terminal broker, #2229): an agent told we can `terminal/create` would otherwise call a
+// method that does not exist. Under-promising degrades; over-promising breaks the turn.
 import { client, PROTOCOL_VERSION, RequestError } from '@agentclientprotocol/sdk';
 import type {
   AgentRequestParamsByMethod,
+  CreateTerminalRequest,
+  EnvVariable,
   ReadTextFileRequest,
   AgentRequestResponsesByMethod,
   AnyMessage,
   ClientConnection,
+  PermissionOption,
   RequestPermissionRequest,
   RequestPermissionResponse,
+  SessionModeState,
   SessionUpdate,
   Stream,
+  TerminalExitStatus,
+  TerminalOutputResponse,
   WriteTextFileRequest,
 } from '@agentclientprotocol/sdk';
+import { isCodeLoadingEnv } from '@/acp/agentEnvSecrets';
 import type { AcpTransport, AgentSpec } from '@/host/types';
 
 type InitializeResponse = AgentRequestResponsesByMethod['initialize'];
 type NewSessionParams = AgentRequestParamsByMethod['session/new'];
+type LoadSessionParams = AgentRequestParamsByMethod['session/load'];
 /** The agent's negotiated capabilities — what the caller gates optional methods on. */
 export type AgentCapabilities = InitializeResponse['agentCapabilities'];
 
@@ -60,6 +68,17 @@ export interface AcpClientOptions {
   requestPermission?: (request: PermissionRequest, signal: AbortSignal) => Promise<string | null>;
   /** Serve `fs/read_text_file` / `fs/write_text_file`. Omitted, the `fs` capability is not advertised. */
   fs?: AcpFs;
+  /** Serve `terminal/*`. Omitted, the `terminal` capability is not advertised. */
+  terminal?: AcpTerminal;
+  /**
+   * Every `session/update` of the LIVE session, in or out of a turn (#2229). Session-scoped kinds —
+   * `available_commands_update`, `current_mode_update` — typically arrive right after `session/new`
+   * or between turns, where the per-turn `onUpdate` cannot hear them.
+   */
+  onSessionUpdate?: (update: SessionUpdate) => void;
+  /** A session opened, with the modes its `session/new` declared (or null) — called before any of its
+   *  updates reach `onSessionUpdate`, so state from the previous session can be dropped first. */
+  onSessionStart?: (modes: SessionModeState | null) => void;
 }
 
 /** The client side of ACP's `fs/*` methods. A throw is answered to the agent as a JSON-RPC error. */
@@ -68,6 +87,35 @@ export interface AcpFs {
   write(params: WriteTextFileRequest): void | Promise<void>;
 }
 
+/** The client side of ACP's `terminal/*` methods, by terminal id. A throw is answered as a JSON-RPC error. */
+export interface AcpTerminal {
+  /** Run the command (the client has already asked the user); resolves with the terminal id. */
+  create(params: CreateTerminalRequest): Promise<string>;
+  output(terminalId: string): Promise<TerminalOutputResponse>;
+  waitForExit(terminalId: string): Promise<TerminalExitStatus>;
+  kill(terminalId: string): Promise<void>;
+  release(terminalId: string): Promise<void>;
+  /** Release every terminal opened so far — the session ended. */
+  releaseAll(): Promise<void>;
+}
+
+/** A word as a reader would type it: one with spaces or quotes is JSON-quoted. */
+const quote = (a: string): string => (a === '' || /[\s"'\\$`]/.test(a) ? JSON.stringify(a) : a);
+
+/** `command args…` as a reader would type it. */
+function commandLine(command: string, args: readonly string[] = []): string {
+  return [command, ...args].map(quote).join(' ');
+}
+
+/** The env a create sets, by name. A code-loading variable is shown WITH its value and flagged — it
+ *  changes which code runs, so it is never hidden (ADR 0027 rules 2–3); any other value stays hidden. */
+function envLine(env: readonly EnvVariable[]): string {
+  if (!env.length) return '';
+  const shown = env.map((e) => (isCodeLoadingEnv(e.name) ? `${e.name}=${quote(e.value)} (code-loading)` : e.name));
+  return `, with ${shown.join(', ')} set`;
+}
+
+const RUN = 'allow_once';
 const CANCELLED: RequestPermissionResponse = { outcome: { outcome: 'cancelled' } };
 
 export interface AcpClient {
@@ -75,12 +123,22 @@ export interface AcpClient {
   readonly capabilities: AgentCapabilities | null;
   /** The live session id, or null before `newSession`. */
   readonly sessionId: string | null;
+  /** The modes `session/new` declared, or null — the agent then takes no `session/set_mode`. */
+  readonly modes: SessionModeState | null;
   /** Spawn the agent and negotiate versions/capabilities. */
   initialize(spec: AgentSpec): Promise<InitializeResponse>;
   /** Open a session and remember its id. Returns the id. */
   newSession(params: NewSessionParams): Promise<string>;
+  /**
+   * Resume a previous session (`session/load`, #2229) — only when `initialize` declared `loadSession`.
+   * Resolves with the history the agent replayed before answering, in order; that replay is relayed to
+   * `onSessionUpdate` too, after `onSessionStart`, so session-scoped kinds land on the new session.
+   */
+  loadSession(params: LoadSessionParams): Promise<SessionUpdate[]>;
   /** Send a prompt turn; resolves with the agent's stop reason. */
   prompt(text: string, options?: AcpPromptOptions): Promise<string>;
+  /** Switch the live session's mode (`session/set_mode`); refused unless `session/new` declared modes. */
+  setMode(modeId: string): Promise<void>;
   /** Cancel the turn in flight. A no-op when no session is open. */
   cancel(): Promise<void>;
   /** Close the connection and stop the agent. */
@@ -147,8 +205,13 @@ export function createAcpClient(
   // cancelled-but-still-draining turn are dropped rather than appended to the next one.
   let active: ActiveTurn | null = null;
   let sessionId: string | null = null;
+  /** The live session's root — where a `terminal/create` without a cwd runs. */
+  let sessionCwd = '';
+  let modes: SessionModeState | null = null;
   let capabilities: AgentCapabilities | null = null;
   let connection: ClientConnection | null = null;
+  /** The `session/load` in flight: the replay it streams is collected here, not routed to a turn. */
+  let loading: { readonly sessionId: string; readonly replay: SessionUpdate[] } | null = null;
 
   const app = client({ name: options.clientName ?? 'koine-studio' });
 
@@ -156,8 +219,13 @@ export function createAcpClient(
     // Match the session as well as the turn: `session/update` is connection-scoped, so after a second
     // `newSession` a late notification from the previous one would otherwise be appended to the
     // current turn's text.
-    if (!active || params.sessionId !== active.sessionId) return;
     const update = params.update;
+    if (loading && params.sessionId === loading.sessionId) {
+      loading.replay.push(update);
+      return;
+    }
+    if (params.sessionId === sessionId) options.onSessionUpdate?.(update);
+    if (!active || params.sessionId !== active.sessionId) return;
     active.options.onUpdate?.(update);
     if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
       active.options.onText?.(update.content.text);
@@ -184,6 +252,32 @@ export function createAcpClient(
     if (endSession) allowAlwaysKinds.clear();
   }
 
+  /** The session is over: its prompts resolve `cancelled` and every terminal it opened is released. */
+  function endSession(): void {
+    abortPermissions(true);
+    void terminal?.releaseAll().catch(() => {});
+  }
+
+  /** Ask the user; resolves with the offered option they picked, or null (declined, dismissed, aborted,
+   *  no handler). Never answers on the user's behalf. */
+  async function askUser(params: RequestPermissionRequest): Promise<PermissionOption | null> {
+    const ask = options.requestPermission;
+    if (!ask) return null;
+    const controller = new AbortController();
+    pendingPermissions.add(controller);
+    try {
+      const aborted = new Promise<null>((resolve) =>
+        controller.signal.addEventListener('abort', () => resolve(null), { once: true }),
+      );
+      const choice = await Promise.race([ask(params, controller.signal), aborted]).catch(() => null);
+      if (controller.signal.aborted) return null;
+      // Only an option the agent offered is an answer; anything else declines.
+      return params.options.find((o) => o.optionId === choice) ?? null;
+    } finally {
+      pendingPermissions.delete(controller);
+    }
+  }
+
   app.onRequest('session/request_permission', async ({ params }) => {
     if (!sessionId || params.sessionId !== sessionId) return CANCELLED;
     const selected = (optionId: string): RequestPermissionResponse => ({
@@ -194,45 +288,82 @@ export function createAcpClient(
     // per-call consent (allow_once/reject only) is always shown to the user.
     const remembered = params.options.find((o) => o.kind === 'allow_always');
     if (kind && allowAlwaysKinds.has(kind) && remembered) return selected(remembered.optionId);
-    const ask = options.requestPermission;
-    if (!ask) return CANCELLED;
-    const controller = new AbortController();
-    pendingPermissions.add(controller);
-    try {
-      const aborted = new Promise<null>((resolve) =>
-        controller.signal.addEventListener('abort', () => resolve(null), { once: true }),
-      );
-      const choice = await Promise.race([ask(params, controller.signal), aborted]).catch(() => null);
-      if (controller.signal.aborted) return CANCELLED;
-      // Only an option the agent offered is an answer; anything else declines.
-      const option = params.options.find((o) => o.optionId === choice);
-      if (!option) return CANCELLED;
-      if (option.kind === 'allow_always' && kind) allowAlwaysKinds.add(kind);
-      return selected(option.optionId);
-    } finally {
-      pendingPermissions.delete(controller);
-    }
+    const option = await askUser(params);
+    if (!option) return CANCELLED;
+    if (option.kind === 'allow_always' && kind) allowAlwaysKinds.add(kind);
+    return selected(option.optionId);
   });
 
-  // `fs/*` for the live session only — a request naming another session is refused, never served.
+  // `fs/*` and `terminal/*` for the live session only — a request naming another session is refused,
+  // never served. Errors go back as `invalid params` WITH their message: the SDK reports any other
+  // throw as a bare "Internal error", and an agent told only that cannot tell a refused path from a crash.
+  const serve = async <T>(id: string, run: () => Promise<T>): Promise<T> => {
+    try {
+      if (!sessionId || id !== sessionId) throw new Error('request for a session that is not open');
+      return await run();
+    } catch (e) {
+      throw RequestError.invalidParams(undefined, e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const fs = options.fs;
   if (fs) {
-    // Errors go back as `invalid params` WITH their message: the SDK reports any other throw as a
-    // bare "Internal error", and an agent told only that cannot tell a refused path from a crash.
-    const serve = async <T>(id: string, run: () => Promise<T>): Promise<T> => {
-      try {
-        if (!sessionId || id !== sessionId) throw new Error('fs request for a session that is not open');
-        return await run();
-      } catch (e) {
-        throw RequestError.invalidParams(undefined, e instanceof Error ? e.message : String(e));
-      }
-    };
     app.onRequest('fs/read_text_file', ({ params }) =>
       serve(params.sessionId, async () => ({ content: await fs.read(params) })),
     );
     app.onRequest('fs/write_text_file', ({ params }) =>
       serve(params.sessionId, async () => {
         await fs.write(params);
+        return {};
+      }),
+    );
+  }
+
+  const terminal = options.terminal;
+  if (terminal) {
+    // A prompt per create (#2229): the full command line and where it runs, Run or Deny only. Never
+    // remembered — no allow-always is offered, so the session memory above cannot answer it — and
+    // anything but Run (deny, dismiss, abort, no handler) refuses the create before the host is asked.
+    let asked = 0;
+    app.onRequest('terminal/create', ({ params }) =>
+      serve(params.sessionId, async () => {
+        const cwd = !params.cwd
+          ? sessionCwd
+          : /^([/\\]|[A-Za-z]:[/\\])/.test(params.cwd)
+            ? params.cwd
+            : `${sessionCwd}/${params.cwd}`;
+        const env = envLine(params.env ?? []);
+        const choice = await askUser({
+          sessionId: params.sessionId,
+          toolCall: {
+            toolCallId: `terminal-create-${++asked}`,
+            title: `${commandLine(params.command, params.args)} (in ${cwd}${env})`,
+            kind: 'execute',
+          },
+          options: [
+            { optionId: RUN, name: 'Run', kind: 'allow_once' },
+            { optionId: 'reject_once', name: 'Deny', kind: 'reject_once' },
+          ],
+        });
+        if (choice?.optionId !== RUN) throw new Error(`running \`${params.command}\` was denied`);
+        return { terminalId: await terminal.create(params) };
+      }),
+    );
+    app.onRequest('terminal/output', ({ params }) =>
+      serve(params.sessionId, () => terminal.output(params.terminalId)),
+    );
+    app.onRequest('terminal/wait_for_exit', ({ params }) =>
+      serve(params.sessionId, () => terminal.waitForExit(params.terminalId)),
+    );
+    app.onRequest('terminal/kill', ({ params }) =>
+      serve(params.sessionId, async () => {
+        await terminal.kill(params.terminalId);
+        return {};
+      }),
+    );
+    app.onRequest('terminal/release', ({ params }) =>
+      serve(params.sessionId, async () => {
+        await terminal.release(params.terminalId);
         return {};
       }),
     );
@@ -256,6 +387,9 @@ export function createAcpClient(
     get sessionId() {
       return sessionId;
     },
+    get modes() {
+      return modes;
+    },
 
     async initialize(spec: AgentSpec): Promise<InitializeResponse> {
       // A second `initialize` would re-register the transport's single `onMessage`, silently orphaning
@@ -264,7 +398,7 @@ export function createAcpClient(
       // Wire the stream first (so the agent cannot out-run our reader), spawn second, and only then
       // publish `connection` — a spawn that fails must leave the client uninitialized rather than
       // holding a live-looking connection with no process behind it.
-      const stream = streamOver(transport, () => abortPermissions(true));
+      const stream = streamOver(transport, endSession);
       await transport.start(spec);
       const connected = app.connect(stream);
       connection = connected;
@@ -273,7 +407,7 @@ export function createAcpClient(
         clientCapabilities: {
           // See the module header: advertised only when served.
           fs: { readTextFile: !!fs, writeTextFile: !!fs },
-          terminal: false,
+          terminal: !!terminal,
         },
       });
       capabilities = response.agentCapabilities;
@@ -282,12 +416,44 @@ export function createAcpClient(
 
     async newSession(params: NewSessionParams): Promise<string> {
       // The previous session ends here: its prompts resolve `cancelled`, its allow-always answers are
-      // forgotten, and no request from it is answered while `session/new` is in flight.
-      abortPermissions(true);
+      // forgotten, its terminals released, and no request from it is answered while `session/new` is in flight.
+      endSession();
       sessionId = null;
+      modes = null;
       const response = await requireConnection().agent.request('session/new', params);
       sessionId = response.sessionId;
+      sessionCwd = params.cwd;
+      modes = response.modes ?? null;
+      options.onSessionStart?.(modes);
       return response.sessionId;
+    },
+
+    async loadSession(params: LoadSessionParams): Promise<SessionUpdate[]> {
+      if (!capabilities?.loadSession) throw new Error('the agent does not support session/load (no loadSession capability)');
+      // Ends the previous session exactly as `newSession` does.
+      endSession();
+      sessionId = null;
+      modes = null;
+      const replay: SessionUpdate[] = [];
+      loading = { sessionId: params.sessionId, replay };
+      try {
+        const response = await requireConnection().agent.request('session/load', params);
+        sessionId = params.sessionId;
+        sessionCwd = params.cwd;
+        modes = response.modes ?? null;
+      } finally {
+        loading = null;
+      }
+      options.onSessionStart?.(modes);
+      for (const update of replay) options.onSessionUpdate?.(update);
+      return replay;
+    },
+
+    async setMode(modeId: string): Promise<void> {
+      const session = requireSession();
+      // A `modes` field in the `session/new` response is how an agent declares `session/set_mode`.
+      if (!modes) throw new Error('the agent declared no session modes');
+      await requireConnection().agent.request('session/set_mode', { sessionId: session, modeId });
     },
 
     async prompt(text: string, promptOptions: AcpPromptOptions = {}): Promise<string> {
@@ -330,10 +496,11 @@ export function createAcpClient(
     },
 
     async close(): Promise<void> {
-      abortPermissions(true);
+      endSession();
       connection?.close();
       connection = null;
       sessionId = null;
+      modes = null;
       active = null;
       // Cleared too: `capabilities` is what callers gate optional affordances on, so leaving the dead
       // agent's capabilities behind would keep offering session-resume or image attachment against a
