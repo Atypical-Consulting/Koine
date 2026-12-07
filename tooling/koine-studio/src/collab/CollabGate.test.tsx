@@ -62,6 +62,9 @@ describe('CollabGate', () => {
     const text = parent.textContent ?? '';
     expect(text).toMatch(/desktop/i);
     expect(text).toMatch(/relay/i);
+    // #1810: a browser user is told the remedy that works in the browser — a wss:// relay.
+    expect(text).toMatch(/collab\.relayUrl/);
+    expect(text).toMatch(/wss:\/\//);
     cleanup();
   });
 

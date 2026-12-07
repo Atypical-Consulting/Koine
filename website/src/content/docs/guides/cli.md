@@ -25,6 +25,7 @@ koine fmt   <file.koi|dir> [--check]            # canonically format .koi (--che
 koine init  [dir] [--force]                    # scaffold a starter project
 koine check <file.koi|dir> --baseline <dir>    # flag breaking changes vs a published baseline
 koine lsp                                      # Language Server (stdio) for editor diagnostics
+koine collab-relay [--host H] [--port N] [--cert <pfx>]   # WebSocket relay for Studio browser collaboration
 ```
 
 Run `koine` with no arguments (or `koine --help`) to print this usage.
@@ -439,6 +440,27 @@ Starts the Koine **Language Server** over stdio. It powers in-editor diagnostics
 ```bash
 koine lsp   # blocks, reading LSP messages on stdin
 ```
+
+## `koine collab-relay`
+
+Runs the **WebSocket relay** a Koine Studio browser tab collaborates through. A browser tab cannot broker a
+live co-editing session itself, so it needs something to dial: start the relay, then set Studio's
+`collab.relayUrl` to the URL it prints, and share the session token Studio gives you
+(`<relay url>#<secret>`). The desktop app does not need it — it brokers sessions itself.
+
+```bash
+koine collab-relay                         # loopback only: prints [koine-collab-relay] ws://127.0.0.1:<port>/collab
+koine collab-relay --port 7420 --allowed-host relay.example --allowed-origin https://studio.example
+                                           # behind a TLS-terminating proxy that serves wss://relay.example
+koine collab-relay --host 0.0.0.0 --port 443 --cert relay.pfx --cert-password …   # serve wss:// directly
+```
+
+A relay reachable from the network must speak `wss://`: binding a non-loopback address without `--cert`
+is refused. A loopback relay only answers loopback hosts and pages, which keeps other websites you visit
+from opening sockets on it; behind a proxy, name the public host with `--allowed-host` and the page Studio
+is served from with `--allowed-origin`. The relay reads every session it carries in the clear (models, names, cursors), so run it
+somewhere you trust; anyone holding a session token can edit that model. The design and its threat model
+are in [ADR 0028](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0028-browser-collaboration-over-a-websocket-relay-hosted-by-the-koine-cli.md).
 
 ## `koine --version`
 
