@@ -241,7 +241,10 @@ public sealed class ExtensionManifestValidatorTests : IDisposable
     {
         var target = new EmitTargetContribution
         {
-            Target = "go", DisplayName = "Go", FileExtension = fileExtension, Templates = templates,
+            Target = "go",
+            DisplayName = "Go",
+            FileExtension = fileExtension,
+            Templates = templates,
             Layout = new Dictionary<string, string> { [layoutKey] = "{{ context }}/{{ name }}.go" },
         };
 
