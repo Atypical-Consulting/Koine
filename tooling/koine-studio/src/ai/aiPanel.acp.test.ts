@@ -16,7 +16,10 @@ vi.mock('@/ai/ai', async (orig) => ({
 const URI = 'file:///w/billing.koi';
 const text = (t: string) => ({ type: 'text', text: t });
 
-function setup(onPrompt: (agent: FakeAcpAgent, params: Record<string, unknown>) => Promise<string | void>) {
+function setup(
+  onPrompt: (agent: FakeAcpAgent, params: Record<string, unknown>) => Promise<string | void>,
+  workspaceKey: () => string = () => 'ws',
+) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const store = createAppStore();
@@ -44,13 +47,13 @@ function setup(onPrompt: (agent: FakeAcpAgent, params: Record<string, unknown>) 
     getSelection: () => null,
     onApplyModel: () => {},
     onOpenPrefs: () => {},
-    getWorkspaceKey: () => 'ws',
+    getWorkspaceKey: workspaceKey,
     getUseTools: () => false,
     getConstrainGrammar: () => false,
     getWorkspaceFiles: () => ({ files: { [URI]: 'context Billing {}' }, displayPath: { [URI]: 'billing.koi' }, rootOf: { [URI]: '/w' } }),
   };
-  createAssistantChat(opts);
-  return { container, store, agents };
+  const panel = createAssistantChat(opts);
+  return { container, store, agents, panel };
 }
 
 function send(container: HTMLElement, prompt: string): void {
@@ -114,5 +117,58 @@ describe('assistant panel over an ACP session', () => {
     send(container, 'hi');
     await vi.waitFor(() => expect(store.getState().chat.status).toBe('error'));
     expect(container.querySelector('.koi-msg-error')?.textContent).toMatch(/exited with code 137/);
+  });
+});
+
+const PERMISSION = {
+  toolCall: { toolCallId: 'call-1', title: 'Run the tests', kind: 'execute' },
+  options: [
+    { optionId: 'yes', name: 'Allow once', kind: 'allow_once' },
+    { optionId: 'no', name: 'Reject', kind: 'reject_once' },
+  ],
+};
+
+describe('permission prompts during an ACP turn (ADR 0027 rule 4)', () => {
+  test("renders the agent's options verbatim, and the chosen one answers the agent", async () => {
+    let answer: unknown;
+    const { container } = setup(async (agent) => {
+      answer = (await agent.request('session/request_permission', PERMISSION)).result;
+    });
+    send(container, 'run tests');
+
+    await vi.waitFor(() => expect(container.querySelector('.koi-acp-permission')).not.toBeNull());
+    const buttons = [...container.querySelectorAll<HTMLButtonElement>('.koi-acp-permission-options button')];
+    expect(buttons.map((b) => b.textContent)).toEqual(['Allow once · allow_once', 'Reject · reject_once', 'Dismiss']);
+    buttons[0].click();
+
+    await vi.waitFor(() => expect(answer).toEqual({ outcome: { outcome: 'selected', optionId: 'yes' } }));
+    expect(container.querySelector('.koi-acp-permission')).toBeNull(); // unmounted once answered
+  });
+
+  test('stopping the turn answers an open prompt `cancelled` and removes it', async () => {
+    let answer: unknown;
+    const { container, store } = setup(async (agent) => {
+      answer = (await agent.request('session/request_permission', PERMISSION)).result;
+      return 'cancelled';
+    });
+    send(container, 'run tests');
+    await vi.waitFor(() => expect(container.querySelector('.koi-acp-permission')).not.toBeNull());
+
+    container.querySelector<HTMLButtonElement>('.koi-assistant-stop')!.click();
+
+    await vi.waitFor(() => expect(answer).toEqual({ outcome: { outcome: 'cancelled' } }));
+    expect(container.querySelector('.koi-acp-permission')).toBeNull();
+    await vi.waitFor(() => expect(store.getState().chat.status).not.toBe('streaming'));
+  });
+
+  test('switching the workspace away ends the agent session', async () => {
+    let key = 'ws-a';
+    const { container, store, agents, panel } = setup(async () => {}, () => key);
+    send(container, 'hi');
+    await vi.waitFor(() => expect(store.getState().chat.status).toBe('idle'));
+
+    key = 'ws-b';
+    panel.syncWorkspace();
+    await vi.waitFor(() => expect(agents[0].stopped).toBe(true));
   });
 });

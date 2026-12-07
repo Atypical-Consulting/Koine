@@ -27,8 +27,6 @@ export interface AcpChatDeps {
   mcpEndpoint: () => Promise<McpEndpoint | null>;
   /** `Platform.readTextFile` — the host-gated read behind `fs/read_text_file`. */
   readFile: (path: string) => Promise<string>;
-  /** Ask the user about a `session/request_permission` (the panel's PermissionPrompt). */
-  requestPermission?: AcpClientOptions['requestPermission'];
 }
 
 export interface AcpTurnOptions {
@@ -38,6 +36,9 @@ export interface AcpTurnOptions {
   signal: AbortSignal;
   /** Every `session/update` of the turn, in order. */
   onUpdate: (update: SessionUpdate) => void;
+  /** Ask the user about a `session/request_permission` (the panel's PermissionPrompt). Omitted, or
+   *  outside a turn, a request is answered `cancelled` — never allowed on the user's behalf. */
+  requestPermission?: AcpClientOptions['requestPermission'];
 }
 
 export interface AcpChat {
@@ -50,6 +51,7 @@ export interface AcpChat {
 export function createAcpChat(deps: AcpChatDeps): AcpChat {
   let live: { client: AcpClient; launch: string; dead: boolean } | null = null;
   let bridge: FsBridge | null = null;
+  let ask: AcpClientOptions['requestPermission'] | null = null;
   const turnBridge = (): FsBridge => {
     if (!bridge) throw new Error('no turn is in flight to stage this write into');
     return bridge;
@@ -80,7 +82,7 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
       stop: () => t.stop(),
     };
     session.client = createAcpClient(watched, {
-      requestPermission: deps.requestPermission,
+      requestPermission: (request, signal) => (ask ? ask(request, signal) : Promise.resolve(null)),
       fs: { read: (p) => turnBridge().read(p), write: (p) => turnBridge().write(p) },
     });
     try {
@@ -106,11 +108,13 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
       // The agent's root plus every root an open buffer lives under: what the fs bridge may address.
       const roots = [...new Set([spec.cwd, ...Object.values(snapshot.rootOf ?? {})])];
       bridge = createFsBridge({ roots, snapshot, session, readFile: deps.readFile });
+      ask = turn.requestPermission ?? null;
       try {
         await client.prompt(text, { signal: turn.signal, onUpdate: turn.onUpdate });
         return session;
       } finally {
         bridge = null;
+        ask = null;
       }
     },
     close,

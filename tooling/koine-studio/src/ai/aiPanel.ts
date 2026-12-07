@@ -42,7 +42,8 @@ import {
   WORKSPACE_EDIT_GUIDE,
   type AssistantContext,
 } from '@/ai/aiPrompts';
-import { AssistantChat } from '@/ai/components/AssistantChat';
+import { AssistantChat, PERMISSION_HOST_CLASS } from '@/ai/components/AssistantChat';
+import { permissionPromptHandler } from '@/ai/components/PermissionPrompt';
 import { files } from '@/ai/components/ChangeSetPanel';
 import { makeTextCoalescer } from '@/ai/textCoalescer';
 import type { ComposerQuickAction } from '@/ai/components/Composer';
@@ -385,6 +386,8 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
     const key = opts.getWorkspaceKey();
     if (key === chat().workspaceKey) return;
     store.getState().hydrateChat(key, loadChat(key));
+    // The agent session belongs to the folder it was launched in (#2123): end it with the switch.
+    void opts.acp?.close();
     // The replaced transcript takes its trailing ephemera with it (the imperative rebuild did too).
     clearTurnEphemera();
     rerender();
@@ -782,6 +785,9 @@ export function createAssistantChat(opts: AssistantPanelOptions): AssistantPanel
           snapshot,
           signal: aborter.signal,
           onUpdate: (u) => store.getState().updateChatTurn((t) => applySessionUpdate(t, u)),
+          requestPermission: permissionPromptHandler(
+            opts.container.querySelector<HTMLElement>(`.${PERMISSION_HOST_CLASS}`) ?? opts.container,
+          ),
         });
         full = chat().turn?.text ?? '';
         // A stopped turn resolves `cancelled` agent-side: settle it through the abort path below.
