@@ -43,6 +43,7 @@ function sanitize(text: string): string {
  * or the model offered nothing. Honors `signal` so an edit can abort an in-flight request.
  */
 export async function requestInline(ctx: InlineRequestContext, signal: AbortSignal): Promise<string | null> {
+  if (__KOINE_WEB__) return null; // the web build has no AI provider at all (#1970)
   const s = loadSettings();
   // A key is required for Anthropic and for any remote OpenAI-compatible endpoint; keyless local
   // servers are fine. No key where one is needed ⇒ no provider configured ⇒ no-op (no surprise spend).

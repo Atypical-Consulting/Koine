@@ -186,8 +186,13 @@ export function createCommandWiring(deps: CommandWiringDeps): CommandWiring {
       { id: 'view-contextmap', title: 'Show Context Map', group: 'Workspace', run: () => deps.controller.selectOutput('contextmap') },
       { id: 'view-check', title: 'Show Compatibility Check', group: 'Workspace', run: () => deps.controller.selectOutput('compatibility') },
       { id: 'view-scenarios', title: 'Show Scenario Runner', group: 'Workspace', run: () => deps.controller.selectTech('scenarios') },
-      { id: 'view-assistant', title: 'Show AI Chat', group: 'Workspace', run: () => deps.controller.selectRight('assistant') },
-      { id: 'assistant-explain', title: 'Explain this construct', group: 'Workspace', run: () => { deps.controller.selectRight('assistant'); deps.ensureAssistant().explainSelection(); } },
+      // The web build ships no assistant (#1970), so its two commands do not exist there.
+      ...(__KOINE_WEB__
+        ? []
+        : [
+            { id: 'view-assistant', title: 'Show AI Chat', group: 'Workspace', run: () => deps.controller.selectRight('assistant') },
+            { id: 'assistant-explain', title: 'Explain this construct', group: 'Workspace', run: () => { deps.controller.selectRight('assistant'); deps.ensureAssistant().explainSelection(); } },
+          ]),
       { id: 'add-comment', title: 'Add review comment', group: 'Review', run: () => deps.editor.addCommentAtSelection() },
       { id: 'view-review', title: 'Show Review', group: 'Workspace', run: () => deps.controller.selectBottomTab('review') },
       // Stop a runaway compile (#353): terminate the WASM worker and boot a fresh one. Gated by when()

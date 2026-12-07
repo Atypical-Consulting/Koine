@@ -27,6 +27,8 @@ let secretsReady: Promise<void> | null = null;
  * into the encrypted store and scrubbed from the blob. Idempotent — the first call does the work.
  */
 export function initSecrets(): Promise<void> {
+  // The web build has no assistant, so its secret store holds no LLM API key (#1970).
+  if (__KOINE_WEB__) return Promise.resolve();
   if (!secretsReady) secretsReady = doInitSecrets();
   return secretsReady;
 }
@@ -57,6 +59,7 @@ async function doInitSecrets(): Promise<void> {
 
 /** Update and persist the secret API key (encrypted). An empty value clears it. */
 export async function saveApiKey(value: string): Promise<void> {
+  if (__KOINE_WEB__) return; // no API key is ever stored by the web build (#1970)
   secretCache = value;
   await saveSecret(API_KEY_SECRET, value);
 }

@@ -363,12 +363,17 @@ export function mountPreferencesPane(
             icon: ICON.output,
             panel: output.panel,
         },
-        {
-            id: "assistant",
-            label: "Assistant",
-            icon: ICON.assistant,
-            panel: assistant.panel,
-        },
+        // The web build ships no assistant (#1970): no Assistant category, so no API-key field either.
+        ...(__KOINE_WEB__
+            ? []
+            : [
+                  {
+                      id: "assistant",
+                      label: "Assistant",
+                      icon: ICON.assistant,
+                      panel: assistant.panel,
+                  } as const,
+              ]),
         { id: "mcp", label: "MCP", icon: ICON.mcp, panel: mcp.panel },
         {
             id: "advanced",

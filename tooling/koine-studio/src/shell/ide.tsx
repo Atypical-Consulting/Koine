@@ -443,6 +443,9 @@ export function init(hooks: IdeHooks = {}): () => void {
   // resolve, mirroring the leftRail injection above. RightStrip never re-renders, so the controller's
   // captured nodes + imperative aria-pressed writes are never reconciled away.
   render(<RightStrip />, domById<HTMLElement>('right-strip'));
+  // The web build ships no assistant (#1970): drop the AI Chat stripe button before the inspector
+  // controller below wires the `.rstrip-btn` nodes.
+  if (__KOINE_WEB__) domById<HTMLElement>('right-strip').querySelector('[data-rview="assistant"]')?.remove();
 
   const treeBodyEl = domById<HTMLElement>(LEFT_RAIL_IDS.filetreeBody);
   const treeTitleEl = domById<HTMLElement>(LEFT_RAIL_IDS.filetreeTitle);
