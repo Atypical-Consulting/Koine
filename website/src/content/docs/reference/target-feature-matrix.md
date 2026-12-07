@@ -32,7 +32,7 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | **TypeScript** | 45 | 0 | 0 | 0 | 0 | 100% |
 | **Python** | 45 | 0 | 0 | 0 | 0 | 100% |
 | **PHP** | 37 | 0 | 0 | 8 | 0 | 82% |
-| **Rust** | 34 | 2 | 0 | 9 | 0 | 76% |
+| **Rust** | 36 | 1 | 0 | 8 | 0 | 80% |
 | **Java** | 41 | 1 | 0 | 3 | 0 | 91% |
 | **Kotlin** | 39 | 0 | 0 | 6 | 0 | 87% |
 
