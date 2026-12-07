@@ -45,7 +45,9 @@ public sealed partial class CSharpEmitter : IEmitter
                 "RegexMatchTimeoutMs must be a positive integer (milliseconds).");
         }
 
-        _options = options;
+        // The realtime layer's broadcaster is an IDomainEventDispatcher (W3, #1039): without post-commit
+        // dispatch nothing would ever call it, so the layer implies --app-dispatch-events.
+        _options = options.EmitsRealtime && !options.DispatchEvents ? options with { DispatchEvents = true } : options;
     }
 
     /// <summary>
