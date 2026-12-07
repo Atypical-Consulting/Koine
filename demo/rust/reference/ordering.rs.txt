@@ -179,9 +179,6 @@ impl Order {
         if !(self.status == OrderStatus::Draft) {
             return Err(DomainError::InvariantViolation { type_name: "Order", rule: "only a draft order can be placed" });
         }
-        if !matches!(self.status, OrderStatus::Draft) {
-            return Err(DomainError::InvariantViolation { type_name: "Order", rule: "illegal transition of status to Placed" });
-        }
         self.status = OrderStatus::Placed;
         Ok(())
     }
@@ -190,9 +187,6 @@ impl Order {
         if !(self.status == OrderStatus::Placed) {
             return Err(DomainError::InvariantViolation { type_name: "Order", rule: "only a placed order can be shipped" });
         }
-        if !matches!(self.status, OrderStatus::Placed) {
-            return Err(DomainError::InvariantViolation { type_name: "Order", rule: "illegal transition of status to Shipped" });
-        }
         self.status = OrderStatus::Shipped;
         Ok(())
     }
@@ -200,9 +194,6 @@ impl Order {
     pub fn cancel(&mut self) -> Result<(), DomainError> {
         if !(self.status == OrderStatus::Placed) {
             return Err(DomainError::InvariantViolation { type_name: "Order", rule: "only a placed order can be cancelled" });
-        }
-        if !matches!(self.status, OrderStatus::Placed) {
-            return Err(DomainError::InvariantViolation { type_name: "Order", rule: "illegal transition of status to Cancelled" });
         }
         self.status = OrderStatus::Cancelled;
         Ok(())

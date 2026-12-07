@@ -314,7 +314,9 @@ public sealed partial class RustEmitter
             // A state machine on this field guards the (literal) target's reachability (#2152).
             if (TransitionEnum(field, emit.Index, translator.Context) is { } stateEnum)
             {
-                WriteStateMachineGuard(body, typeName, entity, t, stateEnum, translator, emit.Index, cmd.Parameters);
+                WriteStateMachineGuard(
+                    body, typeName, entity, t, stateEnum, translator, emit.Index, cmd.Parameters,
+                    cmd.Body.OfType<RequiresClause>());
             }
 
             // Own the RHS so a non-Copy place (another field) or a String accessor/literal is moved
@@ -437,7 +439,8 @@ public sealed partial class RustEmitter
     /// </summary>
     private static void WriteStateMachineGuard(
         StringBuilder body, string typeName, EntityDecl entity, Transition tr, string enumType,
-        RustExpressionTranslator translator, ModelIndex index, IReadOnlyList<Param> commandParams)
+        RustExpressionTranslator translator, ModelIndex index, IReadOnlyList<Param> commandParams,
+        IEnumerable<RequiresClause> requires)
     {
         StatesDecl? states = entity.States.FirstOrDefault(s => s.Field == tr.Field);
         if (states is null || tr.Value is not IdentifierExpr stateRef
@@ -473,6 +476,19 @@ public sealed partial class RustEmitter
         foreach (Param p in commandParams)
         {
             translator.PushLocal(p.Name, p.Type);
+        }
+
+        // A single unguarded source check that a `requires` already states verbatim would be a
+        // duplicate (C# suppresses it the same way).
+        if (positives is [{ Guarded: false }] && sources[0].Guard is null)
+        {
+            var restated = translator.Translate(
+                new BinaryExpr(BinaryOp.Eq, new IdentifierExpr(tr.Field), new IdentifierExpr(sources[0].From)),
+                RustExpressionTranslator.NameMode.Property, enumType);
+            if (requires.Any(r => translator.Translate(r.Condition, RustExpressionTranslator.NameMode.Property, enumType) == restated))
+            {
+                return;
+            }
         }
 
         var test = positives is [{ Guarded: false } only]
