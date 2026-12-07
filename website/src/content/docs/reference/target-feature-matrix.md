@@ -17,11 +17,11 @@ Only the **code** targets are compared. The spec/doc emitters (`glossary`, `docs
 |---|---|
 | ✅ | Supported: emits idiomatic code that compiles, proven by a snapshot and (for most rows) a real-toolchain test. |
 | 🟡 | Partial: emitted, but something the C# reference does is missing; the linked issue says what. Also used for work **in progress** in an open PR or follow-up issue. |
-| ❌ | Not supported: the construct is silently dropped (no target rejects it with a diagnostic today). |
+| ❌ | Not supported: the construct is left out of the output, and `koine build` reports a `KOI1701` warning for it (an error with `--strict-target`). |
 | n/a | The concept does not apply to that language. |
 
-:::caution[Silent drops]
-No code target rejects a construct it cannot emit. A `versioned` aggregate, a `spec`, a `states` block or an unsupported `--layers` value simply disappears from the output, and the expression translators fall back to `/* unsupported call */ false`. The output still compiles, so a green toolchain test does not prove the construct is there. Check this page before relying on a non-C# target for one of the ❌ rows.
+:::caution[Unsupported constructs are reported, not emitted]
+A construct whose cell is ❌ is left out of that target's output. Since [#2221](https://github.com/Atypical-Consulting/Koine/issues/2221) the compiler says so: every use of it (a `versioned` aggregate, a `spec`, a `states` block, a policy, a subscription, an ACL translator, …) gets a `KOI1701` warning at its source line, and so does every `--layers` value, `layerFirst` layout, `--reference-only` or `--source-maps` the target cannot honour. Pass `--strict-target` (or set `diagnostics.KOI1701` to `error` in `koine.config`) to make the build fail instead. Each emitter declares its ❌ cells next to its own code (ADR 0033), and a test keeps that declaration and this page in step, so a gap PR flips both together. 🟡 cells are not reported: the construct is emitted, minus what the linked issue describes. The expression translators' `/* unsupported call */ false` fallback is not covered yet.
 :::
 
 ## Maturity at a glance
