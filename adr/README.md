@@ -42,6 +42,7 @@ the codebase survives long after the conversation or PR that produced it.
 | [0030](0030-the-integrated-terminal-spawns-only-the-host-resolved-login-shell.md) | The integrated terminal spawns only the host-resolved login shell, in an opened root, with a scrubbed environment | Proposed |
 | [0031](0031-replace-verify-with-an-in-house-text-snapshot-helper.md) | Replace Verify with an in-house text-snapshot helper | Accepted |
 | [0032](0032-template-pack-emit-targets.md) | Template-pack emit targets render through a minimal in-house template engine | Proposed |
+| [0033](0033-emitters-declare-the-constructs-they-cannot-emit.md) | Emitters declare the constructs they cannot emit, and the compiler warns on each use | Proposed |
 
 ## When to write one
 

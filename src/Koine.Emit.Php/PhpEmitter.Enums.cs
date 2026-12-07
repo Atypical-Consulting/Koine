@@ -60,7 +60,7 @@ public sealed partial class PhpEmitter
 
         var sb = new StringBuilder();
 
-        WriteDoc(sb, @enum.Doc, "");
+        WriteDoc(sb, DocWithDeprecated(@enum.Doc, @enum.Deprecated), "");
 
         // PHP 8.1 backed enum with int backing (ordinal identity).
         sb.Append("enum ").Append(name).Append(": int\n");

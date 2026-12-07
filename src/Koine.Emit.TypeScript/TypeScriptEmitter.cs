@@ -141,7 +141,16 @@ public sealed partial class TypeScriptEmitter : IEmitter
         // 1. Runtime support, emitted once at the output root. The `regexMatch` seam gains an advisory
         //    `timeoutMs?` parameter only when the neutral RegexMatchTimeoutMs key is set (#794/#812);
         //    unset ⇒ byte-identical to the historical runtime.
-        files.Add(new EmittedFile(TsRuntime.FileName, TsRuntime.SourceFor(_options.RegexMatchTimeoutMs) + "\n"));
+        var runtimeSource = TsRuntime.SourceFor(_options.RegexMatchTimeoutMs);
+        if (model.Contexts.Any(c => c.Types.OfType<AggregateDecl>().Any()))
+        {
+            runtimeSource += "\n" + TsRuntime.AggregateRootSource;   // #2101: the root marker, only when an aggregate exists
+        }
+        if (model.Contexts.Any(c => c.Types.OfType<QueryDecl>().Any()))
+        {
+            runtimeSource += "\n" + TsRuntime.QueryHandlerSource;   // #2106: the generic handler seam
+        }
+        files.Add(new EmittedFile(TsRuntime.FileName, runtimeSource + "\n"));
 
         // A tsconfig so the emitted tree type-checks AS SHIPPED: the runtime and enums use
         // Set/Map/iterables/Array.find, which need a modern lib/target — a bare `tsc` (ES5 default)
@@ -153,8 +162,24 @@ public sealed partial class TypeScriptEmitter : IEmitter
         {
             foreach (TypeDecl type in ctx.Types)
             {
-                var ns = ModelIndex.NamespaceOf(ctx.Name, type.ModulePath);
-                EmitType(emit, files, type, ns, root: null, typeMapper);
+                // A shared-kernel type (R14.2, #2108) is emitted once, by its owning context, into the
+                // dedicated kernel module; its partners import it from there.
+                var kernelNs = index.KernelNamespaceOfType(type.Name);
+                if (kernelNs is not null && index.KernelOwnerOfType(type.Name) != ctx.Name)
+                {
+                    continue;
+                }
+
+                var ns = kernelNs ?? ModelIndex.NamespaceOf(ctx.Name, type.ModulePath);
+                _kernelOwnerContext = kernelNs is null ? null : ctx.Name;
+                try
+                {
+                    EmitType(emit, files, type, ns, root: null, typeMapper);
+                }
+                finally
+                {
+                    _kernelOwnerContext = null;
+                }
             }
 
             // ID types referenced but not owned by an entity in this context (e.g. a foreign *Id).
@@ -238,6 +263,12 @@ public sealed partial class TypeScriptEmitter : IEmitter
             EmitInfrastructure(emit, model, files, typeMapper);
         }
 
+        // 4b. Layer-boundary arch rule (#2111): only under the layer-first layout, mirroring the C# arch test.
+        if (_options.LayerFirst && _options.EmitArchTest && files.Any(f => f.RelativePath.StartsWith("domain/", StringComparison.Ordinal)))
+        {
+            files.Add(new EmittedFile(".dependency-cruiser.cjs", TsRuntime.ArchRuleSource));
+        }
+
         // 5. Source maps (gated): attach the per-module declaration segments to the module's
         // EmittedFile and emit a Source Map v3 sidecar alongside it. No-op when the flag is off
         // (SourceMaps stays empty), so the default path is byte-identical.
@@ -271,7 +302,7 @@ public sealed partial class TypeScriptEmitter : IEmitter
 
     private void EmitType(
         TsEmitContext emit, List<EmittedFile> files, TypeDecl type, string ns,
-        EntityDecl? root, TypeScriptTypeMapper typeMapper)
+        EntityDecl? root, TypeScriptTypeMapper typeMapper, bool versioned = false)
     {
         switch (type)
         {
@@ -282,7 +313,7 @@ public sealed partial class TypeScriptEmitter : IEmitter
                 files.Add(EmitEnum(emit, @enum, ns, typeMapper));
                 break;
             case EntityDecl entity:
-                files.Add(EmitEntity(emit, entity, ns, ReferenceEquals(entity, root), typeMapper));
+                files.Add(EmitEntity(emit, entity, ns, ReferenceEquals(entity, root), typeMapper, versioned && ReferenceEquals(entity, root)));
                 // #1848: an identity type the model ALSO declares explicitly (`value OrderId { … }`)
                 // is already emitted via the ValueObjectDecl case above — synthesizing a second one
                 // here would duplicate it under the same RelativePath and fail to compile.
@@ -307,7 +338,7 @@ public sealed partial class TypeScriptEmitter : IEmitter
                 EntityDecl? aggRoot = agg.RootEntity();
                 foreach (TypeDecl nested in agg.Types)
                 {
-                    EmitType(emit, files, nested, ns, aggRoot, typeMapper);
+                    EmitType(emit, files, nested, ns, aggRoot, typeMapper, agg.IsVersioned);
                 }
                 // The aggregate root's persistence-ignorant repository contract (mirrors the C#
                 // I<Root>Repository): getById/add/update/remove plus the model's declarative finders.
@@ -378,7 +409,8 @@ public sealed partial class TypeScriptEmitter : IEmitter
             if (ops.Contains(op))
             {
                 Gap();
-                sb.Append(Indent).Append(op).Append("(aggregate: ").Append(rootName).Append("): Promise<void>;\n");
+                sb.Append(Indent).Append(op).Append("(aggregate: ").Append(rootName)
+                  .Append(agg.IsVersioned && op != "add" ? ", expectedVersion?: number" : "").Append("): Promise<void>;\n");
             }
         }
 
@@ -412,7 +444,7 @@ public sealed partial class TypeScriptEmitter : IEmitter
         var hasData = @enum.HasAssociatedData;
         var sb = new StringBuilder();
 
-        WriteDoc(sb, @enum.Doc ?? "A type-safe smart enum: members, value equality, exhaustive Match/Switch.", "");
+        WriteDoc(sb, @enum.Doc ?? "A type-safe smart enum: members, value equality, exhaustive Match/Switch.", "", @enum.Deprecated);
 
         // The union of member name string literals — the public, structural enum name type.
         sb.Append("export type ").Append(name).Append("Name =\n");

@@ -190,7 +190,7 @@ public class JavaInfrastructureTests
         var uow = result.Files
             .Single(f => f.RelativePath == "koine/generated/sales/UnitOfWork.java").Contents;
 
-        uow.ShouldContain("public final class UnitOfWork {");
+        uow.ShouldContain("public final class UnitOfWork implements ");
         uow.ShouldContain("private final OrderRepository orders;");
         uow.ShouldContain("private final CustomerRepository customers;");
 
@@ -242,7 +242,7 @@ public class JavaInfrastructureTests
         var uow = result.Files
             .Single(f => f.RelativePath == "koine/generated/shipping/UnitOfWork.java").Contents;
 
-        uow.ShouldContain("public final class UnitOfWork {");
+        uow.ShouldContain("public final class UnitOfWork implements ");
         uow.ShouldContain("private final ShipmentRepository shipments;");
         uow.ShouldContain("public UnitOfWork() {");
         uow.ShouldContain("this(new InMemoryShipmentRepository());");

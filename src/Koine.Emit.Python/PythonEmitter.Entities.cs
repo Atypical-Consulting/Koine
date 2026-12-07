@@ -46,7 +46,7 @@ public sealed partial class PythonEmitter
         // member referencing the identity resolves), mirroring the TS emitter's scope augmentation.
         var scopeMembers = entity.Members.Append(new Member("id", new TypeRef(entity.IdentityName), null)).ToList();
         var context = ContextOf(ns);
-        var translator = new PythonExpressionTranslator(emit.Index, scopeMembers, emit.EnumMemberToType, typeMapper, context, regexMatchTimeoutMs: _options.RegexMatchTimeoutMs);
+        var translator = new PythonExpressionTranslator(emit.Index, scopeMembers, emit.EnumMemberToType, typeMapper, context, regexMatchTimeoutMs: _options.RegexMatchTimeoutMs, specBodies: SpecBodiesFor(entity.Name, emit.Index));
 
         // Per-symbol import hint for Assemble (issue #1712, mirroring #1701's read-model fix and
         // EmitValueObject's own fix): a field's own cross-type import must resolve against ITS
@@ -100,7 +100,7 @@ public sealed partial class PythonEmitter
         var ordered = fields.OrderBy(m => HasDefault(m) ? 1 : 0).ToList();
         foreach (Member m in ordered)
         {
-            WriteDoc(sb, m.Doc, Indent);
+            WriteDoc(sb, MemberDoc(m), Indent);
             var field = PythonNaming.EscapeIdentifier(PythonNaming.ToSnakeCase(m.Name));
             sb.Append(Indent).Append(field).Append(": ").Append(typeMapper.Map(m.Type, context));
             if (DefaultExpr(m, translator, emit.Index) is { } def)
@@ -296,6 +296,7 @@ public sealed partial class PythonEmitter
                     .Concat(e.Commands.SelectMany(c => c.Parameters.Select(p => p.Type)))
                     .Concat(e.Factories.SelectMany(f => f.Parameters.Select(p => p.Type))),
                 EventDecl ev => ev.Members.Select(m => m.Type),
+                IntegrationEventDecl iev => iev.Members.Select(m => m.Type),
                 _ => Array.Empty<TypeRef>()
             };
             if (types.Any(tr => TypeRefMentions(tr, idName)))

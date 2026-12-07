@@ -19,7 +19,11 @@ public sealed partial class PythonEmitter
         IReadOnlyDictionary<string, string> EnumMemberToType,
         IReadOnlyList<PyTypeLocation> TypeLocations,
         IReadOnlyList<string> ContextNames,
-        IReadOnlyDictionary<string, OperatorNeedsAnalyzer.ValueObjectOperatorNeeds> OperatorNeeds);
+        IReadOnlyDictionary<string, OperatorNeedsAnalyzer.ValueObjectOperatorNeeds> OperatorNeeds)
+    {
+        /// <summary>Per-type-module declaration spans awaiting source-map materialization (#2125).</summary>
+        public List<(int Index, SourceSpan Span, string Context)> SourceMaps { get; } = new();
+    }
 
     /// <summary>
     /// Where an emitted user type lives: its bounded context, the dotted import module
@@ -85,18 +89,29 @@ public sealed partial class PythonEmitter
     }
 
     /// <summary>The output file path for a type's module: package folder, optional kind subfolder, <c>snake.py</c>.</summary>
-    private string PathFor(string ns, string kindFolder, string typeName)
-    {
-        var folder = PackageFolderFor(ns);
-        var module = PythonNaming.ToSnakeCase(typeName);
-        return kindFolder.Length == 0 ? $"{folder}/{module}.py" : $"{folder}/{kindFolder}/{module}.py";
-    }
+    private string PathFor(string ns, string kindFolder, string typeName) =>
+        ModuleDottedFor(ns, kindFolder, typeName).Replace('.', '/') + ".py";
+
+    /// <summary>The layer root a layer-first tree (#2124, ADR 0029) prefixes (<c>domain/</c>); empty otherwise.</summary>
+    private string LayerRoot => _options.LayerFirst ? "domain/" : "";
 
     /// <summary>The dotted import module a type is reachable at, e.g. <c>sales.value_objects.money</c>.</summary>
     private string ModuleDottedFor(string ns, string kindFolder, string typeName)
     {
         var pkg = PackagePath(ns);
         var module = PythonNaming.ToSnakeCase(typeName);
+        if (_options.LayerFirst)
+        {
+            // Layer-first (#2124): the layer is the root, so the infrastructure kind folder is dropped
+            // (`infrastructure/<ctx>/...`); every other file lives under `domain/<ctx>/<kind>/...`.
+            return kindFolder switch
+            {
+                KindFolder.Infrastructure => $"infrastructure.{pkg}.{module}",
+                "" => $"domain.{pkg}.{module}",
+                _ => $"domain.{pkg}.{kindFolder}.{module}",
+            };
+        }
+
         return kindFolder.Length == 0 ? $"{pkg}.{module}" : $"{pkg}.{kindFolder}.{module}";
     }
 
@@ -120,6 +135,7 @@ public sealed partial class PythonEmitter
         "ConcurrencyConflictError",
         "DomainInvariantViolationError",
         "Instant",
+        "IntegrationEvent",
         "QueryHandler",
         "Range",
         "koine_max",
@@ -221,6 +237,21 @@ public sealed partial class PythonEmitter
         if (present.Contains("Decimal"))
         {
             stdlib.Add("from decimal import Decimal");
+        }
+
+        // `abc` exports (a domain service with an abstract seam is an `ABC`).
+        var abcMod = new List<string>();
+        if (present.Contains("ABC"))
+        {
+            abcMod.Add("ABC");
+        }
+        if (present.Contains("abstractmethod"))
+        {
+            abcMod.Add("abstractmethod");
+        }
+        if (abcMod.Count > 0)
+        {
+            stdlib.Add("from abc import " + string.Join(", ", abcMod));
         }
 
         // `collections.abc` exports both `Mapping` (Map<K,V> fields) and `Callable` (enum
@@ -396,6 +427,17 @@ public sealed partial class PythonEmitter
             foreach (TypeDecl type in ctx.AllTypeDecls())
             {
                 var ns = ModelIndex.NamespaceOf(ctx.Name, type.ModulePath);
+                if (index.IsSharedKernelType(type.Name))
+                {
+                    // Recorded once, from the owner, at the kernel package (#2120).
+                    if (index.KernelOwnerOfType(type.Name) != ctx.Name)
+                    {
+                        continue;
+                    }
+
+                    ns = index.KernelNamespaceOfType(type.Name) ?? ns;
+                }
+
                 Record(locations, ctx.Name, type, ns, rootEntityNames);
                 if (type is EntityDecl entity)
                 {
@@ -486,6 +528,45 @@ public sealed partial class PythonEmitter
     // ----------------------------------------------------------------------
     // Formatting helpers
     // ----------------------------------------------------------------------
+
+    /// <summary>A member's doc plus a <c>.. deprecated::</c> note when it carries <c>@deprecated</c> (#2115).</summary>
+    private static string? MemberDoc(Member m) =>
+        m.Deprecated is null ? m.Doc : (m.Doc is null ? "" : m.Doc + "\n\n") + ".. deprecated:: " + m.Deprecated;
+
+    /// <summary>
+    /// Decorates the module's declared class with <c>@deprecated("reason")</c> (PEP 702; the
+    /// <c>typing_extensions</c> backport, since the generated package targets Python 3.11) and imports it.
+    /// Only modules of deprecated types change, so every other module stays byte-identical (#2115).
+    /// </summary>
+    private static EmittedFile ApplyDeprecated(EmittedFile file, string className, string reason)
+    {
+        var lines = file.Contents.Split('\n').ToList();
+        var cls = lines.FindIndex(l => l.StartsWith("class " + className + "(", StringComparison.Ordinal)
+                                    || l.StartsWith("class " + className + ":", StringComparison.Ordinal));
+        if (cls < 0)
+        {
+            return file;
+        }
+
+        var top = cls;
+        while (top > 0 && lines[top - 1].StartsWith('@'))
+        {
+            top--;
+        }
+
+        lines.Insert(top, "@deprecated(" + PyString(reason) + ")");
+        var future = lines.FindIndex(l => l == "from __future__ import annotations");
+        if (future < 0)
+        {
+            return file;
+        }
+
+        lines.Insert(future + 1, "from typing_extensions import deprecated");
+        return file with { Contents = string.Join('\n', lines) };
+    }
+
+    private static string PyString(string s) =>
+        "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n") + "\"";
 
     /// <summary>Renders a target-agnostic doc string as a Python triple-quoted docstring at <paramref name="indent"/>.</summary>
     private static void WriteDoc(StringBuilder sb, string? doc, string indent)

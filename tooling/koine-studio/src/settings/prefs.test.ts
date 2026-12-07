@@ -58,6 +58,19 @@ function openPrefs(
     return pane;
 }
 
+describe("Extensions category (#1941)", () => {
+    it("mounts the gallery and passes the host's MCP support to it", () => {
+        const pane = openPrefs({ mcpHostable: false });
+        const panel = document.getElementById("koi-settings-panel-extensions")!;
+        expect(document.getElementById("koi-settings-tab-extensions")).not.toBeNull();
+        expect(panel.querySelector('input[aria-label="Search extensions"]')).not.toBeNull();
+        // acme-dark contributes an MCP server, which a host without MCP cannot run.
+        const acme = panel.querySelector('.koi-ext-card[data-status="unsupported"]');
+        expect(acme?.textContent).toContain("Acme Dark");
+        pane.destroy();
+    });
+});
+
 const mcpToggle = () =>
     document.querySelector<HTMLButtonElement>(
         '.koi-switch[aria-label="Enable MCP server"]',

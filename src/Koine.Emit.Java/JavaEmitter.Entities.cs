@@ -41,9 +41,10 @@ public sealed partial class JavaEmitter
     }
 
     /// <summary>Emits an entity as its class file plus its generated identity <c>record</c> file (one public type per file).</summary>
-    private void EmitEntity(JavaEmitContext emit, List<EmittedFile> files, string context, EntityDecl entity)
+    private void EmitEntity(
+        JavaEmitContext emit, List<EmittedFile> files, string context, EntityDecl entity, bool isAggregateRoot = false)
     {
-        files.Add(EmitEntityClass(emit, context, entity));
+        files.Add(EmitEntityClass(emit, context, entity, isAggregateRoot));
         // #1848: an identity type the model ALSO declares explicitly (`value OrderId { … }`) is
         // already emitted via the ValueObjectDecl case elsewhere — synthesizing a second one here
         // would duplicate it under the same RelativePath and fail to compile.
@@ -54,7 +55,7 @@ public sealed partial class JavaEmitter
     }
 
     /// <summary>Builds the entity class file: fields, validating constructor, accessors, behaviors/factories, and identity equality.</summary>
-    private EmittedFile EmitEntityClass(JavaEmitContext emit, string context, EntityDecl entity)
+    private EmittedFile EmitEntityClass(JavaEmitContext emit, string context, EntityDecl entity, bool isAggregateRoot)
     {
         var name = JavaNaming.Type(entity.Name);
         var idType = JavaNaming.Type(entity.IdentityName);
@@ -86,8 +87,14 @@ public sealed partial class JavaEmitter
             memberReceiver: "this", membersAsAccessors: false);
 
         var sb = new StringBuilder();
-        WriteJavadoc(sb, entity.Doc, string.Empty);
-        sb.Append("public final class ").Append(name).Append(" {\n");
+        WriteJavadoc(sb, entity.Doc, string.Empty, entity.Deprecated);
+        sb.Append("public final class ").Append(name);
+        if (isAggregateRoot)
+        {
+            sb.Append(" implements ").Append(JavaRuntime.Package).Append(".AggregateRoot<").Append(idType).Append('>');
+        }
+
+        sb.Append(" {\n");
 
         // Fields: identity first (always final), then stored members (final unless a behavior mutates them).
         sb.Append(Indent).Append("private final ").Append(idType).Append(" id;\n");
@@ -108,11 +115,10 @@ public sealed partial class JavaEmitter
 
         // The published-integration-events collector (R19): a SEPARATE list from the domain events
         // above — the two have distinct delivery (in-process dispatch vs. the transactional outbox).
-        // The element type stays the per-context `DomainEvent` sealed interface, which this emitter
-        // already permits every integration-event record to implement (see EmitDomainEventInterface).
+        // The element type is the runtime `IntegrationEvent` marker every integration-event record implements.
         if (hasPublishes)
         {
-            sb.Append(Indent).Append("private final java.util.List<DomainEvent> ").Append(integrationEventsField)
+            sb.Append(Indent).Append("private final java.util.List<koine.runtime.IntegrationEvent> ").Append(integrationEventsField)
               .Append(" = new java.util.ArrayList<>();\n");
         }
 
@@ -129,6 +135,11 @@ public sealed partial class JavaEmitter
 
         // Accessors: id, then each stored member, then each derived (computed) member.
         sb.Append('\n');
+        if (isAggregateRoot)
+        {
+            sb.Append(Indent).Append("@Override\n");
+        }
+
         sb.Append(Indent).Append("public ").Append(idType).Append(" id() {\n");
         sb.Append(Indent).Append(Indent).Append("return this.id;\n");
         sb.Append(Indent).Append("}\n");
@@ -152,6 +163,11 @@ public sealed partial class JavaEmitter
             sb.Append(Indent).Append("public java.util.List<DomainEvent> ").Append(eventsField).Append("() {\n");
             sb.Append(Indent).Append(Indent).Append("return java.util.List.copyOf(this.").Append(eventsField).Append(");\n");
             sb.Append(Indent).Append("}\n");
+
+            WriteJavadoc(sb, "Forgets the recorded domain events (call after they have been dispatched).", Indent);
+            sb.Append(Indent).Append("public void clearDomainEvents() {\n");
+            sb.Append(Indent).Append(Indent).Append("this.").Append(eventsField).Append(".clear();\n");
+            sb.Append(Indent).Append("}\n");
         }
 
         // The published-integration-events accessor (R19), parallel to the domain-event one above.
@@ -159,8 +175,13 @@ public sealed partial class JavaEmitter
         {
             sb.Append('\n');
             WriteJavadoc(sb, "The integration events published so far, as an unmodifiable snapshot.", Indent);
-            sb.Append(Indent).Append("public java.util.List<DomainEvent> ").Append(integrationEventsField).Append("() {\n");
+            sb.Append(Indent).Append("public java.util.List<koine.runtime.IntegrationEvent> ").Append(integrationEventsField).Append("() {\n");
             sb.Append(Indent).Append(Indent).Append("return java.util.List.copyOf(this.").Append(integrationEventsField).Append(");\n");
+            sb.Append(Indent).Append("}\n");
+
+            WriteJavadoc(sb, "Forgets the published integration events (call after they have been dispatched).", Indent);
+            sb.Append(Indent).Append("public void clearIntegrationEvents() {\n");
+            sb.Append(Indent).Append(Indent).Append("this.").Append(integrationEventsField).Append(".clear();\n");
             sb.Append(Indent).Append("}\n");
         }
 
@@ -201,7 +222,9 @@ public sealed partial class JavaEmitter
         ctorParams.AddRange(required.Select(m => typeMapper.Map(m.Type) + " " + JavaNaming.Member(m.Name)));
 
         WriteJavadoc(sb, "Creates a validated " + name + ", enforcing its invariants.", Indent);
-        sb.Append(Indent).Append("public ").Append(name).Append('(').Append(string.Join(", ", ctorParams)).Append(") {\n");
+        // An entity that declares a factory is built ONLY through it (R8): the all-args constructor is private.
+        var ctorModifier = entity.Factories.Count > 0 ? "private " : "public ";
+        sb.Append(Indent).Append(ctorModifier).Append(name).Append('(').Append(string.Join(", ", ctorParams)).Append(") {\n");
 
         sb.Append(Indent).Append(Indent).Append("this.id = id;\n");
         foreach (Member m in required)
@@ -319,7 +342,7 @@ public sealed partial class JavaEmitter
     /// <summary>Emits a get-accessor for a stored member: <c>public &lt;type&gt; &lt;name&gt;() { return this.&lt;name&gt;; }</c>.</summary>
     private static void WriteFieldAccessor(StringBuilder sb, Member m, JavaTypeMapper typeMapper)
     {
-        WriteJavadoc(sb, m.Doc, Indent);
+        WriteJavadoc(sb, m.Doc, Indent, m.Deprecated);
         var field = JavaNaming.Member(m.Name);
         sb.Append(Indent).Append("public ").Append(typeMapper.Map(m.Type)).Append(' ').Append(field).Append("() {\n");
         sb.Append(Indent).Append(Indent).Append("return this.").Append(field).Append(";\n");
@@ -330,7 +353,7 @@ public sealed partial class JavaEmitter
     private static void WriteDerivedMethod(
         StringBuilder sb, JavaEmitContext emit, Member m, JavaTypeMapper typeMapper, JavaExpressionTranslator translator)
     {
-        WriteJavadoc(sb, m.Doc, Indent);
+        WriteJavadoc(sb, m.Doc, Indent, m.Deprecated);
         // Reconciled against the member's OWN declared type (#1888) — the entity half of the same fix
         // applied to a value object's derived accessor in JavaEmitter.ValueObjects.cs, and the sibling
         // half of the `MemberAnalysis.IsDerived` split whose stored-default arm #1880 closed.
