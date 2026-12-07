@@ -350,8 +350,7 @@ internal sealed class PythonExpressionTranslator
                 WriteLet(let, sb);
                 break;
             default:
-                sb.Append("None  # unsupported expression");
-                break;
+                throw new NotSupportedException($"Python emitter has no lowering for expression '{expr.GetType().Name}'.");
         }
     }
 
@@ -740,8 +739,7 @@ internal sealed class PythonExpressionTranslator
                 sb.Append("len({").Append(RenderComprehension(call, t)).Append("}) == len(").Append(t).Append(')');
                 return;
             default:
-                sb.Append("None  # unsupported call '").Append(call.Method).Append('\'');
-                return;
+                throw new NotSupportedException($"Python emitter has no lowering for call '{call.Method}'.");
         }
     }
 
