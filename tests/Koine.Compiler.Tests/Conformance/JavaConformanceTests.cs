@@ -2965,4 +2965,49 @@ public class JavaConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>
+    /// Issue #2182: an entity with a factory can only be built through it (private constructor); an entity
+    /// without one keeps its public constructor. Compiled AND executed, constructors read back by reflection.
+    /// </summary>
+    [Fact]
+    public void Factory_entity_has_a_private_constructor_at_runtime()
+    {
+        var result = new KoineCompiler().Compile("""
+            context Shop {
+              aggregate Ordering root Order {
+                entity Order identified by OrderId {
+                  customer: String
+                  create open(customer: String) {}
+                }
+                entity Line identified by LineId {
+                  sku: String
+                }
+              }
+            }
+            """, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        const string driver = """
+            import java.lang.reflect.Modifier;
+            import koine.generated.shop.Line;
+            import koine.generated.shop.Order;
+
+            public class FactoryCtorDriver {
+                public static void main(String[] args) {
+                    if (Order.open("ada") == null) throw new AssertionError("the factory must build the entity");
+                    for (var ctor : Order.class.getDeclaredConstructors())
+                        if (!Modifier.isPrivate(ctor.getModifiers())) throw new AssertionError("Order constructor must be private");
+                    for (var ctor : Line.class.getDeclaredConstructors())
+                        if (!Modifier.isPublic(ctor.getModifiers())) throw new AssertionError("Line (no factory) keeps a public constructor");
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("FactoryCtorDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "FactoryCtorDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }

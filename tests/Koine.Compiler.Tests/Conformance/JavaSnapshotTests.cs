@@ -424,4 +424,18 @@ public class JavaSnapshotTests
 
         return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
+
+    [Fact]
+    public Task Java_factory_only_construction_emit_expected_java()
+    {
+        // #2182: an entity with a `create` factory has a private all-args constructor.
+        var result = new KoineCompiler().Compile(ClearEventsFixture, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var order = result.Files.Single(f => f.RelativePath.EndsWith("Order.java", StringComparison.Ordinal)).Contents;
+        order.ShouldContain("    private Order(OrderId id, String customer) {");
+        order.ShouldContain("public static Order open(String customer)");
+
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
+    }
 }

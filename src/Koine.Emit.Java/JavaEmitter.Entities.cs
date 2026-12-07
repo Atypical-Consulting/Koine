@@ -222,7 +222,9 @@ public sealed partial class JavaEmitter
         ctorParams.AddRange(required.Select(m => typeMapper.Map(m.Type) + " " + JavaNaming.Member(m.Name)));
 
         WriteJavadoc(sb, "Creates a validated " + name + ", enforcing its invariants.", Indent);
-        sb.Append(Indent).Append("public ").Append(name).Append('(').Append(string.Join(", ", ctorParams)).Append(") {\n");
+        // An entity that declares a factory is built ONLY through it (R8): the all-args constructor is private.
+        var ctorModifier = entity.Factories.Count > 0 ? "private " : "public ";
+        sb.Append(Indent).Append(ctorModifier).Append(name).Append('(').Append(string.Join(", ", ctorParams)).Append(") {\n");
 
         sb.Append(Indent).Append(Indent).Append("this.id = id;\n");
         foreach (Member m in required)
