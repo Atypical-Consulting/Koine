@@ -32,6 +32,14 @@ public sealed partial class RustEmitter
         IReadOnlyList<FinderDecl> finders = agg.Repository?.Finders ?? Array.Empty<FinderDecl>();
 
         body.Append('\n');
+        body.Append("impl crate::koine_runtime::AggregateRoot for ").Append(rootName).Append(" {\n");
+        body.Append(Indent).Append("type Id = ").Append(idType).Append(";\n");
+        body.Append(Indent).Append("fn id(&self) -> &").Append(idType).Append(" {\n");
+        body.Append(Indent).Append(Indent).Append(rootName).Append("::id(self)\n");
+        body.Append(Indent).Append("}\n");
+        body.Append("}\n");
+
+        body.Append('\n');
         body.Append("/// Persistence-ignorant repository contract for the `").Append(rootName).Append("` aggregate root.\n");
         body.Append("pub trait ").Append(rootName).Append("Repository {\n");
 
@@ -86,6 +94,47 @@ public sealed partial class RustEmitter
                 .Append(") -> ").Append(ret).Append(";\n");
         }
 
+        body.Append("}\n");
+    }
+
+    /// <summary>
+    /// Emits the per-context <c>UnitOfWork</c> trait (C# <c>IUnitOfWork</c>): the transactional boundary
+    /// over this context's aggregate repositories. One associated repository type + accessor per
+    /// aggregate root, and a <c>commit</c> that persists the work as one unit. Skipped when the
+    /// context has no aggregate with a resolvable root.
+    /// </summary>
+    private static void EmitUnitOfWork(StringBuilder body, ContextNode ctx)
+    {
+        List<string> roots = ctx.Types.OfType<AggregateDecl>()
+            .Select(a => a.RootEntity())
+            .OfType<EntityDecl>()
+            .Select(r => RustNaming.ToPascalCase(r.Name))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (roots.Count == 0)
+        {
+            return;
+        }
+
+        body.Append('\n');
+        body.Append("/// Transactional boundary over this context's aggregate repositories.\n");
+        body.Append("pub trait UnitOfWork {\n");
+        foreach (var root in roots)
+        {
+            body.Append(Indent).Append("type ").Append(root).Append("Repo: ").Append(root).Append("Repository;\n");
+        }
+
+        foreach (var root in roots)
+        {
+            body.Append('\n');
+            body.Append(Indent).Append("/// The `").Append(root).Append("` repository taking part in this unit of work.\n");
+            body.Append(Indent).Append("fn ").Append(RustNaming.ToSnakeCase(root)).Append("_repository(&mut self) -> &mut Self::")
+                .Append(root).Append("Repo;\n");
+        }
+
+        body.Append('\n');
+        body.Append(Indent).Append("/// Persists every pending change as one unit.\n");
+        body.Append(Indent).Append("fn commit(&mut self) -> Result<(), DomainError>;\n");
         body.Append("}\n");
     }
 

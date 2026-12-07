@@ -67,6 +67,12 @@ internal sealed class PythonExpressionTranslator
     // `regex.search(..., timeout=<ms/1000>)`, the one Python path that can honor a per-call bound.
     private readonly int? _regexMatchTimeoutMs;
 
+    // A spec reference (R10.1, #2113) inlines the spec's body, mirroring the C#/TS emitters. Spec
+    // cycles are rejected at validation time (KOI1003), so the recursion terminates.
+    private static readonly IReadOnlyDictionary<string, Expr> NoSpecs = new Dictionary<string, Expr>();
+    private readonly IReadOnlyDictionary<string, Expr> _specBodies;
+    private readonly HashSet<string> _inliningSpecs = new(StringComparer.Ordinal);
+
     public PythonExpressionTranslator(
         ModelIndex index,
         IReadOnlyList<Member> members,
@@ -77,9 +83,11 @@ internal sealed class PythonExpressionTranslator
         PythonTypeMapper typeMapper,
         string? context = null,
         string memberReceiver = "self",
-        int? regexMatchTimeoutMs = null)
+        int? regexMatchTimeoutMs = null,
+        IReadOnlyDictionary<string, Expr>? specBodies = null)
     {
         _ = typeMapper;
+        _specBodies = specBodies ?? NoSpecs;
         _index = index;
         _resolver = new TypeResolver(index, context);
         _scope = TypeScope.FromMembers(members, index);
@@ -624,7 +632,17 @@ internal sealed class PythonExpressionTranslator
             return;
         }
 
-        // (6) Unknown identifier: emit verbatim snake (best effort).
+        // (6) A spec reference (R10.1, #2113): inline its body, recursively, in the current mode.
+        if (_specBodies.TryGetValue(name, out Expr? specBody) && _inliningSpecs.Add(name))
+        {
+            sb.Append('(');
+            Write(specBody, sb);
+            sb.Append(')');
+            _inliningSpecs.Remove(name);
+            return;
+        }
+
+        // (7) Unknown identifier: emit verbatim snake (best effort).
         sb.Append(PythonNaming.EscapeIdentifier(PythonNaming.ToSnakeCase(name)));
     }
 

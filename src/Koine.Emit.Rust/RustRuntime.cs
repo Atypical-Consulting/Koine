@@ -50,6 +50,33 @@ internal static class RustRuntime
             value.trunc().to_i64().expect("decimal out of i64 range")
         }
 
+        /// Marker for an aggregate root — the Koine `AggregateRoot` (C#: `IAggregateRoot`). Implemented
+        /// for each root so generic code can bound on "a root with an identity".
+        pub trait AggregateRoot {
+            type Id;
+            fn id(&self) -> &Self::Id;
+        }
+
+        /// The query-side handler seam — the Koine `IQueryHandler<TQuery, TResult>`. An adapter implements
+        /// it per query; the emitted `<Query>Handler` trait names the expected `Output`.
+        pub trait QueryHandler<Q> {
+            type Output;
+            fn handle(&self, query: &Q) -> Self::Output;
+        }
+
+        /// Returned by `Range::new` when `start > end`. A runtime-level error (the per-context
+        /// `DomainError` lives in each module, which the shared runtime cannot name).
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct RangeError;
+
+        impl std::fmt::Display for RangeError {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                write!(f, "range start must not exceed end")
+            }
+        }
+
+        impl std::error::Error for RangeError {}
+
         /// A closed interval `[start, end]` over an ordered type — the Koine `Range<T>`.
         #[derive(Debug, Clone, PartialEq, Eq, Hash)]
         pub struct Range<T: PartialOrd> {
@@ -58,9 +85,12 @@ internal static class RustRuntime
         }
 
         impl<T: PartialOrd> Range<T> {
-            /// Creates an interval. The caller is responsible for `start <= end` (a domain invariant).
-            pub fn new(start: T, end: T) -> Self {
-                Self { start, end }
+            /// Creates an interval, rejecting `start > end` (the C# `Range<T>` constructor guard).
+            pub fn new(start: T, end: T) -> Result<Self, RangeError> {
+                if start > end {
+                    return Err(RangeError);
+                }
+                Ok(Self { start, end })
             }
 
             pub fn start(&self) -> &T {
