@@ -391,7 +391,7 @@ public sealed partial class TypeScriptEmitter
     // Entities (+ branded ID)
     // ----------------------------------------------------------------------
 
-    private EmittedFile EmitEntity(TsEmitContext emit, EntityDecl entity, string ns, bool isRoot, TypeScriptTypeMapper typeMapper)
+    private EmittedFile EmitEntity(TsEmitContext emit, EntityDecl entity, string ns, bool isRoot, TypeScriptTypeMapper typeMapper, bool isVersioned = false)
     {
         var name = TypeScriptNaming.ToPascalCase(entity.Name);
         var idName = TypeScriptNaming.ToPascalCase(entity.IdentityName);
@@ -421,6 +421,12 @@ public sealed partial class TypeScriptEmitter
             sb.Append(Indent).Append(mutated.Contains(m.Name) ? "" : "readonly ")
               .Append(TypeScriptNaming.ToCamelCase(m.Name)).Append(FieldBang).Append(": ").Append(typeMapper.Map(m.Type, context)).Append(";\n");
         }
+        if (isVersioned)
+        {
+            // Optimistic concurrency (#2102): the repository compares `version` on a state-changing save
+            // and advances it; callers never set it directly.
+            sb.Append(Indent).Append("private _version = 0;\n");
+        }
         sb.Append('\n');
 
         // Constructor: id first, then ordered members. Private when a factory funnels creation.
@@ -448,6 +454,19 @@ public sealed partial class TypeScriptEmitter
             {
                 sb.Append(Indent).Append(Indent).Append("this.checkInvariants();\n");
             }
+            sb.Append(Indent).Append("}\n");
+        }
+
+        if (isVersioned)
+        {
+            sb.Append('\n');
+            sb.Append(Indent).Append("/** The optimistic-concurrency version; a repository rejects a stale write. */\n");
+            sb.Append(Indent).Append("get version(): number {\n");
+            sb.Append(Indent).Append(Indent).Append("return this._version;\n");
+            sb.Append(Indent).Append("}\n\n");
+            sb.Append(Indent).Append("/** Advances the version after a successful save; called by the repository. */\n");
+            sb.Append(Indent).Append("advanceVersion(): void {\n");
+            sb.Append(Indent).Append(Indent).Append("this._version += 1;\n");
             sb.Append(Indent).Append("}\n");
         }
 
@@ -611,11 +630,27 @@ public sealed partial class TypeScriptEmitter
         // member default initializer (#1880) and the derived-member body (#1888). An `Int`-typed value
         // on a `Decimal`-declared member previously emitted a bare `this.amount = 5;` into an
         // `amount: Decimal` field: a `tsc --strict` TS2322. Rust closed this same site at #1511.
+        var requiresConds = new HashSet<string>(
+            requires.Select(r => translator.TranslateNegated(r.Condition)), StringComparer.Ordinal);
         foreach (Transition tr in transitions)
         {
             Member? fm = entity.Members.FirstOrDefault(m => m.Name == tr.Field);
             var expectedEnum = fm is not null && index.Classify(fm.Type.Qualifier ?? context, fm.Type.Name) == TypeKind.Enum
                 ? fm.Type.Name : null;
+            // #2103: a state machine on this field guards the (literal) target's reachability, unless the
+            // guard is a single source check an explicit `requires` already states.
+            if (expectedEnum is not null
+                && BuildStateMachineConditions(entity, tr, expectedEnum, translator, index, cmd.Parameters, context) is { } conds
+                && !(conds.Count == 1 && requiresConds.Contains(conds[0].Negated)))
+            {
+                var field = TypeScriptNaming.ToCamelCase(tr.Field);
+                var target = ((IdentifierExpr)tr.Value).Name;
+                sb.Append(Indent).Append(Indent).Append("if (").Append(string.Join(" && ", conds.Select(c => c.Negated))).Append(") {\n");
+                sb.Append(Indent).Append(Indent).Append(Indent).Append("throw new DomainInvariantViolationError('").Append(entityName)
+                  .Append("', 'illegal transition of ").Append(field).Append(" to ").Append(target).Append("');\n");
+                sb.Append(Indent).Append(Indent).Append("}\n");
+            }
+
             var value = fm is not null
                 ? translator.TranslateReconciled(tr.Value, expectedEnum, fm.Type)
                 : translator.Translate(tr.Value, expectedEnum);
@@ -691,6 +726,62 @@ public sealed partial class TypeScriptEmitter
         }
 
         sb.Append(Indent).Append("}\n");
+    }
+
+    /// <summary>One legal source of a transition: the positive reachability check and its negation.</summary>
+    private readonly record struct StateSource(string Positive, string Negated);
+
+    /// <summary>
+    /// The legal-source checks for a literal transition target, from the entity's <c>states</c> rules
+    /// (mirrors the C# emitter's <c>BuildStateMachineConditions</c>); <c>null</c> when the field has no
+    /// state machine or the target is dynamic.
+    /// </summary>
+    private static List<StateSource>? BuildStateMachineConditions(
+        EntityDecl entity, Transition tr, string enumType, TypeScriptExpressionTranslator translator,
+        ModelIndex index, IReadOnlyList<Param> commandParams, string? context)
+    {
+        StatesDecl? states = entity.States.FirstOrDefault(s => s.Field == tr.Field);
+        if (states is null || tr.Value is not IdentifierExpr stateRef
+            || !index.EnumsDeclaring(context, stateRef.Name).Contains(enumType))
+        {
+            return null;
+        }
+
+        var sources = states.Rules.Where(r => r.To.Contains(stateRef.Name)).ToList();
+        if (sources.Count == 0)
+        {
+            return null;
+        }
+
+        var prop = "this." + TypeScriptNaming.ToCamelCase(tr.Field);
+        var enumName = TypeScriptNaming.ToPascalCase(enumType);
+
+        // A rule guard is validated against entity members only: render it with the command's
+        // parameters out of scope so a same-named parameter cannot shadow the member.
+        foreach (Param p in commandParams)
+        {
+            translator.PopLocal(p.Name);
+        }
+
+        var conditions = sources.Select(r =>
+        {
+            var from = $"{enumName}.{TypeScriptNaming.ToPascalCase(r.From)}";
+            var src = $"{prop} === {from}";
+            if (r.Guard is null)
+            {
+                return new StateSource(src, $"{prop} !== {from}");
+            }
+
+            var positive = $"{src} && {translator.Translate(r.Guard)}";
+            return new StateSource(positive, $"!({positive})");
+        }).ToList();
+
+        foreach (Param p in commandParams)
+        {
+            translator.PushLocal(p.Name, p.Type);
+        }
+
+        return conditions;
     }
 
     private void WriteFactory(StringBuilder sb, EntityDecl entity, string name, string idName, FactoryDecl factory,
