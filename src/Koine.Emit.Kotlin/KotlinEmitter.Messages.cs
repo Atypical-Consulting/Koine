@@ -288,14 +288,18 @@ public sealed partial class KotlinEmitter
         if (ops.Contains("update"))
         {
             Gap();
-            WriteKdoc(sb, "Persists changes to an existing aggregate.", Indent);
+            WriteKdoc(sb, agg.IsVersioned
+                ? "Persists changes to an existing aggregate. Enforces the aggregate's expected version; throws koine.runtime.ConcurrencyConflictException on a stale write."
+                : "Persists changes to an existing aggregate.", Indent);
             sb.Append(Indent).Append("fun update(aggregate: ").Append(rootName).Append(")\n");
         }
 
         if (ops.Contains("remove"))
         {
             Gap();
-            WriteKdoc(sb, "Removes the aggregate with the given identity.", Indent);
+            WriteKdoc(sb, agg.IsVersioned
+                ? "Removes the aggregate with the given identity. Throws koine.runtime.ConcurrencyConflictException on a stale write."
+                : "Removes the aggregate with the given identity.", Indent);
             sb.Append(Indent).Append("fun remove(id: ").Append(idType).Append(")\n");
         }
 

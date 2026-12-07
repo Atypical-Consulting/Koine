@@ -174,6 +174,43 @@ public class KotlinConformanceTests
         output.ShouldContain("REJECTED reissue: only a draft invoice can be issued");
     }
 
+    /// <summary>
+    /// A <c>versioned</c> aggregate (#2200): the root carries a mutable <c>version</c> token and the runtime
+    /// <c>ConcurrencyConflictException</c> exists; a hand-written repository implementing the emitted interface
+    /// rejects a stale write at runtime.
+    /// </summary>
+    [Fact]
+    public void Emitted_kotlin_versioned_aggregate_rejects_a_stale_write()
+    {
+        string output = RunDriver(KotlinParityBatch2Tests.VersionedFixture, """
+            import koine.generated.sales.*
+            import koine.runtime.ConcurrencyConflictException
+
+            class InMemory : OrderRepository {
+                private val rows = HashMap<OrderId, Int>()
+                override fun getById(id: OrderId): Order? = null
+                override fun add(aggregate: Order) { rows[aggregate.id] = aggregate.version }
+                override fun update(aggregate: Order) {
+                    val stored = rows[aggregate.id] ?: 0
+                    if (stored != aggregate.version) throw ConcurrencyConflictException("Order", aggregate.version, stored)
+                    rows[aggregate.id] = stored + 1
+                }
+            }
+
+            fun main() {
+                val repo = InMemory()
+                val order = Order(OrderId.generate(), CustomerId(java.util.UUID.randomUUID()))
+                repo.add(order)
+                repo.update(order)
+                println("FIRST OK")
+                try { repo.update(order) } catch (e: ConcurrencyConflictException) { println("STALE ${e.message}") }
+            }
+            """);
+
+        output.ShouldContain("FIRST OK");
+        output.ShouldContain("STALE Concurrency conflict on Order: expected version 0, found 1.");
+    }
+
     /// <summary>A representative model must emit Kotlin that <c>kotlinc</c> accepts (skipped if no toolchain).</summary>
     [Fact]
     public void Harness_accepts_the_billing_tactical_core()

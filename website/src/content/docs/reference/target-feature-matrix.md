@@ -34,7 +34,7 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | **PHP** | 34 | 2 | 0 | 9 | 0 | 76% |
 | **Rust** | 17 | 12 | 0 | 16 | 0 | 38% |
 | **Java** | 35 | 3 | 0 | 7 | 0 | 78% |
-| **Kotlin** | 14 | 13 | 8 | 10 | 0 | 31% |
+| **Kotlin** | 15 | 13 | 8 | 9 | 0 | 33% |
 
 Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript**, **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core only: services, policies, subscribers and ACL are dropped. **Kotlin** covers the tactical core, and its strategic/CQRS layer is in review in [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065).
 
@@ -53,7 +53,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T09](#ev-t09) | Entities (identity equality) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T10](#ev-t10) | Identity strategies (Guid / natural / sequence / declared) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T11](#ev-t11) | Aggregates (root marker, nested types) | ✅ | ✅ | ✅ | ✅ | 🟡 [#2150](https://github.com/Atypical-Consulting/Koine/issues/2150) | ✅ | 🟡 [#2199](https://github.com/Atypical-Consulting/Koine/issues/2199) |
-| [T12](#ev-t12) | Optimistic concurrency (`versioned`) | ✅ | ❌ [#2102](https://github.com/Atypical-Consulting/Koine/issues/2102) | ✅ | 🟡 [#2129](https://github.com/Atypical-Consulting/Koine/issues/2129) | ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151) | ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180) | ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200) |
+| [T12](#ev-t12) | Optimistic concurrency (`versioned`) | ✅ | ❌ [#2102](https://github.com/Atypical-Consulting/Koine/issues/2102) | ✅ | 🟡 [#2129](https://github.com/Atypical-Consulting/Koine/issues/2129) | ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151) | ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180) | ✅ |
 | [T13](#ev-t13) | Commands (`requires`, `->`, `result`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T14](#ev-t14) | Domain events + `emit` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2201](https://github.com/Atypical-Consulting/Koine/issues/2201) |
 | [T15](#ev-t15) | State machines (transition guards) | ✅ | ❌ [#2103](https://github.com/Atypical-Consulting/Koine/issues/2103) | ✅ | ❌ [#2130](https://github.com/Atypical-Consulting/Koine/issues/2130) | ❌ [#2152](https://github.com/Atypical-Consulting/Koine/issues/2152) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
@@ -254,7 +254,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **PHP** 🟡 [#2129](https://github.com/Atypical-Consulting/Koine/issues/2129): only a repository docblock; `ConcurrencyConflictException` exists in PhpRuntime but nothing uses it, no `version` on the root.
 - **Rust** ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151): `IsVersioned` never read: silently dropped.
 - **Java** ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180): `IsVersioned` never read: silently dropped (pizzeria and library use `versioned`).
-- **Kotlin** ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200): `IsVersioned` never read: silently dropped.
+- **Kotlin** ✅: `AggregateDecl.IsVersioned` adds a `var version: Int` token to the root (KotlinEmitter.Entities.cs), the repository contract documents the expected-version check, and `koine.runtime.ConcurrencyConflictException` ships only for models that declare one; proven by `KotlinConformanceTests.Emitted_kotlin_versioned_aggregate_rejects_a_stale_write`.
 
 <a id="ev-t13"></a>
 

@@ -37,6 +37,16 @@ public sealed partial class KotlinEmitter
         files.Add(EmitEntityClass(emit, context, entity));
     }
 
+    /// <summary>The root entities of every <c>versioned</c> aggregate in the model (reference-identity set).</summary>
+    private static IReadOnlySet<EntityDecl> VersionedRootsOf(KoineModel model) =>
+        model.Contexts
+            .SelectMany(c => c.AllTypeDecls())
+            .OfType<AggregateDecl>()
+            .Where(a => a.IsVersioned)
+            .Select(a => a.RootEntity())
+            .OfType<EntityDecl>()
+            .ToHashSet(ReferenceEqualityComparer.Instance as IEqualityComparer<EntityDecl>);
+
     /// <summary>Builds the entity class file: identity + members, invariant guard, accessors, behaviors/factories, and identity equality.</summary>
     private EmittedFile EmitEntityClass(KotlinEmitContext emit, string context, EntityDecl entity)
     {
@@ -85,6 +95,15 @@ public sealed partial class KotlinEmitter
         // Properties: identity, then each stored member (a `val`, or a `var … private set` when a behavior
         // mutates it), then the recorded-events collector.
         sb.Append(Indent).Append("val id: ").Append(idType).Append(" = id\n");
+
+        // Optimistic-concurrency token on a versioned aggregate's root (R11.4): assigned by the persistence
+        // layer, excluded from identity equality (by id alone), checked by the repository contract.
+        if (emit.VersionedRoots?.Contains(entity) == true)
+        {
+            WriteKdoc(sb, "Optimistic-concurrency token, assigned by the persistence layer.", Indent);
+            sb.Append(Indent).Append("var version: Int = 0\n");
+        }
+
         foreach (Member m in required)
         {
             WriteStoredProperty(sb, m, typeMapper, KotlinNaming.ToMemberName(m.Name), mutated.Contains(m.Name));

@@ -66,7 +66,8 @@ public sealed partial class KotlinEmitter : IEmitter
             // sums or adds/subtracts it, or a `times`/`div` where it is scaled by a scalar. One unified pass
             // (#1126) exposes every per-VO signal off a single analyzer entry.
             OperatorNeedsAnalyzer.BuildValueObjectOperatorNeeds(model, index),
-            BuildEnumMemberMap(model));
+            BuildEnumMemberMap(model),
+            VersionedRootsOf(model));
 
         var files = new List<EmittedFile>
         {
@@ -75,6 +76,13 @@ public sealed partial class KotlinEmitter : IEmitter
             // invariant guard always resolve.
             new(KotlinRuntime.FileName, KotlinRuntime.Source + "\n"),
         };
+
+        // The ConcurrencyConflictException a versioned aggregate's repository contract throws on a stale write,
+        // gated on the model declaring a `versioned` aggregate so any other model's output is unchanged.
+        if (emit.VersionedRoots is { Count: > 0 })
+        {
+            files.Add(new EmittedFile(KotlinRuntime.ConcurrencyConflictFileName, KotlinRuntime.ConcurrencyConflictSource + "\n"));
+        }
 
         // The generic QueryHandler<Q, R> seam each emitted `<Query>Handler` specializes — gated on the model
         // actually declaring a query, so a query-free model's output stays byte-identical to Phase 1's.

@@ -31,7 +31,8 @@ public sealed partial class KotlinEmitter
     internal sealed record KotlinEmitContext(
         ModelIndex Index,
         IReadOnlyDictionary<string, OperatorNeedsAnalyzer.ValueObjectOperatorNeeds> OperatorNeeds,
-        IReadOnlyDictionary<string, string> EnumMemberToType);
+        IReadOnlyDictionary<string, string> EnumMemberToType,
+        IReadOnlySet<EntityDecl>? VersionedRoots = null);
 
     // ----------------------------------------------------------------------
     // Package / path / file assembly

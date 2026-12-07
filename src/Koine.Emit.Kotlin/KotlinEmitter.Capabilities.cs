@@ -10,7 +10,6 @@ public sealed partial class KotlinEmitter
 {
     private static readonly FrozenSet<EmitConstruct> Unsupported = new[]
     {
-        EmitConstruct.VersionedAggregate,  // T12 #2200
         EmitConstruct.Specification,       // T17 #2203
         EmitConstruct.ApplicationLayer,    // A09 #2207
         EmitConstruct.InfrastructureLayer, // O01–O03 #2211 #2212 #2213
