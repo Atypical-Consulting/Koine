@@ -104,7 +104,7 @@ public sealed partial class PythonEmitter : IEmitter
         var files = new List<EmittedFile>();
 
         // 1. Runtime support and the project-root files, emitted once at the output root.
-        var hasIntegrationEvents = model.Contexts.Any(c => c.Types.Any(t => t is IntegrationEventDecl));
+        var hasIntegrationEvents = model.Contexts.Any(c => c.AllTypeDecls().Any(t => t is IntegrationEventDecl));
         files.Add(new EmittedFile(PyRuntime.FileName,
             PyRuntime.Source + (hasIntegrationEvents ? PyRuntime.IntegrationEventSource : "") + "\n"));
         files.Add(new EmittedFile("mypy.ini", MypyIni));

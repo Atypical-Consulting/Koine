@@ -514,7 +514,6 @@ public sealed partial class PythonEmitter
     // Formatting helpers
     // ----------------------------------------------------------------------
 
-    /// <summary>Renders a target-agnostic doc string as a Python triple-quoted docstring at <paramref name="indent"/>.</summary>
     /// <summary>A member's doc plus a <c>.. deprecated::</c> note when it carries <c>@deprecated</c> (#2115).</summary>
     private static string? MemberDoc(Member m) =>
         m.Deprecated is null ? m.Doc : (m.Doc is null ? "" : m.Doc + "\n\n") + ".. deprecated:: " + m.Deprecated;
@@ -542,6 +541,11 @@ public sealed partial class PythonEmitter
 
         lines.Insert(top, "@deprecated(" + PyString(reason) + ")");
         var future = lines.FindIndex(l => l == "from __future__ import annotations");
+        if (future < 0)
+        {
+            return file;
+        }
+
         lines.Insert(future + 1, "from typing_extensions import deprecated");
         return file with { Contents = string.Join('\n', lines) };
     }
@@ -549,6 +553,7 @@ public sealed partial class PythonEmitter
     private static string PyString(string s) =>
         "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n") + "\"";
 
+    /// <summary>Renders a target-agnostic doc string as a Python triple-quoted docstring at <paramref name="indent"/>.</summary>
     private static void WriteDoc(StringBuilder sb, string? doc, string indent)
     {
         if (string.IsNullOrEmpty(doc))
