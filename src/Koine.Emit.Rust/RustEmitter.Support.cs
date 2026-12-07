@@ -124,7 +124,7 @@ public sealed partial class RustEmitter
     /// behavior. One <c>InvariantViolation</c> variant carries the violated type name and rule text;
     /// a <c>UnitMismatch</c> variant supports the unit-checked quantity arithmetic.
     /// </summary>
-    private static void WriteDomainError(StringBuilder sb, bool versioned = false)
+    private static void WriteDomainError(StringBuilder sb, bool versioned = false, bool application = false)
     {
         sb.Append("/// The errors a domain operation in this context can fail with.\n");
         sb.Append("#[derive(Debug, Clone, PartialEq, Eq)]\n");
@@ -137,6 +137,16 @@ public sealed partial class RustEmitter
         {
             sb.Append(Indent).Append("/// A versioned aggregate was saved against a stale expected version.\n");
             sb.Append(Indent).Append("ConcurrencyConflict { type_name: &'static str, expected: u64, actual: u64 },\n");
+        }
+
+        // The application layer's failures (issue #2164): a handler's missing aggregate, and a generated
+        // seam with nothing to bind to (an unbound query or use case).
+        if (application)
+        {
+            sb.Append(Indent).Append("/// No `type_name` aggregate has the identity `id`.\n");
+            sb.Append(Indent).Append("NotFound { type_name: &'static str, id: String },\n");
+            sb.Append(Indent).Append("/// `operation` has no generated implementation: bind it to your read store or behavior.\n");
+            sb.Append(Indent).Append("Unimplemented { operation: &'static str },\n");
         }
 
         sb.Append("}\n\n");
@@ -152,6 +162,14 @@ public sealed partial class RustEmitter
         {
             sb.Append(Indent).Append(Indent).Append(Indent)
               .Append("DomainError::ConcurrencyConflict { type_name, expected, actual } => write!(f, \"{type_name}: expected version {expected}, found {actual}\"),\n");
+        }
+
+        if (application)
+        {
+            sb.Append(Indent).Append(Indent).Append(Indent)
+              .Append("DomainError::NotFound { type_name, id } => write!(f, \"{type_name} {id} was not found\"),\n");
+            sb.Append(Indent).Append(Indent).Append(Indent)
+              .Append("DomainError::Unimplemented { operation } => write!(f, \"{operation} is not implemented\"),\n");
         }
 
         sb.Append(Indent).Append(Indent).Append("}\n");
