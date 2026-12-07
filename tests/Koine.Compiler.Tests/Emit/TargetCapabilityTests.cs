@@ -177,7 +177,7 @@ public class TargetCapabilityTests
         const string src = "context C {\n  value Money { amount: Decimal }\n}\n";
 
         var result = new KoineCompiler().Compile(
-            [new SourceFile("c.koi", src)], new NoApiRealtimeEmitter(), DiagnosticFilterOptions.None, options);
+            [new SourceFile("c.koi", src)], new StubEmitter(EmitConstruct.ApiLayer, EmitConstruct.RealtimeLayer), DiagnosticFilterOptions.None, options);
 
         var warnings = Koi1701(result);
         warnings.Select(d => d.Properties!["construct"]).ShouldBe(
@@ -193,7 +193,8 @@ public class TargetCapabilityTests
 
         var options = new EmitterOptions(new Dictionary<string, string>(StringComparer.Ordinal), Layers: "application");
 
-        var result = new KoineCompiler().Compile(Pizzeria(), Create("rust", options), filter, options);
+        // A stub target lacking the application layer (every built-in code target now emits it, or lacks more).
+        var result = new KoineCompiler().Compile(Pizzeria(), new StubEmitter(EmitConstruct.ApplicationLayer), filter, options);
 
         result.Success.ShouldBeFalse();
         result.Files.ShouldBeEmpty();
@@ -241,7 +242,7 @@ public class TargetCapabilityTests
             "  }\n" +
             "}\n";
 
-        var result = new KoineCompiler().Compile([new SourceFile("sales.koi", src)], new NoUseCaseEmitter());
+        var result = new KoineCompiler().Compile([new SourceFile("sales.koi", src)], new StubEmitter(EmitConstruct.UseCase));
 
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics));
         var warning = Koi1701(result).ShouldHaveSingleItem();
@@ -259,7 +260,7 @@ public class TargetCapabilityTests
             "    usecase Quote(amount: Int): Int\n" +
             "  }\n" +
             "}\n");
-        var useCases = Koi1701(new KoineCompiler().Compile([Ctx("Sales"), Ctx("Billing"), Ctx("Shipping")], new NoUseCaseEmitter()))
+        var useCases = Koi1701(new KoineCompiler().Compile([Ctx("Sales"), Ctx("Billing"), Ctx("Shipping")], new StubEmitter(EmitConstruct.UseCase)))
             .Where(d => d.Properties!["construct"] == nameof(EmitConstruct.UseCase))
             .ToList();
 
@@ -267,27 +268,14 @@ public class TargetCapabilityTests
         useCases.Select(d => d.File).Distinct().Count().ShouldBe(3);
     }
 
-    /// <summary>A target whose only gap is <see cref="EmitConstruct.UseCase"/>, to exercise per-occurrence reporting.</summary>
-    private sealed class NoUseCaseEmitter : IEmitter
+    /// <summary>A target whose only gaps are the given constructs (it emits through the Rust backend).</summary>
+    private sealed class StubEmitter(params EmitConstruct[] unsupported) : IEmitter
     {
         private readonly RustEmitter _inner = new();
 
         public string TargetName => "stub";
 
-        public IReadOnlySet<EmitConstruct> UnsupportedConstructs { get; } = new HashSet<EmitConstruct> { EmitConstruct.UseCase };
-
-        public IReadOnlyList<EmittedFile> Emit(KoineModel model) => _inner.Emit(model);
-    }
-
-    /// <summary>A target that cannot emit the api or realtime layers, to exercise option-construct reporting.</summary>
-    private sealed class NoApiRealtimeEmitter : IEmitter
-    {
-        private readonly RustEmitter _inner = new();
-
-        public string TargetName => "stub";
-
-        public IReadOnlySet<EmitConstruct> UnsupportedConstructs { get; } =
-            new HashSet<EmitConstruct> { EmitConstruct.ApiLayer, EmitConstruct.RealtimeLayer };
+        public IReadOnlySet<EmitConstruct> UnsupportedConstructs { get; } = unsupported.ToHashSet();
 
         public IReadOnlyList<EmittedFile> Emit(KoineModel model) => _inner.Emit(model);
     }
