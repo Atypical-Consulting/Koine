@@ -68,7 +68,7 @@ public sealed partial class TypeScriptEmitter
             IReadOnlyList<Member> members = SpecTargetMembers(context, spec.TargetType, index);
             var translator = new TypeScriptExpressionTranslator(
                 index, members, emit.EnumMemberToType, typeMapper, context, memberReceiver: "target",
-                regexMatchTimeoutMs: _options.RegexMatchTimeoutMs);
+                regexMatchTimeoutMs: _options.RegexMatchTimeoutMs, specBodies: SpecBodiesFor(spec.TargetType, index));
             var body = translator.Translate(spec.Condition, TypeScriptExpressionTranslator.NameMode.Property);
             sb.Append(Indent).Append("return ").Append(body).Append(";\n");
             sb.Append("}\n");
@@ -79,6 +79,10 @@ public sealed partial class TypeScriptEmitter
             Assemble(emit, ns, KindFolder.Specifications, sb.ToString(), name, specs[0].Span),
             Kind: KindForFolder(KindFolder.Specifications));
     }
+
+    /// <summary>The spec name -&gt; body map for a target type (for inlining references, #2104).</summary>
+    private static IReadOnlyDictionary<string, Expr> SpecBodiesFor(string typeName, ModelIndex index) =>
+        index.SpecsFor(typeName).ToDictionary(kv => kv.Key, kv => kv.Value.Condition, StringComparer.Ordinal);
 
     /// <summary>
     /// The PascalCase spec subject with a redundant leading <c>Is</c> word stripped, so the emitted

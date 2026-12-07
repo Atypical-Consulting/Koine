@@ -29,11 +29,15 @@ internal sealed class TypeScriptExpressionTranslator
     private static readonly IReadOnlyDictionary<string, string> NullaryValueOpsTypeScript =
         new Dictionary<string, string>(StringComparer.Ordinal) { ["now"] = "Instant.now()" };
 
+    private static readonly IReadOnlyDictionary<string, Expr> NoSpecs = new Dictionary<string, Expr>();
+
     private readonly ModelIndex _index;
     private readonly TypeResolver _resolver;
     private readonly TypeScriptTypeMapper _typeMapper;
     private readonly TypeScope _scope;
     private readonly ISet<string> _memberNames;
+    private readonly IReadOnlyDictionary<string, Expr> _specBodies;
+    private readonly HashSet<string> _inliningSpecs = new(StringComparer.Ordinal);
     private readonly IReadOnlyDictionary<string, string> _enumMemberToType;
 
     /// <summary>
@@ -85,8 +89,10 @@ internal sealed class TypeScriptExpressionTranslator
         TypeScriptTypeMapper typeMapper,
         string? context = null,
         string? memberReceiver = null,
-        int? regexMatchTimeoutMs = null)
+        int? regexMatchTimeoutMs = null,
+        IReadOnlyDictionary<string, Expr>? specBodies = null)
     {
+        _specBodies = specBodies ?? NoSpecs;
         _index = index;
         _resolver = new TypeResolver(index, context);
         _typeMapper = typeMapper;
@@ -986,6 +992,17 @@ internal sealed class TypeScriptExpressionTranslator
             return;
         }
 
+        // A spec reference (R10.1, #2104): inline its body, recursively, in the current mode. Spec
+        // cycles are rejected at validation time (KOI1003), so this terminates.
+        if (_specBodies.TryGetValue(name, out Expr? specBody) && _inliningSpecs.Add(name))
+        {
+            sb.Append('(');
+            Write(specBody, sb);
+            sb.Append(')');
+            _inliningSpecs.Remove(name);
+            return;
+        }
+
         // Unknown identifier: emit verbatim (best effort).
         sb.Append(TypeScriptNaming.ToCamelCase(name));
     }
@@ -1219,8 +1236,8 @@ internal sealed class TypeScriptExpressionTranslator
                 WriteDistinctBy(call, iter, sb);
                 return;
             default:
-                sb.Append("/* unsupported call '").Append(call.Method).Append("' */ undefined");
-                return;
+                // Unreachable for a validated model; a gap must fail loudly, never emit a wrong value.
+                throw new NotSupportedException($"The TypeScript emitter does not support the call '{call.Method}'.");
         }
     }
 

@@ -210,14 +210,12 @@ public class R14ContextMapsTests
         // Each publisher's same-named event DTO lands in its own context package — no clobbering.
         result.Files
             .Single(f => f.RelativePath.EndsWith("sales/events/shipped.py", StringComparison.Ordinal))
-            .Contents.ShouldContain("class Shipped:");
+            .Contents.ShouldContain("class Shipped(IntegrationEvent):");
         result.Files
             .Single(f => f.RelativePath.EndsWith("returns/events/shipped.py", StringComparison.Ordinal))
-            .Contents.ShouldContain("class Shipped:");
+            .Contents.ShouldContain("class Shipped(IntegrationEvent):");
 
-        // The Python emitter ships no per-subscription handler seam (integration events emit only as
-        // per-context DTOs), so this model is collision-safe by construction: no two emitted files
-        // share a path. There is therefore nothing for the publisher-qualification (#420) to qualify.
+        // No two emitted files share a path (the subscriber seams are publisher-qualified, #420/#2118).
         result.Files.Select(f => f.RelativePath).ShouldBeUnique();
     }
 }
