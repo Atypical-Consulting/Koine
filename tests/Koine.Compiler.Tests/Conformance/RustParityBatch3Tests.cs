@@ -1,3 +1,4 @@
+using Koine.Compiler.Diagnostics;
 using Koine.Compiler.Services;
 
 namespace Koine.Compiler.Tests.Conformance;
@@ -49,8 +50,8 @@ public class RustParityBatch3Tests
         sales.ShouldContain("version: u64,");
         sales.ShouldContain("pub fn version(&self) -> u64 { self.version }");
         sales.ShouldContain("ConcurrencyConflict { type_name: &'static str, expected: u64, actual: u64 },");
-        sales.ShouldContain("fn update(&mut self, aggregate: Order, expected_version: u64) -> Result<(), DomainError>;");
-        sales.ShouldContain("fn remove(&mut self, id: &OrderId, expected_version: u64) -> Result<(), DomainError>;");
+        sales.ShouldContain("fn update(&mut self, aggregate: Order) -> Result<(), DomainError>;");
+        sales.ShouldContain("fn remove(&mut self, aggregate: &Order) -> Result<(), DomainError>;");
         return Snapshot.Match(TestSupport.Render(files), "Snapshots");
     }
 
@@ -73,14 +74,14 @@ public class RustParityBatch3Tests
             impl OrderRepository for Store {
                 fn get(&self, _id: &OrderId) -> Option<Order> { self.stored.clone() }
                 fn save(&mut self, aggregate: Order) { self.stored = Some(aggregate.with_version(1)); }
-                fn update(&mut self, aggregate: Order, expected_version: u64) -> Result<(), DomainError> {
-                    let stored = self.stored.as_ref().unwrap();
-                    stored.check_version(expected_version)?;
-                    self.stored = Some(aggregate.with_version(expected_version + 1));
+                fn update(&mut self, aggregate: Order) -> Result<(), DomainError> {
+                    let expected = aggregate.version();
+                    self.stored.as_ref().unwrap().check_version(expected)?;
+                    self.stored = Some(aggregate.with_version(expected + 1));
                     Ok(())
                 }
-                fn remove(&mut self, _id: &OrderId, expected_version: u64) -> Result<(), DomainError> {
-                    self.stored.as_ref().unwrap().check_version(expected_version)?;
+                fn remove(&mut self, aggregate: &Order) -> Result<(), DomainError> {
+                    self.stored.as_ref().unwrap().check_version(aggregate.version())?;
                     self.stored = None;
                     Ok(())
                 }
@@ -92,14 +93,24 @@ public class RustParityBatch3Tests
                 repo.save(Order::new(OrderId::new("o-1".to_string()), 5).unwrap());
                 assert_eq!(repo.get(&OrderId::new("o-1".to_string())).unwrap().version(), 1);
                 let loaded = repo.get(&OrderId::new("o-1".to_string())).unwrap();
-                repo.update(loaded.clone(), 1).unwrap();
+                repo.update(loaded.clone()).unwrap();
                 // The second writer still holds version 1, but storage is now at 2.
-                let err = repo.update(loaded, 1).unwrap_err();
+                let err = repo.update(loaded.clone()).unwrap_err();
                 assert_eq!(err, DomainError::ConcurrencyConflict { type_name: "Order", expected: 1, actual: 2 });
-                assert!(repo.remove(&OrderId::new("o-1".to_string()), 1).is_err());
-                repo.remove(&OrderId::new("o-1".to_string()), 2).unwrap();
+                assert!(repo.remove(&loaded).is_err());
+                let fresh = repo.get(&OrderId::new("o-1".to_string())).unwrap();
+                repo.remove(&fresh).unwrap();
             }
             """);
+    }
+
+    [Fact]
+    public void A_member_named_version_on_a_versioned_root_is_rejected()
+    {
+        var result = new KoineCompiler().Compile(
+            "context Sales { aggregate Orders root Order versioned { entity Order identified by OrderId { version: Int } } }",
+            new RustEmitter());
+        result.Diagnostics.ShouldContain(d => d.Code == DiagnosticCodes.ReservedVersionMember);
     }
 
     // ---- #2152 state-machine transition guards ----
@@ -137,6 +148,25 @@ public class RustParityBatch3Tests
         sales.ShouldContain("rule: \"illegal transition of status to Placed\"");
         sales.ShouldContain("if !(matches!(self.status, OrderStatus::Placed) && (self.total > 10)) {");
         return Snapshot.Match(TestSupport.Render(files), "Snapshots");
+    }
+
+    [Fact]
+    public void State_machine_guard_is_not_duplicated_by_an_identical_requires()
+    {
+        var sales = Module(Emit("""
+            context Sales {
+              enum S { Draft, Placed }
+              aggregate Orders root Order {
+                entity Order identified by OrderId {
+                  status: S = Draft
+                  states status { Draft -> Placed
+                                  Placed }
+                  command place() { requires status == Draft  status -> Placed }
+                }
+              }
+            }
+            """), "sales");
+        sales.ShouldNotContain("illegal transition");
     }
 
     [Fact]
