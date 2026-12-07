@@ -609,6 +609,67 @@ Koine emits no `components/securitySchemes`. The `@auth` value names a scheme th
 - Any other `@name` before a declaration parses and is silently ignored, per the [annotation ignorance rule (§18.3.4)](/Koine/reference/versioning/#1834-annotation-ignorance-rule) — with one exception. A `query` is a type declaration, so the [evolution annotations (§18.3)](/Koine/reference/versioning/) `@since`/`@deprecated` apply to it exactly as they do to a `value` or an `event` (a deprecated query emits `[Obsolete]`). A `command` and a `create` factory are *not* type declarations and have nowhere to keep them, so `@since`/`@deprecated` on either is a `KOI1214` error rather than an annotation that vanishes.
 - Nothing here reaches the domain or application C#. Without `--layers api` or `--target openapi`, an annotated model emits exactly what an un-annotated one does.
 
+## 15.10 Realtime layer (`--layers realtime`)
+
+The C# **realtime** layer pushes committed domain events to connected clients over SignalR. It rides the post-commit dispatch seam (`--app-dispatch-events`, see the [CLI reference](/Koine/guides/cli/#post-commit-domain-event-dispatch---app-dispatch-events)): the broadcaster *is* an `IDomainEventDispatcher`, so the layer implies `application` and turns dispatch on. Nothing in the language changes — the layer reads the `emit` clauses the aggregate roots already carry.
+
+Given a `Sales` context whose `Order` root records an event:
+
+```koine
+aggregate Order root Order {
+  event OrderPlaced {
+    orderId: OrderId
+    total:   Money
+  }
+
+  entity Order identified by OrderId {
+    total: Money
+
+    command place {
+      emit OrderPlaced(orderId: id, total: total)
+    }
+  }
+}
+```
+
+`koine build … --target csharp --layers realtime` writes `Sales/Realtime/SalesRealtime.cs`:
+
+```csharp
+public interface ISalesRealtimeClient
+{
+    Task OrderPlaced(OrderPlaced domainEvent);
+}
+
+public sealed class SalesHub : Hub<ISalesRealtimeClient>
+{
+    public Task JoinOrder(string id)
+        => Groups.AddToGroupAsync(Context.ConnectionId, "Order:" + id);
+
+    public Task LeaveOrder(string id)
+        => Groups.RemoveFromGroupAsync(Context.ConnectionId, "Order:" + id);
+}
+
+public sealed class SalesRealtimeBroadcaster : IDomainEventDispatcher
+{
+    private readonly IHubContext<SalesHub, ISalesRealtimeClient> _hub;
+
+    public SalesRealtimeBroadcaster(IHubContext<SalesHub, ISalesRealtimeClient> hub)
+        => _hub = hub;
+
+    public Task DispatchAsync(IDomainEvent domainEvent, CancellationToken ct = default) => domainEvent switch
+    {
+        OrderPlaced e => _hub.Clients.Group("Order:" + e.OrderId.Value).OrderPlaced(e),
+        _ => Task.CompletedTask,
+    };
+}
+```
+
+- **Events.** One client method per distinct event the context's aggregate roots `emit` (commands and factories), in declaration order. The domain-event record is the payload. A context whose roots emit nothing gets no realtime file.
+- **Groups.** The convention is one group per aggregate instance, named `"<Aggregate>:" + identity`. The broadcaster keys an event by its first required field typed as the recording root's identity (`orderId: OrderId`); a client joins with the identity's string form. An event with no such field goes to `Clients.All`. Custom group keys are not modeled yet.
+- **Unknown events** fall through to `Task.CompletedTask`, so the broadcaster never throws on an event it does not route.
+- **Wiring is yours.** Koine emits no csproj and no registration: reference `Microsoft.AspNetCore.App`, call `AddSignalR()`, register `AddScoped<IDomainEventDispatcher, SalesRealtimeBroadcaster>()` and map the hub with `app.MapHub<SalesHub>("/hubs/sales")`. With several contexts, register a dispatcher that fans out to each context's broadcaster.
+- Client-callable methods beyond join/leave, connection lifecycle and hub authorization stay hand-written. Without `--layers realtime`, the emitted C# is unchanged.
+
 ## See also
 
 - [Aggregates & repositories (§7)](/Koine/reference/aggregates/) — where `I<Root>Repository` and finders come from.
@@ -616,4 +677,4 @@ Koine emits no `components/securitySchemes`. The `@auth` value names a scheme th
 - [Contexts & types (§4)](/Koine/reference/contexts-and-types/) — how `List<T>`, `Instant`, and the rest map to C#.
 - [Expressions (§9)](/Koine/reference/expressions/) — the expression grammar used in derived read-model fields.
 - [Commands, events & state machines (§11)](/Koine/reference/commands-events-state/) — the `command` and `event` constructs that the application layer orchestrates.
-- [CLI reference](/Koine/guides/cli/) — `--layers` (the C# application and api layers) and `--target openapi`, the two consumers of the [API annotations (§15.9)](#159-api-annotations).
+- [CLI reference](/Koine/guides/cli/) — `--layers` (the C# application, api and realtime layers) and `--target openapi`, the two consumers of the [API annotations (§15.9)](#159-api-annotations).
