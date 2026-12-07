@@ -35,6 +35,34 @@ public class RustParityBatch1Tests
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
 
+    // ---- #2149 Range start <= end ----
+
+    [Fact]
+    public void Range_new_rejects_start_after_end()
+    {
+        var files = Emit("""
+            context Shop {
+              value Window {
+                span: Range<Int>
+              }
+            }
+            """);
+        files.Single(f => f.RelativePath.EndsWith("koine_runtime.rs", StringComparison.Ordinal))
+            .Contents.ShouldContain("pub fn new(start: T, end: T) -> Result<Self, RangeError>");
+
+        RunOrSkip(files,
+            """
+            use koine_domain::koine_runtime::Range;
+
+            #[test]
+            fn range_guard() {
+                assert!(Range::new(1, 2).is_ok());
+                assert!(Range::new(2, 2).is_ok());
+                assert!(Range::new(3, 2).is_err());
+            }
+            """);
+    }
+
     // ---- #2148 smart enum ALL / name() / value() ----
 
     private const string EnumModel = """

@@ -48,7 +48,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T04](#ev-t04) | Invariants (range, `when`, `matches` + ReDoS bound) | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2177](https://github.com/Atypical-Consulting/Koine/issues/2177) | 🟡 [#2196](https://github.com/Atypical-Consulting/Koine/issues/2196) |
 | [T05](#ev-t05) | Derived members | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T06](#ev-t06) | Smart enums (+ associated data) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2197](https://github.com/Atypical-Consulting/Koine/issues/2197) |
-| [T07](#ev-t07) | Quantity & `Range<T>` | ✅ | ✅ | ✅ | ✅ | 🟡 [#2149](https://github.com/Atypical-Consulting/Koine/issues/2149) | 🟡 [#2178](https://github.com/Atypical-Consulting/Koine/issues/2178) | 🟡 [#2198](https://github.com/Atypical-Consulting/Koine/issues/2198) |
+| [T07](#ev-t07) | Quantity & `Range<T>` | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2178](https://github.com/Atypical-Consulting/Koine/issues/2178) | 🟡 [#2198](https://github.com/Atypical-Consulting/Koine/issues/2198) |
 | [T08](#ev-t08) | Demand-driven VO operators | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T09](#ev-t09) | Entities (identity equality) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T10](#ev-t10) | Identity strategies (Guid / natural / sequence / declared) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -192,7 +192,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: WriteQuantityOps; runtime `Range` checks start<=end.
 - **Python** ✅: unit-checked dunders; PyRuntime `Range`.
 - **PHP** ✅: WriteQuantityOps; PhpRuntime `Range`.
-- **Rust** 🟡 [#2149](https://github.com/Atypical-Consulting/Koine/issues/2149): unit-checked quantity ops OK, but `koine_runtime::Range::new` does not check `start <= end`.
+- **Rust** ✅: `koine_runtime::Range::new` returns `Result<Self, RangeError>` and rejects `start > end`; RustParityBatch1Tests.Range_new_rejects_start_after_end runs it under cargo.
 - **Java** 🟡 [#2178](https://github.com/Atypical-Consulting/Koine/issues/2178): quantity `plus`/`minus` copy `this` unit without a unit-equality check; `Range` record has no `start <= end` guard (JavaRuntime.RangeSource).
 - **Kotlin** 🟡 [#2198](https://github.com/Atypical-Consulting/Koine/issues/2198): unit-checked quantity ops OK, but runtime `Range<T>` has no `start <= end` check (KotlinRuntime).
 
