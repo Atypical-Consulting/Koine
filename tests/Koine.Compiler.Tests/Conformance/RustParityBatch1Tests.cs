@@ -35,6 +35,36 @@ public class RustParityBatch1Tests
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
 
+    // ---- #2157 #[deprecated] ----
+
+    private const string DeprecatedModel = """
+        context Billing {
+          @deprecated("use Invoice") value LegacyInvoice { total: Decimal }
+          value Invoice {
+            amount: Decimal
+            @deprecated("use amount") legacyAmount: Decimal
+          }
+        }
+        """;
+
+    [Fact]
+    public Task Deprecated_types_and_members_emit_deprecated_attribute()
+    {
+        var files = Emit(DeprecatedModel);
+        var billing = files.Single(f => f.RelativePath.EndsWith("billing.rs", StringComparison.Ordinal)).Contents;
+        billing.ShouldContain("#![allow(deprecated)]");
+        billing.ShouldContain("#[deprecated(note = \"use Invoice\")]\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct LegacyInvoice");
+        billing.ShouldContain("#[deprecated(note = \"use amount\")]\n    pub fn legacy_amount(");
+        CheckOrSkip(files);
+        return Snapshot.Match(TestSupport.Render(files), "Snapshots");
+    }
+
+    [Fact]
+    public void Model_without_deprecation_emits_no_deprecated_attribute()
+    {
+        Join(Emit(EnumModel)).ShouldNotContain("deprecated");
+    }
+
     // ---- #2150 AggregateRoot marker trait, #2153 factory-only construction ----
 
     private const string FactoryModel = """

@@ -61,6 +61,7 @@ public sealed partial class RustEmitter
         // The struct (identity equality, so only Debug/Clone are derived).
         body.Append('\n');
         WriteDoc(body, entity.Doc, string.Empty);
+        WriteDeprecated(body, entity.Deprecated, string.Empty);
         body.Append("#[derive(Debug, Clone)]\n");
         body.Append("pub struct ").Append(name).Append(" {\n");
         body.Append(Indent).Append("id: ").Append(idType).Append(",\n");

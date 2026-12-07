@@ -24,6 +24,7 @@ public sealed partial class RustEmitter
         IReadOnlyList<string> variants = RustNaming.UniqueVariants(@enum.MemberNames);
 
         WriteDoc(sb, @enum.Doc, string.Empty);
+        WriteDeprecated(sb, @enum.Deprecated, string.Empty);
         sb.Append("#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\n");
         sb.Append("pub enum ").Append(name).Append(" {\n");
         for (var i = 0; i < @enum.Members.Count; i++)

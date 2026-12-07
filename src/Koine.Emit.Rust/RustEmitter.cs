@@ -210,11 +210,11 @@ public sealed partial class RustEmitter : IEmitter
                 break;
             case EventDecl ev:
                 body.Append('\n');
-                EmitEvent(body, emit, context, ev.Name, ev.Doc, ev.Members);
+                EmitEvent(body, emit, context, ev.Name, ev.Doc, ev.Members, ev.Deprecated);
                 break;
             case IntegrationEventDecl iev:
                 body.Append('\n');
-                EmitEvent(body, emit, context, iev.Name, iev.Doc, iev.Members);
+                EmitEvent(body, emit, context, iev.Name, iev.Doc, iev.Members, iev.Deprecated);
                 break;
             case ReadModelDecl rm:
                 body.Append('\n');

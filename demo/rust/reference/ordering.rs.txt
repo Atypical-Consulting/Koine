@@ -200,6 +200,13 @@ impl Order {
     }
 }
 
+impl crate::koine_runtime::AggregateRoot for Order {
+    type Id = OrderId;
+    fn id(&self) -> &OrderId {
+        Order::id(self)
+    }
+}
+
 /// Persistence-ignorant repository contract for the `Order` aggregate root.
 pub trait OrderRepository {
     /// Loads the aggregate by its identity, if present.
