@@ -82,4 +82,12 @@ public class KotlinParityBatch1Tests
         order.ShouldContain("MutableList<koine.runtime.IntegrationEvent>");
         order.ShouldContain("fun integrationEvents(): List<koine.runtime.IntegrationEvent>");
     }
+
+    [Fact]
+    public void Entity_clears_recorded_domain_and_integration_events()
+    {
+        var order = Src(Emit(Fixture), "Order.kt");
+        order.ShouldContain("fun clearDomainEvents() = this._domainEvents.clear()");
+        order.ShouldContain("fun clearIntegrationEvents() = this._integrationEvents.clear()");
+    }
 }

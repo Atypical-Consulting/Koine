@@ -140,6 +140,7 @@ public sealed partial class KotlinEmitter
             WriteKdoc(sb, "The domain events recorded so far, as a read-only snapshot.", Indent);
             sb.Append(Indent).Append("fun ").Append(eventsAccessor).Append("(): List<DomainEvent> = this.")
               .Append(eventsField).Append(".toList()\n");
+            WriteClearer(sb, "domain", eventsAccessor, eventsField);
         }
 
         // The published-integration-events accessor (R19), parallel to the domain-event one above.
@@ -149,6 +150,7 @@ public sealed partial class KotlinEmitter
             WriteKdoc(sb, "The integration events published so far, as a read-only snapshot.", Indent);
             sb.Append(Indent).Append("fun ").Append(integrationEventsAccessor).Append("(): List<koine.runtime.IntegrationEvent> = this.")
               .Append(integrationEventsField).Append(".toList()\n");
+            WriteClearer(sb, "integration", integrationEventsAccessor, integrationEventsField);
         }
 
         // Mutating behaviors.
@@ -176,6 +178,15 @@ public sealed partial class KotlinEmitter
 
         sb.Append("}\n");
         return TypeFile(context, name, sb.ToString());
+    }
+
+    /// <summary>Writes <c>clear&lt;Accessor&gt;()</c> (e.g. <c>clearDomainEvents</c>), which empties the recorded list once a dispatcher has drained it.</summary>
+    private static void WriteClearer(StringBuilder sb, string kind, string accessor, string field)
+    {
+        sb.Append('\n');
+        WriteKdoc(sb, "Clears the recorded " + kind + " events once they have been dispatched.", Indent);
+        sb.Append(Indent).Append("fun clear").Append(char.ToUpperInvariant(accessor[0])).Append(accessor, 1, accessor.Length - 1)
+          .Append("() = this.").Append(field).Append(".clear()\n");
     }
 
     /// <summary>
