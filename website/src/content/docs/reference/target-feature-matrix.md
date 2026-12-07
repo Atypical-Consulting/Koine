@@ -30,7 +30,7 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 |---|---:|---:|---:|---:|---:|---:|
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
 | **TypeScript** | 32 | 7 | 0 | 6 | 0 | 71% |
-| **Python** | 33 | 5 | 0 | 7 | 0 | 73% |
+| **Python** | 34 | 4 | 0 | 7 | 0 | 76% |
 | **PHP** | 25 | 11 | 0 | 9 | 0 | 56% |
 | **Rust** | 16 | 13 | 0 | 16 | 0 | 36% |
 | **Java** | 26 | 12 | 0 | 7 | 0 | 58% |
@@ -63,7 +63,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T19](#ev-t19) | Expressions core (arithmetic, strings, `if`, `now`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T20](#ev-t20) | Collection ops + lambdas | ✅ | ✅ | ✅ | ✅ | 🟡 [#2156](https://github.com/Atypical-Consulting/Koine/issues/2156) | 🟡 [#2184](https://github.com/Atypical-Consulting/Koine/issues/2184) | ✅ |
 | [T21](#ev-t21) | Optional narrowing (`??`, `isPresent`, guards) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T22](#ev-t22) | Doc comments & `@deprecated` | ✅ | 🟡 [#2105](https://github.com/Atypical-Consulting/Koine/issues/2105) | 🟡 [#2115](https://github.com/Atypical-Consulting/Koine/issues/2115) | 🟡 [#2133](https://github.com/Atypical-Consulting/Koine/issues/2133) | 🟡 [#2157](https://github.com/Atypical-Consulting/Koine/issues/2157) | 🟡 [#2185](https://github.com/Atypical-Consulting/Koine/issues/2185) | 🟡 [#2204](https://github.com/Atypical-Consulting/Koine/issues/2204) |
+| [T22](#ev-t22) | Doc comments & `@deprecated` | ✅ | 🟡 [#2105](https://github.com/Atypical-Consulting/Koine/issues/2105) | ✅ | 🟡 [#2133](https://github.com/Atypical-Consulting/Koine/issues/2133) | 🟡 [#2157](https://github.com/Atypical-Consulting/Koine/issues/2157) | 🟡 [#2185](https://github.com/Atypical-Consulting/Koine/issues/2185) | 🟡 [#2204](https://github.com/Atypical-Consulting/Koine/issues/2204) |
 
 ## Application / CQRS
 
@@ -370,7 +370,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 
 - **C#**: `CSharpEmitter.cs :: WriteXmlDoc, WriteObsolete`; proven by `R4DocsTests.Deprecated_field_emits_Obsolete_on_the_property` (`[Obsolete]`; `@since` is metadata only).
 - **TypeScript** 🟡 [#2105](https://github.com/Atypical-Consulting/Koine/issues/2105): `///` becomes JSDoc, but `@deprecated` is dropped.
-- **Python** 🟡 [#2115](https://github.com/Atypical-Consulting/Koine/issues/2115): docstrings, but `@deprecated` is dropped.
+- **Python** ✅: docstrings, `@deprecated` (`typing_extensions`) on types and a `.. deprecated::` docstring note on fields; Deprecated_type_warns_at_runtime_and_typechecks.
 - **PHP** 🟡 [#2133](https://github.com/Atypical-Consulting/Koine/issues/2133): PHPDoc, but `@deprecated` is dropped.
 - **Rust** 🟡 [#2157](https://github.com/Atypical-Consulting/Koine/issues/2157): `///` docs, but `Deprecated` is never read.
 - **Java** 🟡 [#2185](https://github.com/Atypical-Consulting/Koine/issues/2185): Javadoc, but `Deprecated` is ignored.
