@@ -194,6 +194,7 @@ export default defineConfig({
 					// written against a rule that already exists rather than retrofitted onto one.
 					label: 'Extensions',
 					items: [
+						{ label: 'Authoring an extension', slug: 'extensions/authoring' },
 						{ label: 'Path containment', slug: 'extensions/path-containment' },
 					],
 				},

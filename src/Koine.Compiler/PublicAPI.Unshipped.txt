@@ -1687,6 +1687,258 @@ static Koine.Compiler.Extensions.ExtractResult.operator !=(Koine.Compiler.Extens
 static Koine.Compiler.Extensions.ExtractResult.operator ==(Koine.Compiler.Extensions.ExtractResult? left, Koine.Compiler.Extensions.ExtractResult? right) -> bool
 static Koine.Compiler.Extensions.SafeArchiveExtractor.Extract(System.IO.Stream! archive, Koine.Compiler.Extensions.ArchiveKind kind, string! destinationRoot, int maxMemberCount = 4096, long maxTotalBytes = 67108864, long maxMemberBytes = 16777216, long maxArchiveBytes = 134217728) -> Koine.Compiler.Extensions.ExtractResult!
 Koine.Compiler.Ast.ModelIndex.EntityDeclaringIdentity(string? context, string! idName) -> Koine.Compiler.Ast.EntityDecl?
+const Koine.Compiler.Extensions.ExtensionManifest.FileName = "koine-extension.json" -> string!
+Koine.Compiler.Extensions.CommandContribution
+Koine.Compiler.Extensions.CommandContribution.<Clone>$() -> Koine.Compiler.Extensions.CommandContribution!
+Koine.Compiler.Extensions.CommandContribution.Args.get -> System.Text.Json.JsonElement?
+Koine.Compiler.Extensions.CommandContribution.Args.init -> void
+Koine.Compiler.Extensions.CommandContribution.CommandContribution() -> void
+Koine.Compiler.Extensions.CommandContribution.Equals(Koine.Compiler.Extensions.CommandContribution? other) -> bool
+Koine.Compiler.Extensions.CommandContribution.Group.get -> string?
+Koine.Compiler.Extensions.CommandContribution.Group.init -> void
+Koine.Compiler.Extensions.CommandContribution.Id.get -> string!
+Koine.Compiler.Extensions.CommandContribution.Id.init -> void
+Koine.Compiler.Extensions.CommandContribution.Runs.get -> string!
+Koine.Compiler.Extensions.CommandContribution.Runs.init -> void
+Koine.Compiler.Extensions.CommandContribution.Title.get -> string!
+Koine.Compiler.Extensions.CommandContribution.Title.init -> void
+Koine.Compiler.Extensions.ExportPresetContribution
+Koine.Compiler.Extensions.ExportPresetContribution.<Clone>$() -> Koine.Compiler.Extensions.ExportPresetContribution!
+Koine.Compiler.Extensions.ExportPresetContribution.Equals(Koine.Compiler.Extensions.ExportPresetContribution? other) -> bool
+Koine.Compiler.Extensions.ExportPresetContribution.ExportPresetContribution() -> void
+Koine.Compiler.Extensions.ExportPresetContribution.Format.get -> string!
+Koine.Compiler.Extensions.ExportPresetContribution.Format.init -> void
+Koine.Compiler.Extensions.ExportPresetContribution.Id.get -> string!
+Koine.Compiler.Extensions.ExportPresetContribution.Id.init -> void
+Koine.Compiler.Extensions.ExportPresetContribution.Label.get -> string!
+Koine.Compiler.Extensions.ExportPresetContribution.Label.init -> void
+Koine.Compiler.Extensions.ExportPresetContribution.Options.get -> System.Text.Json.JsonElement?
+Koine.Compiler.Extensions.ExportPresetContribution.Options.init -> void
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.<Clone>$() -> Koine.Compiler.Extensions.ExtensionCapabilityDeclaration!
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.Args.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.Args.init -> void
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.Command.get -> string?
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.Command.init -> void
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.Description.get -> string?
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.Description.init -> void
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.Equals(Koine.Compiler.Extensions.ExtensionCapabilityDeclaration? other) -> bool
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.ExtensionCapabilityDeclaration() -> void
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.Hosts.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.Hosts.init -> void
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.KeyPrefixes.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.KeyPrefixes.init -> void
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.Kind.get -> string!
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.Kind.init -> void
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.Paths.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.Paths.init -> void
+Koine.Compiler.Extensions.ExtensionContributions
+Koine.Compiler.Extensions.ExtensionContributions.<Clone>$() -> Koine.Compiler.Extensions.ExtensionContributions!
+Koine.Compiler.Extensions.ExtensionContributions.Commands.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.CommandContribution!>!
+Koine.Compiler.Extensions.ExtensionContributions.Commands.init -> void
+Koine.Compiler.Extensions.ExtensionContributions.Equals(Koine.Compiler.Extensions.ExtensionContributions? other) -> bool
+Koine.Compiler.Extensions.ExtensionContributions.ExportPresets.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.ExportPresetContribution!>!
+Koine.Compiler.Extensions.ExtensionContributions.ExportPresets.init -> void
+Koine.Compiler.Extensions.ExtensionContributions.ExtensionContributions() -> void
+Koine.Compiler.Extensions.ExtensionContributions.McpServers.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.McpServerContribution!>!
+Koine.Compiler.Extensions.ExtensionContributions.McpServers.init -> void
+Koine.Compiler.Extensions.ExtensionContributions.Settings.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.SettingContribution!>!
+Koine.Compiler.Extensions.ExtensionContributions.Settings.init -> void
+Koine.Compiler.Extensions.ExtensionContributions.SeverityProfiles.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.SeverityProfileContribution!>!
+Koine.Compiler.Extensions.ExtensionContributions.SeverityProfiles.init -> void
+Koine.Compiler.Extensions.ExtensionContributions.Snippets.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.SnippetContribution!>!
+Koine.Compiler.Extensions.ExtensionContributions.Snippets.init -> void
+Koine.Compiler.Extensions.ExtensionContributions.Templates.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.TemplateContribution!>!
+Koine.Compiler.Extensions.ExtensionContributions.Templates.init -> void
+Koine.Compiler.Extensions.ExtensionContributions.Themes.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.ThemeContribution!>!
+Koine.Compiler.Extensions.ExtensionContributions.Themes.init -> void
+Koine.Compiler.Extensions.ExtensionContributions.UnrecognizedKeys.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Koine.Compiler.Extensions.ExtensionManifest
+Koine.Compiler.Extensions.ExtensionManifest.<Clone>$() -> Koine.Compiler.Extensions.ExtensionManifest!
+Koine.Compiler.Extensions.ExtensionManifest.ApiVersion.get -> string!
+Koine.Compiler.Extensions.ExtensionManifest.ApiVersion.init -> void
+Koine.Compiler.Extensions.ExtensionManifest.Author.get -> string?
+Koine.Compiler.Extensions.ExtensionManifest.Author.init -> void
+Koine.Compiler.Extensions.ExtensionManifest.Capabilities.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.ExtensionCapabilityDeclaration!>!
+Koine.Compiler.Extensions.ExtensionManifest.Capabilities.init -> void
+Koine.Compiler.Extensions.ExtensionManifest.Contributes.get -> Koine.Compiler.Extensions.ExtensionContributions!
+Koine.Compiler.Extensions.ExtensionManifest.Contributes.init -> void
+Koine.Compiler.Extensions.ExtensionManifest.Description.get -> string!
+Koine.Compiler.Extensions.ExtensionManifest.Description.init -> void
+Koine.Compiler.Extensions.ExtensionManifest.Equals(Koine.Compiler.Extensions.ExtensionManifest? other) -> bool
+Koine.Compiler.Extensions.ExtensionManifest.ExtensionManifest() -> void
+Koine.Compiler.Extensions.ExtensionManifest.Icon.get -> string?
+Koine.Compiler.Extensions.ExtensionManifest.Icon.init -> void
+Koine.Compiler.Extensions.ExtensionManifest.Id.get -> string!
+Koine.Compiler.Extensions.ExtensionManifest.Id.init -> void
+Koine.Compiler.Extensions.ExtensionManifest.License.get -> string!
+Koine.Compiler.Extensions.ExtensionManifest.License.init -> void
+Koine.Compiler.Extensions.ExtensionManifest.Name.get -> string!
+Koine.Compiler.Extensions.ExtensionManifest.Name.init -> void
+Koine.Compiler.Extensions.ExtensionManifest.Repository.get -> string?
+Koine.Compiler.Extensions.ExtensionManifest.Repository.init -> void
+Koine.Compiler.Extensions.ExtensionManifest.Tags.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Koine.Compiler.Extensions.ExtensionManifest.Tags.init -> void
+Koine.Compiler.Extensions.ExtensionManifest.Version.get -> string!
+Koine.Compiler.Extensions.ExtensionManifest.Version.init -> void
+Koine.Compiler.Extensions.McpServerContribution
+Koine.Compiler.Extensions.McpServerContribution.<Clone>$() -> Koine.Compiler.Extensions.McpServerContribution!
+Koine.Compiler.Extensions.McpServerContribution.Args.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Koine.Compiler.Extensions.McpServerContribution.Args.init -> void
+Koine.Compiler.Extensions.McpServerContribution.Command.get -> string!
+Koine.Compiler.Extensions.McpServerContribution.Command.init -> void
+Koine.Compiler.Extensions.McpServerContribution.Equals(Koine.Compiler.Extensions.McpServerContribution? other) -> bool
+Koine.Compiler.Extensions.McpServerContribution.Id.get -> string!
+Koine.Compiler.Extensions.McpServerContribution.Id.init -> void
+Koine.Compiler.Extensions.McpServerContribution.Label.get -> string!
+Koine.Compiler.Extensions.McpServerContribution.Label.init -> void
+Koine.Compiler.Extensions.McpServerContribution.McpServerContribution() -> void
+Koine.Compiler.Extensions.SettingContribution
+Koine.Compiler.Extensions.SettingContribution.<Clone>$() -> Koine.Compiler.Extensions.SettingContribution!
+Koine.Compiler.Extensions.SettingContribution.Default.get -> System.Text.Json.JsonElement?
+Koine.Compiler.Extensions.SettingContribution.Default.init -> void
+Koine.Compiler.Extensions.SettingContribution.Description.get -> string?
+Koine.Compiler.Extensions.SettingContribution.Description.init -> void
+Koine.Compiler.Extensions.SettingContribution.Enum.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Koine.Compiler.Extensions.SettingContribution.Enum.init -> void
+Koine.Compiler.Extensions.SettingContribution.Equals(Koine.Compiler.Extensions.SettingContribution? other) -> bool
+Koine.Compiler.Extensions.SettingContribution.Group.get -> string?
+Koine.Compiler.Extensions.SettingContribution.Group.init -> void
+Koine.Compiler.Extensions.SettingContribution.Key.get -> string!
+Koine.Compiler.Extensions.SettingContribution.Key.init -> void
+Koine.Compiler.Extensions.SettingContribution.Label.get -> string!
+Koine.Compiler.Extensions.SettingContribution.Label.init -> void
+Koine.Compiler.Extensions.SettingContribution.SettingContribution() -> void
+Koine.Compiler.Extensions.SettingContribution.Type.get -> string!
+Koine.Compiler.Extensions.SettingContribution.Type.init -> void
+Koine.Compiler.Extensions.SeverityProfileContribution
+Koine.Compiler.Extensions.SeverityProfileContribution.<Clone>$() -> Koine.Compiler.Extensions.SeverityProfileContribution!
+Koine.Compiler.Extensions.SeverityProfileContribution.Equals(Koine.Compiler.Extensions.SeverityProfileContribution? other) -> bool
+Koine.Compiler.Extensions.SeverityProfileContribution.Id.get -> string!
+Koine.Compiler.Extensions.SeverityProfileContribution.Id.init -> void
+Koine.Compiler.Extensions.SeverityProfileContribution.Label.get -> string!
+Koine.Compiler.Extensions.SeverityProfileContribution.Label.init -> void
+Koine.Compiler.Extensions.SeverityProfileContribution.Rules.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Koine.Compiler.Extensions.SeverityProfileContribution.Rules.init -> void
+Koine.Compiler.Extensions.SeverityProfileContribution.SeverityProfileContribution() -> void
+Koine.Compiler.Extensions.SnippetContribution
+Koine.Compiler.Extensions.SnippetContribution.<Clone>$() -> Koine.Compiler.Extensions.SnippetContribution!
+Koine.Compiler.Extensions.SnippetContribution.Equals(Koine.Compiler.Extensions.SnippetContribution? other) -> bool
+Koine.Compiler.Extensions.SnippetContribution.Language.get -> string!
+Koine.Compiler.Extensions.SnippetContribution.Language.init -> void
+Koine.Compiler.Extensions.SnippetContribution.Path.get -> string!
+Koine.Compiler.Extensions.SnippetContribution.Path.init -> void
+Koine.Compiler.Extensions.SnippetContribution.SnippetContribution() -> void
+Koine.Compiler.Extensions.TemplateContribution
+Koine.Compiler.Extensions.TemplateContribution.<Clone>$() -> Koine.Compiler.Extensions.TemplateContribution!
+Koine.Compiler.Extensions.TemplateContribution.Equals(Koine.Compiler.Extensions.TemplateContribution? other) -> bool
+Koine.Compiler.Extensions.TemplateContribution.Path.get -> string!
+Koine.Compiler.Extensions.TemplateContribution.Path.init -> void
+Koine.Compiler.Extensions.TemplateContribution.TemplateContribution() -> void
+Koine.Compiler.Extensions.ThemeContribution
+Koine.Compiler.Extensions.ThemeContribution.<Clone>$() -> Koine.Compiler.Extensions.ThemeContribution!
+Koine.Compiler.Extensions.ThemeContribution.Equals(Koine.Compiler.Extensions.ThemeContribution? other) -> bool
+Koine.Compiler.Extensions.ThemeContribution.Id.get -> string!
+Koine.Compiler.Extensions.ThemeContribution.Id.init -> void
+Koine.Compiler.Extensions.ThemeContribution.Label.get -> string!
+Koine.Compiler.Extensions.ThemeContribution.Label.init -> void
+Koine.Compiler.Extensions.ThemeContribution.Path.get -> string!
+Koine.Compiler.Extensions.ThemeContribution.Path.init -> void
+Koine.Compiler.Extensions.ThemeContribution.ThemeContribution() -> void
+override Koine.Compiler.Extensions.CommandContribution.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.CommandContribution.GetHashCode() -> int
+override Koine.Compiler.Extensions.CommandContribution.ToString() -> string!
+override Koine.Compiler.Extensions.ExportPresetContribution.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.ExportPresetContribution.GetHashCode() -> int
+override Koine.Compiler.Extensions.ExportPresetContribution.ToString() -> string!
+override Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.GetHashCode() -> int
+override Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.ToString() -> string!
+override Koine.Compiler.Extensions.ExtensionContributions.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.ExtensionContributions.GetHashCode() -> int
+override Koine.Compiler.Extensions.ExtensionContributions.ToString() -> string!
+override Koine.Compiler.Extensions.ExtensionManifest.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.ExtensionManifest.GetHashCode() -> int
+override Koine.Compiler.Extensions.ExtensionManifest.ToString() -> string!
+override Koine.Compiler.Extensions.McpServerContribution.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.McpServerContribution.GetHashCode() -> int
+override Koine.Compiler.Extensions.McpServerContribution.ToString() -> string!
+override Koine.Compiler.Extensions.SettingContribution.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.SettingContribution.GetHashCode() -> int
+override Koine.Compiler.Extensions.SettingContribution.ToString() -> string!
+override Koine.Compiler.Extensions.SeverityProfileContribution.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.SeverityProfileContribution.GetHashCode() -> int
+override Koine.Compiler.Extensions.SeverityProfileContribution.ToString() -> string!
+override Koine.Compiler.Extensions.SnippetContribution.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.SnippetContribution.GetHashCode() -> int
+override Koine.Compiler.Extensions.SnippetContribution.ToString() -> string!
+override Koine.Compiler.Extensions.TemplateContribution.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.TemplateContribution.GetHashCode() -> int
+override Koine.Compiler.Extensions.TemplateContribution.ToString() -> string!
+override Koine.Compiler.Extensions.ThemeContribution.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.ThemeContribution.GetHashCode() -> int
+override Koine.Compiler.Extensions.ThemeContribution.ToString() -> string!
+static Koine.Compiler.Extensions.CommandContribution.operator !=(Koine.Compiler.Extensions.CommandContribution? left, Koine.Compiler.Extensions.CommandContribution? right) -> bool
+static Koine.Compiler.Extensions.CommandContribution.operator ==(Koine.Compiler.Extensions.CommandContribution? left, Koine.Compiler.Extensions.CommandContribution? right) -> bool
+static Koine.Compiler.Extensions.ExportPresetContribution.operator !=(Koine.Compiler.Extensions.ExportPresetContribution? left, Koine.Compiler.Extensions.ExportPresetContribution? right) -> bool
+static Koine.Compiler.Extensions.ExportPresetContribution.operator ==(Koine.Compiler.Extensions.ExportPresetContribution? left, Koine.Compiler.Extensions.ExportPresetContribution? right) -> bool
+static Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.operator !=(Koine.Compiler.Extensions.ExtensionCapabilityDeclaration? left, Koine.Compiler.Extensions.ExtensionCapabilityDeclaration? right) -> bool
+static Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.operator ==(Koine.Compiler.Extensions.ExtensionCapabilityDeclaration? left, Koine.Compiler.Extensions.ExtensionCapabilityDeclaration? right) -> bool
+static Koine.Compiler.Extensions.ExtensionContributions.operator !=(Koine.Compiler.Extensions.ExtensionContributions? left, Koine.Compiler.Extensions.ExtensionContributions? right) -> bool
+static Koine.Compiler.Extensions.ExtensionContributions.operator ==(Koine.Compiler.Extensions.ExtensionContributions? left, Koine.Compiler.Extensions.ExtensionContributions? right) -> bool
+static Koine.Compiler.Extensions.ExtensionManifest.operator !=(Koine.Compiler.Extensions.ExtensionManifest? left, Koine.Compiler.Extensions.ExtensionManifest? right) -> bool
+static Koine.Compiler.Extensions.ExtensionManifest.operator ==(Koine.Compiler.Extensions.ExtensionManifest? left, Koine.Compiler.Extensions.ExtensionManifest? right) -> bool
+static Koine.Compiler.Extensions.ExtensionManifest.Parse(string! json) -> Koine.Compiler.Extensions.ExtensionManifest!
+static Koine.Compiler.Extensions.McpServerContribution.operator !=(Koine.Compiler.Extensions.McpServerContribution? left, Koine.Compiler.Extensions.McpServerContribution? right) -> bool
+static Koine.Compiler.Extensions.McpServerContribution.operator ==(Koine.Compiler.Extensions.McpServerContribution? left, Koine.Compiler.Extensions.McpServerContribution? right) -> bool
+static Koine.Compiler.Extensions.SettingContribution.operator !=(Koine.Compiler.Extensions.SettingContribution? left, Koine.Compiler.Extensions.SettingContribution? right) -> bool
+static Koine.Compiler.Extensions.SettingContribution.operator ==(Koine.Compiler.Extensions.SettingContribution? left, Koine.Compiler.Extensions.SettingContribution? right) -> bool
+static Koine.Compiler.Extensions.SeverityProfileContribution.operator !=(Koine.Compiler.Extensions.SeverityProfileContribution? left, Koine.Compiler.Extensions.SeverityProfileContribution? right) -> bool
+static Koine.Compiler.Extensions.SeverityProfileContribution.operator ==(Koine.Compiler.Extensions.SeverityProfileContribution? left, Koine.Compiler.Extensions.SeverityProfileContribution? right) -> bool
+static Koine.Compiler.Extensions.SnippetContribution.operator !=(Koine.Compiler.Extensions.SnippetContribution? left, Koine.Compiler.Extensions.SnippetContribution? right) -> bool
+static Koine.Compiler.Extensions.SnippetContribution.operator ==(Koine.Compiler.Extensions.SnippetContribution? left, Koine.Compiler.Extensions.SnippetContribution? right) -> bool
+static Koine.Compiler.Extensions.TemplateContribution.operator !=(Koine.Compiler.Extensions.TemplateContribution? left, Koine.Compiler.Extensions.TemplateContribution? right) -> bool
+static Koine.Compiler.Extensions.TemplateContribution.operator ==(Koine.Compiler.Extensions.TemplateContribution? left, Koine.Compiler.Extensions.TemplateContribution? right) -> bool
+static Koine.Compiler.Extensions.ThemeContribution.operator !=(Koine.Compiler.Extensions.ThemeContribution? left, Koine.Compiler.Extensions.ThemeContribution? right) -> bool
+static Koine.Compiler.Extensions.ThemeContribution.operator ==(Koine.Compiler.Extensions.ThemeContribution? left, Koine.Compiler.Extensions.ThemeContribution? right) -> bool
+static readonly Koine.Compiler.Extensions.ExtensionCapabilityDeclaration.KnownKinds -> System.Collections.Generic.IReadOnlySet<string!>!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionDuplicateContribution = "KOI5007" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionIdMismatch = "KOI5001" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionManifestMalformed = "KOI5009" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionPathEscapes = "KOI5003" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionSettingNotNamespaced = "KOI5005" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionUnknownCapability = "KOI5008" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionUnknownCommand = "KOI5004" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionUnsupportedContribution = "KOI5006" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionVersionNotSemver = "KOI5002" -> string!
+Koine.Compiler.Diagnostics.DiagnosticCategory.Extensions = 20 -> Koine.Compiler.Diagnostics.DiagnosticCategory
+Koine.Compiler.Extensions.ExtensionManifestValidator
+static Koine.Compiler.Extensions.ExtensionManifestValidator.Validate(Koine.Compiler.Extensions.ExtensionManifest! manifest, string! extensionFolder, System.Collections.Generic.IReadOnlySet<string!>! knownCommandIds) -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>!
+static readonly Koine.Compiler.Extensions.ExtensionManifestValidator.BuiltInCommandIds -> System.Collections.Generic.IReadOnlySet<string!>!
+static readonly Koine.Compiler.Extensions.ExtensionManifestValidator.ReservedContributionKeys -> System.Collections.Generic.IReadOnlySet<string!>!
+Koine.Compiler.Extensions.ExtensionLoader
+Koine.Compiler.Extensions.LoadedExtension
+Koine.Compiler.Extensions.LoadedExtension.<Clone>$() -> Koine.Compiler.Extensions.LoadedExtension!
+Koine.Compiler.Extensions.LoadedExtension.Deconstruct(out Koine.Compiler.Extensions.ExtensionManifest? Manifest, out string! FolderPath, out System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>! Diagnostics) -> void
+Koine.Compiler.Extensions.LoadedExtension.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>!
+Koine.Compiler.Extensions.LoadedExtension.Diagnostics.init -> void
+Koine.Compiler.Extensions.LoadedExtension.Equals(Koine.Compiler.Extensions.LoadedExtension? other) -> bool
+Koine.Compiler.Extensions.LoadedExtension.FolderPath.get -> string!
+Koine.Compiler.Extensions.LoadedExtension.FolderPath.init -> void
+Koine.Compiler.Extensions.LoadedExtension.LoadedExtension(Koine.Compiler.Extensions.ExtensionManifest? Manifest, string! FolderPath, System.Collections.Generic.IReadOnlyList<Koine.Compiler.Diagnostics.Diagnostic!>! Diagnostics) -> void
+Koine.Compiler.Extensions.LoadedExtension.Manifest.get -> Koine.Compiler.Extensions.ExtensionManifest?
+Koine.Compiler.Extensions.LoadedExtension.Manifest.init -> void
+override Koine.Compiler.Extensions.LoadedExtension.Equals(object? obj) -> bool
+override Koine.Compiler.Extensions.LoadedExtension.GetHashCode() -> int
+override Koine.Compiler.Extensions.LoadedExtension.ToString() -> string!
+static Koine.Compiler.Extensions.ExtensionLoader.Discover(string! extensionsRoot) -> System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.LoadedExtension!>!
+static Koine.Compiler.Extensions.ExtensionLoader.Load(string! extensionFolder) -> Koine.Compiler.Extensions.LoadedExtension!
+static Koine.Compiler.Extensions.LoadedExtension.operator !=(Koine.Compiler.Extensions.LoadedExtension? left, Koine.Compiler.Extensions.LoadedExtension? right) -> bool
+static Koine.Compiler.Extensions.LoadedExtension.operator ==(Koine.Compiler.Extensions.LoadedExtension? left, Koine.Compiler.Extensions.LoadedExtension? right) -> bool
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionInvalidValue = "KOI5010" -> string!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionPathMissing = "KOI5011" -> string!
+Koine.Compiler.Extensions.ExtensionManifest.Schema.get -> string?
+Koine.Compiler.Extensions.ExtensionManifest.Schema.init -> void
 Koine.Compiler.Extensions.CanonicalRoot
 Koine.Compiler.Extensions.CanonicalRoot.Path.get -> string!
 Koine.Compiler.Extensions.PathEscapeReason.Unresolvable = 5 -> Koine.Compiler.Extensions.PathEscapeReason

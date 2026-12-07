@@ -741,6 +741,10 @@ public class PathSinkGuardTests
             "absolutizes the CALLER'S OWN destination root — the trusted half of the pair — before the "
             + "per-level directory creation walks it; no archive member name is composed here (every member "
             + "goes through ContainedPath.TryResolve, and the walk only re-creates levels of this root)"),
+        ($"{NetExtensionLayer}/ExtensionLoader.cs", "Path.Combine(extensionFolder, ExtensionManifest.FileName)",
+            "appends the CONSTANT manifest file name (koine-extension.json) to the extension folder the CALLER "
+            + "chose (the CLI argument, or a folder Discover enumerated under it); no manifest-supplied path is "
+            + "composed here — every contribution path goes through ContainedPath.TryResolve in the validator"),
     ];
 
     private static IReadOnlyList<NetSite> FindNetPathCompositions()
