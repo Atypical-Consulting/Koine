@@ -459,4 +459,17 @@ public class R18CSharpLayoutTests
         var (_, errors) = TestSupport.Compile(files);
         errors.ShouldBeEmpty(string.Join("\n", errors));
     }
+
+    [Fact]
+    public void Kotlin_target_is_not_warned_about_the_layout_or_the_arch_test()
+    {
+        new BuildSettings { Path = "x.koi", Target = "kotlin", Layout = "layerFirst", EmitArchTest = true }
+            .TryResolve(out var plan, out var error).ShouldBeTrue(error);
+        BuildCommand.CSharpOnlyOptionsWarning(plan.Target, plan.Options).ShouldBeNull();
+
+        var broadcast = BuildCommand.CSharpOnlyOptionsWarning("kotlin", plan.Options with { RealtimeBroadcastAll = true });
+        broadcast.ShouldNotBeNull().ShouldContain("--realtime-broadcast-all");
+        broadcast.ShouldNotContain("--layout");
+        broadcast.ShouldContain("'kotlin'");
+    }
 }
