@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/preact';
+import { fireEvent, render, screen, within } from '@testing-library/preact';
 import { axe } from 'vitest-axe';
 import { loadExtensionGrants } from '@/extensions/capabilities';
 import { installedContributions, withContributions } from '@/extensions/contributions';
-import { BUNDLED_CATALOGUE } from '@/extensions/catalogue';
+import { BUNDLED_CATALOGUE, fetchRegistryCatalogue, parseRegistryIndex } from '@/extensions/catalogue';
 import { GalleryPage } from '@/extensions/GalleryPage';
 import {
   compareVersions,
   compatibility,
   installExtension,
+  kindsOf,
   loadInstalled,
   setExtensionEnabled,
   uninstallExtension,
@@ -184,5 +185,83 @@ describe('GalleryPage', () => {
     const { container } = render(<GalleryPage catalogue={[fetcher, future, mcp, theme]} host={browser} />);
 
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('the registry source (#2237)', () => {
+  const sha256 = 'a'.repeat(64);
+  const indexEntry = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    version: '2.0.0',
+    apiVersion: '0.1.0',
+    name: `${id} remote`,
+    description: 'from the registry',
+    license: 'MIT',
+    artifact: `artifacts/${id}-2.0.0.zip`,
+    sha256,
+    capabilities: [netFetch],
+    kinds: ['mcpServers'],
+    contributes: { mcpServers: [{ id: 'm', label: 'M', command: 'npx', args: [] }] },
+    ...over,
+  });
+  const without = (id: string, field: string) => {
+    const e: Record<string, unknown> = indexEntry(id);
+    delete e[field];
+    return e;
+  };
+
+  it('parses entries carrying capabilities, apiVersion and sha256, and drops the rest', () => {
+    const parsed = parseRegistryIndex({
+      schemaVersion: 1,
+      extensions: [indexEntry('good'), without('a', 'capabilities'), without('b', 'sha256'), without('c', 'apiVersion'), 42, null],
+    });
+
+    expect(parsed.map((e) => e.id)).toEqual(['good']);
+    expect(parsed[0].capabilities).toEqual([netFetch]);
+    expect(kindsOf(parsed[0])).toEqual(['mcpServers']);
+  });
+
+  it('reads nothing from a malformed index', () => {
+    expect(parseRegistryIndex(null)).toEqual([]);
+    expect(parseRegistryIndex({ extensions: {} })).toEqual([]);
+  });
+
+  it('lists remote entries next to bundled ones, the remote version winning by id', async () => {
+    const remote = async () => parseRegistryIndex({ extensions: [indexEntry('acme-theme'), indexEntry('remote-only')] });
+    render(<GalleryPage catalogue={[theme, fetcher]} host={browser} remote={remote} />);
+
+    expect(await screen.findByText('remote-only remote')).toBeTruthy();
+    const cards = within(screen.getByRole('list', { name: 'Extensions' })).getAllByRole('listitem').map((li) => li.textContent);
+    expect(cards).toHaveLength(3);
+    expect(cards.some((c) => c?.includes('acme-theme remote'))).toBe(true);
+  });
+
+  it('treats a remote entry exactly like a local one: unsupported here, capabilities before install', async () => {
+    const remote = async () => parseRegistryIndex({ extensions: [indexEntry('remote-only')] });
+    const { container } = render(<GalleryPage catalogue={[]} host={browser} remote={remote} />);
+
+    fireEvent.click(await screen.findByText('remote-only remote'));
+    expect(screen.getByRole('note').textContent).toContain('Unsupported on this host');
+    expect(container.querySelector('.ext-capabilities')!.textContent).toContain('Fetch from: api.acme.dev');
+    expect(screen.queryByRole('button', { name: /install/i })).toBeNull();
+  });
+
+  it('keeps the bundled catalogue usable and says so when the registry cannot be reached', async () => {
+    const remote = async (): Promise<GalleryEntry[]> => {
+      throw new Error('offline');
+    };
+    render(<GalleryPage catalogue={[theme]} host={browser} remote={remote} />);
+
+    await screen.findByText(/registry could not be reached/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    expect(loadInstalled()['acme-theme']).toBeTruthy();
+  });
+
+  it('fetches the index over fetch and refuses a non-OK response', async () => {
+    const ok = async () => new Response(JSON.stringify({ extensions: [indexEntry('remote-only')] }));
+    const down = async () => new Response('nope', { status: 503 });
+
+    expect((await fetchRegistryCatalogue('https://registry.test/index.json', ok)).map((e) => e.id)).toEqual(['remote-only']);
+    await expect(fetchRegistryCatalogue('https://registry.test/index.json', down)).rejects.toThrow('503');
   });
 });

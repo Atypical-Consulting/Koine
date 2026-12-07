@@ -60,3 +60,22 @@ export const InstalledNeedsApproval: Story = {
   args: { catalogue: [syncer] },
   render: seeded(() => installExtension(syncer)),
 };
+
+// The registry source (#2237): a published entry merged next to the bundled one, and the notice shown
+// when the registry cannot be reached (the bundled catalogue stays usable).
+const published = entry({ id: 'acme-published', name: 'Acme Published', description: 'Listed from the registry index.' });
+
+export const WithRegistryEntries: Story = {
+  args: { catalogue: [syncer], remote: async () => [published] },
+  render: seeded(),
+};
+
+export const RegistryUnreachable: Story = {
+  args: {
+    catalogue: [syncer],
+    remote: async () => {
+      throw new Error('offline');
+    },
+  },
+  render: seeded(),
+};

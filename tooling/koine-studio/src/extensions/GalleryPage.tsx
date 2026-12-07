@@ -1,10 +1,11 @@
 // The extension gallery (issue #1941): search + a grid of cards (the template gallery's idiom) + the
 // selected extension's detail. All state changes go through gallery.ts's installed store; this
 // component only re-reads it. Settings → Extensions hosts it (prefsSections/extensions.ts).
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { ExtensionCard } from '@/extensions/ExtensionCard';
 import { ExtensionDetail } from '@/extensions/ExtensionDetail';
 import { loadExtensionGrants } from '@/extensions/capabilities';
+import { mergeCatalogues } from '@/extensions/catalogue';
 import {
   compatibility,
   installExtension,
@@ -21,15 +22,30 @@ export interface GalleryPageProps {
   /** The catalogue to browse: every source's entries, already validated by the compiler in CI. */
   catalogue: readonly GalleryEntry[];
   host: HostSupport;
+  /** The registry source (#2237): fetched once on mount, merged by id with the remote entry winning. A
+   *  failure leaves {@link catalogue} usable and says so. Fetching never installs anything. */
+  remote?: () => Promise<readonly GalleryEntry[]>;
 }
 
-export function GalleryPage({ catalogue, host }: GalleryPageProps) {
+export function GalleryPage({ catalogue: local, host, remote }: GalleryPageProps) {
+  const [published, setPublished] = useState<readonly GalleryEntry[]>([]);
+  const catalogue = mergeCatalogues(local, published);
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(catalogue[0]?.id ?? null);
   const [installed, setInstalled] = useState(loadInstalled);
   const [grants, setGrants] = useState(loadExtensionGrants);
   const [notice, setNotice] = useState('');
 
+  useEffect(() => {
+    let live = true;
+    remote?.().then(
+      (entries) => live && setPublished(entries),
+      () => live && setNotice('The extension registry could not be reached; showing the bundled extensions only.'),
+    );
+    return () => {
+      live = false;
+    };
+  }, [remote]);
 
   // An installed extension the catalogue no longer lists still shows, from its own recorded manifest.
   const orphans = Object.values(installed)
