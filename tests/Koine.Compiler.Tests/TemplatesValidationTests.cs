@@ -121,6 +121,20 @@ public class TemplatesValidationTests
             $"template '{name}' emitted C# that does not compile:\n" + string.Join("\n", csErrors));
     }
 
+    /// <summary>
+    /// Issue #1783: the scenario runner's emitted-code policy accepts every shipped template's emitted C#, so a
+    /// future emitter change that starts producing I/O APIs reddens the build rather than a user's Execute click.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TemplateFolders))]
+    public void Template_emitted_csharp_passes_the_scenario_execution_policy(string folder)
+    {
+        var result = CompileTemplate(folder);
+        var (assembly, errors) = Koine.Execution.GeneratedAssemblyCompiler.Compile(
+            result.Files, runRegexGenerator: true, refuseIoReferences: true);
+        (assembly is not null).ShouldBeTrue(string.Join("\n", errors));
+    }
+
     [Theory]
     [MemberData(nameof(TemplateFolders))]
     public void Template_manifest_is_valid(string folder)
