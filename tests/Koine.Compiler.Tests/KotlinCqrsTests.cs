@@ -41,6 +41,18 @@ public class KotlinCqrsTests
             }
           }
 
+          /// R12.2 — the application-service boundary.
+          service OrderingService {
+            /// A pure, bodied operation.
+            operation withTax(net: Decimal, rate: Decimal): Decimal = net + net * rate
+            /// A seam the consumer implements.
+            operation quote(sku: String): Decimal
+            /// Places a new order, returning its identity.
+            usecase PlaceOrder(customer: CustomerId, lines: List<OrderLine>): OrderId
+            /// Cancels an order (fire-and-forget).
+            usecase CancelOrder(order: OrderId)
+          }
+
           /// R12.3 — a flat read model + projection mapper for an order board.
           readmodel OrderSummary from Order {
             id
@@ -86,6 +98,31 @@ public class KotlinCqrsTests
         string[] cqrs = ["/OrderSummary.kt", "/OrdersByStatus.kt", "/OrdersByStatusHandler.kt", "/AllOrders.kt", "/AllOrdersHandler.kt", "koine/runtime/QueryHandler.kt"];
         var snapshot = files.Where(f => cqrs.Any(s => f.RelativePath.EndsWith(s, StringComparison.Ordinal)));
         return Verify(TestSupport.Render(snapshot)).UseDirectory("Snapshots");
+    }
+
+    [Fact]
+    public Task Kotlin_service_emits_one_interface_with_suspend_use_cases()
+    {
+        var service = FileEndingWith(CompileFixture(), "/OrderingService.kt");
+
+        service.ShouldContain("interface OrderingService {");
+        service.ShouldContain("fun quote(sku: String): java.math.BigDecimal\n");
+        service.ShouldContain("suspend fun placeOrder(customer: CustomerId, lines: List<OrderLine>): OrderId");
+        service.ShouldContain("suspend fun cancelOrder(order: OrderId)\n");
+        return Verify(service).UseDirectory("Snapshots");
+    }
+
+    [Fact]
+    public void Service_with_neither_operations_nor_use_cases_emits_nothing()
+    {
+        const string empty = """
+            context Sales {
+              service Idle {
+              }
+            }
+            """;
+        var result = new KoineCompiler().Compile(empty, new KotlinEmitter());
+        result.Files.ShouldNotContain(f => f.RelativePath.EndsWith("/Idle.kt", StringComparison.Ordinal));
     }
 
     [Fact]

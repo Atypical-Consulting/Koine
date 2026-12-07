@@ -180,4 +180,86 @@ public sealed partial class KotlinEmitter
     /// <summary>True when the model declares any query object — gates the shared <c>QueryHandler</c> runtime seam.</summary>
     private static bool HasQueries(KoineModel model) =>
         model.Contexts.SelectMany(c => c.AllTypeDecls()).OfType<QueryDecl>().Any();
+
+    /// <summary>
+    /// Emits a <c>service</c> (R10.2 / R12.2) as one Kotlin <c>interface</c>, the port of the Java
+    /// emitter's <c>EmitService</c>: pure domain operations first — a bodied one as a member with an
+    /// expression body (<c>fun op(p: T): R = …</c>, a Kotlin interface default), a bodyless one as an
+    /// abstract seam — then the application use cases as <c>suspend fun</c>s, the stdlib-only Kotlin
+    /// analogue of Java's <c>CompletableFuture</c> / C#'s <c>Task</c>. Returns <c>null</c> for a service
+    /// declaring neither, so no empty interface is emitted.
+    /// </summary>
+    private EmittedFile? EmitService(KotlinEmitContext emit, string context, ServiceDecl svc)
+    {
+        if (svc.Operations.Count == 0 && svc.UseCases.Count == 0)
+        {
+            return null;
+        }
+
+        var typeMapper = new KotlinTypeMapper(emit.Index, context, PackageFor);
+        var name = KotlinNaming.ToTypeName(svc.Name);
+
+        var sb = new StringBuilder();
+        WriteKdoc(sb, svc.Doc ?? $"The {name} service boundary.", string.Empty);
+        sb.Append("interface ").Append(name).Append(" {\n");
+
+        var first = true;
+        foreach (OperationDecl op in svc.Operations)
+        {
+            if (!first)
+            {
+                sb.Append('\n');
+            }
+
+            first = false;
+            WriteKdoc(sb, op.Doc, Indent);
+            sb.Append(Indent).Append("fun ").Append(KotlinNaming.ToMemberName(op.Name)).Append('(')
+              .Append(ParamList(op.Parameters, typeMapper)).Append("): ").Append(typeMapper.Map(op.ReturnType));
+            if (op.Body is null)
+            {
+                sb.Append('\n');
+                continue;
+            }
+
+            // A service has no members of its own: the identifier scope is exactly its parameters.
+            var translator = new KotlinExpressionTranslator(
+                emit.Index, Array.Empty<Member>(), typeMapper, context: context, enumMemberToType: emit.EnumMemberToType);
+            foreach (Param p in op.Parameters)
+            {
+                translator.PushLocal(p.Name, p.Type);
+            }
+
+            var expectedEnum = emit.Index.Classify(op.ReturnType.Qualifier ?? context, op.ReturnType.Name) == TypeKind.Enum
+                ? op.ReturnType.Name
+                : null;
+            sb.Append(" = ")
+              .Append(translator.TranslateReconciled(op.Body, KotlinExpressionTranslator.NameMode.Parameter, expectedEnum, op.ReturnType))
+              .Append('\n');
+        }
+
+        foreach (UseCaseDecl uc in svc.UseCases)
+        {
+            if (!first)
+            {
+                sb.Append('\n');
+            }
+
+            first = false;
+            WriteKdoc(sb, uc.Doc, Indent);
+            sb.Append(Indent).Append("suspend fun ").Append(KotlinNaming.ToMemberName(uc.Name)).Append('(')
+              .Append(ParamList(uc.Parameters, typeMapper)).Append(')');
+            if (uc.ReturnType is not null)
+            {
+                sb.Append(": ").Append(typeMapper.Map(uc.ReturnType));
+            }
+
+            sb.Append('\n');
+        }
+
+        sb.Append("}\n");
+        return TypeFile(context, name, sb.ToString());
+    }
+
+    private static string ParamList(IEnumerable<Param> parameters, KotlinTypeMapper typeMapper) =>
+        string.Join(", ", parameters.Select(p => KotlinNaming.ToMemberName(p.Name) + ": " + typeMapper.Map(p.Type)));
 }

@@ -83,14 +83,23 @@ public sealed partial class KotlinEmitter : IEmitter
             files.Add(new EmittedFile(KotlinRuntime.QueryHandlerFileName, KotlinRuntime.QueryHandlerSource + "\n"));
         }
 
-        // Phase 1 tactical core — value objects, generated IDs, smart enums, entities, aggregates, events,
-        // and repositories — is emitted one top-level type per file by the split partials, dispatched from
-        // EmitType. The construct cases are wired incrementally per task (VOs + generated IDs first).
+        // The tactical core and the read side (read models, queries) are emitted one top-level type per file
+        // by the split partials, dispatched from EmitType. The strategic constructs that live outside `Types`
+        // (services, policies, subscriptions) follow per context, mirroring JavaEmitter.Emit's order.
         foreach (ContextNode ctx in model.Contexts)
         {
             foreach (TypeDecl type in ctx.Types)
             {
                 EmitType(emit, files, ctx.Name, type);
+            }
+
+            // A `service` lives on ContextNode.Services: one interface carrying its operations and use cases.
+            foreach (ServiceDecl svc in ctx.Services)
+            {
+                if (EmitService(emit, ctx.Name, svc) is { } service)
+                {
+                    files.Add(service);
+                }
             }
 
             EmitContextExtras(emit, files, ctx);
