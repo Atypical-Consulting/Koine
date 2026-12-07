@@ -458,6 +458,13 @@ export class TauriPlatform implements Platform {
     return revealItemInDir(path);
   }
 
+  // The host only operates inside folders it saw the user pick (#2058). On the first launch after that
+  // registry shipped it adopts the folders already in Recents, once, so they keep opening; the host
+  // ignores the call on every later launch.
+  async adoptRecentFolders(paths: string[]): Promise<void> {
+    await invoke('adopt_recent_folders', { paths });
+  }
+
   async pickFolder(title: string): Promise<string | null> {
     // The HOST opens the native dialog and registers the picked folder as an opened workspace root
     // (#2058): every workspace command refuses a folder the host never saw the user pick, so the pick
@@ -559,11 +566,9 @@ export class TauriPlatform implements Platform {
 
       // Move the legacy default scratch workspace to <documentDir>/Koine/Untitled if it holds anything.
       const legacyUntitled = await join(appData, 'Untitled');
-      // Child by child, with the legacy folder itself as the source root: the host only operates
-      // inside registered roots (#2058), and `<appData>/Untitled` is one while `<appData>` is not.
       const untitled = await this.listEntries(legacyUntitled).catch(() => [] as FsEntry[]);
-      for (const entry of untitled)
-        await this.moveEntry(legacyUntitled, entry.token, root, `Untitled/${entry.name}`, false).catch(() => undefined);
+      if (untitled.length > 0)
+        await this.moveEntry(appData, legacyUntitled, root, 'Untitled', false).catch(() => undefined);
     } catch {
       // best effort — never block boot on a migration failure; legacy tokens remain restorable
     }

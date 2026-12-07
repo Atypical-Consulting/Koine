@@ -226,6 +226,8 @@ public class PathSinkGuardTests
         // through resolve_in would reject every legitimate call while protecting nothing. The issue's
         // Non-goals draw exactly this line: "the scope is paths a third party can influence.
         // User-chosen paths from the file dialog are a different trust class."
+        ("adopt_recent_folders", UnroutedCommand, "`paths: Vec<String>`",
+            "the frontend's existing Recents, adopted as opened roots ONCE and only when no registry store existed yet (#2058) — registered with the host's root registry, never opened, read or written"),
         ("pick_folder", UnroutedCommand, "`title: String`",
             "the native folder dialog's window title — display text, never a path; the PICKED folder is registered host-side as an opened root (#2058)"),
         ("list_koi_files", UnroutedCommand, "`dir: String`", "the opened workspace folder — the root itself, walked to collect .koi files"),

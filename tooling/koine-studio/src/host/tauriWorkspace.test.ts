@@ -194,16 +194,14 @@ describe('TauriPlatform legacy workspace migration (#915)', () => {
       newRelPath: 'billing',
       copy: false,
     });
-    // The legacy Untitled dir moves child by child with ITSELF as the source root: the host only
-    // operates inside registered roots (#2058), and `<appData>` is not one.
+    // The legacy Untitled dir is itself the token, so its owning root is its parent, <appData>.
     expect(moves).toContainEqual({
-      srcRoot: '/appdata/Untitled',
-      token: '/appdata/Untitled/model.koi',
+      srcRoot: '/appdata',
+      token: '/appdata/Untitled',
       destFolder: '/documents/Koine',
-      newRelPath: 'Untitled/model.koi',
+      newRelPath: 'Untitled',
       copy: false,
     });
-    expect(moves.some((m) => m.srcRoot === '/appdata')).toBe(false);
 
     // A second boot must NOT migrate again (the once-only guard).
     moves.length = 0;

@@ -844,6 +844,7 @@ fn read_text_file(path: String) -> Result<String, String> {
 /// Write `contents` to `path`, replacing any existing file. Errors as strings.
 #[tauri::command]
 fn write_text_file(path: String, contents: String) -> Result<(), String> {
+    roots::refuse_store_write(&path)?;
     std::fs::write(&path, contents).map_err(|e| format!("failed to write {path}: {e}"))
 }
 
@@ -1883,6 +1884,22 @@ fn copy_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<(), St
     }
 }
 
+/// Whether `path` is, or contains, a symbolic link (never following one).
+fn tree_has_symlink(path: &std::path::Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    meta.is_dir()
+        && std::fs::read_dir(path).is_ok_and(|entries| {
+            entries
+                .flatten()
+                .any(|entry| tree_has_symlink(&entry.path()))
+        })
+}
+
 #[cfg(unix)]
 fn copy_symlink(src: &std::path::Path, dst: &std::path::Path) -> Result<(), String> {
     let target = std::fs::read_link(src)
@@ -1914,7 +1931,10 @@ fn move_entry(
     new_rel_path: String,
     copy: bool,
 ) -> Result<String, String> {
-    roots::require_opened(&src_root)?;
+    // The source root OR the entry itself must be opened: the legacy #915 migration moves a whole
+    // registered root (`<appData>/Untitled`) out of its unregistered parent. Either way the entry is
+    // then resolved through `src_root`'s containment below, so a forged `src_root` gains nothing.
+    roots::require_opened(&src_root).or_else(|_| roots::require_opened(&token))?;
     roots::require_opened(&dest_folder)?;
     // The entry itself (a symlink moves as a link)...
     let src = resolve_token(&src_root, &token)?;
@@ -1940,6 +1960,12 @@ fn move_entry(
             .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
     }
     if copy {
+        // Where a link cannot be recreated, refuse BEFORE writing anything, never half-way through.
+        if !cfg!(unix) && tree_has_symlink(src) {
+            return Err(format!(
+                "cannot duplicate {token}: it contains a symbolic link"
+            ));
+        }
         copy_recursive(src, &dest)?;
     } else if std::fs::rename(src, &dest).is_err() {
         // fs::rename fails across filesystems (EXDEV); fall back to copy + delete so a move still
@@ -1972,10 +1998,19 @@ async fn pick_folder(app: AppHandle, title: String) -> Result<Option<String>, St
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
+/// Adopt the frontend's existing Recents as opened roots — ONCE, and only on the first launch that
+/// found no registry store (#2058), so folders opened before the upgrade keep opening. A no-op on
+/// every other launch.
+#[tauri::command]
+fn adopt_recent_folders(paths: Vec<String>) {
+    roots::adopt_recent(&paths);
+}
+
 /// Write raw bytes to `path`, replacing any existing file. Used to save a generated-project zip
 /// picked via the dialog plugin; `write_text_file` can't carry binary. Errors as strings.
 #[tauri::command]
 fn write_bytes(path: String, contents: Vec<u8>) -> Result<(), String> {
+    roots::refuse_store_write(&path)?;
     std::fs::write(&path, contents).map_err(|e| format!("failed to write {path}: {e}"))
 }
 
@@ -2819,6 +2854,7 @@ pub fn run() {
             collab_leave,
             app_version,
             pick_folder,
+            adopt_recent_folders,
             list_koi_files,
             read_text_file,
             write_text_file,

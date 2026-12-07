@@ -481,6 +481,9 @@ export interface Platform {
 
   /** Prompt for a folder. Resolves to its opaque token, or null when cancelled/unsupported. */
   pickFolder(title: string): Promise<string | null>;
+  /** Desktop only (#2058): hand the host the existing Recents ONCE, on the first launch after its
+   *  opened-roots registry shipped, so folders opened before the upgrade keep opening. */
+  adoptRecentFolders?(paths: string[]): Promise<void>;
 
   /**
    * Whether the host can save the current workspace as a real, reopenable on-disk project. True in

@@ -12,7 +12,14 @@
 //   * it is one of the host's own workspace locations (`<documentDir>/Koine`, and the legacy
 //     `<appData>/workspaces` and `<appData>/Untitled` roots the #915 migration reads from);
 //   * it was picked in an earlier session — the picks are persisted, which is what keeps Recents and
-//     session restore working across restarts.
+//     session restore working across restarts;
+//   * ONCE, on the first launch after upgrading to a host that keeps this registry (the store file
+//     does not exist yet), the folders already in the frontend's Recents are adopted — otherwise every
+//     folder a user opened before the upgrade would be refused until re-picked.
+//
+// The store file itself is refused to `write_text_file`/`write_bytes` (`refuse_store_write`): those
+// sinks take a bare absolute path, and a webview that could rewrite the store would register `/` for
+// the next launch.
 //
 // Every fs/git command then calls `require_opened(dir)`, which accepts the folder only when it IS an
 // opened root or resolves under one (a cloned repo inside a picked parent, a materialized workspace
@@ -20,15 +27,16 @@
 // inside an opened root that leads elsewhere does not turn "elsewhere" into a workspace.
 //
 // LIMIT. `read_text_file`/`write_text_file`/`write_bytes` still take a bare absolute path (they serve the
-// save dialog as well as open tabs), so this registry bounds the workspace commands, not those sinks.
+// save dialog as well as open tabs), so this registry bounds the workspace commands, not those sinks —
+// beyond refusing them the store file.
 
 use crate::paths::{contained_path_under, CanonicalRoot};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
-/// How many picked folders are remembered across sessions; the oldest pick falls off first. Recents
-/// in the frontend are capped well below this, so a folder still in Recents is still here.
-const MAX_REMEMBERED: usize = 200;
+/// Separates entries in the store. NUL is the one byte no path can contain, so a folder name holding a
+/// newline round-trips intact.
+const STORE_SEPARATOR: char = '\0';
 
 struct Opened {
     /// The folder as it was registered — what the webview sends back as a token prefix.
@@ -42,6 +50,8 @@ pub(crate) struct RootRegistry {
     roots: Vec<Opened>,
     /// Where user picks are persisted; `None` keeps them in memory only (tests, or no config dir).
     store: Option<PathBuf>,
+    /// True until the one-time Recents adoption has run — only on a launch that found no store.
+    may_adopt: bool,
 }
 
 impl RootRegistry {
@@ -57,11 +67,40 @@ impl RootRegistry {
             spelling: dir.to_path_buf(),
             canonical,
         });
-        if self.roots.len() > MAX_REMEMBERED {
-            let excess = self.roots.len() - MAX_REMEMBERED;
-            self.roots.drain(..excess);
-        }
         Ok(())
+    }
+
+    /// Adopt the frontend's existing Recents, once, on the first launch that found no store. Every
+    /// later call is a no-op: after that, only the native dialog adds roots.
+    pub(crate) fn adopt_once(&mut self, dirs: &[String]) {
+        if !std::mem::take(&mut self.may_adopt) {
+            return;
+        }
+        for dir in dirs {
+            // A Recents entry whose folder has since been deleted simply drops out.
+            let _ = self.register(Path::new(dir));
+        }
+    }
+
+    /// Refuse `path` when it names the registry's own store file.
+    pub(crate) fn refuse_store(&self, path: &str) -> Result<(), String> {
+        let Some(store) = &self.store else {
+            return Ok(());
+        };
+        let target = Path::new(path);
+        // Compare the canonical parent + file name, so `..` or a linked parent spelling cannot
+        // disguise the store.
+        let same_parent = |p: &Path| p.parent().and_then(|d| std::fs::canonicalize(d).ok());
+        let is_store = target.file_name() == store.file_name()
+            && same_parent(target).is_some()
+            && same_parent(target) == same_parent(store);
+        if is_store {
+            Err(format!(
+                "refusing to write {path}: it is the host's opened-roots registry"
+            ))
+        } else {
+            Ok(())
+        }
     }
 
     /// Accept `dir` when it is an opened root or resolves under one; refuse it otherwise.
@@ -90,7 +129,7 @@ impl RootRegistry {
         let body: String = self
             .roots
             .iter()
-            .map(|r| format!("{}\n", r.spelling.to_string_lossy()))
+            .map(|r| format!("{}{STORE_SEPARATOR}", r.spelling.to_string_lossy()))
             .collect();
         if let Some(parent) = store.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -122,11 +161,16 @@ fn registry() -> MutexGuard<'static, RootRegistry> {
 /// skipped when absent). Called once from the app's `setup`.
 pub(crate) fn init(store: PathBuf, builtin: &[PathBuf]) {
     let mut r = registry();
-    if let Ok(text) = std::fs::read_to_string(&store) {
-        for line in text.lines().filter(|l| !l.is_empty()) {
-            // A remembered folder that has since been deleted simply drops out.
-            let _ = r.register(Path::new(line));
+    match std::fs::read_to_string(&store) {
+        Ok(text) => {
+            for entry in text.split(STORE_SEPARATOR).filter(|e| !e.is_empty()) {
+                // A remembered folder that has since been deleted simply drops out.
+                let _ = r.register(Path::new(entry));
+            }
         }
+        // No store yet: the first launch since this registry shipped (or a fresh install, whose
+        // Recents are empty). The frontend's Recents may be adopted once.
+        Err(_) => r.may_adopt = true,
     }
     for dir in builtin {
         let _ = r.register(dir);
@@ -165,6 +209,18 @@ pub(crate) fn register_opened(dir: &Path) -> Result<(), String> {
     r.register(dir)?;
     r.persist();
     Ok(())
+}
+
+/// The one-time Recents adoption (see the header); a no-op on every launch that found a store.
+pub(crate) fn adopt_recent(dirs: &[String]) {
+    let mut r = registry();
+    r.adopt_once(dirs);
+    r.persist();
+}
+
+/// Refuse a raw-path write that targets the registry's own store file.
+pub(crate) fn refuse_store_write(path: &str) -> Result<(), String> {
+    registry().refuse_store(path)
 }
 
 /// The gate every workspace command puts its folder argument through.
@@ -250,9 +306,42 @@ mod tests {
         first.persist();
 
         let mut second = RootRegistry::default();
-        for line in std::fs::read_to_string(&store).unwrap().lines() {
-            second.register(Path::new(line)).unwrap();
+        for entry in std::fs::read_to_string(&store)
+            .unwrap()
+            .split(STORE_SEPARATOR)
+            .filter(|e| !e.is_empty())
+        {
+            second.register(Path::new(entry)).unwrap();
         }
         assert!(second.verify(&t.s("ws")).is_ok());
+
+        // ...and the store itself cannot be overwritten through a raw-path sink, however spelled.
+        assert!(first.refuse_store(&store.to_string_lossy()).is_err());
+        assert!(first
+            .refuse_store(&t.s("cfg/../cfg/opened-roots.txt"))
+            .is_err());
+        assert!(first.refuse_store(&t.s("cfg/other.txt")).is_ok());
+    }
+
+    #[test]
+    fn recents_are_adopted_once_and_only_when_no_store_existed() {
+        let t = Tmp::new("adopt");
+        std::fs::create_dir_all(t.0.join("old")).unwrap();
+        std::fs::create_dir_all(t.0.join("later")).unwrap();
+        let mut r = RootRegistry {
+            may_adopt: true,
+            ..Default::default()
+        };
+        r.adopt_once(&[t.s("old")]);
+        assert!(r.verify(&t.s("old")).is_ok());
+        r.adopt_once(&[t.s("later")]);
+        assert!(
+            r.verify(&t.s("later")).is_err(),
+            "a second adoption must be refused"
+        );
+
+        let mut with_store = RootRegistry::default(); // a launch that found a store
+        with_store.adopt_once(&[t.s("old")]);
+        assert!(with_store.verify(&t.s("old")).is_err());
     }
 }
