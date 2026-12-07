@@ -124,6 +124,18 @@ describe('chat slice', () => {
   });
 });
 
+describe('agent session state (#2229)', () => {
+  test('an update that changes nothing notifies no subscriber', () => {
+    const store = createAppStore();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.getState().updateChatAgent((a) => a);
+    expect(listener).not.toHaveBeenCalled();
+    store.getState().updateChatAgent((a) => ({ ...a, commands: [{ name: 'review', description: '' }] }));
+    expect(listener).toHaveBeenCalledOnce();
+  });
+});
+
 // The composer draft (#990 Task 5): the textarea's text as slice state, so the declarative Composer
 // renders it controlled and the host's error-rollback restore (setChatDraft(prompt)) lands
 // declaratively. EPHEMERAL — never persisted (persistence only ever saves `messages`).

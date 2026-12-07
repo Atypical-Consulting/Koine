@@ -287,4 +287,15 @@ describe('Composer — agent commands and modes (#2229)', () => {
     expect(select.value).toBe('code');
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  test('while a turn streams the mode select is disabled and a change never reaches the host', () => {
+    const onSetMode = vi.fn();
+    const store = agentStore(COMMANDS, MODES);
+    store.getState().startChatTurn();
+    const { getByRole } = mount(store, { onSetMode });
+    const select = getByRole('combobox', { name: 'Agent mode' }) as HTMLSelectElement;
+    expect(select.disabled).toBe(true);
+    fireEvent.change(select, { target: { value: 'code' } });
+    expect(onSetMode).not.toHaveBeenCalled();
+  });
 });

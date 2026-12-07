@@ -4,7 +4,8 @@
 // credential-named value never stays there: saving moves it into the encrypted secret store
 // (`@/ai/secrets`, keyed `acpEnv:<agentId>:<NAME>`) and persists the entry with the value blanked. A blank
 // credential value therefore means "use the stored secret"; removing the env row or the agent deletes it.
-// `toAgentSpec` is synchronous, so the secrets live in an in-memory cache warmed at boot and on save.
+// `toAgentSpec` is synchronous, so the secrets live in an in-memory cache warmed at boot and on save;
+// a launch awaits `agentSecretsReady()` first, so one issued during the boot warm still gets its value.
 //
 // The name lists MIRROR the host's (`src-tauri/src/acp.rs`: CREDENTIAL_MARKERS, CODE_LOADING_ENV,
 // CODE_LOADING_PREFIXES, is_code_loading, is_credential_name) — keep them in step. The host stays the
@@ -45,16 +46,27 @@ const secretKey = (agentId: string, name: string) => `acpEnv:${agentId}:${name}`
 // Decrypted values by secret key. Only keys known here (warmed or saved this session) are ever deleted.
 const cache = new Map<string, string>();
 
-/** Decrypt the stored secrets the persisted agents reference into the cache. Fire-and-forget at boot. */
-export async function warmAgentSecrets(agents: readonly CustomAgent[]): Promise<void> {
-  if (__KOINE_WEB__) return; // the web build hosts no agent (#1970)
+// The boot warm in flight, awaited before a launch reads the cache (`agentSecretsReady`).
+let warming: Promise<void> = Promise.resolve();
+
+/** Decrypt the stored secrets the persisted agents reference into the cache. Started (not awaited) at
+ *  boot; a launch waits for it through {@link agentSecretsReady}. A key already cached — a value saved
+ *  while the warm ran — is newer than the stored one and is never overwritten. */
+export function warmAgentSecrets(agents: readonly CustomAgent[]): Promise<void> {
+  if (__KOINE_WEB__) return warming; // the web build hosts no agent (#1970)
   const keys = agents.flatMap((a) => (a.env ?? []).filter((e) => isSecretEnv(e.name)).map((e) => secretKey(a.id, e.name)));
-  await Promise.all(
+  warming = Promise.all(
     keys.map(async (k) => {
       const v = await loadSecret(k);
-      if (v) cache.set(k, v);
+      if (v && !cache.has(k)) cache.set(k, v);
     }),
-  );
+  ).then(() => {});
+  return warming;
+}
+
+/** Resolves once the boot warm has filled the cache (at once when none was started, and on web). */
+export function agentSecretsReady(): Promise<void> {
+  return warming;
 }
 
 /**
@@ -80,7 +92,7 @@ export function stashAgentSecrets(agents: readonly CustomAgent[]): CustomAgent[]
   });
   for (const k of [...cache.keys()].filter((k) => !live.has(k))) {
     cache.delete(k);
-    void saveSecret(k, '');
+    if (!__KOINE_WEB__) void saveSecret(k, '');
   }
   return out;
 }

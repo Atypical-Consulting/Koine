@@ -845,12 +845,18 @@ pub fn truncate_front(buf: &mut Vec<u8>, limit: usize) -> bool {
     if buf.len() <= limit {
         return false;
     }
-    let mut cut = buf.len() - limit;
+    let cut = tail_start(buf, limit);
+    buf.drain(..cut);
+    true
+}
+
+/// Where the last `limit` bytes of `buf` start, moved on to the next UTF-8 character boundary.
+fn tail_start(buf: &[u8], limit: usize) -> usize {
+    let mut cut = buf.len().saturating_sub(limit);
     while buf.get(cut).is_some_and(|b| b & 0xC0 == 0x80) {
         cut += 1;
     }
-    buf.drain(..cut);
-    true
+    cut
 }
 
 /// How a terminal's command ended (ACP `TerminalExitStatus`).
@@ -866,7 +872,11 @@ impl TerminalExitStatus {
         #[cfg(unix)]
         let signal = {
             use std::os::unix::process::ExitStatusExt;
-            status.signal().map(|s| s.to_string())
+            // ACP reports the signal by name ("SIGKILL"); a number nix does not know stays a number.
+            status.signal().map(|n| {
+                nix::sys::signal::Signal::try_from(n)
+                    .map_or_else(|_| n.to_string(), |s| s.as_str().to_string())
+            })
         };
         #[cfg(not(unix))]
         let signal = None;
@@ -896,6 +906,35 @@ struct Captured {
     released: bool,
 }
 
+impl Captured {
+    /// Append a read. The buffer is trimmed back to `limit` only once it reaches twice that, so the
+    /// O(n) drain runs once per `limit` bytes rather than on every 8 KiB read under the lock.
+    fn append(&mut self, chunk: &[u8], limit: usize) {
+        self.bytes.extend_from_slice(chunk);
+        if self.bytes.len() > limit.saturating_mul(2) && truncate_front(&mut self.bytes, limit) {
+            self.truncated = true;
+        }
+    }
+
+    /// The last `limit` bytes as text (from a character boundary), and whether anything was dropped.
+    fn tail(&self, limit: usize) -> (String, bool) {
+        let start = tail_start(&self.bytes, limit);
+        (
+            String::from_utf8_lossy(&self.bytes[start..]).into_owned(),
+            self.truncated || start > 0,
+        )
+    }
+
+    /// Whether a member of the terminal's process group may still exist. Once the leader's exit is
+    /// recorded AND both pipes hit EOF no member holds our pipes, and the PGID may have been reused by
+    /// an unrelated group — so it must not be signalled any more.
+    /// ponytail: a grandchild that closed its inherited stdio is missed then; a Linux pidfd/cgroup
+    /// would track the group exactly.
+    fn group_may_remain(&self) -> bool {
+        self.exit.is_none() || self.open_pipes > 0
+    }
+}
+
 pub struct Terminal {
     /// The agent generation that opened it — see [`AcpState::generation`].
     pub generation: u64,
@@ -918,14 +957,17 @@ impl Terminal {
     /// ponytail: on Windows only the direct child dies; a Job object would take its descendants too.
     fn kill(&self) {
         let mut child = locked(&self.child);
+        // Lock order child → captured (nothing takes them the other way round).
         #[cfg(unix)]
-        if let Ok(pid) = i32::try_from(child.id()) {
-            // The group outlives its leader while a grandchild still runs, so kill it even once the
-            // child itself has exited. ESRCH (no such group) is the expected answer after that.
-            let _ = nix::sys::signal::killpg(
-                nix::unistd::Pid::from_raw(pid),
-                nix::sys::signal::Signal::SIGKILL,
-            );
+        if locked(&self.captured).group_may_remain() {
+            if let Ok(pid) = i32::try_from(child.id()) {
+                // The group outlives its leader while a grandchild still runs, so kill it even once
+                // the child itself has exited. ESRCH (no such group) is the expected answer after that.
+                let _ = nix::sys::signal::killpg(
+                    nix::unistd::Pid::from_raw(pid),
+                    nix::sys::signal::Signal::SIGKILL,
+                );
+            }
         }
         let _ = child.kill(); // an already-exited child is not an error here
     }
@@ -936,19 +978,13 @@ impl Terminal {
         self.changed.notify_all();
     }
 
-    /// Append one pipe's output, keeping only the last `limit` bytes.
+    /// Append one pipe's output; `output` shows only the last `limit` bytes.
     fn pump(&self, mut pipe: impl Read) {
         let mut chunk = [0u8; 8192];
         loop {
             match pipe.read(&mut chunk) {
                 Ok(0) => break,
-                Ok(n) => {
-                    let mut c = locked(&self.captured);
-                    c.bytes.extend_from_slice(&chunk[..n]);
-                    if truncate_front(&mut c.bytes, self.limit) {
-                        c.truncated = true;
-                    }
-                }
+                Ok(n) => locked(&self.captured).append(&chunk[..n], self.limit),
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
                 Err(_) => break,
             }
@@ -1040,9 +1076,10 @@ impl Terminals {
     pub fn output(&self, id: &str) -> Result<TerminalOutput, String> {
         let term = self.get(id)?;
         let c = locked(&term.captured);
+        let (output, truncated) = c.tail(term.limit);
         Ok(TerminalOutput {
-            output: String::from_utf8_lossy(&c.bytes).into_owned(),
-            truncated: c.truncated,
+            output,
+            truncated,
             exit_status: c.exit.clone(),
         })
     }
@@ -2212,6 +2249,90 @@ mod tests {
         assert!(buf.is_empty());
     }
 
+    /// The buffer is trimmed only once it doubles the limit (amortised, not a drain per read), yet the
+    /// output never shows more than the last `limit` bytes and `truncated` holds from the first drop.
+    #[test]
+    fn captured_output_trims_at_twice_the_limit_but_shows_only_the_last_limit_bytes() {
+        let mut c = Captured::default();
+        c.append(b"abcdef", 4);
+        assert_eq!(c.bytes.len(), 6, "under 2x the limit: kept, not drained");
+        assert_eq!(c.tail(4), ("cdef".to_string(), true));
+        c.append(b"ghi", 4);
+        assert_eq!(c.bytes, b"fghi", "past 2x: trimmed back to the limit");
+        assert_eq!(c.tail(4), ("fghi".to_string(), true));
+        let mut short = Captured::default();
+        short.append(b"ab", 4);
+        assert_eq!(short.tail(4), ("ab".to_string(), false));
+        // The view starts at a character boundary too.
+        let mut c = Captured::default();
+        c.append("aébc".as_bytes(), 3);
+        assert_eq!(c.tail(3), ("bc".to_string(), true));
+    }
+
+    /// ACP's `signal` is the signal's name, as a reader knows it.
+    #[cfg(unix)]
+    #[test]
+    fn an_exit_by_signal_reports_the_signal_name() {
+        use std::os::unix::process::ExitStatusExt;
+        let killed = TerminalExitStatus::of(ExitStatus::from_raw(9));
+        assert_eq!(killed.signal.as_deref(), Some("SIGKILL"));
+        assert_eq!(killed.exit_code, None);
+        let exited = TerminalExitStatus::of(ExitStatus::from_raw(3 << 8));
+        assert_eq!((exited.exit_code, exited.signal), (Some(3), None));
+    }
+
+    /// `killpg` only while a group member may still hold our pipes: once the leader's exit is recorded
+    /// AND both pumps hit EOF, the PGID may already belong to an unrelated group.
+    #[test]
+    fn the_process_group_is_signalled_only_while_a_member_may_remain() {
+        let mut c = Captured {
+            open_pipes: 2,
+            ..Captured::default()
+        };
+        assert!(c.group_may_remain(), "running");
+        c.exit = Some(TerminalExitStatus::default());
+        assert!(
+            c.group_may_remain(),
+            "leader gone, a grandchild still holds a pipe"
+        );
+        c.open_pipes = 0;
+        assert!(!c.group_may_remain(), "exited and drained: no member left");
+        c.exit = None;
+        assert!(
+            c.group_may_remain(),
+            "pipes closed but the leader is not reaped yet"
+        );
+    }
+
+    /// Ending one agent generation releases only its terminals and keeps a newer agent's root; ending
+    /// with no generation clears everything.
+    #[cfg(unix)]
+    #[test]
+    fn end_agent_releases_only_its_generation_unless_told_all() {
+        let f = Fixture::new("term_end_agent");
+        let env = vec![("PATH".to_string(), "/bin:/usr/bin".to_string())];
+        let mut req = terminal("sleep", None);
+        req.args = vec!["30".into()];
+        let launch = prepare_terminal(&req, Some(&f.root.0), env, opened).unwrap();
+        let state = AcpState::default();
+        *locked(&state.agent_root) = Some((2, f.root.0.clone()));
+        let gen1 = state.terminals.create(&launch, 1024, 1, || true).unwrap();
+        let gen2 = state.terminals.create(&launch, 1024, 2, || true).unwrap();
+
+        end_agent(&state, Some(1));
+        assert_eq!(
+            locked(&state.agent_root).as_ref().map(|(g, _)| *g),
+            Some(2),
+            "a stale generation never clears its successor's root"
+        );
+        assert!(state.terminals.output(&gen1).is_err(), "gen-1 released");
+        assert!(state.terminals.output(&gen2).is_ok(), "gen-2 untouched");
+
+        end_agent(&state, None);
+        assert!(locked(&state.agent_root).is_none());
+        assert!(state.terminals.output(&gen2).is_err());
+    }
+
     /// A real child, no shell: its stdout is captured, its exit reported, a kill keeps it readable,
     /// and ending the agent's generation releases (kills and forgets) every terminal it opened.
     #[cfg(unix)]
@@ -2238,7 +2359,10 @@ mod tests {
             .create(&launch("sleep", &["30"]), 1024, 1, || true)
             .unwrap();
         terms.kill(&sleeper).unwrap();
-        assert!(terms.wait(&sleeper).unwrap().signal.is_some());
+        assert_eq!(
+            terms.wait(&sleeper).unwrap().signal.as_deref(),
+            Some("SIGKILL")
+        );
         assert!(
             terms.output(&sleeper).is_ok(),
             "killed, still readable until released"

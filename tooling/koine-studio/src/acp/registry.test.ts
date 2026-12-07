@@ -122,6 +122,30 @@ describe('custom-agent env and the secret store (ADR 0027 rule 2)', () => {
     expect(specOf().env).toEqual([{ name: 'OPENAI_API_KEY', value: 'sk-from-last-session' }]);
   });
 
+  it('the boot warm never overwrites a value saved while it ran (#2229)', async () => {
+    const agent = { id: 'boot-agent', label: 'Boot', command: 'agent', args: [], env: [{ name: 'MY_TOKEN', value: '' }] };
+    await saveSecret('acpEnv:boot-agent:MY_TOKEN', 'stale-from-store');
+    const warm = warmAgentSecrets([agent]); // boot: reading the store
+    patchSettings({ acpCustomAgents: [{ ...agent, env: [{ name: 'MY_TOKEN', value: 'fresh' }] }] }); // the user saves meanwhile
+    await warm;
+    const s = loadSettings();
+    expect(toAgentSpec(selectedAgent(agentRegistry(s.acpCustomAgents), 'boot-agent'), '/w').env).toEqual([
+      { name: 'MY_TOKEN', value: 'fresh' },
+    ]);
+  });
+
+  it('the web build never writes to the secret store, not even a delete (#2229)', async () => {
+    patchSettings({ acpCustomAgents: [mine] });
+    await vi.waitFor(async () => expect(await loadSecret(key)).toBe('sk-very-secret'));
+    vi.stubGlobal('__KOINE_WEB__', true);
+    try {
+      patchSettings({ acpCustomAgents: [] });
+      expect(await loadSecret(key)).toBe('sk-very-secret'); // a delete issued above would land first
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('deleting the env entry or the agent clears its secret', async () => {
     patchSettings({ acpCustomAgents: [mine] });
     await vi.waitFor(async () => expect(await loadSecret(key)).toBe('sk-very-secret'));

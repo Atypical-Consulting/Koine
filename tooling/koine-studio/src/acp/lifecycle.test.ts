@@ -137,14 +137,43 @@ describe('createAcpChat resumption', () => {
     await chatOver({ sessions }).clear();
     expect(sessions.save).toHaveBeenCalledWith(expect.any(String), null);
   });
+
+  test('clear() forgets the session of the agent it talked to, even once another agent is selected', async () => {
+    const saved = new Map<string, string | null>();
+    const sessions = { load: (k: string) => saved.get(k) ?? null, save: (k: string, id: string | null) => void saved.set(k, id) };
+    let spec: AgentSpec = SPEC;
+    const chat = chatOver({ ...launcher((a) => (a.agentCapabilities = { loadSession: true })), sessions, agentSpec: () => spec });
+    await chat.prompt('hi', turn());
+    spec = { ...SPEC, args: ['other-agent'] };
+    await chat.clear();
+    expect([...saved.values()].filter(Boolean)).toEqual([]);
+  });
 });
 
 describe('createAcpChat handshake failures', () => {
+  /** A host whose `start` (consent dialog + spawn, a first-run download) takes `ms`. */
+  const slowStart = (a: FakeAcpAgent, ms: number) => {
+    a.start = async (spec) => {
+      await new Promise((r) => setTimeout(r, ms));
+      a.started = spec;
+    };
+  };
+
   test('an agent that never answers initialize fails the turn after the timeout, and is stopped', async () => {
-    const silent = launcher((a) => (a.initialize = 'never'));
+    const silent = launcher((a) => {
+      a.initialize = 'never';
+      slowStart(a, 60);
+    });
     const chat = chatOver({ ...silent, handshakeTimeoutMs: 20 });
     await expect(chat.prompt('hi', turn())).rejects.toThrow(/did not answer initialize within/);
+    expect(silent.agents[0].started).not.toBeNull(); // timed from the started process, not the dialog
     expect(silent.agents[0].stopped).toBe(true);
+  });
+
+  test('the timeout never counts the host’s start: a consent dialog read slowly still connects', async () => {
+    const slow = launcher((a) => slowStart(a, 60));
+    await chatOver({ ...slow, handshakeTimeoutMs: 20 }).prompt('hi', turn());
+    expect(slow.agents[0].calls('session/prompt')).toHaveLength(1);
   });
 
   test('a failed initialize fails the turn with the agent’s reason, and the next prompt relaunches', async () => {
@@ -208,7 +237,10 @@ describe('assistant panel lifecycle', () => {
     const { container, store, agents, send } = panel((a) => (a.initialize = 'never'), 20);
     send('hi');
     await vi.waitFor(() => expect(store.getState().chat.status).toBe('error'));
-    expect(container.querySelector('.koi-msg-error')?.textContent).toMatch(/did not answer initialize within/);
+    // The panel's own text, verbatim — never behind a generic "Request failed: " prefix.
+    expect(container.querySelector('.koi-msg-error')?.textContent).toBe(
+      'The agent could not start: it did not answer initialize within 0.02s',
+    );
     expect(container.querySelector<HTMLTextAreaElement>('.koi-assistant-input')!.disabled).toBe(false);
     expect(agents[0].stopped).toBe(true);
   });
@@ -217,6 +249,18 @@ describe('assistant panel lifecycle', () => {
     const { container, store, send } = panel((a) => (a.initialize = 'fail'));
     send('hi');
     await vi.waitFor(() => expect(store.getState().chat.status).toBe('error'));
-    expect(container.querySelector('.koi-msg-error')?.textContent).toMatch(/could not start.*unsupported protocol version/);
+    expect(container.querySelector('.koi-msg-error')?.textContent).toMatch(/^The agent could not start: .*unsupported protocol version/);
+  });
+
+  test('Clear conversation ends the session for good: the next send opens a new one, never loads the old', async () => {
+    const { container, store, agents, send } = panel((a) => (a.agentCapabilities = { loadSession: true }));
+    send('one');
+    await vi.waitFor(() => expect(store.getState().chat.status).toBe('idle'));
+    expect(agents[0].calls('session/new')).toHaveLength(1);
+    container.querySelector<HTMLButtonElement>('.koi-assistant-clear')!.click();
+    send('two');
+    await vi.waitFor(() => expect(agents[1]?.calls('session/prompt')).toHaveLength(1));
+    expect(agents[1].calls('session/load')).toHaveLength(0);
+    expect(agents[1].calls('session/new')).toHaveLength(1);
   });
 });

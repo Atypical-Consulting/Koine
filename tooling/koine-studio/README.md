@@ -236,7 +236,7 @@ process and talks to it over stdio. Decisions: [ADR 0022](../../adr/0022-studio-
   lists the agent's slash commands; a mode select appears when the agent declares modes. The session
   id is saved per root and agent (`koine.studio.acpSession.*`), and a relaunch resumes it with
   `session/load` when the agent supports it. **Clear conversation** forgets it. The handshake times
-  out after 30 s, and a failed start surfaces as "The agent could not start: <host reason>".
+  out 120 s after the agent process starts (the consent dialog does not count), and a failed start surfaces as "The agent could not start: <host reason>".
 - **Custom-agent secrets.** A credential-named `env` value (`KEY`, `TOKEN`, `SECRET`, `PASS`, …) is
   moved on save into the encrypted secret store (`src/ai/secrets.ts`, AES-GCM in IndexedDB, keyed
   `acpEnv:<agentId>:<NAME>`) and shown blank in settings.json; blank means "keep the stored secret"

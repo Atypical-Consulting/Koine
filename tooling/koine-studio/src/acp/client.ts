@@ -17,6 +17,7 @@ import { client, PROTOCOL_VERSION, RequestError } from '@agentclientprotocol/sdk
 import type {
   AgentRequestParamsByMethod,
   CreateTerminalRequest,
+  EnvVariable,
   ReadTextFileRequest,
   AgentRequestResponsesByMethod,
   AnyMessage,
@@ -31,6 +32,7 @@ import type {
   TerminalOutputResponse,
   WriteTextFileRequest,
 } from '@agentclientprotocol/sdk';
+import { isCodeLoadingEnv } from '@/acp/agentEnvSecrets';
 import type { AcpTransport, AgentSpec } from '@/host/types';
 
 type InitializeResponse = AgentRequestResponsesByMethod['initialize'];
@@ -97,9 +99,20 @@ export interface AcpTerminal {
   releaseAll(): Promise<void>;
 }
 
-/** `command args…` as a reader would type it: an argument with spaces or quotes is JSON-quoted. */
+/** A word as a reader would type it: one with spaces or quotes is JSON-quoted. */
+const quote = (a: string): string => (a === '' || /[\s"'\\$`]/.test(a) ? JSON.stringify(a) : a);
+
+/** `command args…` as a reader would type it. */
 function commandLine(command: string, args: readonly string[] = []): string {
-  return [command, ...args].map((a) => (a === '' || /[\s"'\\$`]/.test(a) ? JSON.stringify(a) : a)).join(' ');
+  return [command, ...args].map(quote).join(' ');
+}
+
+/** The env a create sets, by name. A code-loading variable is shown WITH its value and flagged — it
+ *  changes which code runs, so it is never hidden (ADR 0027 rules 2–3); any other value stays hidden. */
+function envLine(env: readonly EnvVariable[]): string {
+  if (!env.length) return '';
+  const shown = env.map((e) => (isCodeLoadingEnv(e.name) ? `${e.name}=${quote(e.value)} (code-loading)` : e.name));
+  return `, with ${shown.join(', ')} set`;
 }
 
 const RUN = 'allow_once';
@@ -319,7 +332,7 @@ export function createAcpClient(
           : /^([/\\]|[A-Za-z]:[/\\])/.test(params.cwd)
             ? params.cwd
             : `${sessionCwd}/${params.cwd}`;
-        const env = params.env?.length ? `, with ${params.env.map((e) => e.name).join(', ')} set` : '';
+        const env = envLine(params.env ?? []);
         const choice = await askUser({
           sessionId: params.sessionId,
           toolCall: {

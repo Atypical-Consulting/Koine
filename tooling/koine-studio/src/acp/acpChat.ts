@@ -11,7 +11,8 @@
 // declares `loadSession` the next launch `session/load`s it — the agent's replay then replaces the
 // panel's local transcript (`onHistory`), so no turn shows twice. A load that fails opens a new session.
 // The handshake is bounded (`handshakeTimeoutMs`): an agent that never answers fails the turn instead
-// of spinning until Stop.
+// of spinning until Stop. The clock starts once the host has STARTED the agent — its consent dialog and
+// the spawn are the user's time, not the agent's.
 //
 // Each turn gets its own staging session: the agent's `fs/write_text_file` calls land there through
 // `createFsBridge` and come back to the panel, which stages them into the change-set review. A write
@@ -30,8 +31,9 @@ import type { AcpTransport, AgentSpec, AgentTerminalHost, McpEndpoint } from '@/
 export interface AcpChatDeps {
   /** `Platform.createAcpTransport` — one per launched agent. */
   createTransport: () => AcpTransport;
-  /** The selected agent against the opened root, or null when no folder is open. Read per prompt. */
-  agentSpec: () => AgentSpec | null;
+  /** The selected agent against the opened root, or null when no folder is open. Read per prompt; may
+   *  wait (e.g. for the boot's secret warm) before answering. */
+  agentSpec: () => AgentSpec | null | Promise<AgentSpec | null>;
   /** `Platform.mcpEndpoint` — the running sidecar handed to the agent. */
   mcpEndpoint: () => Promise<McpEndpoint | null>;
   /** `Platform.readTextFile` — the host-gated read behind `fs/read_text_file`. */
@@ -45,7 +47,8 @@ export interface AcpChatDeps {
   onSessionReset?: (modes: SessionModeState | null) => void;
   /** Each launch's last session id, so a relaunch can resume it. Omitted, every launch starts afresh. */
   sessions?: { load(launch: string): string | null; save(launch: string, sessionId: string | null): void };
-  /** How long `initialize` + `session/new|load` may take before the launch fails. Default 30s. */
+  /** How long `initialize` + `session/new|load` may take, counted from the started process, before the
+   *  launch fails. Default 120s: a first-run `npx --yes` downloads the agent package inside it. */
   handshakeTimeoutMs?: number;
 }
 
@@ -89,6 +92,8 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
   let live: { client: AcpClient; launch: string; dead: boolean } | null = null;
   let bridge: FsBridge | null = null;
   let ask: AcpClientOptions['requestPermission'] | null = null;
+  /** The session key the last launch used — what `clear` must forget, whatever is selected now. */
+  let lastKey: string | null = null;
   const turnBridge = (): FsBridge => {
     if (!bridge) throw new Error('no turn is in flight to stage this write into');
     return bridge;
@@ -111,9 +116,24 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
     await close();
     const t = deps.createTransport();
     const session = { client: null as unknown as AcpClient, launch, dead: false };
+    // The handshake timer, armed only once `start` resolved: the host's consent dialog and the spawn
+    // run inside `start`, and a user reading the dialog must not fail the launch.
+    let stage = 'initialize';
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let settled = false;
+    let arm = () => {};
+    const ms = deps.handshakeTimeoutMs ?? 120_000;
+    const timedOut = new Promise<never>((_, reject) => {
+      arm = () => {
+        if (!settled) timer = setTimeout(() => reject(new Error(`it did not answer ${stage} within ${ms / 1000}s`)), ms);
+      };
+    });
     // Watch the exit too, so the next prompt knows to relaunch rather than talk to a dead agent.
     const watched: AcpTransport = {
-      start: (s) => t.start(s),
+      start: async (s) => {
+        await t.start(s);
+        arm();
+      },
       send: (m) => t.send(m),
       onMessage: (cb) => t.onMessage(cb),
       onExit: (cb) =>
@@ -139,13 +159,8 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
       if (signal.aborted) stop();
       else signal.addEventListener('abort', stop, { once: true });
     });
-    let stage = 'initialize';
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const ms = deps.handshakeTimeoutMs ?? 30_000;
-    const timedOut = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`it did not answer ${stage} within ${ms / 1000}s`)), ms);
-    });
     const key = sessionKey(spec);
+    lastKey = key;
     const handshake = async () => {
       const client = session.client;
       await client.initialize(spec);
@@ -174,6 +189,7 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
       if (signal.aborted) throw e;
       throw new AgentStartError(e instanceof Error ? e.message : String(e));
     } finally {
+      settled = true;
       clearTimeout(timer);
     }
     live = session;
@@ -182,7 +198,7 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
 
   return {
     async prompt(text, turn) {
-      const spec = deps.agentSpec();
+      const spec = await deps.agentSpec();
       if (!spec) throw new Error('Open a folder to start an agent session — the agent runs in it.');
       const client = await connect(spec, turn);
       const { snapshot } = turn;
@@ -206,9 +222,13 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
     },
     close,
     async clear() {
-      const spec = deps.agentSpec();
+      // The session that held the cleared conversation first (synchronously, before a quick next send
+      // can relaunch), then the current selection's — it would replay into the emptied transcript too.
+      if (lastKey) deps.sessions?.save(lastKey, null);
+      const closing = close();
+      const spec = await deps.agentSpec();
       if (spec) deps.sessions?.save(sessionKey(spec), null);
-      await close();
+      await closing;
     },
   };
 }

@@ -8,6 +8,7 @@ import { createElement, render } from 'preact';
 import { createSettingsPage, type SettingsPageHandle } from '@/settings/settingsPage';
 import { createAssistantChat, type AssistantPanel } from '@/ai/aiPanel';
 import { createAcpChat, type AcpChat } from '@/acp/acpChat';
+import { agentSecretsReady } from '@/acp/agentEnvSecrets';
 import { agentRegistry, selectedAgent, toAgentSpec } from '@/acp/registry';
 import { applyAgentUpdate } from '@/acp/sessionUpdate';
 import { AssistantView, ASSISTANT_MOUNT_CLASS } from '@atypical/koine-ui';
@@ -218,9 +219,10 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
           if (!deps.platform.createAcpTransport) throw new Error('This host cannot run coding agents; use Studio Desktop.');
           return deps.platform.createAcpTransport();
         },
-        agentSpec: () => {
+        agentSpec: async () => {
           const root = deps.workspace.folderRootToken();
           if (!root) return null;
+          await agentSecretsReady(); // a launch during the boot warm must not get a blank credential
           const s = loadSettings();
           return toAgentSpec(selectedAgent(agentRegistry(s.acpCustomAgents), s.acpAgent), root);
         },

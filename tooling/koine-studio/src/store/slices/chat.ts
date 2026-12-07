@@ -345,7 +345,9 @@ export function createChatSlice(
     },
     updateChatAgent: (fn) => {
       const chat = get().chat;
-      set({ chat: { ...chat, agent: fn(chat.agent) } });
+      const agent = fn(chat.agent);
+      if (agent === chat.agent) return; // an ignored update re-renders nothing
+      set({ chat: { ...chat, agent } });
     },
     startToolCall: (call) => {
       const chat = get().chat;

@@ -274,7 +274,7 @@ reviewing work and stopping Studio's own authority leaking. They are not a bound
 | `session/request_permission` | Shows the agent's options verbatim, with their kind (`allow_once`, `allow_always`, `reject_once`, `reject_always`), in the #1970 Task 5 prompt. `allow_always` is remembered **for that session only**. It is never persisted and never written to the host pin store. Closing the panel, cancelling the turn or the session ending resolves an open prompt as `cancelled`. Studio never answers "allow" on its own. | Yes, every time unless the session already holds an allow-always answer for that tool kind |
 | `fs/read_text_file` | Reads only inside the session's verified root, resolved through `contained_path` against that root. A path outside it gets a JSON-RPC error. It must go through a root-plus-relative command, never `read_text_file`, which is the uncontained, dialog-chosen path in the ADR 0021 allowlist. | No |
 | `fs/write_text_file` | **Never writes.** It stages into the per-turn `EditSession`, and the `ChangeSetPanel` Apply is the user's decision, as ADR 0022 decided. A path outside the root is refused before staging. It must never go through `write_text_file`. | Yes, through the change-set review |
-| `terminal/create` and the other `terminal/*` methods | Runs the requested command with no shell. It does **not** go through `pty_start`, which spawns the user's interactive login shell (bounded by [ADR 0030](0030-the-integrated-terminal-spawns-only-the-host-resolved-login-shell.md)), and it does not go through `program_command`. It uses the agent's own rule 3 launch path: host-side absolute resolution that never searches the workspace, the scrubbed environment, the Windows metacharacter refusal for a `.cmd` target, and a `cwd` that `roots::require_opened` accepts. A relative `cwd` resolves under the agent's root through `contained_path`. Output is bounded (1 MiB, or the request's `outputByteLimit` if smaller) and truncated from the start. The command runs in its own process group, so a kill reaches its children (Unix). Terminals are released when the session ends, and the host kills and releases them all when the agent stops or exits. Terminals are never pinned. | Yes, every `terminal/create` (amended 2026-12-07, see below): the full command line, its working directory and the names of any env it sets, with **Run** and **Deny** only. Never remembered; anything but Run refuses. |
+| `terminal/create` and the other `terminal/*` methods | Runs the requested command with no shell. It does **not** go through `pty_start`, which spawns the user's interactive login shell (bounded by [ADR 0030](0030-the-integrated-terminal-spawns-only-the-host-resolved-login-shell.md)), and it does not go through `program_command`. It uses the agent's own rule 3 launch path: host-side absolute resolution that never searches the workspace, the scrubbed environment, the Windows metacharacter refusal for a `.cmd` target, and a `cwd` that `roots::require_opened` accepts. A relative `cwd` resolves under the agent's root through `contained_path`. Output is bounded (1 MiB, or the request's `outputByteLimit` if smaller) and truncated from the start. The command runs in its own process group, so a kill reaches its children (Unix). Terminals are released when the session ends, and the host kills and releases them all when the agent stops or exits. Terminals are never pinned. | Yes, every `terminal/create` (amended 2026-12-07, see below): the full command line, its working directory and the names of any env it sets (a code-loading variable with its value, flagged), with **Run** and **Deny** only. Never remembered; anything but Run refuses. |
 
 ### 5. How a registry entry is verified, and the threat model
 
@@ -360,7 +360,8 @@ match:
   `session/request_permission` for the tool call. ACP does not require an agent to ask before it calls
   `terminal/create`, so that prompt cannot be relied on. Studio shows a prompt per create
   (`src/acp/client.ts`): the command line, where it runs and which env names it sets, with Run and
-  Deny. No allow-always option is offered, so the session's allow-always memory never answers it, and
+  Deny. Env values stay hidden except a code-loading variable's, which is shown and flagged, as the
+  consent dialog does (rule 2). No allow-always option is offered, so the session's allow-always memory never answers it, and
   a dismissed prompt, a cancelled turn or a missing handler refuses the create before the host is
   asked. The host side (`acp_terminal_*` in `src-tauri/src/acp.rs`, `prepare_terminal`) applies the
   rule 3 checks, bounds output to 1 MiB or the requested `outputByteLimit`, truncating from the start,
@@ -373,7 +374,10 @@ match:
   IndexedDB, `src/ai/secrets.ts`), keyed by agent id and variable name, and the persisted entry keeps
   the value blank. A blank credential value means "use the stored secret"; removing the row or the
   agent deletes it (`src/acp/agentEnvSecrets.ts`). The value is merged back only into the launch
-  spec, so it is still part of the fingerprint and a rotated secret prompts again.
-* **Rules 3 and 5, import refusal.** `importAgentEntry` (`src/acp/registry.ts`) refuses an entry that
-  sets a code-loading variable, using a TypeScript copy of the host's list. As rule 1 says, this is
-  hygiene; the host dialog still flags those variables for every launch.
+  spec, so it is still part of the fingerprint and a rotated secret prompts again. The key is the
+  agent id plus the variable name, so renaming either drops the stored value: the user re-enters it.
+* **Rules 3 and 5, import refusal.** No registry import exists yet: custom agents come only from the
+  user's own `settings.json`, and the host dialog flags any code-loading variable they set. The
+  validator the import will use is ready: `importAgentEntry` (`src/acp/registry.ts`) refuses an entry
+  that sets a code-loading variable, using a TypeScript copy of the host's list. As rule 1 says, that
+  refusal is hygiene; the host dialog still flags those variables for every launch.

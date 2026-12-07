@@ -101,7 +101,9 @@ starting a new session or closing the panel answers any open prompt "cancelled".
 
 The agent can also ask Studio to run a command in a terminal (ACP `terminal/create`). Studio asks
 about **every one** of these in the panel: the command line, where it runs and which env names it
-sets, with **Run** and **Deny** only. This answer is never remembered, and dismissing the prompt or
+sets, with **Run** and **Deny** only. Env values stay hidden, except a variable that changes which code
+runs (`NODE_OPTIONS`, `LD_PRELOAD`, `PATH`, …): it is shown with its value and marked
+`(code-loading)`. This answer is never remembered, and dismissing the prompt or
 stopping the turn denies it. Studio asks itself because an agent is not required to ask before it
 creates a terminal.
 
@@ -165,7 +167,7 @@ The turn fails with **"The agent could not start: …"** followed by the reason.
 | `the agent launch was denied in the consent dialog` | You chose Deny or closed the dialog. Send again to be asked again. |
 | ``agent command `npx` was not found on PATH`` | The command is not on Studio's `PATH`. On macOS, an app started from the Dock or Finder may not see Homebrew or Node version-manager folders. Use an absolute path as the `command` of a custom agent. |
 | `not an opened workspace folder` | The working directory is not a folder you opened in Studio. |
-| `it did not answer initialize within 30s` | The command started but never spoke ACP: a wrong command, or an agent waiting for a login on its terminal. |
+| `it did not answer initialize within 120s` | The command started but never spoke ACP: a wrong command, or an agent waiting for a login on its terminal. The clock starts once the agent process is running, so the time you spend in the consent dialog does not count, and 120 seconds leaves room for a first `npx --yes` download. |
 
 If the agent exits in the middle of a turn, the turn fails with `ACP agent exited with code N` and the
 next message starts it again.
@@ -200,11 +202,14 @@ They are added to the three built-in entries, not instead of them:
   key that cannot be exported, in the app's IndexedDB) and the entry is saved with that value
   blank. A blank credential value means "keep the stored secret". To change it, type the new value; to
   delete it, remove the row or the agent.
+- The stored secret belongs to the agent's `id` and the variable's name. Renaming either one leaves the
+  value blank and deletes the old stored secret, so **re-enter the value after renaming**.
 - The secret is part of the launch, so the consent dialog shows it (masked), and changing it asks for
   consent again.
 - Variables that change which code runs (`NODE_OPTIONS`, `LD_PRELOAD`, `PATH`, package-index
-  overrides, …) are flagged in the consent dialog, and an entry imported from an agent registry that
-  sets one is refused.
+  overrides, …) are flagged in the consent dialog, never masked. Today custom agents come only from
+  your own `settings.json`; there is no registry import yet. The check that will refuse an imported
+  entry setting one of these variables is ready for it.
 
 Studio never reads agent entries from a workspace: opening a folder never launches, imports or
 registers an agent.

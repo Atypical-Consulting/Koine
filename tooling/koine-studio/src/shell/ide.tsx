@@ -193,7 +193,8 @@ export function init(hooks: IdeHooks = {}): () => void {
   // key out of localStorage). Fire-and-forget: nothing at boot needs the key synchronously — the
   // assistant reads it lazily per request, long after this resolves.
   void initSecrets();
-  // Same for custom agents' credential env values (ADR 0027), which toAgentSpec merges into the launch spec.
+  // Same for custom agents' credential env values (ADR 0027), which toAgentSpec merges into the launch spec;
+  // an agent launch awaits this warm (agentSecretsReady), so an early send never gets a blank credential.
   void warmAgentSecrets(loadSettings().acpCustomAgents);
 
   // Render the header mark from the shared builder (logo.ts) so the welcome, about, and header marks

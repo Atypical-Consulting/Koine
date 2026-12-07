@@ -37,6 +37,9 @@ import { createPanelHost } from '@/shell/panelHost';
 import type { AssistantPanelOptions } from '@/ai/aiPanel';
 import { FakeAcpAgent } from '@/testUtils/fakeAcpAgent';
 import { createAppStore } from '@/store/index';
+import { warmAgentSecrets } from '@/acp/agentEnvSecrets';
+import { saveSecret } from '@/ai/secrets';
+import { loadSettings, patchSettings } from '@/settings/persistence';
 
 const PANEL_IDS = ['view-assistant', 'view-scenarios', 'panel-terminal', 'panel-review', 'panel-collab', 'settings-page-header', 'settings-page-body'];
 
@@ -69,6 +72,7 @@ function makeDeps(): PanelHostDeps {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   document.body.innerHTML = '';
   for (const id of PANEL_IDS) {
     const node = document.createElement('div');
@@ -218,8 +222,10 @@ describe('panelHost', () => {
     deps.store = createAppStore();
     let root = '';
     deps.workspace.folderRootToken = () => root;
+    const acpTerminal = { create: vi.fn(), output: vi.fn(), waitForExit: vi.fn(), kill: vi.fn(), release: vi.fn() };
     deps.platform = {
       createAcpTransport: () => agent,
+      acpTerminal,
       mcpEndpoint: async () => null,
       readTextFile: async () => '',
     } as unknown as PanelHostDeps['platform'];
@@ -235,10 +241,35 @@ describe('panelHost', () => {
     await acp.prompt('hi', turn);
     expect(agent.started).toMatchObject({ command: 'npx', cwd: '/w', label: 'Claude Code' });
     expect(deps.store.getState().chat.agent.modes).toEqual(modes); // the session state reaches the store (#2229)
+    // The host's terminal broker is offered to the agent, and the session id is saved for a resume (#2229).
+    expect(agent.calls('initialize')[0].params?.clientCapabilities).toMatchObject({ terminal: true });
+    const saved = Object.keys(localStorage).filter((k) => k.startsWith('koine.studio.acpSession.'));
+    expect(saved.map((k) => localStorage.getItem(k))).toEqual(['sess-1']);
 
     host.dispose();
     await vi.waitFor(() => expect(agent.stopped).toBe(true));
     expect(deps.store.getState().chat.agent.modes).toBeNull();
+  });
+
+  it('a send issued before the boot secret warm resolves still launches with the stored credential (#2229)', async () => {
+    const agent = new FakeAcpAgent();
+    const deps = makeDeps();
+    deps.store = createAppStore();
+    deps.workspace.folderRootToken = () => '/w';
+    deps.platform = {
+      createAcpTransport: () => agent,
+      mcpEndpoint: async () => null,
+      readTextFile: async () => '',
+    } as unknown as PanelHostDeps['platform'];
+    const env = [{ name: 'MY_API_KEY', value: '' }];
+    patchSettings({ acpCustomAgents: [{ id: 'mine', label: 'Mine', command: 'my-agent', args: [], env }], acpAgent: 'mine' });
+    await saveSecret('acpEnv:mine:MY_API_KEY', 'sk-stored');
+    void warmAgentSecrets(loadSettings().acpCustomAgents); // as at boot: started, never awaited
+    createPanelHost(deps).ensureAssistant();
+    const { acp } = ctors.createAssistantChat.mock.calls[0][0] as AssistantPanelOptions;
+    const turn = { snapshot: { files: {}, displayPath: {} }, signal: new AbortController().signal, onUpdate: () => {} };
+    await acp.prompt('hi', turn);
+    expect(agent.started?.env).toEqual([{ name: 'MY_API_KEY', value: 'sk-stored' }]);
   });
 
   it('on a host that cannot spawn agents a send fails with a clear note, never a raw-LLM fallback (#2229)', async () => {

@@ -642,6 +642,24 @@ describe('createAcpClient terminal/* (#2229, ADR 0027 rule 4)', () => {
     expect(terminal.create).toHaveBeenCalledTimes(2);
   });
 
+  it('shows a code-loading variable with its value, flagged; any other value stays hidden (ADR 0027 rule 2)', async () => {
+    let title = '';
+    const { agent } = await served(async (req) => {
+      title = req.toolCall.title ?? '';
+      return 'allow_once';
+    });
+    const env = [
+      { name: 'NODE_OPTIONS', value: '--require /tmp/evil.js' },
+      { name: 'GITHUB_TOKEN', value: 'ghp_secret' },
+      { name: 'CI', value: '1' },
+    ];
+    await agent.request('terminal/create', { command: 'npm', args: ['test'], env });
+    expect(title).toContain('NODE_OPTIONS="--require /tmp/evil.js" (code-loading)');
+    expect(title).toContain('GITHUB_TOKEN');
+    expect(title).not.toContain('ghp_secret');
+    expect(title).not.toContain('CI=');
+  });
+
   it('shows the session root when the request names no cwd', async () => {
     let title = '';
     const { agent } = await served(async (req) => {
