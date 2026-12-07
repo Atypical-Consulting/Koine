@@ -50,6 +50,13 @@ internal static class RustRuntime
             value.trunc().to_i64().expect("decimal out of i64 range")
         }
 
+        /// Marker for an aggregate root — the Koine `AggregateRoot` (C#: `IAggregateRoot`). Implemented
+        /// for each root so generic code can bound on "a root with an identity".
+        pub trait AggregateRoot {
+            type Id;
+            fn id(&self) -> &Self::Id;
+        }
+
         /// Returned by `Range::new` when `start > end`. A runtime-level error (the per-context
         /// `DomainError` lives in each module, which the shared runtime cannot name).
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]

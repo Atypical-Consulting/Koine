@@ -32,6 +32,14 @@ public sealed partial class RustEmitter
         IReadOnlyList<FinderDecl> finders = agg.Repository?.Finders ?? Array.Empty<FinderDecl>();
 
         body.Append('\n');
+        body.Append("impl crate::koine_runtime::AggregateRoot for ").Append(rootName).Append(" {\n");
+        body.Append(Indent).Append("type Id = ").Append(idType).Append(";\n");
+        body.Append(Indent).Append("fn id(&self) -> &").Append(idType).Append(" {\n");
+        body.Append(Indent).Append(Indent).Append(rootName).Append("::id(self)\n");
+        body.Append(Indent).Append("}\n");
+        body.Append("}\n");
+
+        body.Append('\n');
         body.Append("/// Persistence-ignorant repository contract for the `").Append(rootName).Append("` aggregate root.\n");
         body.Append("pub trait ").Append(rootName).Append("Repository {\n");
 
