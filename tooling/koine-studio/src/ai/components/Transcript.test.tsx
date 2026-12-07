@@ -1,18 +1,18 @@
 // Tests for Transcript (#990 Task 4): the assistant transcript as a declarative consumer of the chat
 // slice — the keyed message list from `chat.messages` (user text verbatim, assistant markdown through
-// MdHtml with the host-gated Apply affordance, #444), the EPHEMERAL streaming turn from `chat.turn`
+// MdHtml), the EPHEMERAL streaming turn from `chat.turn`
 // (live text + `koi-assistant-tool` cards with the pending/ok/error `data-state` machine, clamped
 // results, formatted durations), and the ephemeral note/error bubbles. The imperative panel's DOM
 // contract — `koi-msg`, `koi-msg-user/-assistant/-note/-error`, `koi-assistant-tool`, `koi-tool-*`,
 // the sr-only state text, the intro empty state — must be preserved, and slice updates must PATCH the
 // existing elements (keyed reuse), never rebuild the transcript.
 import { describe, expect, test, vi } from 'vitest';
-import { act, render, waitFor } from '@testing-library/preact';
+import { act, render } from '@testing-library/preact';
 import { fireEvent } from '@testing-library/preact';
 import { axe } from 'vitest-axe';
 import { createAppStore, type AppState } from '@/store/index';
 import type { StoreApi } from 'zustand/vanilla';
-import type { ChatToolCall } from '@/ai/ai';
+import type { ChatToolCall } from '@/ai/chatTypes';
 import { Transcript, TOOL_RESULT_CLAMP, type TranscriptProps } from '@/ai/components/Transcript';
 
 /** A store whose chat slice holds a finished user → assistant exchange. */
@@ -27,7 +27,6 @@ function mount(store: StoreApi<AppState>, extra?: Partial<TranscriptProps>) {
   return render(
     <Transcript
       store={store}
-      onApplyModel={extra?.onApplyModel ?? (() => {})}
       onOpenPrefs={extra?.onOpenPrefs ?? (() => {})}
       {...extra}
     />,
@@ -80,44 +79,6 @@ describe('Transcript (#990)', () => {
     expect(all.length).toBe(3);
     expect(all[0]).toBe(firstBefore); // stable key: no rebuild
     expect(all[2].textContent).toBe('And invoices?');
-  });
-
-  describe('apply affordance (#444: host-gated)', () => {
-    test('renders Apply once the gate resolves a candidate, and applies THAT candidate on click', async () => {
-      const store = exchangeStore('```koine\ncontext Broken {\n```');
-      const onApplyModel = vi.fn();
-      const getApplyCandidate = vi.fn(() => Promise.resolve('context Repaired {}'));
-      const { container } = mount(store, { onApplyModel, getApplyCandidate });
-
-      await waitFor(() => expect(container.querySelector('.koi-assistant-apply')).not.toBeNull());
-      const apply = container.querySelector('.koi-assistant-apply') as HTMLButtonElement;
-      expect(getApplyCandidate).toHaveBeenCalledWith('```koine\ncontext Broken {\n```');
-      expect(apply.textContent).toBe('Apply to editor');
-      expect(apply.disabled).toBe(false);
-
-      fireEvent.click(apply);
-      // The gate's candidate (the repaired source), not the markdown, is what gets applied.
-      expect(onApplyModel).toHaveBeenCalledExactlyOnceWith('context Repaired {}');
-      expect(apply.textContent).toBe('Applied ✓');
-      expect(apply.disabled).toBe(true);
-    });
-
-    test('no Apply when the gate resolves null, rejects, or the turn opted out (offerApply: false)', async () => {
-      const nullGate = mount(exchangeStore(), { getApplyCandidate: () => Promise.resolve(null) });
-      const throwing = mount(exchangeStore(), { getApplyCandidate: () => Promise.reject(new Error('down')) });
-
-      const optedOut = createAppStore();
-      optedOut.getState().appendChatMessage({ role: 'assistant', content: 'explanation', offerApply: false });
-      const gate = vi.fn(() => Promise.resolve('context X {}'));
-      const optedOutView = mount(optedOut, { getApplyCandidate: gate });
-
-      // Flush the async gates, then confirm none of the three ever offered Apply (fail closed).
-      await act(async () => {});
-      expect(nullGate.container.querySelector('.koi-assistant-apply')).toBeNull();
-      expect(throwing.container.querySelector('.koi-assistant-apply')).toBeNull();
-      expect(optedOutView.container.querySelector('.koi-assistant-apply')).toBeNull();
-      expect(gate).not.toHaveBeenCalled(); // an explanatory turn never even consults the gate
-    });
   });
 
   describe('streaming turn', () => {
@@ -453,72 +414,6 @@ describe('Transcript (#990)', () => {
       store.getState().appendChatMessage({ role: 'user', content: 'only me' });
       const { container } = mount(store, { stoppedPartial: true });
       expect(container.querySelector('.koi-assistant-stopped')).toBeNull();
-    });
-  });
-
-  // Per-bubble useState (the resolved Apply candidate, the terminal Applied lock) must never leak
-  // across a transcript swap: bubbles are keyed positionally (`m${i}`), so a hydrateChat landing a
-  // DIFFERENT conversation with an assistant message at the same index would otherwise reuse the
-  // bubble — stale candidate and all. Assertions ride observable DOM + an explicit gate spy, per the
-  // focus/refetch test gotcha (Preact reuses rows positionally, so a naive test can be false-green).
-  describe('per-bubble state across transcript swaps', () => {
-    test('a workspace swap does not carry a resolved Apply candidate onto the new transcript', async () => {
-      const store = exchangeStore('A reply');
-      let resolveB!: (v: string | null) => void;
-      const getApplyCandidate = vi.fn((md: string) =>
-        md === 'A reply'
-          ? Promise.resolve('context A {}')
-          : new Promise<string | null>((r) => {
-              resolveB = r;
-            }),
-      );
-      const { container } = mount(store, { getApplyCandidate });
-      await waitFor(() => expect(container.querySelector('.koi-assistant-apply')).not.toBeNull());
-
-      // Swap to workspace B, whose transcript ALSO has an assistant message at index 1. B's gate is
-      // held pending, so any Apply visible now is A's stale candidate leaking across the swap.
-      await act(() =>
-        store.getState().hydrateChat('ws-B', [
-          { role: 'user', content: 'q in B' },
-          { role: 'assistant', content: 'B reply' },
-        ]),
-      );
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 20));
-      });
-
-      expect(getApplyCandidate).toHaveBeenCalledWith('B reply'); // the NEW gate did run…
-      expect(container.querySelector('.koi-assistant-apply')).toBeNull(); // …but nothing stale shows
-
-      // And once B's gate settles null, still nothing to apply.
-      resolveB(null);
-      await act(async () => {});
-      expect(container.querySelector('.koi-assistant-apply')).toBeNull();
-    });
-
-    test('a same-key transcript replacement resets the bubble even on the offerApply:false early return', async () => {
-      const store = createAppStore();
-      store.getState().hydrateChat('ws-1', [
-        { role: 'user', content: 'q' },
-        { role: 'assistant', content: 'model reply' },
-      ]);
-      const getApplyCandidate = vi.fn(() => Promise.resolve('context X {}'));
-      const { container } = mount(store, { getApplyCandidate });
-      await waitFor(() => expect(container.querySelector('.koi-assistant-apply')).not.toBeNull());
-
-      // The SAME workspace re-hydrates a different conversation whose message at this index is an
-      // explanatory turn (offerApply: false). The reused bubble takes the early return — no new gate
-      // run will ever overwrite the old candidate — so the reset must happen BEFORE that return.
-      await act(() =>
-        store.getState().hydrateChat('ws-1', [
-          { role: 'user', content: 'q2' },
-          { role: 'assistant', content: 'explanation', offerApply: false },
-        ]),
-      );
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 20));
-      });
-      expect(container.querySelector('.koi-assistant-apply')).toBeNull();
     });
   });
 

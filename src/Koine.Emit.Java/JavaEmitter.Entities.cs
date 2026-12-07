@@ -42,9 +42,10 @@ public sealed partial class JavaEmitter
 
     /// <summary>Emits an entity as its class file plus its generated identity <c>record</c> file (one public type per file).</summary>
     private void EmitEntity(
-        JavaEmitContext emit, List<EmittedFile> files, string context, EntityDecl entity, bool isAggregateRoot = false)
+        JavaEmitContext emit, List<EmittedFile> files, string context, EntityDecl entity, bool isAggregateRoot = false,
+        bool isVersioned = false)
     {
-        files.Add(EmitEntityClass(emit, context, entity, isAggregateRoot));
+        files.Add(EmitEntityClass(emit, context, entity, isAggregateRoot, isVersioned));
         // #1848: an identity type the model ALSO declares explicitly (`value OrderId { … }`) is
         // already emitted via the ValueObjectDecl case elsewhere — synthesizing a second one here
         // would duplicate it under the same RelativePath and fail to compile.
@@ -55,7 +56,7 @@ public sealed partial class JavaEmitter
     }
 
     /// <summary>Builds the entity class file: fields, validating constructor, accessors, behaviors/factories, and identity equality.</summary>
-    private EmittedFile EmitEntityClass(JavaEmitContext emit, string context, EntityDecl entity, bool isAggregateRoot)
+    private EmittedFile EmitEntityClass(JavaEmitContext emit, string context, EntityDecl entity, bool isAggregateRoot, bool isVersioned)
     {
         var name = JavaNaming.Type(entity.Name);
         var idType = JavaNaming.Type(entity.IdentityName);
@@ -106,6 +107,13 @@ public sealed partial class JavaEmitter
               .Append(JavaNaming.Member(m.Name)).Append(";\n");
         }
 
+        // Optimistic-concurrency token of a `versioned` aggregate root (R11.4): not part of identity
+        // equality, assigned by the persistence layer.
+        if (isVersioned)
+        {
+            sb.Append(Indent).Append("private long version;\n");
+        }
+
         // The recorded-domain-events collector (only when a behavior/factory emits events).
         if (hasEmits)
         {
@@ -143,6 +151,20 @@ public sealed partial class JavaEmitter
         sb.Append(Indent).Append("public ").Append(idType).Append(" id() {\n");
         sb.Append(Indent).Append(Indent).Append("return this.id;\n");
         sb.Append(Indent).Append("}\n");
+        if (isVersioned)
+        {
+            sb.Append('\n');
+            WriteJavadoc(sb, "The optimistic-concurrency version this aggregate was loaded at.", Indent);
+            sb.Append(Indent).Append("public long version() {\n");
+            sb.Append(Indent).Append(Indent).Append("return this.version;\n");
+            sb.Append(Indent).Append("}\n");
+            sb.Append('\n');
+            WriteJavadoc(sb, "Assigned by the persistence layer after a successful save.", Indent);
+            sb.Append(Indent).Append("public void assignVersion(long version) {\n");
+            sb.Append(Indent).Append(Indent).Append("this.version = version;\n");
+            sb.Append(Indent).Append("}\n");
+        }
+
         foreach (Member m in stored)
         {
             sb.Append('\n');

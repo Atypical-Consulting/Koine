@@ -29,14 +29,14 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | Target | ✅ | 🟡 partial | 🟡 in progress | ❌ | n/a | ✅ share |
 |---|---:|---:|---:|---:|---:|---:|
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
-| **TypeScript** | 42 | 0 | 0 | 3 | 0 | 93% |
-| **Python** | 42 | 0 | 0 | 3 | 0 | 93% |
-| **PHP** | 34 | 2 | 0 | 9 | 0 | 76% |
+| **TypeScript** | 44 | 0 | 0 | 1 | 0 | 98% |
+| **Python** | 45 | 0 | 0 | 0 | 0 | 100% |
+| **PHP** | 37 | 0 | 0 | 8 | 0 | 82% |
 | **Rust** | 34 | 2 | 0 | 9 | 0 | 76% |
-| **Java** | 35 | 3 | 0 | 7 | 0 | 78% |
+| **Java** | 39 | 1 | 0 | 5 | 0 | 87% |
 | **Kotlin** | 31 | 4 | 0 | 10 | 0 | 69% |
 
-Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript**, **Python** and **Java** cover the tactical core, CQRS and the dependency-light infrastructure layer, and miss the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core, including versioned aggregates, state-machine guards, specifications and domain services. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are module and shared-kernel sub-packages and a few silent drops.
+Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers everything but the API layer. **Python** is complete: batch 3 added the application, API and realtime layers. **Java** covers the tactical core, CQRS and the dependency-light infrastructure layer, and misses the application, API, realtime and layout layers. **PHP** covers the tactical core and CQRS but no infrastructure. **Rust** covers the tactical core, including versioned aggregates, state-machine guards, specifications and domain services. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer; its remaining gaps are module and shared-kernel sub-packages and a few silent drops.
 
 ## Tactical
 
@@ -45,7 +45,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T01](#ev-t01) | Value objects | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T02](#ev-t02) | Field typing, defaults, optional `T?` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T03](#ev-t03) | Collection fields (`List`/`Set`/`Map`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T04](#ev-t04) | Invariants (range, `when`, `matches` + ReDoS bound) | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2177](https://github.com/Atypical-Consulting/Koine/issues/2177) | 🟡 [#2196](https://github.com/Atypical-Consulting/Koine/issues/2196) |
+| [T04](#ev-t04) | Invariants (range, `when`, `matches` + ReDoS bound) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2196](https://github.com/Atypical-Consulting/Koine/issues/2196) |
 | [T05](#ev-t05) | Derived members | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T06](#ev-t06) | Smart enums (+ associated data) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T07](#ev-t07) | Quantity & `Range<T>` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -53,12 +53,12 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T09](#ev-t09) | Entities (identity equality) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T10](#ev-t10) | Identity strategies (Guid / natural / sequence / declared) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T11](#ev-t11) | Aggregates (root marker, nested types) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T12](#ev-t12) | Optimistic concurrency (`versioned`) | ✅ | ✅ | ✅ | 🟡 [#2129](https://github.com/Atypical-Consulting/Koine/issues/2129) | ✅ | ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180) | ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200) |
+| [T12](#ev-t12) | Optimistic concurrency (`versioned`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200) |
 | [T13](#ev-t13) | Commands (`requires`, `->`, `result`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T14](#ev-t14) | Domain events + `emit` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T15](#ev-t15) | State machines (transition guards) | ✅ | ✅ | ✅ | ❌ [#2130](https://github.com/Atypical-Consulting/Koine/issues/2130) | ✅ | ✅ | ✅ |
+| [T15](#ev-t15) | State machines (transition guards) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T16](#ev-t16) | Factories (factory-only construction) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T17](#ev-t17) | Specifications | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ [#2183](https://github.com/Atypical-Consulting/Koine/issues/2183) | ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203) |
+| [T17](#ev-t17) | Specifications | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203) |
 | [T18](#ev-t18) | Domain services (pure + seam) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T19](#ev-t19) | Expressions core (arithmetic, strings, `if`, `now`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T20](#ev-t20) | Collection ops + lambdas | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -77,7 +77,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [A06](#ev-a06) | Integration events (+ marker) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [A07](#ev-a07) | Publish clause (`IntegrationEvents`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [A08](#ev-a08) | Subscribers (`IHandle<Event>`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [A09](#ev-a09) | Concrete application layer (`--layers application`) | ✅ | ❌ [#2107](https://github.com/Atypical-Consulting/Koine/issues/2107) | ❌ [#2119](https://github.com/Atypical-Consulting/Koine/issues/2119) | ❌ [#2136](https://github.com/Atypical-Consulting/Koine/issues/2136) | ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164) | ❌ [#2188](https://github.com/Atypical-Consulting/Koine/issues/2188) | ❌ [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207) |
+| [A09](#ev-a09) | Concrete application layer (`--layers application`) | ✅ | ✅ | ✅ | ❌ [#2136](https://github.com/Atypical-Consulting/Koine/issues/2136) | ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164) | ❌ [#2188](https://github.com/Atypical-Consulting/Koine/issues/2188) | ❌ [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207) |
 
 ## Strategic
 
@@ -95,8 +95,8 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [O01](#ev-o01) | Infrastructure: repositories + unit of work | ✅ | ✅ | ✅ | ❌ [#2139](https://github.com/Atypical-Consulting/Koine/issues/2139) | ❌ [#2169](https://github.com/Atypical-Consulting/Koine/issues/2169) | ✅ | ❌ [#2211](https://github.com/Atypical-Consulting/Koine/issues/2211) |
 | [O02](#ev-o02) | Infrastructure: transactional outbox | ✅ | ✅ | ✅ | ❌ [#2140](https://github.com/Atypical-Consulting/Koine/issues/2140) | ❌ [#2170](https://github.com/Atypical-Consulting/Koine/issues/2170) | ✅ | ❌ [#2212](https://github.com/Atypical-Consulting/Koine/issues/2212) |
 | [O03](#ev-o03) | Infrastructure: pipeline behaviors + composition root | ✅ | ✅ | ✅ | ❌ [#2141](https://github.com/Atypical-Consulting/Koine/issues/2141) | ❌ [#2171](https://github.com/Atypical-Consulting/Koine/issues/2171) | ✅ | ❌ [#2213](https://github.com/Atypical-Consulting/Koine/issues/2213) |
-| [O04](#ev-o04) | API layer (`--layers api`, `@route`/`@auth`) | ✅ | ❌ [#2109](https://github.com/Atypical-Consulting/Koine/issues/2109) | ❌ [#2121](https://github.com/Atypical-Consulting/Koine/issues/2121) | ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142) | ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172) | ❌ [#2191](https://github.com/Atypical-Consulting/Koine/issues/2191) | ❌ [#2214](https://github.com/Atypical-Consulting/Koine/issues/2214) |
-| [O05](#ev-o05) | Realtime layer (`--layers realtime`) | 🟡 [#2084](https://github.com/Atypical-Consulting/Koine/issues/2084) | ❌ [#2110](https://github.com/Atypical-Consulting/Koine/issues/2110) | ❌ [#2122](https://github.com/Atypical-Consulting/Koine/issues/2122) | ❌ [#2143](https://github.com/Atypical-Consulting/Koine/issues/2143) | ❌ [#2173](https://github.com/Atypical-Consulting/Koine/issues/2173) | ❌ [#2192](https://github.com/Atypical-Consulting/Koine/issues/2192) | ❌ [#2215](https://github.com/Atypical-Consulting/Koine/issues/2215) |
+| [O04](#ev-o04) | API layer (`--layers api`, `@route`/`@auth`) | ✅ | ❌ [#2109](https://github.com/Atypical-Consulting/Koine/issues/2109) | ✅ | ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142) | ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172) | ❌ [#2191](https://github.com/Atypical-Consulting/Koine/issues/2191) | ❌ [#2214](https://github.com/Atypical-Consulting/Koine/issues/2214) |
+| [O05](#ev-o05) | Realtime layer (`--layers realtime`) | 🟡 [#2084](https://github.com/Atypical-Consulting/Koine/issues/2084) | ✅ | ✅ | ❌ [#2143](https://github.com/Atypical-Consulting/Koine/issues/2143) | ❌ [#2173](https://github.com/Atypical-Consulting/Koine/issues/2173) | ❌ [#2192](https://github.com/Atypical-Consulting/Koine/issues/2192) | ❌ [#2215](https://github.com/Atypical-Consulting/Koine/issues/2215) |
 | [O06](#ev-o06) | Layer-first layout + arch test | 🟡 [#2087](https://github.com/Atypical-Consulting/Koine/issues/2087) | ✅ | ✅ | ❌ [#2144](https://github.com/Atypical-Consulting/Koine/issues/2144) | ❌ [#2174](https://github.com/Atypical-Consulting/Koine/issues/2174) | ❌ [#2193](https://github.com/Atypical-Consulting/Koine/issues/2193) | ❌ [#2216](https://github.com/Atypical-Consulting/Koine/issues/2216) |
 | [O07](#ev-o07) | Reference-only emit & source maps | ✅ | ✅ | ✅ | ❌ [#2145](https://github.com/Atypical-Consulting/Koine/issues/2145) | ❌ [#2175](https://github.com/Atypical-Consulting/Koine/issues/2175) | ❌ [#2194](https://github.com/Atypical-Consulting/Koine/issues/2194) | ❌ [#2217](https://github.com/Atypical-Consulting/Koine/issues/2217) |
 
@@ -105,8 +105,8 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | ID | Feature | C# | TypeScript | Python | PHP | Rust | Java | Kotlin |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | [Q01](#ev-q01) | Snapshot coverage | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Q02](#ev-q02) | Real-toolchain conformance | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2195](https://github.com/Atypical-Consulting/Koine/issues/2195) | 🟡 [#2218](https://github.com/Atypical-Consulting/Koine/issues/2218) |
-| [Q03](#ev-q03) | Template coverage | ✅ | ✅ | ✅ | 🟡 [#2146](https://github.com/Atypical-Consulting/Koine/issues/2146) | ✅ | ✅ | ✅ |
+| [Q02](#ev-q02) | Real-toolchain conformance | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2218](https://github.com/Atypical-Consulting/Koine/issues/2218) |
+| [Q03](#ev-q03) | Template coverage | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ## Evidence by row
 
@@ -157,7 +157,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: `re.search`, or `regex.search(timeout=)` when the budget is set.
 - **PHP** ✅: `preg_match`; budget **substituted** by PCRE limits (documented).
 - **Rust** ✅: linear-time `regex` crate: no ReDoS by construction.
-- **Java** 🟡 [#2177](https://github.com/Atypical-Consulting/Koine/issues/2177): `Pattern.compile(..).matcher().find()` (JavaExpressionTranslator): `regexMatchTimeoutMs` silently ignored, pattern recompiled per call; Java is absent from the invariants page's per-target ReDoS table.
+- **Java** ✅: `koine.runtime.KoineRegex.matches` (cached pattern, deadline-checking `CharSequence`, `regexMatchTimeoutMs` honoured); `JavaConformanceTests.Regex_match_is_timeout_bounded_at_runtime`.
 - **Kotlin** 🟡 [#2196](https://github.com/Atypical-Consulting/Koine/issues/2196): `Regex(..).containsMatchIn` (KotlinExpressionTranslator): no timeout, Regex rebuilt per call; absent from the per-target ReDoS table.
 
 <a id="ev-t05"></a>
@@ -249,11 +249,11 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **T12 · Optimistic concurrency (`versioned`)**
 
 - **C#**: `CSharpEmitter.Entities.cs :: EmitEntity (isVersioned); CSharpEmitter.Runtime.cs :: EmitConcurrencyConflictException`; proven by `R11IdentityRepositoryTests.Versioned_aggregate_and_its_repository_compile`.
-- **TypeScript** ✅: root `version` + `advanceVersion()`, `ConcurrencyConflictError` in the infrastructure runtime, and a repository `update`/`remove` that rejects a stale `expectedVersion`; `TypeScriptParityBatch2Tests.Versioned_aggregate_rejects_a_stale_write_at_runtime`.
+- **TypeScript** ✅: root `version` + `advanceVersion()`, `ConcurrencyConflictError` in the infrastructure runtime, and a repository `update`/`remove` that rejects a stale `expectedVersion` (by default the version that repository loaded, so a stale write is caught implicitly as EF's concurrency token does in C#); `TypeScriptParityBatch2Tests.Versioned_aggregate_rejects_a_stale_write_at_runtime`, `Versioned_repository_catches_a_stale_write_without_an_explicit_expected_version`.
 - **Python** ✅: `version` + `ConcurrencyConflictError`; Versioned_aggregate_and_repository_typecheck_under_strict.
-- **PHP** 🟡 [#2129](https://github.com/Atypical-Consulting/Koine/issues/2129): only a repository docblock; `ConcurrencyConflictException` exists in PhpRuntime but nothing uses it, no `version` on the root.
+- **PHP** ✅: `PhpEmitter.Entities.cs :: WriteAssertVersion`; a versioned root carries `version` and `assertVersion()` (throws `ConcurrencyConflictException`); `PhpParityBatch2Tests.Versioned_root_carries_a_version_and_a_concurrency_check`.
 - **Rust** ✅: root `version: u64` + `with_version`/`check_version`, `DomainError::ConcurrencyConflict`, and a repository `update`/`remove` taking `expected_version` and returning `Result`; `RustParityBatch3Tests.Versioned_root_rejects_a_stale_write_at_runtime` (cargo test).
-- **Java** ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180): `IsVersioned` never read: silently dropped (pizzeria and library use `versioned`).
+- **Java** ✅: `versioned` root gets `version()`/`assignVersion`; `koine.runtime.ConcurrencyConflictException`, thrown by `update(root, expectedVersion)` of the in-memory repository; `JavaConformanceTests.Versioned_aggregate_rejects_a_stale_update_at_runtime`.
 - **Kotlin** ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200): `IsVersioned` never read: silently dropped.
 
 <a id="ev-t13"></a>
@@ -287,7 +287,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **C#**: `CSharpEmitter.cs :: BuildStateMachineConditions, WriteStateMachineGuard`; proven by `R7StateMachineTests.Illegal_transition_throws`.
 - **TypeScript** ✅: `BuildStateMachineConditions` port in `WriteCommand`; `TypeScriptParityBatch2Tests.Illegal_transition_throws_at_runtime`.
 - **Python** ✅: BuildStateMachineConditions / WriteStateMachineGuard (C# port).
-- **PHP** ❌ [#2130](https://github.com/Atypical-Consulting/Koine/issues/2130): no `States` handling: illegal transitions silently allowed.
+- **PHP** ✅: `PhpEmitter.Behaviors.cs :: BuildStateMachineConditions, WriteStateMachineGuard` (C# port); `PhpParityBatch2Tests.State_machine_rejects_illegal_transitions_and_honours_guards_at_runtime`.
 - **Rust** ✅: each literal-target `->` is guarded by `matches!` over its legal source states (and rule guards), returning `Err(InvariantViolation)` before the field changes; `RustParityBatch3Tests.State_machine_guard_returns_err_on_a_disallowed_transition` (cargo test).
 - **Java** ✅: JavaEmitter.Behaviors.cs WriteTransitionGuard; Java_state_machine_fixture snapshot.
 - **Kotlin** ✅: `WriteTransitionGuard` (KotlinEmitter.Behaviors.cs); `Harness_accepts_state_machine_guards`, KotlinBehaviorsTests.
@@ -310,10 +310,10 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 
 - **C#**: `CSharpEmitter.Behaviors.cs :: EmitSpecifications (+ spec-body inlining in CSharpExpressionTranslator)`; proven by `R10ServicesTests.Spec_call_as_a_let_body_compiles_and_runs`.
 - **TypeScript** ✅: `is<Spec>` functions plus spec references inlined into invariants, commands and other specs via `specBodies` in the translator; `TypeScriptParityBatch1Tests.Spec_references_are_inlined_in_invariants_and_other_specs`.
-- **Python** ✅: `<ctx>/specifications.py` of `is_<spec>(target) -> bool` predicates (`PythonEmitter.Specifications.cs`), with spec references inlined into invariants and other specs via `specBodies`; `PythonParityBatch2Tests.Specifications_typecheck_and_accept_or_reject_at_runtime`.
+- **Python** ✅: `<ctx>/specifications.py` of `is_<spec>(target) -> bool` predicates (`PythonEmitter.Specifications.cs`), with spec references inlined into invariants and other specs via `specBodies`; a spec on an imported foreign type resolves its members, and a predicate name two specs would share (only when KOI1007 is downgraded) is suffixed with its target (`is_active_order`); `PythonParityBatch2Tests.Specifications_typecheck_and_accept_or_reject_at_runtime`, `PythonParityBatch2Tests.Colliding_predicate_names_are_suffixed_with_their_target_and_both_stay_callable`.
 - **PHP** ✅: a spec call in an expression resolves to `<Ctx>Specifications::is<Spec>($subject)` with the `use` import; PhpParityBatch1Tests.
 - **Rust** ✅: RustEmitter.Specifications.cs emits a free `pub fn <spec>(x: &T) -> bool` per spec; bare references inline into invariants and `o.IsLarge()` calls the function; `RustParityBatch3Tests.Specifications_accept_and_reject_at_runtime` (cargo test).
-- **Java** ❌ [#2183](https://github.com/Atypical-Consulting/Koine/issues/2183): `ctx.Specs` never iterated: silently dropped.
+- **Java** ✅: `ShopSpecifications` static predicates (`JavaEmitter.Specifications.cs`); spec calls lower in `JavaExpressionTranslator`; `JavaConformanceTests.Specifications_execute_at_runtime`.
 - **Kotlin** ❌ [#2203](https://github.com/Atypical-Consulting/Koine/issues/2203): `ctx.Specs` never read: silently dropped (pizzeria `IsFreeOrder`).
 
 <a id="ev-t18"></a>
@@ -477,8 +477,8 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **A09 · Concrete application layer (`--layers application`)**
 
 - **C#**: `CSharpEmitter.Application.cs :: EmitApplicationLayer, EmitCommandHandler, EmitFactoryHandler, EmitQueryHandler, EmitValidator, EmitDiExtension, WriteDispatchEvents`; proven by `R18CSharpApplicationTests.Application_layer_output_roslyn_compiles`.
-- **TypeScript** ❌ [#2107](https://github.com/Atypical-Consulting/Koine/issues/2107): `TsLayer` is {Domain, Infrastructure}; `application` accepted and ignored by ParseLayers.
-- **Python** ❌ [#2119](https://github.com/Atypical-Consulting/Koine/issues/2119): `PythonLayer` is {Domain, Infrastructure}; `application` silently ignored.
+- **TypeScript** ✅: `TypeScriptEmitter.Application.cs` EmitApplicationLayer: per-command/factory request + validator + handler (load or create, invoke, save, commit, then dispatch through the runtime `DomainEventDispatcher` seam), concrete query handlers, `I<Service>` implementations and a `register<Context>Application()` wiring function; `TypeScriptParityBatch3Tests.Command_dispatched_through_the_application_handler_mutates_state_and_raises_events`.
+- **Python** ✅: `<ctx>/application/handlers.py` of frozen request dataclasses and async command/factory/query handlers (load → run → relay integration events → commit → dispatch domain events through the `DomainEventDispatcher` Protocol), parameter-only validators and a `create_<ctx>_handlers` wiring function (`PythonEmitter.Application.cs`); `PythonParityBatch3Tests.Application_handlers_commit_dispatch_project_and_reject_at_runtime`.
 - **PHP** ❌ [#2136](https://github.com/Atypical-Consulting/Koine/issues/2136): no layers at all; `--layers` ignored.
 - **Rust** ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164): no layers; `--layers` ignored.
 - **Java** ❌ [#2188](https://github.com/Atypical-Consulting/Koine/issues/2188): `JavaLayer` is {Domain, Infrastructure}; `application` accepted and ignored.
@@ -574,7 +574,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 
 - **C#**: `CSharpEmitter.Api.cs :: EmitApiLayer, WriteCommandEndpoint, WriteFactoryEndpoint, WriteQueryEndpoint (routes from Koine.Emit.Common/RouteDerivation.cs)`; proven by `R18CSharpApplicationTests.Api_layer_annotated_output_compiles`.
 - **TypeScript** ❌ [#2109](https://github.com/Atypical-Consulting/Koine/issues/2109): `api` dropped by ParseLayers.
-- **Python** ❌ [#2121](https://github.com/Atypical-Consulting/Koine/issues/2121): `api` silently ignored.
+- **Python** ✅: `<ctx>/api/router.py`: `create_<ctx>_router(handlers)` returns one FastAPI `APIRouter` with an endpoint per application handler, verb/path/auth from `RouteDerivation` (`@route`/`@get`…, `@auth` as `Depends(require_role("<role>"))`), registered via `add_api_route`; a query's criteria are the endpoint's own parameters; `{token}` path segments are matched, not rebound (`PythonEmitter.Api.cs`); `PythonParityBatch3Tests.Api_router_binds_verbs_paths_and_auth_to_the_handlers_at_runtime`.
 - **PHP** ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142): none.
 - **Rust** ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172): none; route annotations ignored.
 - **Java** ❌ [#2191](https://github.com/Atypical-Consulting/Koine/issues/2191): `api` dropped by ParseLayers.
@@ -585,8 +585,8 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 **O05 · Realtime layer (`--layers realtime`)**
 
 - **C#**: `CSharpEmitter.Realtime.cs :: EmitRealtimeLayer`; proven by `R18CSharpRealtimeTests.Realtime_layer_output_compiles` (shipped; follow-ups in #2084).
-- **TypeScript** ❌ [#2110](https://github.com/Atypical-Consulting/Koine/issues/2110): `realtime` silently dropped.
-- **Python** ❌ [#2122](https://github.com/Atypical-Consulting/Koine/issues/2122): `realtime` silently dropped.
+- **TypeScript** ✅: `TypeScriptEmitter.Realtime.cs` EmitRealtimeLayer: a typed `<Context>RealtimeClient` contract, a hub joining/leaving a connection to an aggregate group, and a broadcaster implementing the application layer's `DomainEventDispatcher`, all over the runtime `RealtimeTransport` seam (no framework); `TypeScriptParityBatch3Tests.Committed_event_is_broadcast_to_its_aggregate_group`.
+- **Python** ✅: `<ctx>/realtime/broadcaster.py`: an `<agg>_group(id)` helper per aggregate and a `<Ctx>RealtimeBroadcaster` satisfying the application `DomainEventDispatcher`, pushing each event that carries its aggregate identity to that group over the framework-free `koine_realtime.ConnectionManager` (any connection with an async `send_json`, e.g. a FastAPI `WebSocket`) (`PythonEmitter.Realtime.cs`); `PythonParityBatch3Tests.Realtime_broadcaster_pushes_committed_events_to_the_aggregate_group_only`.
 - **PHP** ❌ [#2143](https://github.com/Atypical-Consulting/Koine/issues/2143): none.
 - **Rust** ❌ [#2173](https://github.com/Atypical-Consulting/Koine/issues/2173): none.
 - **Java** ❌ [#2192](https://github.com/Atypical-Consulting/Koine/issues/2192): `realtime` silently dropped.
@@ -637,7 +637,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: `mypy --strict` + runtime execution.
 - **PHP** ✅: `phpstan --level max` + `php` runs.
 - **Rust** ✅: `cargo check` + `cargo test`.
-- **Java** 🟡 [#2195](https://github.com/Atypical-Consulting/Koine/issues/2195): `javac` only: emitted code is never executed (the T20 `distinctBy` bug passes).
+- **Java** ✅: `javac --release 17` plus `java` runs of a driver (`TestSupport.RunJava`); `JavaConformanceTests.Emitted_java_executes_invariants_guards_and_distinctBy`.
 - **Kotlin** 🟡 [#2218](https://github.com/Atypical-Consulting/Koine/issues/2218): `kotlinc` only: emitted code is never executed.
 
 <a id="ev-q03"></a>
@@ -647,7 +647,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **C#**: TemplatesValidationTests.Template_emits_csharp_that_compiles (theory over every template) (every template, Roslyn).
 - **TypeScript** ✅: `TypeScriptParityBatch1Tests.Template_emits_typescript_that_typechecks` runs `tsc --strict` over every template folder (theory over `TemplatesValidationTests.TemplateFolders`).
 - **Python** ✅: every template is emitted and type-checked with `mypy --strict`; Template_emits_python_that_typechecks.
-- **PHP** 🟡 [#2146](https://github.com/Atypical-Consulting/Koine/issues/2146): only `starters/ordering` is phpstan-checked; pizzeria checked for layout only.
+- **PHP** ✅: `PhpConformanceTests.Template_emits_php_that_typechecks` runs `php -l` + `phpstan --level max` over every template folder (theory over `TemplatesValidationTests.TemplateFolders`).
 - **Rust** ✅: every template is cargo-checked (starters, pizzeria, ticketing); RustSnapshotTests.Rust_ticketing_template_compiles.
 - **Java** ✅: JavaConformanceTests.Template_emits_java_that_compiles over every template.
 - **Kotlin** ✅: `Template_emits_kotlin_that_compiles` is a theory over every template folder (KotlinConformanceTests).

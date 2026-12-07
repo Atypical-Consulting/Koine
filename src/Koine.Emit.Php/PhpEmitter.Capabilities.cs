@@ -10,7 +10,6 @@ public sealed partial class PhpEmitter
 {
     private static readonly FrozenSet<EmitConstruct> Unsupported = new[]
     {
-        EmitConstruct.StateMachine,        // T15 #2130
         EmitConstruct.ApplicationLayer,    // A09 #2136
         EmitConstruct.InfrastructureLayer, // O01–O03 #2139 #2140 #2141
         EmitConstruct.ApiLayer,            // O04 #2142

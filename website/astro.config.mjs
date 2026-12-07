@@ -182,7 +182,8 @@ export default defineConfig({
 						{ label: 'Editor tooling', slug: 'guides/editor-tooling' },
 						{ label: 'Concept Colors', slug: 'guides/concept-colors' },
 						{ label: 'Koine Studio', slug: 'guides/koine-studio' },
-						{ label: 'Local LLM in the Assistant', slug: 'guides/assistant-local-llm' },
+						{ label: 'Coding agents in Studio', slug: 'guides/studio-coding-agents' },
+						{ label: 'Inline completions', slug: 'guides/assistant-local-llm' },
 						{ label: 'MCP server', slug: 'guides/mcp-server' },
 						{ label: 'Model as spec', slug: 'guides/model-as-spec' },
 						{ label: 'Roadmap', slug: 'guides/roadmap' },
@@ -197,6 +198,7 @@ export default defineConfig({
 					items: [
 						{ label: 'Authoring an extension', slug: 'extensions/authoring' },
 						{ label: 'Capabilities and versioning', slug: 'extensions/capabilities' },
+						{ label: 'Installing and managing extensions', slug: 'extensions/using' },
 						{ label: 'Template-pack emit targets', slug: 'extensions/template-pack-emitters' },
 						{ label: 'Path containment', slug: 'extensions/path-containment' },
 					],

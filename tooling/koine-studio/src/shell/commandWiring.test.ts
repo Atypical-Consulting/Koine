@@ -263,7 +263,7 @@ describe('commandWiring', () => {
         'check', 'generate-project', 'export-source-zip', 'export-diagram-svg', 'export-diagram-png',
         'export-diagram-plantuml', 'copy-diagram-mermaid', 'save-project-to-disk', 'toggle-theme',
         'layout.panelSide', 'layout.sideRail', 'layout.toggleProperties', 'layout.toggleNavigator',
-        'prefs', 'help', 'about', 'toggle-store-inspector', 'view-preview', 'view-glossary',
+        'prefs', 'extensions', 'help', 'about', 'toggle-store-inspector', 'view-preview', 'view-glossary',
         'view-decisions', 'view-notes', 'view-diagrams', 'split-code-canvas', 'view-contextmap',
         'view-check', 'view-scenarios', 'view-assistant', 'assistant-explain', 'add-comment',
         'view-review', 'stop-compile',
@@ -438,6 +438,15 @@ describe('commandWiring', () => {
 
       document.getElementById('btn-prefs')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       expect(deps.openSettings).toHaveBeenCalledOnce();
+    });
+
+    it('opens Settings on the Extensions category from the palette (#1941)', () => {
+      const deps = makeDeps();
+      const wiring = createCommandWiring(deps);
+      dispose = wiring.dispose;
+
+      void wiring.getCommands().find((c) => c.id === 'extensions')!.run();
+      expect(deps.openSettings).toHaveBeenCalledWith('extensions');
     });
 
     it('dispatches Save-to-disk through its command id when the host can save projects', () => {

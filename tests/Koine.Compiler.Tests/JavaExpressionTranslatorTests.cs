@@ -64,7 +64,7 @@ public class JavaExpressionTranslatorTests
 
         var java = NewTranslator().Translate(expr, JavaExpressionTranslator.NameMode.Parameter);
 
-        java.ShouldBe("java.util.regex.Pattern.compile(\"^[^@]+@[^@]+$\").matcher(email).find()");
+        java.ShouldBe("koine.runtime.KoineRegex.matches(\"^[^@]+@[^@]+$\", email)");
     }
 
     [Fact]

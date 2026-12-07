@@ -17,6 +17,15 @@ internal enum PythonLayer
 
     /// <summary>The opt-in, dependency-free infrastructure realization of the domain contracts (issue #241).</summary>
     Infrastructure,
+
+    /// <summary>The opt-in application layer: command/factory/query handlers, validators and wiring (issue #2119).</summary>
+    Application,
+
+    /// <summary>The opt-in FastAPI router per context over the application handlers (issue #2121); implies <see cref="Application"/>.</summary>
+    Api,
+
+    /// <summary>The opt-in WebSocket broadcaster of domain events per aggregate group (issue #2122); implies <see cref="Application"/>.</summary>
+    Realtime,
 }
 
 /// <summary>
@@ -73,6 +82,15 @@ internal sealed record PythonEmitterOptions(
     /// historical emitter.
     /// </summary>
     public bool EmitsInfrastructure => Layers is not null && Layers.Contains(PythonLayer.Infrastructure);
+
+    /// <summary>True when the opt-in Application layer (issue #2119) is requested (<c>api</c>/<c>realtime</c> imply it).</summary>
+    public bool EmitsApplication => Layers is not null && Layers.Contains(PythonLayer.Application);
+
+    /// <summary>True when the opt-in API layer (issue #2121) is requested.</summary>
+    public bool EmitsApi => Layers is not null && Layers.Contains(PythonLayer.Api);
+
+    /// <summary>True when the opt-in Realtime layer (issue #2122) is requested.</summary>
+    public bool EmitsRealtime => Layers is not null && Layers.Contains(PythonLayer.Realtime);
 
     /// <summary>
     /// Remaps a logical package path (whose first segment is a bounded-context name) to its

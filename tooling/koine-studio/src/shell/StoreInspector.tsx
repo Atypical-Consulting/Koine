@@ -83,7 +83,7 @@ export function StoreInspector(props: { store: StoreApi<AppState> }) {
 }
 
 // How often the open dump re-serializes at most. During heavy assistant streaming the store is
-// replaced once per animation frame (src/ai/textCoalescer.ts floors it at ~60 set()/s), so an
+// replaced on every agent update (one set() per streamed chunk), so an
 // unthrottled dump would JSON.stringify the whole store per frame; a few repaints a second keeps it
 // readable AND cheap. Fresh enough for a debug dump (same ballpark as docViews' 350 ms debounce).
 const RAW_DUMP_THROTTLE_MS = 250;
@@ -132,8 +132,7 @@ function RawStateDump(props: { store: StoreApi<AppState> }) {
     // repaint lands on the LATEST state, at most once per window. Zustand replaces the top-level
     // state object on every set(), so the reference compare in the updater is the "anything changed"
     // check; when nothing did, it returns the previous snapshot and no repaint (or serialization)
-    // happens. setTimeout, not rAF, so it also works in non-window contexts (mirroring
-    // textCoalescer.ts's fallback rationale).
+    // happens. setTimeout, not rAF, so it also works in non-window contexts.
     const scheduleRefresh = (): void => {
       if (timer !== null) return; // a refresh is already pending — absorb this update into it
       timer = setTimeout(() => {

@@ -1,9 +1,9 @@
 // The AI client behind inline (ghost-text) completions: given the buffer around the caret, ask the
-// configured provider for a short continuation. It deliberately reuses the SAME provider plumbing as
-// the chat panel — `runAssistant` (src/ai/ai.ts), the persisted provider/key/model (settings), and the
-// `KOINE_PRIMER` — so inline suggestions stay in valid Koine shape and there is one place to configure
-// AI in Studio. It is best-effort by contract: it NEVER throws and returns null on no-provider / abort /
-// error, so a hiccup can never disrupt typing.
+// inline-completions endpoint (Settings → Assistant → Inline completions: provider, URL, key, model,
+// temperature) for a short continuation, primed with `KOINE_PRIMER` so suggestions stay in valid Koine
+// shape. That endpoint is configured apart from the chat, which is an ACP coding agent picked under
+// Settings → Assistant → Coding agent (#2229, ADR 0022). It is best-effort by contract: it NEVER throws
+// and returns null on no-provider / abort / error, so a hiccup can never disrupt typing.
 import { isLocalProviderUrl, runAssistant } from '@/ai/ai';
 import { KOINE_PRIMER } from '@/ai/assistantTools';
 import { loadSettings } from '@/settings/persistence';
@@ -38,7 +38,7 @@ function sanitize(text: string): string {
 }
 
 /**
- * Request a caret continuation from the configured provider. Returns the insertion text, or null when
+ * Request a caret continuation from the inline-completions endpoint. Returns the insertion text, or null when
  * no provider is usable (a key is required but absent), the request was aborted, the provider errored,
  * or the model offered nothing. Honors `signal` so an edit can abort an in-flight request.
  */
@@ -60,9 +60,7 @@ export async function requestInline(ctx: InlineRequestContext, signal: AbortSign
       model: s.aiProvider === 'openai' ? s.aiModelOpenai : s.aiModel,
       temperature: s.aiTemperature,
       system: `${KOINE_PRIMER}\n\n${INLINE_INSTRUCTION}`,
-      messages: [{ role: 'user', content: user }],
-      // Inline completion only needs the final text; the streamed deltas are irrelevant here.
-      onText: () => {},
+      prompt: user,
       signal,
     });
     if (signal.aborted) return null;

@@ -782,7 +782,8 @@
 /* Scope subheadings (Editor / Global, #432): a muted eyebrow, same register as the left rail's
    section labels (#right-title / .rail-sect-head) — distinct from the ordinary row-label typography
    it inherits from .koi-set-label so the two scopes read as section breaks, not rows. */
-.koi-kbd-subhead {
+.koi-kbd-subhead,
+.koi-set-subhead {
   margin: var(--koi-space-4) 0 var(--koi-space-1-5);
   font-family: var(--koi-font-body);
   font-size: var(--koi-text-xs);
@@ -792,7 +793,8 @@
   color: var(--koi-muted);
 }
 
-.koi-kbd-subhead:first-child {
+.koi-kbd-subhead:first-child,
+.koi-set-subhead:first-child {
   margin-top: 0;
 }
 
@@ -902,4 +904,27 @@
   .koi-settings-tab.is-active::before {
     display: none;
   }
+}
+
+/* Settings → Extensions: the extension gallery (#1941). Cards reuse the template gallery (.koi-welcome-*). */
+.koi-ext-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.koi-ext-status,
+.koi-ext-version,
+.koi-ext-detail-meta {
+  font-family: var(--koi-font-body);
+  font-size: var(--koi-text-sm-plus);
+  color: var(--koi-muted);
+}
+
+.koi-ext-actions,
+.koi-ext-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }

@@ -59,3 +59,26 @@ export const IdleWithDraft: Story = {
 export const Streaming: Story = {
   args: { store: streamingStore() },
 };
+
+/** A store whose ACP session advertised commands and modes (#2229), with `draft` typed. */
+function agentStore(draft: string): StoreApi<AppState> {
+  const store = draftStore(draft);
+  store.getState().updateChatAgent(() => ({
+    commands: [
+      { name: 'review', description: 'Review the model' },
+      { name: 'rename', description: 'Rename a term everywhere', input: { hint: 'old new' } },
+    ],
+    modes: { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'code', name: 'Code' }] },
+  }));
+  return store;
+}
+
+/** A leading `/` lists the agent's commands; the mode select shows because the session declared modes. */
+export const AgentCommands: Story = {
+  args: { store: agentStore('/'), onSetMode: () => {} },
+};
+
+/** Past the command name the list closes; the mode select stays. */
+export const AgentModes: Story = {
+  args: { store: agentStore('/review the Invoice aggregate'), onSetMode: () => {} },
+};
