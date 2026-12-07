@@ -1,0 +1,12 @@
+{
+  "Aggregate": {
+    "prefix": "aggregate",
+    "body": ["aggregate ${1:Name} root ${2:Root}"],
+    "description": "An aggregate with its root entity."
+  },
+  "Value object": {
+    "prefix": "value",
+    "body": ["value ${1:Name} {", "  ${2:field}: ${3:String}", "}"],
+    "description": "A value object with one field."
+  }
+}

@@ -26,6 +26,8 @@ export interface LauncherSources {
   gitLog(): Promise<GitLogEntry[]> | null;
   canUseGit: boolean;
   glossary: () => GlossaryEntry[];
+  /** Palette entries contributed by enabled extensions (issue #1937); each `cmdId` names an existing command. */
+  contributedCommands?: () => readonly CatalogEntry[];
 }
 
 // The DDD kinds (after `normalizeKind`) that read as a domain "symbol" — everything KIND has a chip
@@ -244,6 +246,7 @@ export async function buildCatalog(sources: LauncherSources): Promise<CatalogEnt
   const [index, commits] = await Promise.all([sources.modelIndex(), commitEntries(sources)]);
   return [
     ...commandEntries(sources.commands()),
+    ...(sources.contributedCommands?.() ?? []),
     ...symbolAndEventEntries(index),
     ...ruleEntries(index),
     ...fileEntries(sources.files()),

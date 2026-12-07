@@ -17,6 +17,7 @@
 mod acp;
 mod collab;
 mod noise;
+mod roots;
 // `pub` unlike its siblings: this module is a self-contained security primitive, and exporting it
 // from the crate root is the honest description — it is the containment rule, meant to be reachable
 // from every module that touches a third-party path. The four workspace-mutation commands below
@@ -792,6 +793,7 @@ fn is_skipped_path(path: &std::path::Path, root: &std::path::Path) -> bool {
 /// stable tree order. Returns `Err` if the root directory cannot be read.
 #[tauri::command]
 fn list_koi_files(dir: String) -> Result<Vec<KoiFile>, String> {
+    roots::require_opened(&dir)?;
     let root = std::path::Path::new(&dir);
     let mut out: Vec<KoiFile> = Vec::new();
     // Explicit stack to avoid recursion-depth limits and a walkdir dependency.
@@ -842,6 +844,7 @@ fn read_text_file(path: String) -> Result<String, String> {
 /// Write `contents` to `path`, replacing any existing file. Errors as strings.
 #[tauri::command]
 fn write_text_file(path: String, contents: String) -> Result<(), String> {
+    roots::refuse_store_write(&path)?;
     std::fs::write(&path, contents).map_err(|e| format!("failed to write {path}: {e}"))
 }
 
@@ -856,6 +859,7 @@ fn git_log_for_range(dir: String, args: Vec<String>) -> Result<String, String> {
     if args.first().map(String::as_str) != Some("log") {
         return Err("unsupported git operation".to_string());
     }
+    roots::require_opened(&dir)?;
     let output = Command::new("git")
         .arg("-C")
         .arg(&dir)
@@ -954,6 +958,8 @@ struct GitNumstatEntry {
 /// network command that would ask for credentials (push/clone against an authed remote) FAIL FAST
 /// with a surfaced `Err` instead of hanging forever on a prompt no terminal will ever answer.
 fn run_git(dir: &str, args: &[&str]) -> Result<String, String> {
+    // Every source-control command funnels through here with a webview-supplied `dir` (#2058).
+    roots::require_opened(dir)?;
     let output = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -1582,6 +1588,7 @@ fn escape_message(rel_path: &str, escape: &PathEscape) -> String {
         PathEscape::Absolute(_) => "must be relative to the workspace folder",
         PathEscape::SymlinkEscape(_) => "resolves outside the workspace folder",
         PathEscape::Malformed(_) => "is not a usable relative path",
+        PathEscape::Unresolvable(_) => "could not be resolved: the folder is missing or unreadable",
     };
     format!("invalid path: {rel_path} ({why})")
 }
@@ -1649,6 +1656,7 @@ fn build_entries(dir: &std::path::Path, root: &std::path::Path) -> Result<Vec<Fs
 /// `Err` if the root directory cannot be read.
 #[tauri::command]
 fn list_entries(dir: String) -> Result<Vec<FsEntry>, String> {
+    roots::require_opened(&dir)?;
     let root = std::path::Path::new(&dir);
     build_entries(root, root)
 }
@@ -1662,6 +1670,7 @@ fn list_entries(dir: String) -> Result<Vec<FsEntry>, String> {
 /// docs yet").
 #[tauri::command]
 fn list_dir(dir: String, rel_path: String) -> Result<Vec<FsEntry>, String> {
+    roots::require_opened(&dir)?;
     let target = resolve_in(&dir, &rel_path)?;
     // `target` is RESOLVED (symlinks followed), and every `rel_path`/skip decision below is made by
     // stripping the root prefix off an entry — so the yardstick has to be the resolved root too, or
@@ -1727,6 +1736,7 @@ fn list_dir(dir: String, rel_path: String) -> Result<Vec<FsEntry>, String> {
 /// return its absolute path. Errors if the file already exists.
 #[tauri::command]
 fn create_file(folder: String, rel_path: String, contents: String) -> Result<String, String> {
+    roots::require_opened(&folder)?;
     let target = resolve_in(&folder, &rel_path)?;
     if target.exists() {
         return Err(format!("already exists: {}", target.display()));
@@ -1744,6 +1754,7 @@ fn create_file(folder: String, rel_path: String, contents: String) -> Result<Str
 /// its absolute path.
 #[tauri::command]
 fn create_folder(folder: String, rel_path: String) -> Result<String, String> {
+    roots::require_opened(&folder)?;
     let target = resolve_in(&folder, &rel_path)?;
     std::fs::create_dir_all(&target)
         .map_err(|e| format!("failed to create {}: {e}", target.display()))?;
@@ -1806,6 +1817,7 @@ fn resolve_token(root: &str, token: &str) -> Result<PathBuf, String> {
 /// contained in `root` (#1957).
 #[tauri::command]
 fn rename_entry(root: String, token: String, new_name: String) -> Result<String, String> {
+    roots::require_opened(&root)?;
     if !is_safe_name(&new_name) {
         return Err(format!("invalid name: {new_name}"));
     }
@@ -1831,6 +1843,7 @@ fn rename_entry(root: String, token: String, new_name: String) -> Result<String,
 /// [`resolve_token`] leaves the leaf unresolved and `remove_dir_all` does not follow a top-level link.
 #[tauri::command]
 fn delete_entry(root: String, token: String) -> Result<(), String> {
+    roots::require_opened(&root)?;
     let path = resolve_token(&root, &token)?;
     let result = if path.is_dir() {
         std::fs::remove_dir_all(&path)
@@ -1842,8 +1855,19 @@ fn delete_entry(root: String, token: String) -> Result<(), String> {
 
 /// Recursively copy `src` to `dst`. `src` may be a file or a directory tree;
 /// intermediate destination directories are created as needed.
+///
+/// A symlink is copied AS A LINK, never followed (#2058): following one nested inside the copied
+/// tree would pull whatever it points at — possibly outside the workspace — into the copy. The new
+/// link carries the same raw target, so anything later done THROUGH it still goes through the
+/// containment primitive. On Windows, where creating a link needs a privilege CI and most users
+/// lack, a symlink in the tree is refused instead.
 fn copy_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<(), String> {
-    if src.is_dir() {
+    let meta = std::fs::symlink_metadata(src)
+        .map_err(|e| format!("failed to read {}: {e}", src.display()))?;
+    if meta.file_type().is_symlink() {
+        return copy_symlink(src, dst);
+    }
+    if meta.is_dir() {
         std::fs::create_dir_all(dst)
             .map_err(|e| format!("failed to create {}: {e}", dst.display()))?;
         let entries = std::fs::read_dir(src)
@@ -1860,6 +1884,40 @@ fn copy_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<(), St
     }
 }
 
+/// Whether `path` is, or contains, a symbolic link (never following one).
+fn tree_has_symlink(path: &std::path::Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    meta.is_dir()
+        && std::fs::read_dir(path).is_ok_and(|entries| {
+            entries
+                .flatten()
+                .any(|entry| tree_has_symlink(&entry.path()))
+        })
+}
+
+#[cfg(unix)]
+fn copy_symlink(src: &std::path::Path, dst: &std::path::Path) -> Result<(), String> {
+    let target = std::fs::read_link(src)
+        .map_err(|e| format!("failed to read link {}: {e}", src.display()))?;
+    std::os::unix::fs::symlink(&target, dst).map_err(|e| {
+        format!(
+            "failed to copy link {} -> {}: {e}",
+            src.display(),
+            dst.display()
+        )
+    })
+}
+
+#[cfg(not(unix))]
+fn copy_symlink(src: &std::path::Path, _dst: &std::path::Path) -> Result<(), String> {
+    Err(format!("refusing to copy symbolic link {}", src.display()))
+}
+
 /// Move (or, when `copy` is true, duplicate) the entry at `token` — under the opened `src_root` — to
 /// `new_rel_path` under `dest_folder`, creating intermediate dirs, and return
 /// the destination absolute path. A move uses `fs::rename`; a copy walks the
@@ -1873,6 +1931,11 @@ fn move_entry(
     new_rel_path: String,
     copy: bool,
 ) -> Result<String, String> {
+    // The source root OR the entry itself must be opened: the legacy #915 migration moves a whole
+    // registered root (`<appData>/Untitled`) out of its unregistered parent. Either way the entry is
+    // then resolved through `src_root`'s containment below, so a forged `src_root` gains nothing.
+    roots::require_opened(&src_root).or_else(|_| roots::require_opened(&token))?;
+    roots::require_opened(&dest_folder)?;
     // The entry itself (a symlink moves as a link)...
     let src = resolve_token(&src_root, &token)?;
     let src = src.as_path();
@@ -1897,6 +1960,12 @@ fn move_entry(
             .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
     }
     if copy {
+        // Where a link cannot be recreated, refuse BEFORE writing anything, never half-way through.
+        if !cfg!(unix) && tree_has_symlink(src) {
+            return Err(format!(
+                "cannot duplicate {token}: it contains a symbolic link"
+            ));
+        }
         copy_recursive(src, &dest)?;
     } else if std::fs::rename(src, &dest).is_err() {
         // fs::rename fails across filesystems (EXDEV); fall back to copy + delete so a move still
@@ -1915,10 +1984,33 @@ fn move_entry(
     ))
 }
 
+/// Open the NATIVE folder picker and register the folder the user chose as an opened workspace root
+/// (#2058). The host opens the dialog itself — rather than trusting a path the webview reports back —
+/// so a folder becomes a workspace only because the user picked it. `None` when the user cancels.
+#[tauri::command]
+async fn pick_folder(app: AppHandle, title: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(picked) = app.dialog().file().set_title(title).blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    roots::register_opened(&path)?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// Adopt the frontend's existing Recents as opened roots — ONCE, and only on the first launch that
+/// found no registry store (#2058), so folders opened before the upgrade keep opening. A no-op on
+/// every other launch.
+#[tauri::command]
+fn adopt_recent_folders(paths: Vec<String>) {
+    roots::adopt_recent(&paths);
+}
+
 /// Write raw bytes to `path`, replacing any existing file. Used to save a generated-project zip
 /// picked via the dialog plugin; `write_text_file` can't carry binary. Errors as strings.
 #[tauri::command]
 fn write_bytes(path: String, contents: Vec<u8>) -> Result<(), String> {
+    roots::refuse_store_write(&path)?;
     std::fs::write(&path, contents).map_err(|e| format!("failed to write {path}: {e}"))
 }
 
@@ -2580,6 +2672,7 @@ impl collab::LocalSink for CollabEventSink {
     fn deliver(&self, frame: collab::ServerFrame) {
         let _ = match frame {
             collab::ServerFrame::Update { update } => self.app.emit("collab://update", update),
+            collab::ServerFrame::Restart { frame } => self.app.emit("collab://restart", frame),
             collab::ServerFrame::Presence { presence } => {
                 self.app.emit("collab://presence", presence)
             }
@@ -2668,6 +2761,16 @@ fn collab_send(state: State<'_, CollabState>, update: Vec<u8>) -> Result<(), Str
 }
 
 #[tauri::command]
+fn collab_send_restart(state: State<'_, CollabState>, frame: Vec<u8>) -> Result<(), String> {
+    match state.session.lock().ok().as_deref() {
+        Some(Some(ActiveCollab::Hosted(hosted))) => hosted.send_restart(frame),
+        Some(Some(ActiveCollab::Remote(remote))) => remote.send_restart(frame),
+        _ => {}
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn collab_send_presence(
     state: State<'_, CollabState>,
     presence: collab::Presence,
@@ -2704,6 +2807,16 @@ pub fn run() {
         .manage(CollabState::default())
         .manage(acp::AcpState::default())
         .setup(|app| {
+            // The opened-roots registry (#2058): persisted picks plus the host's own workspace
+            // locations, all derived from the app's standard directories.
+            {
+                let paths = app.path();
+                roots::init_host(
+                    paths.document_dir().ok(),
+                    paths.app_data_dir().ok(),
+                    paths.app_config_dir().ok(),
+                );
+            }
             // Make the Koine logo show in the macOS Dock even under `tauri dev`
             // (an unbundled run has no Info.plist/icns to source it from).
             #[cfg(target_os = "macos")]
@@ -2748,9 +2861,12 @@ pub fn run() {
             pty_stop,
             collab_start,
             collab_send,
+            collab_send_restart,
             collab_send_presence,
             collab_leave,
             app_version,
+            pick_folder,
+            adopt_recent_folders,
             list_koi_files,
             read_text_file,
             write_text_file,
@@ -2814,6 +2930,64 @@ pub fn run() {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[cfg(unix)]
+    #[test]
+    fn duplicating_a_folder_copies_a_nested_symlink_as_a_link_not_its_target() {
+        // #2058: a link inside the duplicated tree pointing OUTSIDE the workspace must not pull the
+        // outside content into the copy.
+        let base = std::env::temp_dir().join(format!("koine_copylink_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let ws = base.join("ws");
+        std::fs::create_dir_all(ws.join("a")).unwrap();
+        std::fs::create_dir_all(base.join("outside")).unwrap();
+        std::fs::write(base.join("outside/secret.txt"), "secret").unwrap();
+        std::os::unix::fs::symlink("../../outside", ws.join("a/link")).unwrap();
+        let ws_s = ws.to_string_lossy().into_owned();
+        let token = ws.join("a").to_string_lossy().into_owned();
+
+        move_entry(ws_s.clone(), token, ws_s, "b".into(), true).unwrap();
+
+        let copied = ws.join("b/link");
+        let meta = std::fs::symlink_metadata(&copied).unwrap();
+        assert!(
+            meta.file_type().is_symlink(),
+            "the link was followed and its target copied in"
+        );
+        assert_eq!(
+            std::fs::read_link(&copied).unwrap(),
+            std::path::Path::new("../../outside")
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn workspace_commands_refuse_a_root_that_was_never_opened() {
+        // The test registry seeds only the temp dir, so its PARENT is a folder nobody opened (#2058).
+        let forged = std::env::temp_dir()
+            .parent()
+            .expect("temp dir has a parent")
+            .to_string_lossy()
+            .into_owned();
+        let token = std::env::temp_dir()
+            .join("x.koi")
+            .to_string_lossy()
+            .into_owned();
+        let refused = |r: Result<(), String>| {
+            let e = r.expect_err("a forged root must be refused");
+            assert!(e.contains("not an opened workspace folder"), "{e}");
+        };
+        refused(list_entries(forged.clone()).map(|_| ()));
+        refused(list_koi_files(forged.clone()).map(|_| ()));
+        refused(create_file(forged.clone(), "a.koi".into(), String::new()).map(|_| ()));
+        refused(create_folder(forged.clone(), "d".into()).map(|_| ()));
+        refused(delete_entry(forged.clone(), token.clone()));
+        refused(rename_entry(forged.clone(), token.clone(), "y.koi".into()).map(|_| ()));
+        refused(
+            move_entry(forged.clone(), token, forged.clone(), "z.koi".into(), true).map(|_| ()),
+        );
+        refused(run_git(&forged, &["status"]).map(|_| ()));
+    }
     use std::path::PathBuf;
 
     #[test]

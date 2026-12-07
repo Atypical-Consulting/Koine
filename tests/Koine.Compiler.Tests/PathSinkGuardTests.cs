@@ -226,6 +226,10 @@ public class PathSinkGuardTests
         // through resolve_in would reject every legitimate call while protecting nothing. The issue's
         // Non-goals draw exactly this line: "the scope is paths a third party can influence.
         // User-chosen paths from the file dialog are a different trust class."
+        ("adopt_recent_folders", UnroutedCommand, "`paths: Vec<String>`",
+            "the frontend's existing Recents, adopted as opened roots ONCE and only when no registry store existed yet (#2058) — registered with the host's root registry, never opened, read or written"),
+        ("pick_folder", UnroutedCommand, "`title: String`",
+            "the native folder dialog's window title — display text, never a path; the PICKED folder is registered host-side as an opened root (#2058)"),
         ("list_koi_files", UnroutedCommand, "`dir: String`", "the opened workspace folder — the root itself, walked to collect .koi files"),
         ("list_entries", UnroutedCommand, "`dir: String`", "the opened workspace folder — the root itself, walked to build the explorer tree"),
         ("git_log_for_range", UnroutedCommand, "`dir: String`", "the opened repository, passed to `git -C <dir>`"),
@@ -737,6 +741,10 @@ public class PathSinkGuardTests
             "absolutizes the CALLER'S OWN destination root — the trusted half of the pair — before the "
             + "per-level directory creation walks it; no archive member name is composed here (every member "
             + "goes through ContainedPath.TryResolve, and the walk only re-creates levels of this root)"),
+        ($"{NetExtensionLayer}/ExtensionLoader.cs", "Path.Combine(extensionFolder, ExtensionManifest.FileName)",
+            "appends the CONSTANT manifest file name (koine-extension.json) to the extension folder the CALLER "
+            + "chose (the CLI argument, or a folder Discover enumerated under it); no manifest-supplied path is "
+            + "composed here — every contribution path goes through ContainedPath.TryResolve in the validator"),
     ];
 
     private static IReadOnlyList<NetSite> FindNetPathCompositions()

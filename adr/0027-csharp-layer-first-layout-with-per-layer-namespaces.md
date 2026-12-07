@@ -1,5 +1,5 @@
 ---
-id: 0026
+id: 0027
 title: C# layerFirst layout with per-layer namespaces and an emitted reflection arch-test
 status: proposed
 date: 2026-12-07

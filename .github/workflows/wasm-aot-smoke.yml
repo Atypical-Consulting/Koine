@@ -55,5 +55,5 @@ jobs:
       # job; the same run prints the pizzeria compile benchmark's `elapsed=` line for the log.
       - name: AOT-publish + smoke-test the wasm bundle
         run: |
-          dotnet publish src/Koine.Wasm -c Release -p:KoineWasmAot=true
+          scripts/ci/retry-antlr.sh dotnet publish src/Koine.Wasm -c Release -p:KoineWasmAot=true
           node src/Koine.Wasm/smoke-test.mjs

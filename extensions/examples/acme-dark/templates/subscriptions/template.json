@@ -1,0 +1,13 @@
+{
+  "id": "subscriptions",
+  "name": "Subscriptions",
+  "tagline": "A minimal subscription plan, contributed by an extension.",
+  "description": "A one-context Subscriptions model shipped inside the acme-dark example extension, showing that a templates contribution points at a folder whose template.json is unchanged.",
+  "difficulty": "starter",
+  "tags": ["subscriptions", "starter", "extension"],
+  "contexts": ["Subscriptions"],
+  "coreAggregate": "Subscription",
+  "entryFile": "subscriptions.koi",
+  "teaches": ["contributing a template from an extension"],
+  "icon": "🔁"
+}

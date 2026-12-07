@@ -4,7 +4,7 @@
 // WorkspaceModuleCtx and reuses the PURE path helpers (isUnder / nameOf) from workspaceMutations.
 import { pathToFileUri } from '@/shell/ideUtils';
 import { parseNewFileKey } from '@/ai/editSession';
-import { isUnder, nameOf } from './workspaceMutations';
+import { isUnder, nameOf } from './workspacePaths';
 import type { TextEdit, WorkspaceEdit } from '@/lsp/lsp';
 import type { Buffer } from '@/store/slices/workspace';
 import type { WorkspaceModuleCtx } from './workspaceController';

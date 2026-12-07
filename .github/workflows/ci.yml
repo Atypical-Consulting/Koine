@@ -395,7 +395,7 @@ jobs:
       # gross regression. A red exit fails CI. Node is already on PATH from the Setup Node step above.
       - name: Smoke-test the published wasm bundle
         run: |
-          dotnet publish src/Koine.Wasm -c Release
+          scripts/ci/retry-antlr.sh dotnet publish src/Koine.Wasm -c Release
           node src/Koine.Wasm/smoke-test.mjs
 
   # The OS-DEPENDENT slice of the test suite: everything whose behaviour is decided by the platform

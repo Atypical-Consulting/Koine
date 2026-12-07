@@ -35,7 +35,8 @@ the codebase survives long after the conversation or PR that produced it.
 | [0023](0023-build-on-the-dotnet-11-sdk.md) | Build on the .NET 11 SDK (projects stay net10.0; Koine.Wasm is net11.0) | Proposed |
 | [0024](0024-publish-koine-ui-to-npm-via-release-please-and-trusted-publishing.md) | Publish @atypical/koine-ui to npm via release-please and Trusted Publishing | Proposed |
 | [0025](0025-executable-extensions-run-as-core-wasm-behind-a-default-deny-abi.md) | Executable Studio extensions run as core-module wasm behind a Koine-owned default-deny import ABI | Proposed |
-| [0026](0026-csharp-layer-first-layout-with-per-layer-namespaces.md) | C# layerFirst layout with per-layer namespaces and an emitted reflection arch-test | Proposed |
+| [0026](0026-host-side-registry-of-opened-workspace-roots.md) | Studio's host verifies workspace roots against a registry of folders the user opened | Proposed |
+| [0027](0027-csharp-layer-first-layout-with-per-layer-namespaces.md) | C# layerFirst layout with per-layer namespaces and an emitted reflection arch-test | Proposed |
 
 ## When to write one
 

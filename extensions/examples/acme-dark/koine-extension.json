@@ -1,0 +1,32 @@
+{
+  "$schema": "https://koine.dev/extensions/koine-extension.schema.json",
+  "id": "acme-dark",
+  "name": "Acme Dark",
+  "version": "1.2.0",
+  "apiVersion": "0.1.0",
+  "description": "A worked example exercising every declarative contribution kind: a dark theme, aggregate snippets, a subscriptions starter, a palette command, a setting, an MCP server, an export preset and a strict severity profile.",
+  "author": "Acme",
+  "license": "MIT",
+  "icon": "🌒",
+  "tags": ["theme", "example"],
+  "capabilities": [
+    {
+      "kind": "process:exec",
+      "command": "npx",
+      "args": ["-y", "@acme/mcp"],
+      "description": "Launches the Acme MCP server contributed below."
+    }
+  ],
+  "contributes": {
+    "themes": [{ "id": "acme-dark", "label": "Acme Dark", "path": "./themes/acme-dark.json" }],
+    "snippets": [{ "language": "koine", "path": "./snippets/aggregates.json" }],
+    "templates": [{ "path": "./templates/subscriptions" }],
+    "commands": [{ "id": "acme-dark.check", "title": "Acme: Check the model", "group": "action", "runs": "check" }],
+    "settings": [
+      { "key": "acme-dark.compactMode", "type": "boolean", "default": false, "label": "Compact mode", "group": "appearance" }
+    ],
+    "mcpServers": [{ "id": "acme-mcp", "label": "Acme MCP", "command": "npx", "args": ["-y", "@acme/mcp"] }],
+    "exportPresets": [{ "id": "acme-png", "label": "Acme PNG (3x)", "format": "png", "options": { "scale": 3 } }],
+    "severityProfiles": [{ "id": "acme-strict", "label": "Acme strict", "rules": { "KOI1203": "error", "KOI1419": "error" } }]
+  }
+}
