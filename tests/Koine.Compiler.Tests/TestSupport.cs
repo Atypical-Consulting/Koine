@@ -1786,7 +1786,11 @@ public static class TestSupport
     /// </summary>
     private static string? RepoLocalTsc()
     {
-        string relative = Path.Combine("tooling", "koine-textmate", "node_modules", ".bin", "tsc");
+        string[] relatives =
+        [
+            Path.Combine("node_modules", ".bin", "tsc"),
+            Path.Combine("tooling", "koine-textmate", "node_modules", ".bin", "tsc"),
+        ];
         for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
             if (!Directory.Exists(Path.Combine(dir.FullName, ".git")) &&
@@ -1795,8 +1799,7 @@ public static class TestSupport
                 continue;
             }
 
-            string candidate = Path.Combine(dir.FullName, relative);
-            return File.Exists(candidate) ? candidate : null;
+            return relatives.Select(r => Path.Combine(dir.FullName, r)).FirstOrDefault(File.Exists);
         }
 
         return null;
