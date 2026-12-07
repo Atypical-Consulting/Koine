@@ -417,7 +417,7 @@ public sealed partial class TypeScriptEmitter : IEmitter
         var hasData = @enum.HasAssociatedData;
         var sb = new StringBuilder();
 
-        WriteDoc(sb, @enum.Doc ?? "A type-safe smart enum: members, value equality, exhaustive Match/Switch.", "");
+        WriteDoc(sb, @enum.Doc ?? "A type-safe smart enum: members, value equality, exhaustive Match/Switch.", "", @enum.Deprecated);
 
         // The union of member name string literals — the public, structural enum name type.
         sb.Append("export type ").Append(name).Append("Name =\n");

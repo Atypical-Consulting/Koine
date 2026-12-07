@@ -70,6 +70,26 @@ public class TypeScriptParityBatch1Tests
         Find(result, "runtime.ts").ShouldNotContain("AggregateRoot");
     }
 
+    // ---- #2105 @deprecated JSDoc ----------------------------------------------------------------
+
+    [Fact]
+    public void Deprecated_type_and_field_emit_the_JSDoc_deprecated_tag()
+    {
+        var result = Compile("""
+            context Shop {
+              /// A legacy amount.
+              @deprecated("use Money") value LegacyMoney {
+                @deprecated("use amount") old: Int
+                amount: Int
+              }
+            }
+            """);
+        var vo = Find(result, "LegacyMoney.ts");
+        vo.ShouldContain(" * A legacy amount.\n * @deprecated use Money\n */\nexport class LegacyMoney");
+        vo.ShouldContain("/** @deprecated use amount */\n  readonly old: number;");
+        TypeChecks(result);
+    }
+
     // ---- #2104 inline spec references -----------------------------------------------------------
 
     private const string SpecFixture = """

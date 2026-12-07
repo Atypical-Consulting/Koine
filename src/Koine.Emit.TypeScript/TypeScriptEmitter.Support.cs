@@ -487,15 +487,24 @@ public sealed partial class TypeScriptEmitter
     // ----------------------------------------------------------------------
 
     /// <summary>Renders a target-agnostic doc string as a TSDoc block comment.</summary>
-    private static void WriteDoc(StringBuilder sb, string? doc, string indent)
+    private static void WriteDoc(StringBuilder sb, string? doc, string indent, string? deprecated = null)
     {
-        if (string.IsNullOrEmpty(doc))
+        var hasDoc = !string.IsNullOrEmpty(doc);
+        var hasDeprecated = !string.IsNullOrEmpty(deprecated);
+        if (!hasDoc && !hasDeprecated)
         {
             return;
         }
 
-        var lines = doc.Split('\n');
-        if (lines.Length == 1)
+        // The `@deprecated` JSDoc tag (R15.1, #2105) is what TS tooling strikes through; the reason is
+        // its text. Flattened to one line, the way C# folds it into [Obsolete("...")].
+        var lines = hasDoc ? doc!.Split('\n').ToList() : new List<string>();
+        if (hasDeprecated)
+        {
+            lines.Add("@deprecated " + deprecated!.Replace("\r", "").Replace('\n', ' '));
+        }
+
+        if (lines.Count == 1)
         {
             sb.Append(indent).Append("/** ").Append(lines[0]).Append(" */\n");
             return;

@@ -121,7 +121,7 @@ public sealed partial class TypeScriptEmitter
         }
 
         var sb = new StringBuilder();
-        WriteDoc(sb, rm.Doc, "");
+        WriteDoc(sb, rm.Doc, "", rm.Deprecated);
         sb.Append("export interface ").Append(name).Append(" {\n");
         foreach (var (tsType, prop, _) in fields)
         {

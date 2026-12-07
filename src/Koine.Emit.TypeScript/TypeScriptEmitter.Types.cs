@@ -27,13 +27,13 @@ public sealed partial class TypeScriptEmitter
         var translator = new TypeScriptExpressionTranslator(emit.Index, vo.Members, emit.EnumMemberToType, typeMapper, context, regexMatchTimeoutMs: _options.RegexMatchTimeoutMs, specBodies: SpecBodiesFor(vo.Name, emit.Index));
 
         var sb = new StringBuilder();
-        WriteDoc(sb, vo.Doc, "");
+        WriteDoc(sb, vo.Doc, "", vo.Deprecated);
         sb.Append("export class ").Append(name).Append(" extends ValueObject {\n");
 
         // Readonly fields (the constructor parameters ARE the immutable fields).
         foreach (Member m in ctorMembers)
         {
-            WriteDoc(sb, m.Doc, Indent);
+            WriteDoc(sb, m.Doc, Indent, m.Deprecated);
             sb.Append(Indent).Append("readonly ").Append(TypeScriptNaming.ToCamelCase(m.Name)).Append(FieldBang).Append(": ")
               .Append(typeMapper.Map(m.Type, context)).Append(";\n");
         }
@@ -50,7 +50,7 @@ public sealed partial class TypeScriptEmitter
         foreach (Member m in derived)
         {
             sb.Append('\n');
-            WriteDoc(sb, m.Doc, Indent);
+            WriteDoc(sb, m.Doc, Indent, m.Deprecated);
             sb.Append(Indent).Append("get ").Append(TypeScriptNaming.ToCamelCase(m.Name)).Append("(): ")
               .Append(typeMapper.Map(m.Type, context)).Append(" {\n");
             if (RefOnly)
@@ -405,7 +405,7 @@ public sealed partial class TypeScriptEmitter
         var mutated = MutatedFields(entity);
 
         var sb = new StringBuilder();
-        WriteDoc(sb, entity.Doc, "");
+        WriteDoc(sb, entity.Doc, "", entity.Deprecated);
         sb.Append("export class ").Append(name);
         if (isRoot)
         {
@@ -417,7 +417,7 @@ public sealed partial class TypeScriptEmitter
         sb.Append(Indent).Append("readonly id").Append(FieldBang).Append(": ").Append(idName).Append(";\n");
         foreach (Member m in ctorMembers)
         {
-            WriteDoc(sb, m.Doc, Indent);
+            WriteDoc(sb, m.Doc, Indent, m.Deprecated);
             sb.Append(Indent).Append(mutated.Contains(m.Name) ? "" : "readonly ")
               .Append(TypeScriptNaming.ToCamelCase(m.Name)).Append(FieldBang).Append(": ").Append(typeMapper.Map(m.Type, context)).Append(";\n");
         }
@@ -473,7 +473,7 @@ public sealed partial class TypeScriptEmitter
         foreach (Member m in derived)
         {
             sb.Append('\n');
-            WriteDoc(sb, m.Doc, Indent);
+            WriteDoc(sb, m.Doc, Indent, m.Deprecated);
             sb.Append(Indent).Append("get ").Append(TypeScriptNaming.ToCamelCase(m.Name)).Append("(): ")
               .Append(typeMapper.Map(m.Type, context)).Append(" {\n");
             if (RefOnly)
@@ -892,12 +892,12 @@ public sealed partial class TypeScriptEmitter
         var translator = new TypeScriptExpressionTranslator(emit.Index, ev.Members, emit.EnumMemberToType, typeMapper, context, regexMatchTimeoutMs: _options.RegexMatchTimeoutMs);
 
         var sb = new StringBuilder();
-        WriteDoc(sb, ev.Doc, "");
+        WriteDoc(sb, ev.Doc, "", ev.Deprecated);
         sb.Append("export class ").Append(name).Append(" {\n");
 
         foreach (Member m in ctorMembers)
         {
-            WriteDoc(sb, m.Doc, Indent);
+            WriteDoc(sb, m.Doc, Indent, m.Deprecated);
             sb.Append(Indent).Append("readonly ").Append(TypeScriptNaming.ToCamelCase(m.Name)).Append(FieldBang).Append(": ")
               .Append(typeMapper.Map(m.Type, context)).Append(";\n");
         }
@@ -927,7 +927,7 @@ public sealed partial class TypeScriptEmitter
         foreach (Member m in derived)
         {
             sb.Append('\n');
-            WriteDoc(sb, m.Doc, Indent);
+            WriteDoc(sb, m.Doc, Indent, m.Deprecated);
             sb.Append(Indent).Append("get ").Append(TypeScriptNaming.ToCamelCase(m.Name)).Append("(): ")
               .Append(typeMapper.Map(m.Type, context)).Append(" {\n");
             if (RefOnly)
