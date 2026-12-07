@@ -462,6 +462,7 @@ describe('createCollabSession — compaction (#1806)', () => {
       editor: guest.editor,
       compactionIntervalMs: guestMs,
       needsCompaction: TIGHT,
+      resyncIntervalMs,
     });
     sessions.push(hostSession, guestSession);
     return { broker, host, guest, hostSession, guestSession, hostSpy, guestSpy };
@@ -624,10 +625,30 @@ describe('createCollabSession — compaction (#1806)', () => {
     // The guest never typed, so this re-send can only be its resync request — sent once, not per update.
     expect(p.hostSpy.sent).toBe(2);
     p.hostSpy.hold = false;
+    // The worst order: the ORIGINAL restart lands first (its snapshot predates the dropped updates), then
+    // the re-send, which carries the authority's current replica — so the dropped updates are not lost.
+    await p.hostSpy.deliver(p.hostSpy.held[0]);
     await p.hostSpy.deliver(p.hostSpy.held[1]);
-    // The re-sent frame carries the authority's current replica, so the dropped updates are not lost.
     expect(text(p.guest.editor)).toBe(text(p.host.editor));
     expect(text(p.host.editor).startsWith('h'.repeat(300))).toBe(true);
+  });
+
+  it('a quiet peer that missed the restart asks for it again after one interval (#2030)', async () => {
+    const p = compactingPair(5, 0, 20);
+    await live(p);
+    p.hostSpy.hold = true;
+
+    churn(p.host.editor, 70);
+    await sleep(40);
+    const sentAfterCompaction = p.hostSpy.sent;
+    p.host.editor.view.dispatch({ changes: { from: 0, insert: 'NEW ' } }); // queued: a generation ahead
+    await sleep(60);
+
+    expect(p.hostSpy.sent).toBe(sentAfterCompaction + 1);
+    p.hostSpy.hold = false;
+    await p.hostSpy.deliver(p.hostSpy.held[p.hostSpy.held.length - 1]);
+    expect(text(p.guest.editor)).toBe(text(p.host.editor));
+    expect(text(p.host.editor).startsWith('NEW ')).toBe(true);
   });
 
   it('a peer that missed the restart re-hydrates on reconnect instead of diffing against a replica that never saw it', async () => {

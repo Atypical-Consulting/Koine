@@ -748,7 +748,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// What a queued frame is charged against a member's backlog.
 ///
-/// Only `Update` carries a payload the sender chose the size of; every other frame is identity-sized
+/// Only `Update` and `Restart` carry a payload the sender chose the size of; every other frame is identity-sized
 /// and already bounded by `MAX_IDENTITY_FIELD_LEN`/`MAX_SELECTION_RANGES` on the way in. The flat
 /// overhead is what keeps a flood of small frames from being free to queue — it is a budget, not an
 /// attempt to predict the serialized size.
@@ -2649,6 +2649,10 @@ mod tests {
         assert_eq!(next(&guest_rx), ServerFrame::Update { update: vec![42] });
         guest.send_update(vec![43]);
         assert_eq!(next(&creator_rx), ServerFrame::Update { update: vec![43] });
+
+        // On a relay the authority is a remote connection too, so its restart crosses the socket.
+        creator.send_restart(vec![9]);
+        assert_eq!(next(&guest_rx), ServerFrame::Restart { frame: vec![9] });
     }
 
     #[test]

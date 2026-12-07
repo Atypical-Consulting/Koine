@@ -59,6 +59,10 @@ const DEFAULT_RESYNC_INTERVAL_MS = 1_000;
 /** A Yjs update that changes nothing: the body of a peer's resync request. */
 const EMPTY_UPDATE = Y.encodeStateAsUpdate(new Y.Doc());
 
+function isEmptyUpdate(update: Uint8Array): boolean {
+  return update.length === EMPTY_UPDATE.length && update.every((b, i) => b === EMPTY_UPDATE[i]);
+}
+
 /** How often the document authority checks whether the replica has outgrown its budget (#1806). */
 const DEFAULT_COMPACTION_INTERVAL_MS = 30_000;
 
@@ -185,7 +189,8 @@ export interface CollabSessionOptions {
   readonly compactionIntervalMs?: number;
   /**
    * At most one restart re-send (authority) or resync request (peer) per this many ms; one suppressed in
-   * the window goes out when it ends, so a trigger is delayed, never lost. Default 1 s (#2030).
+   * the window goes out when it ends (if the session is still live). A peer also asks for a restart it
+   * has waited this long for. Default 1 s (#2030).
    */
   readonly resyncIntervalMs?: number;
   /** Decides whether the replica has outgrown its budget. Defaults to {@link shouldCompact}; tests inject a tight one. */
@@ -388,16 +393,21 @@ export function createCollabSession({
   function receiveUpdate(bytes: Uint8Array): void {
     const stamped = unstampUpdate(bytes);
     if (!doc || !stamped) return;
+    // A peer's resync request carries nothing; a joiner must not learn a (retired) generation from it.
+    if (epoch === null && isEmptyUpdate(stamped.update)) return;
     epoch ??= stamped.epoch; // a joiner learns the current generation from the authority's full state
     if (stamped.epoch === epoch) {
       Y.applyUpdate(doc, stamped.update, REMOTE_ORIGIN);
     } else if (((stamped.epoch - epoch) & 0xff) < 128) {
       futureUpdates.push(bytes); // overtook the restart frame; replayed once we adopt that generation
       if (futureUpdates.length > MAX_FUTURE_UPDATES) {
-        // The restart frame is not coming on its own. Drop the oldest and ask for it again: any stale
-        // update makes the authority re-send it, and an empty one changes nothing for anyone else.
+        // The restart frame is not coming on its own. Drop the oldest and ask for it again now: the
+        // re-sent frame carries the authority's current replica, so what was dropped is in it.
         futureUpdates.shift();
         resyncSoon();
+      } else if (futureUpdates.length === 1) {
+        // Usually the restart frame is just behind; if it still has not come one interval from now, ask.
+        resyncSoon(resyncIntervalMs);
       }
     } else if (state.authority && lastRestart) {
       // A peer still on a retired replica (it was offline across the swap). Hand it the restart so it
@@ -413,20 +423,23 @@ export function createCollabSession({
    * a peer still waiting on one asks for it with an empty update stamped with its retired generation —
    * any stale update makes the authority re-send, and an empty one changes nothing for anyone else.
    */
-  function resyncSoon(): void {
-    const resync = () => {
-      resyncTimer = null;
-      lastResyncAt = Date.now();
-      if (!doc || state.status !== 'live') return;
-      if (state.authority && lastRestart) {
-        void transport.sendRestart?.(encodeRestart({ ...lastRestart, snapshot: Y.encodeStateAsUpdate(doc) }));
-      } else if (!state.authority && epoch !== null && futureUpdates.length > 0) {
-        void transport.send(stampUpdate(epoch, EMPTY_UPDATE));
-      }
-    };
-    const wait = lastResyncAt + resyncIntervalMs - Date.now();
+  function resyncSoon(minDelay = 0): void {
+    const wait = Math.max(minDelay, lastResyncAt + resyncIntervalMs - Date.now());
     if (wait <= 0) resync();
     else resyncTimer ??= setTimeout(resync, wait);
+  }
+
+  function resync(): void {
+    resyncTimer = null;
+    // ponytail: a resync due while the connection is down is dropped, not deferred; the next stale
+    // update (or the reconnect's own full-state broadcast) triggers it again.
+    if (!doc || state.status !== 'live') return;
+    lastResyncAt = Date.now();
+    if (state.authority && lastRestart) {
+      void transport.sendRestart?.(encodeRestart({ ...lastRestart, snapshot: Y.encodeStateAsUpdate(doc) }));
+    } else if (!state.authority && epoch !== null && futureUpdates.length > 0) {
+      void transport.send(stampUpdate(epoch, EMPTY_UPDATE));
+    }
   }
 
   function cancelResync(): void {
@@ -446,7 +459,13 @@ export function createCollabSession({
   /** A peer received the authority's restart: adopt the compacted replica without losing local typing. */
   function adoptRestart(bytes: Uint8Array): void {
     const frame = decodeRestart(bytes);
-    if (!frame || !doc || state.authority || epoch === frame.epoch) return;
+    if (!frame || !doc || state.authority) return;
+    if (epoch === frame.epoch) {
+      // A re-send of the generation we are already on: its snapshot is the authority's CURRENT state of
+      // this same replica, so merging it fills in any update we dropped from a full queue (idempotent).
+      Y.applyUpdate(doc, frame.snapshot, REMOTE_ORIGIN);
+      return;
+    }
     // Only ever move FORWARD: a delayed or re-sent older restart must not roll a newer replica back.
     if (epoch !== null && ((frame.epoch - epoch) & 0xff) >= 128) return;
     const fresh = new Y.Doc();
@@ -460,7 +479,9 @@ export function createCollabSession({
     // and replaying it here too would duplicate it. Rebased onto the snapshot through the diff between
     // "the buffer without our un-acked ops" and the snapshot, which also covers ops the authority had and
     // we had not received. A joiner that has not hydrated yet holds a scratch buffer and replays nothing.
-    const own = epoch === null ? null : unackedOwnOps(frame.oldStateVector);
+    // The ack point is keyed by our client id on the replica the authority just retired, so the log only
+    // applies when that is the replica we are on — a peer that missed two compactions takes the text diff.
+    const own = epoch !== null && frame.epoch === ((epoch + 1) & 0xff) ? unackedOwnOps(frame.oldStateVector) : null;
     let replay: ChangeSet | { from: number; to: number; insert: string } | null = null;
     if (own) {
       const toSnap = minimalChange(own.base.toString(), snapshotText);
