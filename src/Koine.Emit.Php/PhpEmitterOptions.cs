@@ -19,10 +19,24 @@ namespace Koine.Compiler;
 /// substitute), surfacing the author's budget rather than silently discarding it. <c>null</c> (the
 /// default) keeps output byte-identical to the historical emitter.
 /// </para>
+/// <para>
+/// <see cref="LayerFirst"/> (#2144) swaps the context-first PSR-4 tree for a layer-first one
+/// (<c>src/Domain/&lt;Ctx&gt;/…</c>, <c>src/Infrastructure/&lt;Ctx&gt;/…</c>); a <see cref="NamespaceMap"/> is not
+/// combined with it (the remap keys on the context head segment, which the layer prefix displaces), and
+/// <see cref="EmitArchTest"/> adds a <c>deptrac.yaml</c> forbidding Domain from depending on Infrastructure.
+/// <see cref="ReferenceOnly"/> (#2145) emits throwing method stubs; <see cref="EmitSourceMaps"/> adds a Source
+/// Map v3 sidecar per type file. <see cref="EmitsInfrastructure"/> (<c>--layers infrastructure</c>, #2141) emits
+/// the per-context pipeline behaviors and composition root. All default to off, so output is byte-identical.
+/// </para>
 /// </summary>
 internal sealed record PhpEmitterOptions(
     IReadOnlyDictionary<string, string> NamespaceMap,
-    int? RegexMatchTimeoutMs = null)
+    int? RegexMatchTimeoutMs = null,
+    bool LayerFirst = false,
+    bool EmitArchTest = false,
+    bool ReferenceOnly = false,
+    bool EmitSourceMaps = false,
+    bool EmitsInfrastructure = false)
 {
     /// <summary>An options bag that applies no remapping and uses all defaults.</summary>
     public static readonly PhpEmitterOptions Empty =

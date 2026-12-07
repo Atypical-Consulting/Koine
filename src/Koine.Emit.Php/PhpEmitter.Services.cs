@@ -112,8 +112,6 @@ public sealed partial class PhpEmitter
             var opDocParams = op.Parameters
                 .Select(p => (PhpNaming.EscapeIdentifier(PhpNaming.MethodName(p.Name)), p.Type))
                 .ToList();
-            WriteMethodDoc(sb, Indent, typeMapper, opDocParams, op.ReturnType, op.Doc, ctxName);
-
             var method = PhpNaming.MethodName(op.Name);
             var ret = typeMapper.Map(op.ReturnType, ctxName);
             var paramList = string.Join(", ", op.Parameters.Select(p =>
@@ -121,6 +119,8 @@ public sealed partial class PhpEmitter
 
             if (op.Body is null)
             {
+                WriteMethodDoc(sb, Indent, typeMapper, opDocParams, op.ReturnType, op.Doc, ctxName);
+
                 // Bodyless operation → abstract seam
                 sb.Append(Indent).Append("abstract public function ").Append(method)
                   .Append('(').Append(paramList).Append("): ").Append(ret).Append(";\n");
@@ -137,6 +137,21 @@ public sealed partial class PhpEmitter
                     ? op.ReturnType.Name
                     : null;
                 var body = translator.TranslateReconciled(op.Body, PhpExpressionTranslator.NameMode.Property, expectedEnum, op.ReturnType);
+                // A `T?` operation whose body can never be null narrows to `T` (PHP return types are
+                // covariant): phpstan 2.4 rejects a nullable return type the body never produces.
+                // The @return docblock narrows with it (computed BEFORE the doc is written): a `List<X>?` maps to
+                // a native `array` but would still document `list<X>|null`, which phpstan rejects too.
+                var docReturnType = op.ReturnType;
+                if (op.ReturnType.IsOptional && translator.IsDefinitelyNonNull(op.Body))
+                {
+                    docReturnType = op.ReturnType with { IsOptional = false };
+                    if (ret.StartsWith('?'))
+                    {
+                        ret = ret[1..];
+                    }
+                }
+
+                WriteMethodDoc(sb, Indent, typeMapper, opDocParams, docReturnType, op.Doc, ctxName);
 
                 foreach (Param p in op.Parameters)
                 {

@@ -46,7 +46,11 @@ public sealed partial class PhpEmitter : IEmitter
                 _options.NamespaceMap
                     .OrderBy(kv => kv.Key, StringComparer.Ordinal)
                     .Select(kv => kv.Key + "=" + kv.Value));
-            return string.Join("|", GetType().FullName, "ns=" + map);
+            return string.Join(
+                "|", GetType().FullName, "ns=" + map,
+                "layerFirst=" + _options.LayerFirst, "archTest=" + _options.EmitArchTest,
+                "refOnly=" + _options.ReferenceOnly, "sourceMaps=" + _options.EmitSourceMaps,
+                "infra=" + _options.EmitsInfrastructure);
         }
     }
 
@@ -81,7 +85,8 @@ public sealed partial class PhpEmitter : IEmitter
         // 1. Runtime support files, emitted once at the output root.
         files.Add(new EmittedFile(PhpRuntime.FileName, PhpRuntime.Compose(
             emit.RootEntities.Count > 0,
-            model.Contexts.Any(c => c.AllTypeDecls().OfType<IntegrationEventDecl>().Any()))));
+            model.Contexts.Any(c => c.AllTypeDecls().OfType<IntegrationEventDecl>().Any()),
+            _options.EmitsInfrastructure)));
         files.Add(new EmittedFile("composer.json", PhpRuntime.ComposerJson));
         files.Add(new EmittedFile("phpstan.neon", PhpRuntime.PhpStanNeon));
 
@@ -162,6 +167,32 @@ public sealed partial class PhpEmitter : IEmitter
         //    the model but not emitted from a declared entity (e.g. a foreign aggregate's id).
         EmitUnownedIds(emit, model, files);
 
+        // 5. Infrastructure layer (opt-in `--layers infrastructure`, #2141): per-context pipeline behaviors
+        //    and the composition root. Off by default, so the domain output is byte-identical.
+        if (_options.EmitsInfrastructure)
+        {
+            EmitInfrastructure(model, files);
+        }
+
+        // 6. Layer-boundary arch rule (#2144): only under the layer-first layout, mirroring the C# arch test.
+        if (_options.LayerFirst && _options.EmitArchTest
+            && files.Any(f => f.RelativePath.StartsWith("src/Domain/", StringComparison.Ordinal)))
+        {
+            files.Add(new EmittedFile("deptrac.yaml", PhpRuntime.DeptracArchRule));
+        }
+
+        // 7. Reference-only (#2145): keep every declaration, replace each method body with a throwing stub.
+        if (_options.ReferenceOnly)
+        {
+            StubAllBodies(files);
+        }
+
+        // 8. Source maps (#2145): a declaration-granularity Source Map v3 sidecar per type file.
+        if (_options.EmitSourceMaps && emit.SourceMaps.Count > 0)
+        {
+            AttachSourceMaps(files, emit.SourceMaps);
+        }
+
         return files;
     }
 
@@ -169,6 +200,20 @@ public sealed partial class PhpEmitter : IEmitter
     /// Dispatches a single <see cref="TypeDecl"/> to its construct emitter.
     /// </summary>
     private void EmitType(
+        PhpEmitContext emit, List<EmittedFile> files, TypeDecl type, string contextName, PhpTypeMapper typeMapper)
+    {
+        var firstNew = files.Count;
+        EmitTypeCore(emit, files, type, contextName, typeMapper);
+
+        // The aggregate itself has no file (its nested types do, and recorded their own spans).
+        if (_options.EmitSourceMaps && files.Count > firstNew && !type.Span.IsNone && type is not AggregateDecl)
+        {
+            // An entity emits its branded id file first and the entity class last; map the class.
+            emit.SourceMaps.Add((type is EntityDecl ? files.Count - 1 : firstNew, type.Span, contextName));
+        }
+    }
+
+    private void EmitTypeCore(
         PhpEmitContext emit, List<EmittedFile> files, TypeDecl type, string contextName, PhpTypeMapper typeMapper)
     {
         switch (type)
