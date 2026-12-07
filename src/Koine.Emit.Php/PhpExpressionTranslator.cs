@@ -1371,8 +1371,26 @@ internal sealed class PhpExpressionTranslator
                 WriteDistinctBy(call, t, sb);
                 return;
             default:
-                sb.Append("null /* unsupported call '").Append(call.Method).Append("' */");
-                return;
+                // A spec call (#2132): `o.isLarge()` invokes a declared spec on a subject of the spec's
+                // target type, which emits as `<Ctx>Specifications::isLarge($subject)`.
+                if (call.Args.Count == 0
+                    && targetType is { } receiverType
+                    && _index.TryGetSpec(receiverType.Name, call.Method, out SpecDecl spec))
+                {
+                    var specCtx = receiverType.Qualifier ?? Context ?? "";
+                    if (_index.TryGetDecl(specCtx, receiverType.Name, out TypeDecl targetDecl))
+                    {
+                        specCtx = _index.DeclaringContextOf(targetDecl) is { Length: > 0 } owner ? owner : specCtx;
+                    }
+
+                    sb.Append(PhpNaming.ToPascalCase(specCtx)).Append("Specifications::")
+                      .Append(PhpNaming.MethodName("is" + PhpEmitter.SpecPredicateSubject(PhpNaming.ToPascalCase(spec.Name))))
+                      .Append('(').Append(t).Append(')');
+                    return;
+                }
+
+                // Unreachable for a validated model (every call is a builtin or a declared spec).
+                throw new NotSupportedException($"PHP emitter has no lowering for call '{call.Method}'.");
         }
     }
 
