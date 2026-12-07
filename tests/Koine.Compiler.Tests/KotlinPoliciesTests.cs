@@ -93,7 +93,7 @@ public class KotlinPoliciesTests
         policy.Contents.ShouldContain("Books.record(amount = event.capturedAmount)");
         handler.Contents.ShouldContain("interface HandleOrderPlaced {");
         handler.Contents.ShouldContain("suspend fun handle(event: koine.generated.sales.OrderPlaced)");
-        return Verify(TestSupport.Render([policy, handler])).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render([policy, handler]), "Snapshots");
     }
 
     [Fact]

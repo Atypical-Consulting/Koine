@@ -97,7 +97,7 @@ public class KotlinCqrsTests
 
         string[] cqrs = ["/OrderSummary.kt", "/OrdersByStatus.kt", "/OrdersByStatusHandler.kt", "/AllOrders.kt", "/AllOrdersHandler.kt", "koine/runtime/QueryHandler.kt"];
         var snapshot = files.Where(f => cqrs.Any(s => f.RelativePath.EndsWith(s, StringComparison.Ordinal)));
-        return Verify(TestSupport.Render(snapshot)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(snapshot), "Snapshots");
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public class KotlinCqrsTests
         service.ShouldContain("fun quote(sku: String): java.math.BigDecimal\n");
         service.ShouldContain("suspend fun placeOrder(customer: CustomerId, lines: List<OrderLine>): OrderId");
         service.ShouldContain("suspend fun cancelOrder(order: OrderId)\n");
-        return Verify(service).UseDirectory("Snapshots");
+        return Snapshot.Match(service, "Snapshots");
     }
 
     [Fact]

@@ -42,6 +42,6 @@ public class KotlinAclTests
         translator.Contents.ShouldContain("fun translateAccountToCustomer(source: koine.generated.legacy.Account): Customer");
         translator.Contents.ShouldContain("fun translateChargeToCustomer(source: koine.generated.legacy.Charge): Customer");
         result.Files.ShouldNotContain(f => f.RelativePath.EndsWith("Translator.kt", StringComparison.Ordinal) && f != translator);
-        return Verify(translator.Contents).UseDirectory("Snapshots");
+        return Snapshot.Match(translator.Contents, "Snapshots");
     }
 }

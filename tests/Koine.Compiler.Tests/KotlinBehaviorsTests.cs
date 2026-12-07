@@ -63,7 +63,7 @@ public class KotlinBehaviorsTests
         order.ShouldContain("throw koine.runtime.DomainException(\"illegal transition of status to Completed\")");
         // `place`'s only legal source is already its precondition, so no second guard restates it.
         order.ShouldNotContain("illegal transition of status to Placed");
-        return Verify(order).UseDirectory("Snapshots");
+        return Snapshot.Match(order, "Snapshots");
     }
 
     /// <summary>
