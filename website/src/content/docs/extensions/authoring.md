@@ -1,6 +1,6 @@
 ---
 title: "Authoring a declarative extension"
-description: "The koine-extension.json manifest: what a declarative Koine extension can contribute, the rules it is validated against, and the KOI5001–KOI5011 diagnostics."
+description: "The koine-extension.json manifest: what a declarative Koine extension can contribute, the rules it is validated against, and the KOI5001–KOI5013 diagnostics."
 ---
 
 :::note
@@ -158,10 +158,11 @@ that silently does nothing.
 | `process:exec` | `command` and `args` |
 | `settings:write` | `keyPrefixes` |
 
-Every capability is deny-by-default. In Stage 0 Koine checks that each `kind` is known and grants
-nothing, because nothing declarative needs a grant. Granting, the never-raised `apiVersion` floor and
-the approval UI belong to Stage 1 ([#1939](https://github.com/Atypical-Consulting/Koine/issues/1939)).
-`description` is shown to the user as plain text, attributed to you.
+Every capability is deny-by-default and granted per extension. Each kind takes only its own scope
+fields, the scope must name something, and a wildcard such as `*` or `**` is refused (`KOI5012`).
+`description` is shown to the user as plain text, attributed to you. How grants work, the three states
+an extension can be in, and the `apiVersion` floor are described in
+[Capabilities and versioning](/Koine/extensions/capabilities/).
 
 ## Validation
 
@@ -189,6 +190,8 @@ error, or if it finds no extension at all. These are the rules:
 | `KOI5009` | The folder must hold a readable `koine-extension.json` that parses, has every required field, has no property the schema does not list, and has no `null` array element. |
 | `KOI5010` | Values must obey the schema: no blank required strings, kebab-case contribution ids, a setting `type` and an export `format` from their lists, severity rules of the form `KOIxxxx` → `none`…`error`, and `args`/`options` that are objects. |
 | `KOI5011` | A contained `path` must name something: a file for themes and snippets, a folder holding a `template.json` for templates. |
+| `KOI5012` | A capability must name what it reaches: its scope is present and non-empty, it carries no field that belongs to another kind, and no scope value is a wildcard. |
+| `KOI5013` | `apiVersion` must lie between the oldest extension API this Koine supports (`0.1.0`, never raised) and the newest. A newer one reports that the extension requires a newer Koine. |
 
 ## A complete example
 
