@@ -35,6 +35,7 @@ the codebase survives long after the conversation or PR that produced it.
 | [0023](0023-build-on-the-dotnet-11-sdk.md) | Build on the .NET 11 SDK (projects stay net10.0; Koine.Wasm is net11.0) | Proposed |
 | [0024](0024-publish-koine-ui-to-npm-via-release-please-and-trusted-publishing.md) | Publish @atypical/koine-ui to npm via release-please and Trusted Publishing | Proposed |
 | [0025](0025-executable-extensions-run-as-core-wasm-behind-a-default-deny-abi.md) | Executable Studio extensions run as core-module wasm behind a Koine-owned default-deny import ABI | Proposed |
+| [0027](0027-acp-agent-commands-run-only-with-host-pinned-consent.md) | ACP agent commands run only with host-side consent pinned to the exact launch | Proposed |
 
 ## When to write one
 
