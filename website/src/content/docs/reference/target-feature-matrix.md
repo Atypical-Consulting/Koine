@@ -83,7 +83,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 
 | ID | Feature | C# | TypeScript | Python | PHP | Rust | Java | Kotlin |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| [S01](#ev-s01) | Multi-context, `module`s & cross-context refs | ✅ | ✅ | ✅ | ✅ | 🟡 [#2165](https://github.com/Atypical-Consulting/Koine/issues/2165) | 🟡 [#2189](https://github.com/Atypical-Consulting/Koine/issues/2189) | ✅ |
+| [S01](#ev-s01) | Multi-context, `module`s & cross-context refs | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2189](https://github.com/Atypical-Consulting/Koine/issues/2189) | ✅ |
 | [S02](#ev-s02) | Namespace / package remap | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [S03](#ev-s03) | Shared kernel (dedicated kernel namespace) | ✅ | ✅ | ✅ | ✅ | 🟡 [#2167](https://github.com/Atypical-Consulting/Koine/issues/2167) | ✅ | ✅ |
 | [S04](#ev-s04) | ACL translators | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -492,7 +492,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: folder per context/module; relative imports.
 - **Python** ✅: module sub-packages.
 - **PHP** ✅: `module` types emit under `Koine\<Ctx>\<Module>\<Kind>` (PSR-4 path `src/<Ctx>/<Module>/<Kind>/`) with precise `use` imports; PhpParityBatch1Tests.
-- **Rust** 🟡 [#2165](https://github.com/Atypical-Consulting/Koine/issues/2165): module per context OK; `module` flattened (`ModulePath` never read).
+- **Rust** ✅: module per context; a `module` nests as `pub mod <module> { use super::*; … }` with a `pub use <module>::*;` re-export, so types stay reachable by bare name; RustParityBatch4Tests.Nested_modules_compile_and_reach_each_other_by_bare_name (cargo test).
 - **Java** 🟡 [#2189](https://github.com/Atypical-Consulting/Koine/issues/2189): package per context OK; `module` flattened into the context package.
 - **Kotlin** ✅: `module` types emit into `<base>.<context>.<module>` packages (`PackageOfDecl` in KotlinEmitter.Support.cs) and every file of such a context star-imports its sibling packages; events stay in the context package (the sealed `DomainEvent` needs one package). Proven by `KotlinConformanceTests.Emitted_kotlin_module_sub_packages_compile_and_run`.
 
