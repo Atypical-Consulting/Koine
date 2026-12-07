@@ -13,6 +13,7 @@ import {
   loadExtensionGrants,
   saveExtensionGrants,
   toGrant,
+  ungrantedCapabilities,
   type CapabilityDeclaration,
 } from '@/extensions/capabilities';
 import type { ContributedSet, ExtensionContributionSet } from '@/extensions/contributions';
@@ -154,14 +155,21 @@ export function setExtensionEnabled(id: string, enabled: boolean, grant = false)
 /** What {@link updateExtension} did. */
 export type UpdateOutcome = 'updated' | 'up-to-date' | 'needs-approval' | 'not-installed';
 
+/** Does `entry` declare a capability that is neither granted nor declared by the installed version? An
+ *  extension installed disabled still takes a same-capability update; it simply stays disabled. */
+export function escalates(entry: GalleryEntry, installed: InstalledExtension): boolean {
+  const known = [...(loadExtensionGrants()[entry.id] ?? []), ...(installed.entry.capabilities ?? []).map(toGrant)];
+  return ungrantedCapabilities(entry, known).length > 0;
+}
+
 /** Replace an installed extension with `entry`'s version. A same-capability update applies; one that
- *  declares a capability not yet granted changes nothing unless `grant` records the user's approval. */
+ *  {@link escalates} changes nothing unless `grant` records the user's approval. */
 export function updateExtension(entry: GalleryEntry, grant = false): UpdateOutcome {
   const rec = loadInstalled()[entry.id];
   if (!rec) return 'not-installed';
   if (rec.entry.version === entry.version) return 'up-to-date';
   if (grant) grantAll(entry);
-  else if (!granted(entry)) return 'needs-approval';
+  else if (escalates(entry, rec)) return 'needs-approval';
   save(entry.id, { entry, enabled: rec.enabled });
   return 'updated';
 }

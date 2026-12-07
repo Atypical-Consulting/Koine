@@ -3,8 +3,8 @@
 // Incompatible / unsupported entries get the reason and no install action at all. Nothing here runs
 // an extension: install records it; a capability-declaring one stays disabled until approved.
 import { CapabilityList } from '@/extensions/CapabilityList';
-import { capabilityState, type CapabilityGrant } from '@/extensions/capabilities';
-import { compareVersions, type Compatibility, type GalleryEntry, type InstalledExtension } from '@/extensions/gallery';
+import type { CapabilityGrant } from '@/extensions/capabilities';
+import { compareVersions, escalates, type Compatibility, type GalleryEntry, type InstalledExtension } from '@/extensions/gallery';
 
 export interface ExtensionDetailProps {
   entry: GalleryEntry;
@@ -44,7 +44,7 @@ export function ExtensionDetail(props: ExtensionDetailProps) {
   const { entry, compat, installed, grants } = props;
   const declares = (entry.capabilities ?? []).length > 0;
   const newer = installed && compareVersions(entry.version, installed.entry.version) > 0;
-  const escalates = capabilityState(entry, grants) === 'needs-approval';
+  const asksMore = installed !== undefined && escalates(entry, installed);
   return (
     <section class="koi-ext-detail" aria-label={`${entry.name} details`}>
       <h3 class="koi-ext-detail-name">
@@ -79,8 +79,8 @@ export function ExtensionDetail(props: ExtensionDetailProps) {
               {installed.enabled ? 'Enabled' : 'Disabled'}
             </span>
             {newer ? (
-              <button type="button" class="koi-confirm-btn" onClick={() => props.onUpdate(escalates)}>
-                {escalates ? 'Grant access and update' : 'Update'} to {entry.version}
+              <button type="button" class="koi-confirm-btn" onClick={() => props.onUpdate(asksMore)}>
+                {asksMore ? 'Grant access and update' : 'Update'} to {entry.version}
               </button>
             ) : null}
             <button type="button" class="koi-confirm-btn" onClick={props.onUninstall}>

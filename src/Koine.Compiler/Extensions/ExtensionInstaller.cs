@@ -127,16 +127,25 @@ public sealed class ExtensionInstaller(string root)
                 return UpdateOutcome.UpToDate;
             }
 
-            IReadOnlyList<ExtensionCapabilityDeclaration> grants = grantCapabilities ? Stripped(manifest) : current.Granted;
-            if (CapabilityGranter.Evaluate(manifest, Typed(grants)).State == CapabilityState.NeedsApproval)
+            // Escalation = a capability the new version declares that is neither granted nor declared by the
+            // installed version. An extension installed disabled (never approved) still takes a same-capability
+            // update; it simply stays disabled.
+            string target = Path.Combine(root, id);
+            IReadOnlyList<ExtensionCapability> newDeclared = Typed(Stripped(manifest));
+            IReadOnlyList<ExtensionCapability> covered = grantCapabilities
+                ? newDeclared
+                : [.. Typed(current.Granted), .. Typed(ExtensionLoader.Load(target).Manifest is { } old ? Stripped(old) : [])];
+            if (newDeclared.Count != manifest.Capabilities.Count || newDeclared.Any(c => !covered.Contains(c)))
             {
                 return UpdateOutcome.NeedsApproval;
             }
 
-            string target = Path.Combine(root, id);
             Directory.Move(target, Path.Combine(staging, ".previous"));
             Directory.Move(staged, target);
-            state[id] = current with { Version = manifest.Version, Granted = Stripped(manifest) };
+            IReadOnlyList<ExtensionCapabilityDeclaration> granted = grantCapabilities
+                ? Stripped(manifest)
+                : [.. current.Granted.Where(g => ExtensionCapability.FromDeclaration(g, out _) is { } c && newDeclared.Contains(c))];
+            state[id] = current with { Version = manifest.Version, Granted = granted };
             Write(state);
             return UpdateOutcome.Updated;
         }

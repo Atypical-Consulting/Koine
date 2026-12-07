@@ -218,6 +218,12 @@ internal sealed class ExtInstallCommand : Command<ExtInstallSettings>
             : installer.Install(settings.Path, settings.Yes, settings.Sha256);
         Console.Write("installed: ");
         ExtOutput.Report(installer, state);
+        if (File.Exists(settings.Path))
+        {
+            // The digest the archive was installed from, verified or not, so it can be compared out of band.
+            using FileStream archive = File.OpenRead(settings.Path);
+            Console.WriteLine($"  sha256: {Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(archive))}");
+        }
         return 0;
     });
 }
@@ -250,7 +256,8 @@ internal sealed class ExtEnableCommand : Command<ExtEnableSettings>
 {
     public override int Execute(CommandContext context, ExtEnableSettings settings, CancellationToken cancellationToken) => ExtOutput.Guard(() =>
     {
-        ExtOutput.PrintState(settings.Installer().SetEnabled(settings.Id, true, settings.Yes));
+        ExtensionInstaller installer = settings.Installer();
+        ExtOutput.Report(installer, installer.SetEnabled(settings.Id, true, settings.Yes));
         return 0;
     });
 }
