@@ -98,6 +98,11 @@ internal enum CSharpLayer
     /// <summary>The opt-in ASP.NET Minimal-API endpoint layer (W2): binds commands/queries to the
     /// Application-layer handlers. Implies <see cref="Application"/> (its handlers are the binding target).</summary>
     Api,
+
+    /// <summary>The opt-in SignalR realtime layer (W3, issue #1039): a typed client contract, a hub with
+    /// per-aggregate join/leave, and an <c>IDomainEventDispatcher</c> broadcaster. Implies
+    /// <see cref="Application"/> and post-commit domain-event dispatch (the handlers are what dispatch).</summary>
+    Realtime,
 }
 
 /// <summary>
@@ -222,6 +227,12 @@ internal sealed record CSharpEmitterOptions(
     /// (null/empty <see cref="Layers"/> ⇒ Domain-only), so unconfigured output stays byte-identical.
     /// </summary>
     public bool EmitsApi => Layers is not null && Layers.Contains(CSharpLayer.Api);
+
+    /// <summary>
+    /// True when the opt-in SignalR realtime layer (W3, issue #1039) is requested. Off by default
+    /// (null/empty <see cref="Layers"/> ⇒ Domain-only), so unconfigured output stays byte-identical.
+    /// </summary>
+    public bool EmitsRealtime => Layers is not null && Layers.Contains(CSharpLayer.Realtime);
 
     /// <summary>
     /// Remaps a logical namespace (whose first segment is a bounded-context name) to its

@@ -55,7 +55,7 @@ Parses and validates the model, then — if you ask for output — emits files.
 | `--target` | `csharp` | The emitter: `csharp`, `typescript`, `python`, `php`, `rust`, `java`, `glossary`, `docs`, or `openapi`. |
 | `--layers <list>` | `domain` | Comma-separated layers to emit: `domain` (the model + application contracts) and/or `infrastructure` (a runnable realization — EF Core for C#; a dependency-light in-memory realization for TypeScript, Python & Java). `infrastructure` implies `domain`. See [C# infrastructure layer](#c-infrastructure-layer---layers), [TypeScript & Python infrastructure](#typescript--python-infrastructure---layers), and [Java infrastructure](#java-infrastructure---layers). |
 | `--out <dir>` | *(none)* | Write the emitted files under this directory. Omit to only validate. |
-| `--layers <list>` | `domain` | Comma-separated output layers (`domain`, `application`, `api`). `application` implies `domain`; `api` (ASP.NET Minimal API endpoints binding each command/query to its handler) implies `application`. C# only. See [the Application layer](#the-c-application-layer). |
+| `--layers <list>` | `domain` | Comma-separated output layers (`domain`, `application`, `api`, `realtime`). `application` implies `domain`; `api` (ASP.NET Minimal API endpoints binding each command/query to its handler) implies `application`; `realtime` (a SignalR hub + domain-event broadcaster, see [the realtime layer](#realtime-layer---layers-realtime)) implies `application` and `--app-dispatch-events`. C# only. See [the Application layer](#the-c-application-layer). |
 | `--app-mediatr` | *(off)* | Application layer: emit the MediatR request/handler shape + validation/transaction pipeline behaviors instead of plain handlers. |
 | `--app-mapping <mode>` | `plain` | Application layer: DTO/read-model mapping strategy — `plain` (hand-rolled) or `mapperly` (reserved). |
 | `--app-dispatch-events` | *(off)* | Application layer: dispatch each domain event an aggregate recorded **after** the transaction commits, then clear it. Koine emits the `IDomainEventDispatcher` contract; you supply the implementation. See [post-commit domain-event dispatch](#post-commit-domain-event-dispatch---app-dispatch-events). |
@@ -172,6 +172,28 @@ so the handler instead parks its events in a scoped `IDomainEventAccumulator` (a
 registered for you) and the behavior drains and dispatches them after committing. The observable
 semantics are identical.
 
+#### Realtime layer (`--layers realtime`)
+
+`--layers realtime` emits that SignalR broadcaster for you. Per bounded context whose aggregate roots
+record domain events it writes `<Context>/Realtime/<Context>Realtime.cs` with three types: a typed
+client contract (one method per domain event), a `Hub` with a `Join<Aggregate>`/`Leave<Aggregate>`
+pair per aggregate, and a `<Context>RealtimeBroadcaster : IDomainEventDispatcher` that pushes each
+committed event to the group of the aggregate it belongs to (`"Order:" + e.OrderId.Value`), or to every
+client when the event carries no identity of its aggregate. The layer implies `application` and turns
+on post-commit dispatch, since the handlers are what call the broadcaster. Wire it up yourself — Koine
+emits no csproj and no registration:
+
+```csharp
+// <FrameworkReference Include="Microsoft.AspNetCore.App" /> in the consuming project
+builder.Services.AddSignalR();
+builder.Services.AddScoped<IDomainEventDispatcher, SalesRealtimeBroadcaster>();
+app.MapHub<SalesHub>("/hubs/sales");
+```
+
+A browser then calls `JoinOrder(orderId)` on the hub and receives `OrderPlaced` for that order.
+See the [Application/CQRS reference](/Koine/reference/application-cqrs/#1510-realtime-layer---layers-realtime)
+for the emitted shape.
+
 ### C# output layout (`--layout`)
 
 By default the C# target writes a **context-first** tree (`filePerType`): one folder per bounded context, with the opt-in layers in subfolders (`<Context>/Application/…`, `<Context>/Infrastructure/…`). Pass `--layout layerFirst` (or set `targets.csharp.layout = layerFirst`) to group by **layer first**, then by context. Each outer layer also gets its own namespace:
@@ -182,6 +204,7 @@ By default the C# target writes a **context-first** tree (`filePerType`): one fo
 | Application (`--layers application`) | `Application/<Context>/…` | `<Context>.Application` |
 | Infrastructure (`--layers infrastructure`) | `Infrastructure/<Context>/…` | `<Context>.Infrastructure` |
 | Api (`--layers api`) | `Api/<Context>/…` | `<Context>.Api` |
+| Realtime (`--layers realtime`) | `Realtime/<Context>/…` | `<Context>.Realtime` |
 | Runtime support | `Koine/Runtime/…` (unchanged) | `Koine.Runtime` |
 
 ```bash
@@ -199,6 +222,7 @@ koine build templates/pizzeria --target csharp --layers domain,application,infra
 | `MyApp.Application` | `Application/**/*.cs` | Domain |
 | `MyApp.Infrastructure` | `Infrastructure/**/*.cs` | Domain |
 | `MyApp.Api` | `Api/**/*.cs` | Domain, Application |
+| `MyApp.Realtime` | `Realtime/**/*.cs` | Domain |
 | `MyApp.ArchitectureTests` (with `--emit-arch-test`) | `Tests/**/*.cs` | Domain, plus xUnit |
 
 The test suite compiles exactly this split, so it stays buildable. With `--app-mapping mapperly`, the generated Mapperly mapper sits next to its read model under `Domain/`, so the Domain project also needs the `Riok.Mapperly` package.

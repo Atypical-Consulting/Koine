@@ -59,7 +59,7 @@ public sealed partial class CSharpEmitter
         }
 
         var outerNamespaces = domainNamespaces
-            .SelectMany(ns => new[] { ns + ".Api", ns + ".Application", ns + ".Infrastructure" })
+            .SelectMany(ns => new[] { ns + ".Api", ns + ".Application", ns + ".Infrastructure", ns + ".Realtime" })
             .OrderBy(ns => ns, StringComparer.Ordinal);
 
         const string I2 = Indent + Indent;

@@ -984,6 +984,7 @@ public sealed class LayerBoundaryTests
         "Sales.Api",
         "Sales.Application",
         "Sales.Infrastructure",
+        "Sales.Realtime",
     };
 
     private const BindingFlags Declared =

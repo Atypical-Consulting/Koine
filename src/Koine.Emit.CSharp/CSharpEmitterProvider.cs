@@ -99,6 +99,12 @@ public sealed class CSharpEmitterProvider : IEmitterProvider
                 set.Add(CSharpLayer.Application);
                 set.Add(CSharpLayer.Api);
             }
+            else if (string.Equals(name, "realtime", StringComparison.OrdinalIgnoreCase))
+            {
+                // The broadcaster is dispatched by the Application-layer handlers, so it implies application.
+                set.Add(CSharpLayer.Application);
+                set.Add(CSharpLayer.Realtime);
+            }
         }
 
         return set;

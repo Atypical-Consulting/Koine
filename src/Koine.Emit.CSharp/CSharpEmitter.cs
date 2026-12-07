@@ -45,6 +45,17 @@ public sealed partial class CSharpEmitter : IEmitter
                 "RegexMatchTimeoutMs must be a positive integer (milliseconds).");
         }
 
+        // The realtime layer's broadcaster is an IDomainEventDispatcher (W3, #1039) that only the
+        // Application-layer handlers call, post-commit — so the layer implies both, whoever built the bag.
+        if (options.EmitsRealtime)
+        {
+            options = options with
+            {
+                Layers = new HashSet<CSharpLayer>(options.Layers!) { CSharpLayer.Application },
+                DispatchEvents = true,
+            };
+        }
+
         _options = options;
     }
 
@@ -403,8 +414,19 @@ public sealed partial class CSharpEmitter : IEmitter
             }
         }
 
-        // 10. The opt-in architecture test (issue #1040): layerFirst + --emit-arch-test only, so every
-        //     other configuration stays byte-identical.
+        // 10. The opt-in SignalR realtime layer (W3, #1039): a hub, typed client contract and an
+        //     IDomainEventDispatcher broadcaster per context. Off by default, so the steps above stay
+        //     byte-identical when the layer is not requested.
+        if (_options.EmitsRealtime)
+        {
+            foreach (ContextNode ctx in model.Contexts)
+            {
+                EmitRealtimeLayer(emit, files, ctx, index);
+            }
+        }
+
+        // 11. The opt-in architecture test (issue #1040): layerFirst + --emit-arch-test only, so every
+        //     other configuration stays byte-identical. Runs last so it sees every emitted file.
         if (EmitArchTest(files) is { } archTest)
         {
             files.Add(archTest);
@@ -2521,6 +2543,7 @@ public sealed partial class CSharpEmitter : IEmitter
                 case KindFolder.Application: return $"Application/{folder}/{fileName}";
                 case KindFolder.Infrastructure: return $"Infrastructure/{folder}/{fileName}";
                 case KindFolder.Endpoints: return $"Api/{folder}/{fileName}";
+                case KindFolder.Realtime: return $"Realtime/{folder}/{fileName}";
                 default: folder = $"Domain/{folder}"; break;
             }
         }
@@ -2544,6 +2567,7 @@ public sealed partial class CSharpEmitter : IEmitter
         KindFolder.Application => ".Application",
         KindFolder.Infrastructure => ".Infrastructure",
         KindFolder.Endpoints => ".Api",
+        KindFolder.Realtime => ".Realtime",
         _ => "",
     };
 
@@ -2572,6 +2596,9 @@ public sealed partial class CSharpEmitter : IEmitter
 
         /// <summary>The opt-in ASP.NET Minimal-API endpoint layer (W2).</summary>
         public const string Endpoints = "Endpoints";
+
+        /// <summary>The opt-in SignalR realtime layer (W3, issue #1039).</summary>
+        public const string Realtime = "Realtime";
     }
 
     /// <summary>

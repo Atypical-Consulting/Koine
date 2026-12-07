@@ -1,5 +1,5 @@
 ---
-id: 0027
+id: 0028
 title: C# layerFirst layout with per-layer namespaces and an emitted reflection arch-test
 status: proposed
 date: 2026-12-07
@@ -44,7 +44,7 @@ We will:
 * Add `--layout filePerType|layerFirst` (config `targets.csharp.layout`). `filePerType` stays the
   default and is byte-identical to the historical output.
 * Under `layerFirst`, emit `Domain/<ctx>/…`, `Application/<ctx>/…`, `Infrastructure/<ctx>/…` and
-  `Api/<ctx>/…`. The outer layers declare `<ctx>.Application`, `<ctx>.Infrastructure` and `<ctx>.Api`;
+  `Api/<ctx>/…` (and `Realtime/<ctx>/…` for the SignalR layer). The outer layers declare `<ctx>.Application`, `<ctx>.Infrastructure`, `<ctx>.Api` and `<ctx>.Realtime`;
   the Domain keeps `<ctx>`. Runtime support stays at `Koine/Runtime/`.
 * Realize the assembly split by pointing one consumer csproj glob at each layer folder (Domain also
   takes `Koine/Runtime/**`). We do **not** add the standalone-layer flag. One `layerFirst` run already

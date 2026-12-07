@@ -123,7 +123,7 @@ public class R18CSharpLayoutTests
 
     private static readonly HashSet<CSharpLayer> AllLayers = new()
     {
-        CSharpLayer.Domain, CSharpLayer.Application, CSharpLayer.Infrastructure, CSharpLayer.Api,
+        CSharpLayer.Domain, CSharpLayer.Application, CSharpLayer.Infrastructure, CSharpLayer.Api, CSharpLayer.Realtime,
     };
 
     private static readonly CSharpEmitterOptions LayerFirstAll =
@@ -148,7 +148,7 @@ public class R18CSharpLayoutTests
 
         foreach (var f in files.Where(f => !f.RelativePath.StartsWith("Koine/Runtime/", StringComparison.Ordinal)))
         {
-            new[] { "Domain/", "Application/", "Infrastructure/", "Api/" }
+            new[] { "Domain/", "Application/", "Infrastructure/", "Api/", "Realtime/" }
                 .ShouldContain(p => f.RelativePath.StartsWith(p, StringComparison.Ordinal), f.RelativePath);
         }
 
@@ -269,6 +269,7 @@ public class R18CSharpLayoutTests
         var app = Ok("Application", CompileLayer("Layer.Application", In("Application/"), domain));
         Ok("Infrastructure", CompileLayer("Layer.Infrastructure", In("Infrastructure/"), domain));
         Ok("Api", CompileLayer("Layer.Api", In("Api/"), domain, app));
+        Ok("Realtime", CompileLayer("Layer.Realtime", In("Realtime/"), domain));
     }
 
     [Fact]
