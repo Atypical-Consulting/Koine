@@ -37,12 +37,8 @@ public sealed partial class JavaEmitter
         }
     }
 
-    /// <summary>Whether a context has anything the api layer routes (the gates the application layer wires by).</summary>
-    private static bool HasApiRoutes(ContextNode ctx) =>
-        ctx.Types.OfType<QueryDecl>().Any()
-        || ctx.Types.OfType<AggregateDecl>().Any(a => a.RootEntity() is { } root
-            && (((a.Repository?.Operations ?? DefaultRepositoryOps).Contains("getById") && root.Commands.Count > 0)
-                || ((a.Repository?.Operations ?? DefaultRepositoryOps).Contains("add") && root.Factories.Count > 0)));
+    /// <summary>Whether a context has anything the api layer routes: a query, or a behavior the application layer wires.</summary>
+    private static bool HasApiRoutes(ContextNode ctx) => ctx.Types.OfType<QueryDecl>().Any() || AppBehaviorNames(ctx).Count > 0;
 
     /// <summary>Emits one context's route table, or nothing when it has no command, factory or query to route.</summary>
     private void EmitApiLayer(JavaEmitContext emit, List<EmittedFile> files, ContextNode ctx)
@@ -109,7 +105,9 @@ public sealed partial class JavaEmitter
         sb.Append("public final class ").Append(className).Append(" {\n");
         sb.Append(Indent).Append("private ").Append(className).Append("() {\n").Append(Indent).Append("}\n\n");
         WriteJavadoc(sb, $"The route table over the wired application layer (from {appType}.create).", Indent);
-        sb.Append(Indent).Append("public static java.util.List<").Append(KoineApi).Append(".Route> routes(").Append(appType).Append(" app) {\n");
+        // Qualified: a domain type of the same name would make the bare name ambiguous across the two star imports.
+        sb.Append(Indent).Append("public static java.util.List<").Append(KoineApi).Append(".Route> routes(")
+          .Append(PackageForLayer(ctx.Name, JavaLayer.Application)).Append('.').Append(appType).Append(" app) {\n");
         sb.Append(Indent).Append(Indent).Append("return java.util.List.of(\n");
         sb.Append(string.Join(",\n", routes)).Append(");\n");
         sb.Append(Indent).Append("}\n");
@@ -229,13 +227,20 @@ public sealed partial class JavaEmitter
 
         var args = fields.Select(f => fromRoute.TryGetValue(f.Prop, out var token)
             ? DecodeCall(api, api.Context, f.Type, $"params.get({JavaStringLiteral(token)})", JavaStringLiteral(token))
-            : DecodeCall(api, api.Context, f.Type, $"{source}.get({JavaStringLiteral(f.Prop)})", JavaStringLiteral(f.Prop)));
+            : DecodeCall(api, api.Context, f.Type, $"{source}.get({JavaStringLiteral(JsonKey(f.Prop))})", JavaStringLiteral(JsonKey(f.Prop))));
         sb.Append(i2).Append("return new ").Append(typeName).Append('(')
           .Append(fields.Count == 0 ? "" : "\n" + string.Join(",\n", args.Select(a => i2 + Indent + a))).Append(");\n");
         sb.Append(Indent).Append("}\n");
         api.Decoders[fnName] = sb.ToString();
         return fnName;
     }
+
+    /// <summary>
+    /// The JSON key of a Java member: the camelCase name without the reserved-word escape (<c>package_</c> reads
+    /// <c>"package"</c>), the key the C#/TypeScript layers and the OpenAPI document use.
+    /// </summary>
+    private static string JsonKey(string member) =>
+        member.EndsWith('_') && JavaNaming.EscapeIdentifier(member[..^1]) == member ? member[..^1] : member;
 
     /// <summary>The call decoding <paramref name="value"/> (a Java expression) as <paramref name="type"/>; <paramref name="path"/> is a Java string expression.</summary>
     private static string DecodeCall(ApiEmit api, string context, TypeRef type, string value, string path)
@@ -292,7 +297,11 @@ public sealed partial class JavaEmitter
                 return reference;
 
             case TypeKind.IdValueObject:
-                var backing = UnownedIdBackingType(api.Emit, type.Name) switch
+                // The identity's own entity in its owning context decides the backing; an identity no entity there
+                // declares is the branded record the referencing context emits, whose backing is resolved model-wide.
+                var backing = (api.Emit.Index.EntityDeclaringIdentity(lookup, type.Name) is { } owner
+                    ? JavaIdBacking(owner).JavaType
+                    : UnownedIdBackingType(api.Emit, type.Name)) switch
                 {
                     "long" => "decodeInt",
                     "String" => "decodeString",
@@ -309,7 +318,7 @@ public sealed partial class JavaEmitter
                 // decode through the defaulting constructor if omitting one must apply its default.
                 var args = vo.Members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).Select(m =>
                 {
-                    var key = JavaNaming.Member(m.Name);
+                    var key = JsonKey(JavaNaming.Member(m.Name));
                     return DecodeCall(api, lookup, m.Type, $"o.get({JavaStringLiteral(key)})", $"path + {JavaStringLiteral("." + key)}");
                 }).ToList();
                 api.Decoders[fnName] = open

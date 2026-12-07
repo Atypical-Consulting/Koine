@@ -85,7 +85,11 @@ public sealed partial class JavaEmitter : IEmitter
                 _moduleHeads[ctx.Name] = heads = new HashSet<string>(StringComparer.Ordinal);
             }
 
-            heads.UnionWith(ctx.Types.Where(t => t.ModulePath.Count > 0).Select(t => JavaNaming.Package(t.ModulePath[0])));
+            // Only modules that own a sub-package (ModuleSuffix: not events or shared-kernel types) can collide.
+            heads.UnionWith(ctx.Types
+                .Select(t => JavaTypeMapper.ModuleSuffix(index, ctx.Name, t.Name))
+                .Where(suffix => suffix.Length > 0)
+                .Select(suffix => suffix[1..].Split('.')[0]));
         }
 
         var emit = new JavaEmitContext(

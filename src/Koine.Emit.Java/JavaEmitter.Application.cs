@@ -240,12 +240,13 @@ public sealed partial class JavaEmitter
     }
 
     /// <summary>
-    /// Claims <paramref name="stem"/> and every name derived from it (its wiring components and its request,
-    /// validator and handler types), appending <c>2</c>, <c>3</c>… while any of them is already taken.
+    /// Claims every name derived from <paramref name="stem"/> (its request, validator and handler types, and its
+    /// validator's wiring component), appending <c>2</c>, <c>3</c>… while any of them is already taken. A query
+    /// reserves its own <c>&lt;Query&gt;Handler</c>, so a behavior stem equal to a query name moves aside too.
     /// </summary>
     private static string ClaimBehaviorName(HashSet<string> taken, string stem)
     {
-        string[] suffixes = ["", "Request", "RequestValidator", "Validator", "Handler"];
+        string[] suffixes = ["Request", "RequestValidator", "Validator", "Handler"];
         var candidate = stem;
         for (var n = 2; suffixes.Any(x => taken.Contains(candidate + x)); n++)
         {

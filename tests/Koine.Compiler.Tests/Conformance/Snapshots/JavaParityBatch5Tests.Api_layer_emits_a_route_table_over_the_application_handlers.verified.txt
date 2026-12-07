@@ -15,7 +15,7 @@ public final class SalesRoutes {
     /**
      * The route table over the wired application layer (from SalesApplication.create).
      */
-    public static java.util.List<koine.runtime.KoineApi.Route> routes(SalesApplication app) {
+    public static java.util.List<koine.runtime.KoineApi.Route> routes(koine.generated.sales.application.SalesApplication app) {
         return java.util.List.of(
             new koine.runtime.KoineApi.Route("POST", "/order/place", null, request -> {
                 OrderPlaceRequest input = koine.runtime.KoineApi.input(() -> decodeOrderPlaceRequest(request.body(), request.params()), app.orderPlaceValidator());

@@ -160,6 +160,18 @@ public class JavaParityBatch5Tests
                     System.out.println("b=" + KoineApi.matchPath("/orders/{id?}", "/orders"));
                     System.out.println("c=" + KoineApi.matchPath("/files/{*rest}", "/files/a/b+c"));
                     System.out.println("d=" + KoineApi.matchPath("/orders/{id}", "/orders/1/extra"));
+                    var routes = java.util.List.of(
+                        new KoineApi.Route("GET", "/orders/{id}", null, r -> answer("token " + r.params().get("id"))),
+                        new KoineApi.Route("GET", "/orders/open", null, r -> answer("literal")),
+                        new KoineApi.Route("POST", "/check", null, r -> answer(KoineApi.input(() -> "x", v -> java.util.List.of("bad")))));
+                    System.out.println("e=" + KoineApi.dispatch(routes, new KoineApi.Call("GET", "/orders/open", null, null, null)).join().body());
+                    System.out.println("f=" + KoineApi.dispatch(routes, new KoineApi.Call("GET", "/orders/7", null, null, null)).join().body());
+                    var invalid = KoineApi.dispatch(routes, new KoineApi.Call("POST", "/check", null, null, null)).join();
+                    System.out.println("g=" + invalid.status() + " " + invalid.body());
+                }
+
+                static java.util.concurrent.CompletableFuture<KoineApi.Response> answer(Object body) {
+                    return java.util.concurrent.CompletableFuture.completedFuture(new KoineApi.Response(200, body));
                 }
             }
             """;
@@ -169,6 +181,101 @@ public class JavaParityBatch5Tests
         r.Output.ShouldContain("b={}");
         r.Output.ShouldContain("c={rest=a/b+c}");
         r.Output.ShouldContain("d=null");
+        // A literal segment outranks a token, and a failed validator is a 400 carrying its errors.
+        r.Output.ShouldContain("e=literal");
+        r.Output.ShouldContain("f=token 7");
+        r.Output.ShouldContain("g=400 {errors=[bad]}");
+    }
+
+    [Fact]
+    public void Optional_by_id_query_maps_a_miss_to_404_and_a_body_verb_query_reads_the_body()
+    {
+        const string model = """
+            context Sales {
+              aggregate Order root Order {
+                repository { operations: getById, add }
+                entity Order identified by OrderId {
+                  status: String = "open"
+                  create open() { }
+                }
+              }
+              readmodel OrderSummary from Order { id  status }
+              query FindOrder(id: OrderId): OrderSummary?
+              @post
+              query SearchOrders(text: String): List<OrderSummary>
+            }
+            """;
+        const string driver = """
+            import koine.generated.sales.*;
+            import koine.generated.sales.application.*;
+            import koine.generated.sales.api.*;
+            import koine.runtime.KoineApi;
+            import java.util.Map;
+
+            public class Driver {
+                public static void main(String[] args) {
+                    var routes = SalesRoutes.routes(SalesApplication.create(SalesInfrastructure.create().unitOfWork));
+                    Order order = (Order) KoineApi.dispatch(routes, new KoineApi.Call("POST", "/order/open", null, Map.of(), null)).join().body();
+                    var found = KoineApi.dispatch(routes, new KoineApi.Call("GET", "/find-order", Map.of("id", order.id().value().toString()), null, null)).join();
+                    System.out.println("found=" + found.status() + " " + ((OrderSummary) found.body()).status());
+                    var miss = KoineApi.dispatch(routes, new KoineApi.Call("GET", "/find-order", Map.of("id", java.util.UUID.randomUUID().toString()), null, null)).join();
+                    System.out.println("miss=" + miss.status());
+                    var search = KoineApi.dispatch(routes, new KoineApi.Call("POST", "/search-orders", Map.of("text", "ignored"), "nope", null)).join();
+                    System.out.println("search=" + search.status() + " " + search.body());
+                }
+            }
+            """;
+        var r = TestSupport.RunJava(Emit(model, WithLayers("domain,infrastructure,api")), driver);
+        Ok(r);
+        r.Output.ShouldContain("found=200 open");
+        r.Output.ShouldContain("miss=404");
+        r.Output.ShouldContain("search=400 {errors=[body: expected an object]}");
+    }
+
+    [Fact]
+    public void Reserved_word_members_read_their_plain_json_key_and_each_context_decodes_its_own_identity()
+    {
+        // Two contexts own a same-named identity with different backings (Stock's UUID first, so a model-wide lookup
+        // would pick it for Catalog's routes); `package`/`record` escape in Java only.
+        const string model = """
+            context Stock {
+              aggregate Products root Product {
+                repository { operations: getById, add }
+                entity Product identified by ProductId {
+                  create add() { }
+                }
+              }
+            }
+            context Catalog {
+              value Doc { record: String }
+              aggregate Products root Product {
+                repository { operations: getById, add }
+                entity Product identified by ProductId as natural(String) {
+                  doc: Doc
+                  create register(id: ProductId, package: String, doc: Doc) { }
+                }
+              }
+            }
+            """;
+        const string driver = """
+            import koine.runtime.KoineApi;
+            import java.util.Map;
+
+            public class Driver {
+                public static void main(String[] args) {
+                    var routes = koine.generated.catalog.api.CatalogRoutes.routes(
+                        koine.generated.catalog.application.CatalogApplication.create(koine.generated.catalog.CatalogInfrastructure.create().unitOfWork));
+                    var created = KoineApi.dispatch(routes, new KoineApi.Call("POST", "/product/register", null,
+                        Map.of("id", "P-1", "package", "box", "doc", Map.of("record", "r1")), null)).join();
+                    var product = (koine.generated.catalog.Product) created.body();
+                    System.out.println("created=" + created.status() + " " + product.id().value() + " " + product.doc().record_());
+                }
+            }
+            """;
+        var files = Emit(model, WithLayers("domain,infrastructure,api"));
+        var r = TestSupport.RunJava(files, driver);
+        Ok(r);
+        r.Output.ShouldContain("created=200 P-1 r1");
     }
 
     // ---- #2192 realtime layer -------------------------------------------------------------------
@@ -266,6 +373,7 @@ public class JavaParityBatch5Tests
                 entity Order identified by OrderId {
                   lines: Int = 0
                   command placeLine { lines -> lines + 1 }
+                  command place { lines -> lines + 1 }
                 }
               }
               aggregate Places root OrderPlace {
@@ -281,6 +389,8 @@ public class JavaParityBatch5Tests
         var paths = files.Select(f => f.RelativePath).ToList();
         paths.ShouldContain("koine/generated/sales/application/OrderPlaceLineHandler.java");
         paths.ShouldContain("koine/generated/sales/application/OrderPlaceLine2Handler.java");
+        // A stem equal to a domain type (the OrderPlace root) is no collision: only the derived names are claimed.
+        paths.ShouldContain("koine/generated/sales/application/OrderPlaceHandler.java");
         files.Single(f => f.RelativePath.EndsWith("SalesRoutes.java", StringComparison.Ordinal)).Contents
             .ShouldContain("app.orderPlaceLine2().handle(input)");
         Ok(TestSupport.CompileJava(files));
