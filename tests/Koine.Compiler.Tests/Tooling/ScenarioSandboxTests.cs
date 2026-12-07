@@ -609,7 +609,7 @@ public class ScenarioSandboxTests
             return;
         }
 
-        IReadOnlyList<string> unmapped = ["--user", "--net"];
+        IReadOnlyList<string> unmapped = ScenarioSandbox.UnmappedNamespaceArguments;
         (int created, string _, string refusal) = Run(unshare, [.. unmapped, "/bin/sh", "-c", "exit 0"]);
         if (created != 0)
         {
@@ -635,6 +635,70 @@ public class ScenarioSandboxTests
         {
             Discard(runDirectory);
         }
+    }
+
+    // ------------------------------------------------------------------------
+    // Linux network-mechanism choice (#1787), over injected probes so the fallback order is asserted on
+    // every host — not only on the AppArmor-restricted ones that actually take it.
+    // ------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(true, true, "MappedNamespace")]
+    [InlineData(true, false, "MappedNamespace")]
+    [InlineData(false, true, "UnmappedNamespace")]
+    [InlineData(false, false, "None")]
+    public void The_uid_map_less_namespace_is_chosen_only_when_the_mapped_one_is_refused(
+        bool mapped, bool unmapped, string expected)
+    {
+        int fallbackProbes = 0;
+
+        ScenarioSandbox.LinuxNetworkDenial chosen = ScenarioSandbox.ChooseLinuxNetworkDenial(
+            () => mapped,
+            () =>
+            {
+                fallbackProbes++;
+                return unmapped;
+            });
+
+        chosen.ToString().ShouldBe(expected);
+
+        // Each probe costs a child process, so the fallback must not be spawned on a host where the first
+        // choice already works — that host pays exactly what it paid before #1787.
+        fallbackProbes.ShouldBe(mapped ? 0 : 1);
+    }
+
+    [Fact]
+    public void A_linux_plan_on_an_AppArmor_restricted_host_denies_the_network_through_the_fallback_namespace()
+    {
+        var options = ScenarioSandboxOptions.Default with { RestrictFilesystem = false, CpuLimit = null };
+        string file = "koine";
+        List<string> args = ["scenario-exec"];
+        var degradations = new List<string>();
+
+        ScenarioSandbox.PlanLinux(
+            ref file, args, "/run", options, degradations, landlockLauncher: null,
+            ScenarioSandbox.LinuxNetworkDenial.UnmappedNamespace, unshare: "/usr/bin/unshare");
+
+        degradations.ShouldBeEmpty("the fallback IS network confinement — reporting it missing would be a lie");
+        file.ShouldBe("/usr/bin/unshare");
+        args.ShouldBe(["--user", "--net", "koine", "scenario-exec"]);
+    }
+
+    [Fact]
+    public void A_linux_plan_with_no_network_mechanism_runs_the_command_and_says_so()
+    {
+        var options = ScenarioSandboxOptions.Default with { RestrictFilesystem = false, CpuLimit = null };
+        string file = "koine";
+        List<string> args = ["scenario-exec"];
+        var degradations = new List<string>();
+
+        ScenarioSandbox.PlanLinux(
+            ref file, args, "/run", options, degradations, landlockLauncher: null,
+            ScenarioSandbox.LinuxNetworkDenial.None, unshare: "/usr/bin/unshare");
+
+        degradations.ShouldBe([ScenarioSandbox.LinuxNetworkNote]);
+        file.ShouldBe("koine");
+        args.ShouldBe(["scenario-exec"]);
     }
 
     /// <summary>
@@ -856,7 +920,8 @@ public class ScenarioSandboxTests
 
             if (ScenarioSandbox.NetworkConfinementAvailable)
             {
-                int unshare = argv.ToList().IndexOf("--map-root-user");
+                // Either namespace shape (#1787) ends in `--net`; the uid map is not what is being ordered.
+                int unshare = argv.ToList().IndexOf("--net");
                 unshare.ShouldBeGreaterThan(-1, string.Join(' ', argv));
                 unshare.ShouldBeLessThan(launcher,
                     "a Landlock ruleset is irrevocable, so it must be installed INSIDE the namespaces "
