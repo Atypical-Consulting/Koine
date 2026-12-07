@@ -81,6 +81,20 @@ internal sealed record TsEmitterOptions
     /// </summary>
     public bool EmitsInfrastructure => Layers is not null && Layers.Contains(TsLayer.Infrastructure);
 
+    /// <summary>
+    /// Opt-in layer-first layout (#2111, ADR 0029): files go under <c>domain/</c> or <c>infrastructure/</c>
+    /// (then the context folder) instead of the context-first kind folders. Off by default, so the default
+    /// tree is byte-identical. Not combined with a <see cref="ModuleMap"/>: a remap keys on the context head
+    /// segment, which the layer prefix displaces.
+    /// </summary>
+    public bool LayerFirst { get; init; }
+
+    /// <summary>
+    /// With <see cref="LayerFirst"/>, also emit <c>.dependency-cruiser.cjs</c> forbidding a domain module
+    /// from importing the infrastructure layer (the TS analogue of the C# layer-boundary arch test).
+    /// </summary>
+    public bool EmitArchTest { get; init; }
+
     /// <summary>The canonical no-op options: no source maps, no remapping, full emit — byte-identical output.</summary>
     public static readonly TsEmitterOptions Empty = new();
 

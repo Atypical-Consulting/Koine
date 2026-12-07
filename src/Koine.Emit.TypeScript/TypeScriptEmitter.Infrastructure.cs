@@ -63,7 +63,9 @@ public sealed partial class TypeScriptEmitter
 
         if (anyEmitted)
         {
-            files.Add(new EmittedFile(TsRuntime.InfrastructureFileName, TsRuntime.InfrastructureSource + "\n"));
+            var versioned = model.Contexts.Any(c => c.Types.OfType<AggregateDecl>().Any(a => a.IsVersioned && a.RootEntity() is not null));
+            files.Add(new EmittedFile(TsRuntime.InfrastructureFileName,
+                TsRuntime.InfrastructureSource + (versioned ? "\n" + TsRuntime.ConcurrencyConflictSource : "") + "\n"));
         }
     }
 
@@ -173,7 +175,7 @@ public sealed partial class TypeScriptEmitter
     }
 
     /// <summary>The output folder (namespace path + <c>infrastructure/</c> subfolder) every infra file lives in.</summary>
-    private static string InfraFolder(string contextName) => FolderFor(contextName) + "/" + KindFolder.Infrastructure;
+    private string InfraFolder(string contextName) => FolderOf(contextName, KindFolder.Infrastructure);
 
     /// <summary>The import specifier from an infra file to the shared <c>infrastructure-runtime</c> module.</summary>
     private string InfraRuntimeImport(string contextName) =>
