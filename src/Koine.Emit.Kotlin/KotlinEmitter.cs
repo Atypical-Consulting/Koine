@@ -117,6 +117,10 @@ public sealed partial class KotlinEmitter : IEmitter
             EmitContextExtras(emit, files, ctx);
         }
 
+        // Anti-corruption-layer translator seams (R14.2): one interface per ACL relation carrying a mapping
+        // block, in the DOWNSTREAM context. Model-wide, since the relations live on the context map.
+        EmitAclTranslators(emit, model, files);
+
         return files;
     }
 

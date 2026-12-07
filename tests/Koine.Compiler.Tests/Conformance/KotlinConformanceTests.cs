@@ -1663,4 +1663,20 @@ public class KotlinConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>
+    /// Issue #1104 Task 5: a context-map ACL translator (cross-package upstream types, two mappings sharing a
+    /// downstream type) must emit Kotlin <c>kotlinc</c> accepts (skipped if no toolchain).
+    /// </summary>
+    [Fact]
+    public void Harness_accepts_acl_translators()
+    {
+        var result = new KoineCompiler().Compile(KotlinAclTests.Fixture, new KotlinEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.CompileKotlin(result.Files);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }

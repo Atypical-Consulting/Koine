@@ -791,7 +791,9 @@ exposed as the `koine_coverage` MCP tool). The
 [feature catalogue](https://atypical-consulting.github.io/Koine/guides/feature-catalogue/) maps every
 construct to the C# it emits. The current version is shown by the NuGet badge above.
 
-**Recently landed:** the **Java** emitter's strategic/CQRS layer — read models, queries, service
+**Recently landed:** the **Kotlin** emitter's strategic/CQRS layer — read models, queries, service
+boundaries, policies, state-machine transition guards, context-map/ACL translators and integration
+subscribers ([#1104](https://github.com/Atypical-Consulting/Koine/issues/1104)); the **Java** emitter's strategic/CQRS layer — read models, queries, service
 boundaries, policies, state-machine transition guards, context-map/ACL translators, integration
 subscribers, and an opt-in infrastructure layer — bringing it to parity with Python
 ([#1090](https://github.com/Atypical-Consulting/Koine/issues/1090)); **Java 17** and **Kotlin 2.x**
