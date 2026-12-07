@@ -369,7 +369,7 @@ public class PythonParityBatch3Tests
               @route("/orders/{id}/submit")
               @put
               @auth("admin")
-              command submit { total -> total + 1 }
+              command submit {}
               create open(total: Int) {}
             }
           }
@@ -417,9 +417,11 @@ public class PythonParityBatch3Tests
         Runs(files, FakeFastApi + """
             import asyncio
 
+            from koine_application import NotFoundError
             from sales.api.router import create_sales_router
             from sales.application.handlers import OrderOpenRequest, OrderSubmitRequest, create_sales_handlers
             from sales.infrastructure.unit_of_work import UnitOfWork
+            from sales.value_objects.order_id import OrderId
 
 
             async def main() -> None:
@@ -433,9 +435,56 @@ public class PythonParityBatch3Tests
 
                 open_order = router.routes[("POST", "/order/open")][0]
                 order = await open_order(OrderOpenRequest(5))
-                await submit(OrderSubmitRequest(order.id))
+                # The id comes from the path, not the body: a request naming another aggregate still hits this order.
+                await submit(OrderSubmitRequest(OrderId.new()), order.id.value)
                 summary = await router.routes[("GET", "/order-by-id")][0](order.id)
-                assert summary.total == 6, summary
+                assert summary.total == 5, summary
+                try:
+                    await submit(OrderSubmitRequest(order.id), OrderId.new().value)
+                except NotFoundError:
+                    pass
+                else:
+                    raise SystemExit("the path id must win over the body id")
+
+
+            asyncio.run(main())
+            """);
+    }
+
+    [Fact]
+    public void A_route_token_of_a_query_becomes_a_wrapped_path_parameter()
+    {
+        const string src = """
+            context Sales {
+              aggregate Order root Order {
+                repository { operations: getById, add }
+                entity Order identified by OrderId {
+                  total: Int
+                  create open(total: Int) {}
+                }
+              }
+              readmodel OrderSummary from Order { id  total }
+              @route("/orders/{id}")
+              query OrderById(id: OrderId): OrderSummary
+            }
+            """;
+        var files = Emit(src, "api,infrastructure");
+        files.Single(f => f.RelativePath == "sales/api/router.py").Contents
+            .ShouldContain("async def order_by_id(id: uuid.UUID) -> OrderSummary:");
+        TypeChecks(files);
+        Runs(files, FakeFastApi + """
+            import asyncio
+
+            from sales.api.router import create_sales_router
+            from sales.application.handlers import OrderOpenRequest, create_sales_handlers
+            from sales.infrastructure.unit_of_work import UnitOfWork
+
+
+            async def main() -> None:
+                router = create_sales_router(create_sales_handlers(UnitOfWork()))
+                order = await router.routes[("POST", "/order/open")][0](OrderOpenRequest(7))
+                summary = await router.routes[("GET", "/orders/{id}")][0](order.id.value)
+                assert summary.total == 7, summary
 
 
             asyncio.run(main())
