@@ -149,24 +149,85 @@ public sealed partial class PythonEmitter
 
     private static readonly Regex IdentifierRegex = new(@"\b[A-Za-z_][A-Za-z0-9_]*\b", RegexOptions.Compiled);
 
-    /// <summary>Matches a triple-quoted docstring (so its prose doesn't drive imports).</summary>
-    private static readonly Regex DocstringRegex = new("\"\"\".*?\"\"\"", RegexOptions.Compiled | RegexOptions.Singleline);
-
     /// <summary>
-    /// A code-only view of a module body: triple-quoted docstrings and trailing <c>#</c> comments
-    /// removed, so identifiers that appear only in prose never drive an import. Conservative — the
-    /// emitted bodies don't contain <c>#</c> or <c>"""</c> inside string literals, so a simple strip
-    /// is exact for this emitter's output.
+    /// A code-only view of a module body: docstrings, string-literal text and <c>#</c> comments removed, so an
+    /// identifier that appears only in prose or inside a string (<c>"Order not found"</c>, the text of an f-string)
+    /// never drives an import (#2256). The expression parts of an f-string (<c>{...}</c>) are real code and stay.
+    /// A single left-to-right scan, so a <c>#</c> or quote inside a string is never mistaken for a comment or a literal.
     /// </summary>
     private static string StripDocsAndComments(string body)
     {
-        var noDocs = DocstringRegex.Replace(body, " ");
-        var sb = new StringBuilder(noDocs.Length);
-        foreach (var line in noDocs.Split('\n'))
+        var sb = new StringBuilder(body.Length);
+        var i = 0;
+        while (i < body.Length)
         {
-            var hash = line.IndexOf('#');
-            sb.Append(hash >= 0 ? line[..hash] : line).Append('\n');
+            var c = body[i];
+            if (c == '#')
+            {
+                while (i < body.Length && body[i] != '\n')
+                {
+                    i++;
+                }
+
+                continue;
+            }
+
+            if (c is not ('"' or '\''))
+            {
+                sb.Append(c);
+                i++;
+                continue;
+            }
+
+            // A literal: a string prefix (`f`, `rf`, …) was already copied as an identifier, so look back for `f`.
+            var triple = i + 2 < body.Length && body[i + 1] == c && body[i + 2] == c;
+            var isF = i > 0 && (body[i - 1] is 'f' or 'F' || (i > 1 && body[i - 1] is 'r' or 'R' && body[i - 2] is 'f' or 'F'));
+            var quote = triple ? new string(c, 3) : c.ToString();
+            i += quote.Length;
+            sb.Append(' ');
+            while (i < body.Length && string.CompareOrdinal(body, i, quote, 0, quote.Length) != 0)
+            {
+                if (body[i] == '\\')
+                {
+                    i += 2;
+                }
+                else if (isF && body[i] == '{' && i + 1 < body.Length && body[i + 1] == '{')
+                {
+                    i += 2;
+                }
+                else if (isF && body[i] == '{')
+                {
+                    // Keep the replacement-field expression (nested braces balanced).
+                    var depth = 0;
+                    sb.Append(' ');
+                    for (; i < body.Length; i++)
+                    {
+                        if (body[i] == '{')
+                        {
+                            depth++;
+                            if (depth == 1)
+                            {
+                                continue;
+                            }
+                        }
+                        else if (body[i] == '}' && --depth == 0)
+                        {
+                            i++;
+                            break;
+                        }
+
+                        sb.Append(body[i]);
+                    }
+                }
+                else
+                {
+                    i++;
+                }
+            }
+
+            i += quote.Length;
         }
+
         return sb.ToString();
     }
 

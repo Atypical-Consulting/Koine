@@ -493,6 +493,32 @@ public class PythonParityBatch3Tests
             """);
     }
 
+    // ---- #2256 imports follow code, not string literals ----------------------------------------------
+
+    [Fact]
+    public void A_name_that_only_appears_inside_a_string_literal_drives_no_import()
+    {
+        const string src = """
+            context Sales {
+              aggregate Order root Order {
+                entity Order identified by OrderId {
+                  total: Int
+                  command discount(amount: Int) {
+                    requires amount > 0   "Decimal # amounts and uuid values must be positive"
+                    total -> total - amount
+                  }
+                }
+              }
+            }
+            """;
+        var files = Emit(src, "domain");
+        var order = files.Single(f => f.RelativePath == "sales/order.py").Contents;
+        order.ShouldContain("Decimal # amounts and uuid values must be positive");
+        order.ShouldNotContain("from decimal import");
+        order.ShouldNotContain("import uuid");
+        TypeChecks(files);
+    }
+
     // ---- #2122 realtime layer -----------------------------------------------------------------
 
     [Fact]

@@ -56,7 +56,7 @@ Parses and validates the model, then — if you ask for output — emits files.
 | `--target` | `csharp` | The emitter: `csharp`, `typescript`, `python`, `php`, `rust`, `java`, `glossary`, `docs`, or `openapi`. |
 | `--layers <list>` | `domain` | Comma-separated layers to emit: `domain` (the model + application contracts) and/or `infrastructure` (a runnable realization — EF Core for C#; a dependency-light in-memory realization for TypeScript, Python & Java). `infrastructure` implies `domain`. See [C# infrastructure layer](#c-infrastructure-layer---layers), [TypeScript & Python infrastructure](#typescript--python-infrastructure---layers), and [Java infrastructure](#java-infrastructure---layers). |
 | `--out <dir>` | *(none)* | Write the emitted files under this directory. Omit to only validate. |
-| `--layers <list>` | `domain` | Comma-separated output layers (`domain`, `application`, `api`, `realtime`). `application` implies `domain`; `api` (ASP.NET Minimal API endpoints binding each command/query to its handler) implies `application`; `realtime` (a SignalR hub + domain-event broadcaster, see [the realtime layer](#realtime-layer---layers-realtime)) implies `application` and `--app-dispatch-events`. C# only. See [the Application layer](#the-c-application-layer). |
+| `--layers <list>` | `domain` | Comma-separated output layers (`domain`, `application`, `api`, `realtime`). `application` implies `domain`; `api` (ASP.NET Minimal API endpoints binding each command/query to its handler) implies `application`; `realtime` (a SignalR hub + domain-event broadcaster, see [the realtime layer](#realtime-layer---layers-realtime)) implies `application` and `--app-dispatch-events`. C# and Python (see [Python application, API and realtime layers](#python-application-api-and-realtime-layers---layers)); the `--app-*` flags and `--realtime-broadcast-all` are C# only. See [the Application layer](#the-c-application-layer). |
 | `--app-mediatr` | *(off)* | Application layer: emit the MediatR request/handler shape + validation/transaction pipeline behaviors instead of plain handlers. |
 | `--app-mapping <mode>` | `plain` | Application layer: DTO/read-model mapping strategy — `plain` (hand-rolled) or `mapperly` (reserved). |
 | `--app-dispatch-events` | *(off)* | Application layer: dispatch each domain event an aggregate recorded **after** the transaction commits, then clear it. Koine emits the `IDomainEventDispatcher` contract; you supply the implementation. See [post-commit domain-event dispatch](#post-commit-domain-event-dispatch---app-dispatch-events). |
@@ -279,6 +279,19 @@ Per bounded context with at least one entity-rooted aggregate, the infrastructur
 - a **composition-root factory** (TypeScript `create<Context>Infrastructure`) / **provider helper** (Python `create_<context>_infrastructure`) — the analogue of C#'s `Add<Context>Infrastructure`.
 
 The shared primitives live once in an emitted `infrastructure-runtime.ts` / `koine_infrastructure.py`. The layer is **off by default**, so an unconfigured emit stays **byte-identical**; the generated TypeScript is `tsc --strict`-clean and the Python is `mypy --strict`-clean.
+
+### Python application, API and realtime layers (`--layers`)
+
+The **Python** target accepts the same `application`, `api` and `realtime` layers (epic #2099), each off by default so an unconfigured emit stays byte-identical. Every layer is `mypy --strict`-clean:
+
+```bash
+koine build templates/pizzeria --target python --out GeneratedPy --layers domain,infrastructure,application,api,realtime
+```
+
+- **`application`** (implies `domain`) writes `<context>/application/handlers.py`: a frozen request dataclass and an async handler per command (load by id, run, relay integration events, commit, dispatch domain events), per factory and per query, plus a `create_<context>_handlers(uow, dispatcher)` wiring function and a shared `koine_application.py` (`DomainEventDispatcher`, `NotFoundError`, `ValidationError`). A request whose preconditions read only its parameters gets a validator, which its handler runs before touching the aggregate and which raises `ValidationError`. A service with `usecase` members gets a `<Service>Application` class whose methods raise `NotImplementedError` until you wire them. Two commands that PascalCase to the same name (`Order.placeLine` and `OrderPlace.line`) are told apart with a numeric suffix (`OrderPlaceLineRequest`, `OrderPlaceLine2Request`).
+- **`api`** (implies `application`) writes `<context>/api/router.py`: a FastAPI `APIRouter` with an endpoint per handler, its verb, path and `@auth` role taken from `@route`, `@get`, `@post`... and `@auth`. A `{token}` in an `@route` becomes a path parameter that is rebound into the request, so the path wins over the body; a failed validator answers 422. Pass the `require_role` dependency factory when you call `create_<context>_router`. FastAPI is declared only when this layer is on.
+- **`realtime`** (implies `application`) writes `<context>/realtime/broadcaster.py` and a shared `koine_realtime.py` (a `ConnectionManager`): committed domain events are pushed to the group of the aggregate they belong to.
+- With `infrastructure`, a **versioned** aggregate's repository remembers the version it loaded and raises `ConcurrencyConflictError` when a stale writer saves over a newer one.
 
 ### Java infrastructure (`--layers`)
 
