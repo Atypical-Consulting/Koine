@@ -75,6 +75,11 @@ public sealed partial class RustEmitter
             // Inner module docs must precede items, so they go ahead of the `use` header.
             sb.Append(moduleDoc).Append('\n');
         }
+        if (body.Contains("#[deprecated(", StringComparison.Ordinal))
+        {
+            // Inner attribute: the crate's own uses of a deprecated item are not warnings; consumers still see them.
+            sb.Append("#![allow(deprecated)]\n");
+        }
         sb.Append('\n');
         if (uses.Count > 0)
         {
@@ -230,6 +235,22 @@ public sealed partial class RustEmitter
             }
             sb.Append('\n');
         }
+    }
+
+    /// <summary>
+    /// Renders a target-agnostic <c>@deprecated("reason")</c> (R15.1) as <c>#[deprecated(note = "reason")]</c>
+    /// on the following item or accessor. No-op when not deprecated. The generated module carries
+    /// <c>#![allow(deprecated)]</c> (see <c>Assemble</c>) so the crate's own uses stay warning-free.
+    /// </summary>
+    internal static void WriteDeprecated(StringBuilder sb, string? reason, string indent)
+    {
+        if (string.IsNullOrEmpty(reason))
+        {
+            return;
+        }
+
+        sb.Append(indent).Append("#[deprecated(note = ")
+          .Append(RuleLiteral(reason.Replace("\r", " ").Replace("\n", " "))).Append(")]\n");
     }
 
     /// <summary>A Rust string literal for an invariant rule message (escaped, double-quoted).</summary>

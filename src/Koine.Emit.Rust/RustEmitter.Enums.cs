@@ -24,6 +24,7 @@ public sealed partial class RustEmitter
         IReadOnlyList<string> variants = RustNaming.UniqueVariants(@enum.MemberNames);
 
         WriteDoc(sb, @enum.Doc, string.Empty);
+        WriteDeprecated(sb, @enum.Deprecated, string.Empty);
         sb.Append("#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\n");
         sb.Append("pub enum ").Append(name).Append(" {\n");
         for (var i = 0; i < @enum.Members.Count; i++)
@@ -75,6 +76,36 @@ public sealed partial class RustEmitter
         // `user_id`) still bind distinct, compiling Rust identifiers (#315). The PascalCase variant names
         // (`variants`) are de-duplicated the same way (#323) and shared across every site below.
         IReadOnlyList<string> arms = RustNaming.UniqueBindings(members.Select(m => m.Name));
+
+        // ALL / name() / value() — the C# `All`/`Name`/`Value` surface. name()/value() are skipped when an
+        // associated-data accessor already claims the identifier (the accessor wins).
+        sb.Append(Indent).Append("/// Every variant, in declaration order.\n");
+        sb.Append(Indent).Append("pub const ALL: [").Append(name).Append("; ").Append(members.Count).Append("] = [")
+          .Append(string.Join(", ", variants.Select(v => "Self::" + v))).Append("];\n\n");
+
+        var taken = @enum.Signature.Select(p => RustNaming.Field(p.Name)).ToHashSet();
+        if (!taken.Contains("name"))
+        {
+            sb.Append(Indent).Append("/// The declared member name.\n");
+            sb.Append(Indent).Append("pub fn name(&self) -> &'static str {\n");
+            sb.Append(Indent).Append(Indent).Append("match self {\n");
+            for (var i = 0; i < members.Count; i++)
+            {
+                sb.Append(Indent).Append(Indent).Append(Indent).Append(name).Append("::").Append(variants[i])
+                  .Append(" => \"").Append(EscapeRustString(members[i].Name)).Append("\",\n");
+            }
+
+            sb.Append(Indent).Append(Indent).Append("}\n");
+            sb.Append(Indent).Append("}\n\n");
+        }
+
+        if (!taken.Contains("value"))
+        {
+            sb.Append(Indent).Append("/// The ordinal value (declaration index).\n");
+            sb.Append(Indent).Append("pub fn value(&self) -> i64 {\n");
+            sb.Append(Indent).Append(Indent).Append("*self as i64\n");
+            sb.Append(Indent).Append("}\n\n");
+        }
 
         // from_name — the non-throwing name lookup (`TryFromName` -> Option). The `_ => None` arm
         // covers the open &str input domain; it is NOT a wildcard over the (closed) variant set.

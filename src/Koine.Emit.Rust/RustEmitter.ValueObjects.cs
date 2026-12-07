@@ -39,6 +39,7 @@ public sealed partial class RustEmitter
         // one via `identified by` — additionally derives `Hash`: an entity's id is used as a
         // map/set key (repositories, etc.) exactly like a synthesized identity newtype already is.
         WriteDoc(sb, vo.Doc, string.Empty);
+        WriteDeprecated(sb, vo.Deprecated, string.Empty);
         sb.Append(isAdoptedIdentity
             ? "#[derive(Debug, Clone, PartialEq, Eq, Hash)]\n"
             : "#[derive(Debug, Clone, PartialEq, Eq)]\n");
@@ -402,6 +403,7 @@ public sealed partial class RustEmitter
     {
         var field = RustNaming.Field(m.Name);
         WriteDoc(sb, m.Doc, Indent);
+        WriteDeprecated(sb, m.Deprecated, Indent);
         if (typeMapper.IsCopy(m.Type))
         {
             sb.Append(Indent).Append("pub fn ").Append(field).Append("(&self) -> ").Append(typeMapper.Map(m.Type))
@@ -495,6 +497,7 @@ public sealed partial class RustEmitter
         }
 
         WriteDoc(sb, m.Doc, Indent);
+        WriteDeprecated(sb, m.Deprecated, Indent);
         sb.Append(Indent).Append("pub fn ").Append(field).Append("(&self) -> ").Append(typeMapper.Map(m.Type))
           .Append(" {\n");
         sb.Append(Indent).Append(Indent).Append(body).Append('\n');
