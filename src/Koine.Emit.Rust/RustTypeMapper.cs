@@ -126,9 +126,17 @@ internal sealed class RustTypeMapper
         }
 
         var ownerModule = ModuleNameOf(owner);
-        return string.Equals(ownerModule, ModuleNameOf(_context), StringComparison.Ordinal)
-            ? pascal
-            : $"crate::{ownerModule}::{pascal}";
+        if (string.Equals(ownerModule, ModuleNameOf(_context), StringComparison.Ordinal))
+        {
+            return pascal;
+        }
+
+        // A shared-kernel type (R14.2, #2167) is reached through its dedicated kernel module from every
+        // context but the one that declares it.
+        return _index.KernelNamespaceOfType(koineName) is { } kernelNamespace
+            && string.Equals(_index.KernelOwnerOfType(koineName), owner, StringComparison.Ordinal)
+                ? $"crate::{_options.KernelModulePath(kernelNamespace)}::{pascal}"
+                : $"crate::{ownerModule}::{pascal}";
     }
 
     /// <summary>
@@ -180,7 +188,7 @@ internal sealed class RustTypeMapper
             or TypeKind.Event or TypeKind.IntegrationEvent or TypeKind.ReadModel or TypeKind.Query;
 
     /// <summary>The Rust module name a context's types emit into (snake_case, with any configured remap).</summary>
-    private string ModuleNameOf(string context) => _options.RemapModule(RustNaming.ToSnakeCase(context));
+    private string ModuleNameOf(string context) => _options.ModulePath(RustNaming.ToSnakeCase(context));
 
     /// <summary>Maps a type argument, defaulting to <c>String</c> for a missing/null arg.</summary>
     private string MapArg(TypeRef? arg) => arg is not null ? Map(arg) : "String";

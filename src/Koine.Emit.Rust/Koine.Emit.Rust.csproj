@@ -17,6 +17,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The Source Map v3 builder is shared with the TypeScript backend by source link (as in Koine.Emit.Python). -->
+    <Compile Include="..\Koine.Emit.TypeScript\SourceMapV3.cs" Link="SourceMapV3.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Koine.Compiler.Tests" />
   </ItemGroup>
 

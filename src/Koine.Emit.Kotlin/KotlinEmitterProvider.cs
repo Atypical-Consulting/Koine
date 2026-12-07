@@ -26,8 +26,10 @@ public sealed class KotlinEmitterProvider : IEmitterProvider
     {
         var timeout = options.RegexMatchTimeoutMs ?? KotlinEmitterOptions.DefaultRegexMatchTimeoutMs;
         var layerFirst = string.Equals(options.Layout, "layerFirst", StringComparison.OrdinalIgnoreCase);
+        var application = options.Layers?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Contains("application", StringComparer.OrdinalIgnoreCase) == true;
         if (options.NamespaceMap.Count == 0 && timeout == KotlinEmitterOptions.DefaultRegexMatchTimeoutMs
-            && !layerFirst && !options.EmitArchTest && !options.ReferenceOnly && !options.EmitSourceMaps)
+            && !layerFirst && !options.EmitArchTest && !options.ReferenceOnly && !options.EmitSourceMaps && !application)
         {
             return KotlinEmitterOptions.Empty;
         }
@@ -49,6 +51,6 @@ public sealed class KotlinEmitterProvider : IEmitterProvider
         }
 
         return new KotlinEmitterOptions(
-            basePackage, packageMap, timeout, layerFirst, options.EmitArchTest, options.ReferenceOnly, options.EmitSourceMaps);
+            basePackage, packageMap, timeout, layerFirst, options.EmitArchTest, options.ReferenceOnly, options.EmitSourceMaps, application);
     }
 }
