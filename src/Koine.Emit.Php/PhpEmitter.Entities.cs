@@ -115,7 +115,16 @@ public sealed partial class PhpEmitter
 
         WriteDoc(sb, entity.Doc, "");
 
-        sb.Append("class ").Append(name).Append('\n');
+        // The aggregate root lives under Entities/ like any entity in PHP, so root-ness is looked up
+        // (not read off the folder) to give it the aggregate stereotype rather than a plain entity.
+        bool isRoot = emit.RootEntities.Contains((contextName, entity.Name));
+        sb.Append("class ").Append(name);
+        if (isRoot)
+        {
+            sb.Append(" implements \\Koine\\Runtime\\AggregateRoot");
+        }
+
+        sb.Append('\n');
         sb.Append("{\n");
 
         // Public typed properties (not promoted — entity is mutable, properties may be reassigned
@@ -192,9 +201,7 @@ public sealed partial class PhpEmitter
 
         sb.Append("}\n");
 
-        // The aggregate root lives under Entities/ like any entity in PHP, so root-ness is looked up
-        // (not read off the folder) to give it the aggregate stereotype rather than a plain entity.
-        var kind = emit.RootEntities.Contains((contextName, entity.Name)) ? DddKind.Aggregate : DddKind.Entity;
+        var kind = isRoot ? DddKind.Aggregate : DddKind.Entity;
         return new EmittedFile(
             PathFor(contextName, KindFolder.Entities, entity.Name),
             Assemble(contextName, KindFolder.Entities, sb.ToString(), name,

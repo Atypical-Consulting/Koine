@@ -23,7 +23,8 @@ public class PhpParityBatch1Tests
 
     private static void RunDriver(IEnumerable<EmittedFile> files, string driver)
     {
-        var run = TestSupport.RunPhp(files, "<?php\ndeclare(strict_types=1);\nrequire __DIR__ . '/KoineRuntime.php';\n" + driver);
+        var run = TestSupport.RunPhp(files, "<?php\ndeclare(strict_types=1);\nrequire __DIR__ . '/KoineRuntime.php';\n" +
+            "spl_autoload_register(function (string $c): void { if (str_starts_with($c, 'Koine\\\\')) { $f = __DIR__ . '/src/' . str_replace('\\\\', '/', substr($c, 6)) . '.php'; if (is_file($f)) { require $f; } } });\n" + driver);
         TestSupport.RequireOrSkip(run.ToolchainAvailable, "No PHP interpreter available; runtime check not run.");
         run.Ok.ShouldBeTrue(string.Join("\n", run.Errors));
     }
@@ -56,9 +57,31 @@ public class PhpParityBatch1Tests
         text.ShouldContain("array_values(array_unique($tags, SORT_REGULAR))");
         await Snapshot.Match(text, "Snapshots");
         RunDriver(files, """
-            require __DIR__ . '/src/Catalog/ValueObjects/Product.php';
             $p = new Koine\Catalog\ValueObjects\Product(['a', 'b', 'a'], []);
             if ($p->tags !== ['a', 'b']) { fwrite(STDERR, "set not de-duplicated\n"); exit(1); }
+            """);
+        TypeChecks(files);
+    }
+
+    // #2128
+    [Fact]
+    public async Task Aggregate_root_implements_the_AggregateRoot_marker()
+    {
+        var files = Emit("""
+            context Shop {
+              aggregate Order root Order {
+                entity Order identified by OrderId { note: String }
+                entity Line identified by LineId { qty: Int }
+              }
+            }
+            """);
+        var text = Render(files, withRuntime: true);
+        text.ShouldContain("class Order implements \\Koine\\Runtime\\AggregateRoot");
+        text.ShouldContain("class Line\n");
+        await Snapshot.Match(Render(files), "Snapshots");
+        RunDriver(files, """
+            $o = new Koine\Shop\Entities\Order(new Koine\Shop\ValueObjects\OrderId('x'), 'n');
+            if (!($o instanceof Koine\Runtime\AggregateRoot)) { fwrite(STDERR, "not a root\n"); exit(1); }
             """);
         TypeChecks(files);
     }

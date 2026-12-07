@@ -31,7 +31,7 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
 | **TypeScript** | 32 | 7 | 0 | 6 | 0 | 71% |
 | **Python** | 32 | 6 | 0 | 7 | 0 | 71% |
-| **PHP** | 26 | 10 | 0 | 9 | 0 | 58% |
+| **PHP** | 27 | 9 | 0 | 9 | 0 | 60% |
 | **Rust** | 17 | 12 | 0 | 16 | 0 | 38% |
 | **Java** | 27 | 11 | 0 | 7 | 0 | 60% |
 | **Kotlin** | 13 | 14 | 8 | 10 | 0 | 29% |
@@ -52,7 +52,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [T08](#ev-t08) | Demand-driven VO operators | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T09](#ev-t09) | Entities (identity equality) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T10](#ev-t10) | Identity strategies (Guid / natural / sequence / declared) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [T11](#ev-t11) | Aggregates (root marker, nested types) | ✅ | 🟡 [#2101](https://github.com/Atypical-Consulting/Koine/issues/2101) | ✅ | 🟡 [#2128](https://github.com/Atypical-Consulting/Koine/issues/2128) | 🟡 [#2150](https://github.com/Atypical-Consulting/Koine/issues/2150) | 🟡 [#2179](https://github.com/Atypical-Consulting/Koine/issues/2179) | 🟡 [#2199](https://github.com/Atypical-Consulting/Koine/issues/2199) |
+| [T11](#ev-t11) | Aggregates (root marker, nested types) | ✅ | 🟡 [#2101](https://github.com/Atypical-Consulting/Koine/issues/2101) | ✅ | ✅ | 🟡 [#2150](https://github.com/Atypical-Consulting/Koine/issues/2150) | 🟡 [#2179](https://github.com/Atypical-Consulting/Koine/issues/2179) | 🟡 [#2199](https://github.com/Atypical-Consulting/Koine/issues/2199) |
 | [T12](#ev-t12) | Optimistic concurrency (`versioned`) | ✅ | ❌ [#2102](https://github.com/Atypical-Consulting/Koine/issues/2102) | ✅ | 🟡 [#2129](https://github.com/Atypical-Consulting/Koine/issues/2129) | ❌ [#2151](https://github.com/Atypical-Consulting/Koine/issues/2151) | ❌ [#2180](https://github.com/Atypical-Consulting/Koine/issues/2180) | ❌ [#2200](https://github.com/Atypical-Consulting/Koine/issues/2200) |
 | [T13](#ev-t13) | Commands (`requires`, `->`, `result`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [T14](#ev-t14) | Domain events + `emit` | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 [#2181](https://github.com/Atypical-Consulting/Koine/issues/2181) | 🟡 [#2201](https://github.com/Atypical-Consulting/Koine/issues/2201) |
@@ -239,7 +239,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **C#**: `CSharpEmitter.Aggregates.cs :: EmitAggregate; CSharpEmitter.Runtime.cs :: EmitAggregateRootInterface`; proven by `R13ModulesImportsTests`.
 - **TypeScript** 🟡 [#2101](https://github.com/Atypical-Consulting/Koine/issues/2101): nested types recursed, but no `AggregateRoot` marker for the root.
 - **Python** ✅: PyRuntime `AggregateRoot` Protocol.
-- **PHP** 🟡 [#2128](https://github.com/Atypical-Consulting/Koine/issues/2128): nested types recursed, but no `AggregateRoot` marker interface.
+- **PHP** ✅: aggregate roots implement the runtime `AggregateRoot` marker interface; PhpParityBatch1Tests.
 - **Rust** 🟡 [#2150](https://github.com/Atypical-Consulting/Koine/issues/2150): nested types recursed, but no `AggregateRoot` marker trait.
 - **Java** 🟡 [#2179](https://github.com/Atypical-Consulting/Koine/issues/2179): nested types recursed, but no `AggregateRoot` marker interface.
 - **Kotlin** 🟡 [#2199](https://github.com/Atypical-Consulting/Koine/issues/2199): nested types flattened, but no `AggregateRoot` marker interface.

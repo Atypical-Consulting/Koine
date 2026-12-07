@@ -7,7 +7,7 @@ namespace Koine\Catalog\Entities;
 
 use Koine\Catalog\ValueObjects\ItemId;
 
-class Item
+class Item implements \Koine\Runtime\AggregateRoot
 {
     public ItemId $id;
     /** @var list<string> */
