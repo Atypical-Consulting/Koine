@@ -107,14 +107,63 @@ public sealed partial class PhpEmitter
     /// Example: <c>Sales/Money</c> in <c>ValueObjects</c> → <c>src/Sales/ValueObjects/Money.php</c>.
     /// When <paramref name="kindFolder"/> is empty the type lands directly under the context folder.
     /// </summary>
-    private static string PathFor(string contextName, string kindFolder, string typeName)
+    private string PathFor(string contextName, string kindFolder, string typeName)
     {
         var ctx = PhpNaming.ToPascalCase(contextName);
         var cls = PhpNaming.ClassName(typeName);
+        var module = ModuleSegments(contextName, kindFolder, cls).Select(m => "/" + m).Aggregate("", (a, b) => a + b);
         return kindFolder.Length == 0
-            ? $"src/{ctx}/{cls}.php"
-            : $"src/{ctx}/{kindFolder}/{cls}.php";
+            ? $"src/{ctx}{module}/{cls}.php"
+            : $"src/{ctx}{module}/{kindFolder}/{cls}.php";
     }
+
+    /// <summary>
+    /// <c>(context, kind folder, class name)</c> → the PascalCased <c>module</c> path the type was declared
+    /// under (R13.3, #2137). Types outside any module are absent, so a model without modules is unchanged.
+    /// </summary>
+    private Dictionary<(string Context, string Kind, string Class), string[]> _moduleByType = new();
+
+    private IReadOnlyList<string> ModuleSegments(string contextName, string kindFolder, string className) =>
+        _moduleByType.TryGetValue((contextName, kindFolder, className), out var m) ? m : Array.Empty<string>();
+
+    private void RegisterModules(KoineModel model)
+    {
+        _moduleByType = new();
+        foreach (ContextNode ctx in model.Contexts)
+        {
+            void Reg(string kind, string raw, TypeDecl decl)
+            {
+                if (decl.ModulePath.Count > 0)
+                {
+                    _moduleByType[(ctx.Name, kind, PhpNaming.ClassName(raw))] =
+                        decl.ModulePath.Select(PhpNaming.ToPascalCase).ToArray();
+                }
+            }
+
+            foreach (TypeDecl t in ctx.AllTypeDecls())
+            {
+                switch (t)
+                {
+                    case ValueObjectDecl vo: Reg(KindFolder.ValueObjects, vo.Name, t); break;
+                    case EnumDecl en: Reg(KindFolder.Enums, en.Name, t); break;
+                    case EntityDecl e:
+                        Reg(KindFolder.Entities, e.Name, t);
+                        Reg(KindFolder.ValueObjects, e.IdentityName, t);
+                        break;
+                    case EventDecl ev: Reg(KindFolder.Events, ev.Name, t); break;
+                    case IntegrationEventDecl iev: Reg(KindFolder.Events, iev.Name, t); break;
+                    case ReadModelDecl rm: Reg(KindFolder.ReadModels, rm.Name, t); break;
+                    case QueryDecl q: Reg(KindFolder.Queries, q.Name, t); break;
+                    case AggregateDecl agg when agg.RootEntity() is { } root:
+                        Reg(KindFolder.Repositories, root.Name + "Repository", agg);
+                        break;
+                }
+            }
+        }
+    }
+
+    private string ModuleNamespaceSuffix(string contextName, string kindFolder, string className) =>
+        string.Concat(ModuleSegments(contextName, kindFolder, PhpNaming.ClassName(className)).Select(m => "\\" + m));
 
     // -------------------------------------------------------------------------
     // File-header writer
@@ -145,7 +194,7 @@ public sealed partial class PhpEmitter
         IReadOnlyDictionary<string, string>? symbolContext = null,
         IReadOnlyDictionary<string, string>? aliasImports = null)
     {
-        var fileNs = NamespaceFor(contextName);
+        var fileNs = NamespaceFor(contextName) + ModuleNamespaceSuffix(contextName, kindFolder, className);
         if (kindFolder.Length > 0)
         {
             fileNs += "\\" + kindFolder;
@@ -349,7 +398,7 @@ public sealed partial class PhpEmitter
         void Add(string ctx, string kindFolder, string rawName)
         {
             var cls = PhpNaming.ClassName(rawName);
-            var ns = NamespaceFor(ctx);
+            var ns = NamespaceFor(ctx) + ModuleNamespaceSuffix(ctx, kindFolder, cls);
             if (kindFolder.Length > 0)
             {
                 ns += "\\" + kindFolder;

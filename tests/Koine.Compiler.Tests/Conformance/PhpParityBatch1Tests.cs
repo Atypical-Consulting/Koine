@@ -205,4 +205,34 @@ public class PhpParityBatch1Tests
             """);
         TypeChecks(files);
     }
+
+    // #2137
+    [Fact]
+    public async Task Module_types_land_in_a_module_sub_namespace()
+    {
+        var files = Emit("""
+            context Billing {
+              enum Currency { Eur, Usd }
+              module Pricing { value Money { amount: Decimal  currency: Currency } }
+              module Invoicing {
+                aggregate Invoice root Invoice {
+                  entity Invoice identified by InvoiceId { total: Money }
+                }
+              }
+            }
+            """);
+        var text = Render(files);
+        text.ShouldContain("namespace Koine\\Billing\\Pricing\\ValueObjects;");
+        text.ShouldContain("namespace Koine\\Billing\\Invoicing\\Entities;");
+        text.ShouldContain("use Koine\\Billing\\Pricing\\ValueObjects\\Money;");
+        text.ShouldContain("namespace Koine\\Billing\\Enums;");
+        files.ShouldContain(f => f.RelativePath == "src/Billing/Pricing/ValueObjects/Money.php");
+        await Snapshot.Match(text, "Snapshots");
+        RunDriver(files, """
+            $m = new Koine\Billing\Pricing\ValueObjects\Money(new Koine\Runtime\Decimal('1'), Koine\Billing\Enums\Currency::EUR);
+            $i = new Koine\Billing\Invoicing\Entities\Invoice(new Koine\Billing\Invoicing\ValueObjects\InvoiceId('x'), $m);
+            if ($i->total !== $m) { fwrite(STDERR, "module wiring broken\n"); exit(1); }
+            """);
+        TypeChecks(files);
+    }
 }

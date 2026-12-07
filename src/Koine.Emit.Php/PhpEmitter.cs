@@ -72,6 +72,7 @@ public sealed partial class PhpEmitter : IEmitter
         // Build the cross-namespace type catalog (short class name → FQN) so each emitted file can
         // import the sibling-namespace types it references via `use`. Includes the runtime types
         // referenced by short name and any unowned branded ids that need a self-contained class.
+        RegisterModules(model);
         _typeCatalog = BuildTypeCatalog(model, index);
 
         var files = new List<EmittedFile>();
