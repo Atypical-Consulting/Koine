@@ -25,10 +25,16 @@ class InMemoryOrderRepository(
     }
 
     override fun byStatus(status: OrderStatus): List<Order> =
-        store.all().filter { it.status == status }
+        this.store.all().filter { candidate -> candidate.status == status }
 
     override fun forCustomer(customer: CustomerId, note: String): Order? =
-        store.all().firstOrNull { it.customer == customer }
+        this.store.all().firstOrNull { candidate -> candidate.customer == customer }
+
+    override fun byStatusName(status: String): List<Order> =
+        this.store.all().filter { candidate -> true }
+
+    override fun atStore(store: String): List<Order> =
+        this.store.all().filter { candidate -> true }
 }
 
 // ==== koine/generated/sales/infrastructure/InMemoryUnitOfWork.kt ====
@@ -145,31 +151,31 @@ class InMemoryItemRepository(
     /**
      * The version each aggregate had when this repository last loaded or saved it.
      */
-    private val loadedVersions = HashMap<ItemId, Int>()
+    private val loadedVersions = kotlin.collections.HashMap<ItemId, Int>()
 
-    private fun track(aggregate: Item): Item {
+    private fun trackVersion(aggregate: Item): Item {
         loadedVersions[aggregate.id] = aggregate.version
         return aggregate
     }
 
-    override fun getById(id: ItemId): Item? = store.get(id)?.let { track(it) }
+    override fun getById(id: ItemId): Item? = store.get(id)?.let { trackVersion(it) }
 
     override fun add(aggregate: Item) {
-        store.add(track(aggregate))
+        store.add(trackVersion(aggregate))
     }
 
     override fun update(aggregate: Item) {
         val expected = loadedVersions[aggregate.id] ?: aggregate.version
-        val actual = store.get(aggregate.id)?.version ?: expected
+        val actual = store.get(aggregate.id)?.version ?: if (loadedVersions.containsKey(aggregate.id)) -1 else expected
         if (actual != expected) throw koine.runtime.ConcurrencyConflictException("Item", expected, actual)
         aggregate.version = expected + 1
         try {
             store.update(aggregate)
-        } catch (e: RuntimeException) {
+        } catch (e: kotlin.RuntimeException) {
             aggregate.version = expected
             throw e
         }
-        track(aggregate)
+        trackVersion(aggregate)
     }
 
     override fun remove(id: ItemId) {

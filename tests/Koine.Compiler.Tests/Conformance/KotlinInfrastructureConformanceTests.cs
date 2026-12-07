@@ -44,6 +44,7 @@ public class KotlinInfrastructureConformanceTests
                 println("GET ${uow.orders.getById(a.id) === a} ${uow.orders.getById(OrderId.generate()) == null}")
                 a.ship()
                 uow.orders.update(a)
+                println("UNFILTERED ${uow.orders.atStore("any").size} ${uow.orders.byStatusName("Draft").size}")
                 println("FIND ${uow.orders.byStatus(OrderStatus.Shipped).map { it.id } == listOf(a.id)} ${uow.orders.forCustomer(b.customer, "any")?.id == b.id}")
                 uow.orders.remove(b.id)
                 println("REMOVE ${uow.orders.getById(b.id) == null}")
@@ -74,6 +75,8 @@ public class KotlinInfrastructureConformanceTests
                 try { first.remove(item.id) } catch (e: koine.runtime.ConcurrencyConflictException) { println("STALE REMOVE") }
                 second.remove(item.id)
                 println("GONE ${first.getById(item.id) == null}")
+                try { first.update(item) } catch (e: koine.runtime.ConcurrencyConflictException) { println("REMOVED ${e.expectedVersion} ${e.actualVersion}") }
+                println("NOT RESURRECTED ${second.getById(item.id) == null}")
             }
             """);
 
@@ -88,6 +91,9 @@ public class KotlinInfrastructureConformanceTests
         output.ShouldContain("CONFLICT 0 1");
         output.ShouldContain("STALE REMOVE");
         output.ShouldContain("GONE true");
+        output.ShouldContain("UNFILTERED 2 2");
+        output.ShouldContain("REMOVED 0 -1");
+        output.ShouldContain("NOT RESURRECTED true");
     }
 
     /// <summary>
@@ -141,6 +147,25 @@ public class KotlinInfrastructureConformanceTests
         output.ShouldContain("THROWN 1");
         output.ShouldContain("DISPATCH 1 [OrderShipped]");
         output.ShouldContain("STOCK true 42");
+    }
+
+    /// <summary>Reference-only emit stubs the layer's bodies (the runtime stays real) and the result still compiles.</summary>
+    [Fact]
+    public void Emitted_kotlin_infrastructure_compiles_as_a_reference_only_surface()
+    {
+        var emitter = new KotlinEmitterProvider().Create(EmitterOptions.Empty with
+        {
+            Layers = "domain,application,infrastructure",
+            ReferenceOnly = true,
+        });
+        var result = new KoineCompiler().Compile(KotlinInfrastructureTests.Fixture, emitter);
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+        result.Files.Single(f => f.RelativePath == "koine/generated/stock/infrastructure/InMemoryItemRepository.kt").Contents
+            .ShouldNotContain("ConcurrencyConflictException");
+
+        var r = TestSupport.CompileKotlin(result.Files);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
 
     /// <summary>The layer compiles beside the application layer and under the layer-first layout with its arch test.</summary>

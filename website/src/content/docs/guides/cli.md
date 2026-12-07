@@ -239,7 +239,7 @@ The test suite compiles exactly this split, so it stays buildable. With `--app-m
 
 The arch test's namespace is `Koine.ArchitectureTests.<first domain namespace>` (for example `Koine.ArchitectureTests.Sales`), so the tests of two models can share one test project.
 
-`--layout` and `--emit-arch-test` are validated for the `csharp` target only: a `layout` or `archTest` key in another target's `koine.config` block is not checked. TypeScript, Python, PHP, Rust, Java and Kotlin honour both (see the [target feature matrix](/Koine/reference/target-feature-matrix/)); only `--realtime-broadcast-all` still prints a C#-only warning for another target.
+`--layout` and `--emit-arch-test` are validated for the `csharp` target only: a `layout` or `archTest` key in another target's `koine.config` block is not checked. The code targets TypeScript, Python, PHP, Rust, Java and Kotlin honour both (see the [target feature matrix](/Koine/reference/target-feature-matrix/)); a docs or spec target (`glossary`, `docs`, `asyncapi`, `openapi`) prints a warning and ignores them, and `--realtime-broadcast-all` prints a C#-only warning for every other target.
 
 ### C# infrastructure layer (`--layers`)
 

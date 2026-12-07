@@ -184,7 +184,7 @@ public sealed partial class KotlinEmitter
         sb.Append(") : ").Append(rootName).Append("Repository {\n");
 
         // A versioned root's finders track what they load too; the plain store call otherwise.
-        var load = versioned ? "?.let { track(it) }" : string.Empty;
+        var load = versioned ? "?.let { trackVersion(it) }" : string.Empty;
         var first = true;
         void Gap()
         {
@@ -200,8 +200,8 @@ public sealed partial class KotlinEmitter
         {
             Gap();
             WriteKdoc(sb, "The version each aggregate had when this repository last loaded or saved it.", Indent);
-            sb.Append(Indent).Append("private val loadedVersions = HashMap<").Append(idType).Append(", Int>()\n\n");
-            sb.Append(Indent).Append("private fun track(aggregate: ").Append(rootName).Append("): ").Append(rootName).Append(" {\n");
+            sb.Append(Indent).Append("private val loadedVersions = kotlin.collections.HashMap<").Append(idType).Append(", Int>()\n\n");
+            sb.Append(Indent).Append("private fun trackVersion(aggregate: ").Append(rootName).Append("): ").Append(rootName).Append(" {\n");
             sb.Append(i2).Append("loadedVersions[aggregate.id] = aggregate.version\n");
             sb.Append(i2).Append("return aggregate\n");
             sb.Append(Indent).Append("}\n");
@@ -218,7 +218,7 @@ public sealed partial class KotlinEmitter
         {
             Gap();
             sb.Append(Indent).Append("override fun add(aggregate: ").Append(rootName).Append(") {\n");
-            sb.Append(i2).Append("store.add(").Append(versioned ? "track(aggregate)" : "aggregate").Append(")\n");
+            sb.Append(i2).Append("store.add(").Append(versioned ? "trackVersion(aggregate)" : "aggregate").Append(")\n");
             sb.Append(Indent).Append("}\n");
         }
 
@@ -228,19 +228,20 @@ public sealed partial class KotlinEmitter
             sb.Append(Indent).Append("override fun update(aggregate: ").Append(rootName).Append(") {\n");
             if (versioned)
             {
+                // A loaded aggregate missing from the store was removed meanwhile (-1, as in Java/EF): never write it back.
                 // The new version is visible to the store while it writes, but rolled back if the write fails.
                 sb.Append(i2).Append("val expected = loadedVersions[aggregate.id] ?: aggregate.version\n");
-                sb.Append(i2).Append("val actual = store.get(aggregate.id)?.version ?: expected\n");
+                sb.Append(i2).Append("val actual = store.get(aggregate.id)?.version ?: if (loadedVersions.containsKey(aggregate.id)) -1 else expected\n");
                 sb.Append(i2).Append("if (actual != expected) throw koine.runtime.ConcurrencyConflictException(\"").Append(rootName)
                   .Append("\", expected, actual)\n");
                 sb.Append(i2).Append("aggregate.version = expected + 1\n");
                 sb.Append(i2).Append("try {\n");
                 sb.Append(i2).Append(Indent).Append("store.update(aggregate)\n");
-                sb.Append(i2).Append("} catch (e: RuntimeException) {\n");
+                sb.Append(i2).Append("} catch (e: kotlin.RuntimeException) {\n");
                 sb.Append(i2).Append(Indent).Append("aggregate.version = expected\n");
                 sb.Append(i2).Append(Indent).Append("throw e\n");
                 sb.Append(i2).Append("}\n");
-                sb.Append(i2).Append("track(aggregate)\n");
+                sb.Append(i2).Append("trackVersion(aggregate)\n");
             }
             else
             {
@@ -273,8 +274,11 @@ public sealed partial class KotlinEmitter
             sb.Append(Indent).Append("}\n");
         }
 
-        // The root properties a finder parameter can filter on, including the identity.
-        var rootProperties = new HashSet<string>(root.Members.Select(m => KotlinNaming.ToMemberName(m.Name)), StringComparer.Ordinal) { "id" };
+        // The root properties a finder parameter can filter on (name -> Kotlin type, nullability aside), with the identity.
+        var rootProperties = root.Members
+            .GroupBy(m => KotlinNaming.ToMemberName(m.Name), StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => typeMapper.Map(g.First().Type).TrimEnd('?'), StringComparer.Ordinal);
+        rootProperties["id"] = idType;
         foreach (FinderDecl finder in finders)
         {
             Gap();
@@ -286,30 +290,38 @@ public sealed partial class KotlinEmitter
     }
 
     /// <summary>
-    /// A declarative finder as an in-memory query over the store's snapshot: every parameter naming a root property
-    /// becomes an equality filter (value equality on the data/value classes these types are). A list finder returns
-    /// <c>List&lt;Root&gt;</c>, a single finder the first match or null. A parameter naming no property stays in the
-    /// signature and is not filtered on, as in the C#/Java emitters.
+    /// A declarative finder as an in-memory query over the store's snapshot: every parameter naming a root property of
+    /// the same type becomes an equality filter (value equality on the data/value classes these types are). A list
+    /// finder returns <c>List&lt;Root&gt;</c>, a single finder the first match or null. A parameter naming no property,
+    /// or one of another type, stays in the signature and is not filtered on, as in the C#/Java emitters.
     /// </summary>
-    private static void WriteFinderImpl(StringBuilder sb, string rootName, FinderDecl finder, ISet<string> rootProperties,
+    private static void WriteFinderImpl(StringBuilder sb, string rootName, FinderDecl finder, IReadOnlyDictionary<string, string> rootProperties,
         KotlinTypeMapper typeMapper, bool versioned)
     {
         var isList = finder.ResultType.Name == ModelIndex.ListTypeName;
-        var parameters = finder.Parameters.Select(p => KotlinNaming.ToMemberName(p.Name)).ToList();
-        var paramList = string.Join(", ", finder.Parameters.Select(p => KotlinNaming.ToMemberName(p.Name) + ": " + typeMapper.Map(p.Type)));
-        var filters = parameters.Where(rootProperties.Contains).Select(p => $"it.{p} == {p}").ToList();
+        var parameters = finder.Parameters.Select(p => (Name: KotlinNaming.ToMemberName(p.Name), Type: typeMapper.Map(p.Type))).ToList();
+        var paramList = string.Join(", ", parameters.Select(p => p.Name + ": " + p.Type));
+
+        // The lambda parameter must not shadow a finder parameter; `==` only type-checks between the same type.
+        var row = "candidate";
+        for (var n = 2; parameters.Any(p => p.Name == row); n++)
+        {
+            row = "candidate" + n;
+        }
+
+        var filters = parameters
+            .Where(p => rootProperties.TryGetValue(p.Name, out var type) && type == p.Type.TrimEnd('?'))
+            .Select(p => $"{row}.{p.Name} == {p.Name}")
+            .ToList();
         var predicate = filters.Count == 0 ? "true" : string.Join(" && ", filters);
 
         sb.Append(Indent).Append("override fun ").Append(KotlinNaming.ToMemberName(finder.Name)).Append('(').Append(paramList).Append("): ")
           .Append(isList ? $"List<{rootName}>" : $"{rootName}?").Append(" =\n");
-        sb.Append(Indent).Append(Indent).Append("store.all().");
-        if (isList)
+        sb.Append(Indent).Append(Indent).Append("this.store.all().");
+        sb.Append(isList ? "filter" : "firstOrNull").Append(" { ").Append(row).Append(" -> ").Append(predicate).Append(" }");
+        if (versioned)
         {
-            sb.Append("filter { ").Append(predicate).Append(" }").Append(versioned ? ".onEach { track(it) }" : string.Empty);
-        }
-        else
-        {
-            sb.Append("firstOrNull { ").Append(predicate).Append(" }").Append(versioned ? "?.let { track(it) }" : string.Empty);
+            sb.Append(isList ? ".onEach { trackVersion(it) }" : "?.let { trackVersion(it) }");
         }
 
         sb.Append('\n');

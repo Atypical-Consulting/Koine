@@ -11,8 +11,9 @@ namespace Koine.Compiler.Tests;
 public class KotlinInfrastructureTests
 {
     /// <summary>
-    /// A publishing context whose repository carries every operation and a list and a single finder (one parameter
-    /// naming no property), and a non-publishing context with a versioned aggregate.
+    /// A publishing context whose repository carries every operation and list and single finders (parameters naming no
+    /// property, a property of another type, and the repository's own <c>store</c>), and a non-publishing context with a
+    /// versioned aggregate.
     /// </summary>
     internal const string Fixture = """
         context Sales {
@@ -26,6 +27,8 @@ public class KotlinInfrastructureTests
               operations: getById, add, update, remove
               find byStatus(status: OrderStatus): List<Order>
               find forCustomer(customer: CustomerId, note: String): Order
+              find byStatusName(status: String): List<Order>
+              find atStore(store: String): List<Order>
             }
 
             entity Order identified by OrderId {
@@ -89,9 +92,12 @@ public class KotlinInfrastructureTests
         var repo = File(files, "koine/generated/sales/infrastructure/InMemoryOrderRepository.kt");
         repo.ShouldContain("import koine.generated.sales.*");
         repo.ShouldContain("class InMemoryOrderRepository(");
-        repo.ShouldContain("fun byStatus(status: OrderStatus): List<Order> =\n        store.all().filter { it.status == status }");
+        repo.ShouldContain("fun byStatus(status: OrderStatus): List<Order> =\n        this.store.all().filter { candidate -> candidate.status == status }");
         // `note` names no Order property, so it stays in the signature but is not filtered on.
-        repo.ShouldContain("store.all().firstOrNull { it.customer == customer }");
+        repo.ShouldContain("this.store.all().firstOrNull { candidate -> candidate.customer == customer }");
+        // A String `status` is not an OrderStatus, and a `store` parameter must not hide the repository's store.
+        repo.ShouldContain("fun byStatusName(status: String): List<Order> =\n        this.store.all().filter { candidate -> true }");
+        repo.ShouldContain("fun atStore(store: String): List<Order> =\n        this.store.all().filter { candidate -> true }");
 
         var uow = File(files, "koine/generated/sales/infrastructure/InMemoryUnitOfWork.kt");
         uow.ShouldContain("override val orders: OrderRepository = InMemoryOrderRepository(),");
@@ -153,6 +159,8 @@ public class KotlinInfrastructureTests
             """;
         var files = Compile(src, Emitter());
         files.ShouldContain(f => f.RelativePath == "koine/generated/sales/infrastructure/InMemoryUnitOfWork2.kt");
+        File(files, "koine/generated/sales/infrastructure/SalesInfrastructure.kt")
+            .ShouldContain("val unitOfWork: UnitOfWork = InMemoryUnitOfWork2(orders)");
     }
 
     /// <summary>Under the layer-first layout the layer lives in <c>&lt;base&gt;.infrastructure.&lt;context&gt;</c>.</summary>

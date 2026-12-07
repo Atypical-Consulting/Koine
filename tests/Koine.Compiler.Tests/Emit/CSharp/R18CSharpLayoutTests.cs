@@ -118,6 +118,17 @@ public class R18CSharpLayoutTests
         broadcast.ShouldContain($"'{target}'");
     }
 
+    /// <summary>A docs/spec target honours neither option, so it is still warned about both.</summary>
+    [Fact]
+    public void Layout_and_arch_test_are_still_warned_for_a_target_that_ignores_them()
+    {
+        new BuildSettings { Path = "x.koi", Target = "openapi", Layout = "layerFirst", EmitArchTest = true }
+            .TryResolve(out var plan, out var error).ShouldBeTrue(error);
+        var warning = BuildCommand.CSharpOnlyOptionsWarning(plan.Target, plan.Options);
+        warning.ShouldNotBeNull().ShouldContain("--layout");
+        warning.ShouldContain("'openapi'");
+    }
+
     /// <summary>Issue #2087: under layerFirst a context type or module named like an emitted layer
     /// namespace is reported by name instead of surfacing as CS0101.</summary>
     [Fact]
