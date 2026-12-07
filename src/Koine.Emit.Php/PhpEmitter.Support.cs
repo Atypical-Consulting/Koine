@@ -109,12 +109,14 @@ public sealed partial class PhpEmitter
     /// </summary>
     private string PathFor(string contextName, string kindFolder, string typeName)
     {
-        var ctx = PhpNaming.ToPascalCase(contextName);
         var cls = PhpNaming.ClassName(typeName);
-        var module = ModuleSegments(contextName, kindFolder, cls).Select(m => "/" + m).Aggregate("", (a, b) => a + b);
+        var root = _kernelByType.TryGetValue((contextName, kindFolder, cls), out var kernelNs)
+            ? kernelNs.Replace('.', '/')
+            : PhpNaming.ToPascalCase(contextName)
+              + string.Concat(ModuleSegments(contextName, kindFolder, cls).Select(m => "/" + m));
         return kindFolder.Length == 0
-            ? $"src/{ctx}{module}/{cls}.php"
-            : $"src/{ctx}{module}/{kindFolder}/{cls}.php";
+            ? $"src/{root}/{cls}.php"
+            : $"src/{root}/{kindFolder}/{cls}.php";
     }
 
     /// <summary>
@@ -123,12 +125,28 @@ public sealed partial class PhpEmitter
     /// </summary>
     private Dictionary<(string Context, string Kind, string Class), string[]> _moduleByType = new();
 
+    /// <summary>
+    /// <c>(owning context, kind folder, class name)</c> → the dedicated kernel namespace
+    /// (<c>A__B.Kernel</c>) a shared-kernel type emits into (R14.2, #2138).
+    /// </summary>
+    private Dictionary<(string Context, string Kind, string Class), string> _kernelByType = new();
+
+    /// <summary>The namespace (sans kind folder) a type lives in: its kernel, else its context + module path.</summary>
+    private string NamespaceBase(string contextName, string kindFolder, string className)
+    {
+        var cls = PhpNaming.ClassName(className);
+        return _kernelByType.TryGetValue((contextName, kindFolder, cls), out var kernelNs)
+            ? @"Koine\" + kernelNs.Replace('.', '\\')
+            : NamespaceFor(contextName) + ModuleNamespaceSuffix(contextName, kindFolder, cls);
+    }
+
     private IReadOnlyList<string> ModuleSegments(string contextName, string kindFolder, string className) =>
         _moduleByType.TryGetValue((contextName, kindFolder, className), out var m) ? m : Array.Empty<string>();
 
-    private void RegisterModules(KoineModel model)
+    private void RegisterModules(KoineModel model, ModelIndex index)
     {
         _moduleByType = new();
+        _kernelByType = new();
         foreach (ContextNode ctx in model.Contexts)
         {
             void Reg(string kind, string raw, TypeDecl decl)
@@ -142,6 +160,29 @@ public sealed partial class PhpEmitter
 
             foreach (TypeDecl t in ctx.AllTypeDecls())
             {
+                if (IsForeignKernelType(index, t, ctx.Name))
+                {
+                    continue;
+                }
+
+                if (index.KernelNamespaceOfType(t.Name) is { } kernelNs)
+                {
+                    var kind = t switch
+                    {
+                        ValueObjectDecl => KindFolder.ValueObjects,
+                        EnumDecl => KindFolder.Enums,
+                        EntityDecl => KindFolder.Entities,
+                        EventDecl or IntegrationEventDecl => KindFolder.Events,
+                        _ => null,
+                    };
+                    if (kind is not null)
+                    {
+                        _kernelByType[(ctx.Name, kind, PhpNaming.ClassName(t.Name))] = kernelNs;
+                    }
+
+                    continue;
+                }
+
                 switch (t)
                 {
                     case ValueObjectDecl vo: Reg(KindFolder.ValueObjects, vo.Name, t); break;
@@ -161,6 +202,10 @@ public sealed partial class PhpEmitter
             }
         }
     }
+
+    /// <summary>True for a shared-kernel type declared in a partner that does NOT own it (emitted once, by the owner).</summary>
+    private static bool IsForeignKernelType(ModelIndex index, TypeDecl type, string contextName) =>
+        index.IsSharedKernelType(type.Name) && index.KernelOwnerOfType(type.Name) != contextName;
 
     private string ModuleNamespaceSuffix(string contextName, string kindFolder, string className) =>
         string.Concat(ModuleSegments(contextName, kindFolder, PhpNaming.ClassName(className)).Select(m => "\\" + m));
@@ -194,7 +239,7 @@ public sealed partial class PhpEmitter
         IReadOnlyDictionary<string, string>? symbolContext = null,
         IReadOnlyDictionary<string, string>? aliasImports = null)
     {
-        var fileNs = NamespaceFor(contextName) + ModuleNamespaceSuffix(contextName, kindFolder, className);
+        var fileNs = NamespaceBase(contextName, kindFolder, className);
         if (kindFolder.Length > 0)
         {
             fileNs += "\\" + kindFolder;
@@ -398,7 +443,7 @@ public sealed partial class PhpEmitter
         void Add(string ctx, string kindFolder, string rawName)
         {
             var cls = PhpNaming.ClassName(rawName);
-            var ns = NamespaceFor(ctx) + ModuleNamespaceSuffix(ctx, kindFolder, cls);
+            var ns = NamespaceBase(ctx, kindFolder, cls);
             if (kindFolder.Length > 0)
             {
                 ns += "\\" + kindFolder;
@@ -422,6 +467,11 @@ public sealed partial class PhpEmitter
         {
             foreach (TypeDecl t in ctx.AllTypeDecls())
             {
+                if (IsForeignKernelType(index, t, ctx.Name))
+                {
+                    continue;
+                }
+
                 switch (t)
                 {
                     case ValueObjectDecl vo:

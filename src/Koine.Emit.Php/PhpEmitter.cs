@@ -72,7 +72,7 @@ public sealed partial class PhpEmitter : IEmitter
         // Build the cross-namespace type catalog (short class name → FQN) so each emitted file can
         // import the sibling-namespace types it references via `use`. Includes the runtime types
         // referenced by short name and any unowned branded ids that need a self-contained class.
-        RegisterModules(model);
+        RegisterModules(model, index);
         _typeCatalog = BuildTypeCatalog(model, index);
 
         var files = new List<EmittedFile>();
@@ -89,6 +89,12 @@ public sealed partial class PhpEmitter : IEmitter
         {
             foreach (TypeDecl type in ctx.Types)
             {
+                // A shared-kernel type (R14.2, #2138) is emitted once, by its owning context.
+                if (IsForeignKernelType(index, type, ctx.Name))
+                {
+                    continue;
+                }
+
                 EmitType(emit, files, type, ctx.Name, typeMapper);
             }
 

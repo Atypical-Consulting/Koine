@@ -235,4 +235,35 @@ public class PhpParityBatch1Tests
             """);
         TypeChecks(files);
     }
+
+    // #2138
+    [Fact]
+    public async Task Shared_kernel_types_emit_once_into_a_dedicated_kernel_namespace()
+    {
+        var files = Emit("""
+            context Sales {
+              value Money { amount: Decimal }
+              value Quote { price: Money }
+            }
+            context Shipping {
+              value Label { cost: Money }
+            }
+            contextmap {
+              Sales <-> Shipping : shared-kernel { Money }
+            }
+            """);
+        var text = Render(files);
+        text.ShouldContain("namespace Koine\\Sales__Shipping\\Kernel\\ValueObjects;");
+        text.ShouldContain("use Koine\\Sales__Shipping\\Kernel\\ValueObjects\\Money;");
+        files.Count(f => f.RelativePath.EndsWith("/Money.php", StringComparison.Ordinal)).ShouldBe(1);
+        files.ShouldContain(f => f.RelativePath == "src/Sales__Shipping/Kernel/ValueObjects/Money.php");
+        await Snapshot.Match(text, "Snapshots");
+        RunDriver(files, """
+            $m = new Koine\Sales__Shipping\Kernel\ValueObjects\Money(new Koine\Runtime\Decimal('1'));
+            $q = new Koine\Sales\ValueObjects\Quote($m);
+            $l = new Koine\Shipping\ValueObjects\Label($m);
+            if ($q->price !== $l->cost) { fwrite(STDERR, "kernel type not shared\n"); exit(1); }
+            """);
+        TypeChecks(files);
+    }
 }

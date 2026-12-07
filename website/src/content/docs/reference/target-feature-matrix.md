@@ -31,7 +31,7 @@ No code target rejects a construct it cannot emit. A `versioned` aggregate, a `s
 | **C#** | 43 | 0 | 2 | 0 | 0 | 96% |
 | **TypeScript** | 32 | 7 | 0 | 6 | 0 | 71% |
 | **Python** | 32 | 6 | 0 | 7 | 0 | 71% |
-| **PHP** | 33 | 3 | 0 | 9 | 0 | 73% |
+| **PHP** | 34 | 2 | 0 | 9 | 0 | 76% |
 | **Rust** | 17 | 12 | 0 | 16 | 0 | 38% |
 | **Java** | 27 | 11 | 0 | 7 | 0 | 60% |
 | **Kotlin** | 13 | 14 | 8 | 10 | 0 | 29% |
@@ -85,7 +85,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | [S01](#ev-s01) | Multi-context, `module`s & cross-context refs | ✅ | ✅ | ✅ | ✅ | 🟡 [#2165](https://github.com/Atypical-Consulting/Koine/issues/2165) | 🟡 [#2189](https://github.com/Atypical-Consulting/Koine/issues/2189) | 🟡 [#2208](https://github.com/Atypical-Consulting/Koine/issues/2208) |
 | [S02](#ev-s02) | Namespace / package remap | ✅ | ✅ | ✅ | ✅ | 🟡 [#2166](https://github.com/Atypical-Consulting/Koine/issues/2166) | ✅ | 🟡 [#2209](https://github.com/Atypical-Consulting/Koine/issues/2209) |
-| [S03](#ev-s03) | Shared kernel (dedicated kernel namespace) | ✅ | 🟡 [#2108](https://github.com/Atypical-Consulting/Koine/issues/2108) | 🟡 [#2120](https://github.com/Atypical-Consulting/Koine/issues/2120) | 🟡 [#2138](https://github.com/Atypical-Consulting/Koine/issues/2138) | 🟡 [#2167](https://github.com/Atypical-Consulting/Koine/issues/2167) | 🟡 [#2190](https://github.com/Atypical-Consulting/Koine/issues/2190) | 🟡 [#2210](https://github.com/Atypical-Consulting/Koine/issues/2210) |
+| [S03](#ev-s03) | Shared kernel (dedicated kernel namespace) | ✅ | 🟡 [#2108](https://github.com/Atypical-Consulting/Koine/issues/2108) | 🟡 [#2120](https://github.com/Atypical-Consulting/Koine/issues/2120) | ✅ | 🟡 [#2167](https://github.com/Atypical-Consulting/Koine/issues/2167) | 🟡 [#2190](https://github.com/Atypical-Consulting/Koine/issues/2190) | 🟡 [#2210](https://github.com/Atypical-Consulting/Koine/issues/2210) |
 | [S04](#ev-s04) | ACL translators | ✅ | ✅ | ✅ | ✅ | ❌ [#2168](https://github.com/Atypical-Consulting/Koine/issues/2168) | ✅ | 🟡 [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065) |
 
 ## Outer layers
@@ -515,7 +515,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **C#**: `CSharpEmitter.cs :: Emit (index.IsSharedKernelType / KernelNamespaceOfType branch)`; proven by `R14SharedKernelAclTests.A_shared_enum_emits_into_the_kernel_namespace_and_compiles`.
 - **TypeScript** 🟡 [#2108](https://github.com/Atypical-Consulting/Koine/issues/2108): shared type emitted once in its owner context; no dedicated kernel module.
 - **Python** 🟡 [#2120](https://github.com/Atypical-Consulting/Koine/issues/2120): shared type stays in its owner package; no `shared_kernel` package.
-- **PHP** 🟡 [#2138](https://github.com/Atypical-Consulting/Koine/issues/2138): shared type stays in its owner namespace; no kernel namespace.
+- **PHP** ✅: a shared-kernel type is emitted once, by its owner, into `Koine\<A>__<B>\Kernel\<Kind>`, and partners import it from there; PhpParityBatch1Tests.
 - **Rust** 🟡 [#2167](https://github.com/Atypical-Consulting/Koine/issues/2167): shared type homed in its owner module (RustTypeMapper.ResolveOwnerContext); no kernel module.
 - **Java** 🟡 [#2190](https://github.com/Atypical-Consulting/Koine/issues/2190): shared type emitted once into its owner package; no kernel package.
 - **Kotlin** 🟡 [#2210](https://github.com/Atypical-Consulting/Koine/issues/2210): shared type stays in its declaring package; no kernel package.
