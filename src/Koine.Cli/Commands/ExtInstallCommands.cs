@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Koine.Cli.Infrastructure;
+using Koine.Compiler.Diagnostics;
 using Koine.Compiler.Extensions;
 using Spectre.Console.Cli;
 
@@ -39,10 +40,10 @@ internal sealed class ExtEnableSettings : ExtIdSettings
 }
 
 /// <summary>Flags for <c>ext install</c>.</summary>
-internal sealed class ExtInstallSettings : ExtRootSettings
+internal sealed class ExtInstallSettings : ExtRegistrySettings
 {
     [CommandArgument(0, "<path>")]
-    [Description("An extension folder, or a .zip/.tar archive whose root holds koine-extension.json.")]
+    [Description("An extension folder, a .zip/.tar archive whose root holds koine-extension.json, or a registry extension id.")]
     public string Path { get; init; } = "";
 
     [CommandOption("--dev")]
@@ -74,15 +75,37 @@ internal sealed class ExtUpdateSettings : ExtIdSettings
     public bool Yes { get; init; }
 }
 
+/// <summary>Flags for commands that read the published registry index (issue #2237).</summary>
+internal class ExtRegistrySettings : ExtRootSettings
+{
+    [CommandOption("--index <url>")]
+    [Description("The registry index. Defaults to $KOINE_EXTENSION_INDEX, else Koine's published registry.")]
+    public string? Index { get; init; }
+
+    /// <summary>Tests swap in a stub handler; the CLI uses the platform's.</summary>
+    internal static HttpMessageHandler? Handler { get; set; }
+
+    internal RemoteExtensionCatalogue Registry()
+    {
+        string? configured = Index ?? Environment.GetEnvironmentVariable("KOINE_EXTENSION_INDEX");
+        Uri index = configured is null
+            ? RemoteExtensionCatalogue.DefaultIndex
+            : Uri.TryCreate(configured, UriKind.Absolute, out Uri? u) ? u : throw new ExtensionInstallException($"'{configured}' is not an absolute index URL.");
+        HttpClient http = Handler is null ? new HttpClient() : new HttpClient(Handler, disposeHandler: false);
+        http.Timeout = TimeSpan.FromSeconds(60);
+        return new RemoteExtensionCatalogue(http, index);
+    }
+}
+
 /// <summary>Flags for <c>ext search</c>.</summary>
-internal sealed class ExtSearchSettings : ExtRootSettings
+internal sealed class ExtSearchSettings : ExtRegistrySettings
 {
     [CommandArgument(0, "[query]")]
     [Description("Matched against id, name and description. Empty lists everything.")]
     public string Query { get; init; } = "";
 
     [CommandOption("--from <dir>")]
-    [Description("A folder of extension folders to search (the local catalogue).")]
+    [Description("A folder of extension folders to search (the local catalogue) instead of the registry.")]
     public string From { get; init; } = "";
 }
 
@@ -180,45 +203,112 @@ internal sealed class ExtSearchCommand : AsyncCommand<ExtSearchSettings>
 {
     public override async Task<int> ExecuteAsync(CommandContext context, ExtSearchSettings settings, CancellationToken cancellationToken)
     {
-        if (settings.From.Length == 0)
-        {
-            // ponytail: only the local source exists; the remote registry index is a follow-up of #1941.
-            Console.Error.WriteLine("error: pass --from <dir>: only the local catalogue is available yet.");
-            return 1;
-        }
-
-        if (!Directory.Exists(settings.From))
+        if (settings.From.Length > 0 && !Directory.Exists(settings.From))
         {
             Console.Error.WriteLine($"error: no catalogue folder at '{settings.From}'.");
             return 1;
         }
 
-        var catalogue = new LocalExtensionCatalogue(settings.From);
-        ExtensionInstaller installer = settings.Installer();
-        IReadOnlyList<CatalogueEntry> entries = await catalogue.SearchAsync(settings.Query, cancellationToken);
+        IExtensionCatalogue catalogue = null!;
         IReadOnlyList<ExtensionState> installedStates = [];
-        if (ExtOutput.Guard(() => { installedStates = installer.List(); return 0; }) != 0)
+        if (ExtOutput.Guard(() =>
+            {
+                catalogue = settings.From.Length > 0 ? new LocalExtensionCatalogue(settings.From) : settings.Registry();
+                installedStates = settings.Installer().List();
+                return 0;
+            }) != 0)
         {
             return 1;
         }
 
+        IReadOnlyList<CatalogueEntry> entries = await catalogue.SearchAsync(settings.Query, cancellationToken);
         foreach (CatalogueEntry e in entries)
         {
             string installed = installedStates.FirstOrDefault(s => s.Id == e.Id) is { } s ? $" [installed {s.Version}]" : "";
             Console.WriteLine($"{e.Id} {e.Version} - {e.Name}{installed}");
             Console.WriteLine($"  {e.Description}");
-            Console.WriteLine($"  install: koine ext install \"{e.ArtifactUrl}\"");
+            Console.WriteLine(settings.From.Length > 0 ? $"  install: koine ext install \"{e.ArtifactUrl}\"" : $"  install: koine ext install {e.Id}");
             ExtOutput.PrintCapabilities(e.Capabilities);
         }
 
-        return DiagnosticPrinter.Print(catalogue.Diagnostics, [], ExtensionManifest.FileName) ? 1 : 0;
+        IReadOnlyList<Diagnostic> diagnostics = catalogue switch
+        {
+            LocalExtensionCatalogue local => local.Diagnostics,
+            RemoteExtensionCatalogue remote => remote.Diagnostics,
+            _ => [],
+        };
+        return DiagnosticPrinter.Print(diagnostics, [], ExtensionManifest.FileName) ? 1 : 0;
     }
 }
 
 /// <summary><c>ext install</c>: copy (or register with <c>--dev</c>) and validate; enabled only with consent when it declares capabilities.</summary>
-internal sealed class ExtInstallCommand : Command<ExtInstallSettings>
+internal sealed class ExtInstallCommand : AsyncCommand<ExtInstallSettings>
 {
-    public override int Execute(CommandContext context, ExtInstallSettings settings, CancellationToken cancellationToken) => ExtOutput.Guard(() =>
+    public override async Task<int> ExecuteAsync(CommandContext context, ExtInstallSettings settings, CancellationToken cancellationToken)
+    {
+        bool local = settings.Dev || File.Exists(settings.Path) || Directory.Exists(settings.Path);
+        return local ? InstallLocal(settings) : await InstallFromRegistryAsync(settings, cancellationToken);
+    }
+
+    // An argument that names no folder or archive is a registry id: resolved through the index, downloaded
+    // with a size cap, and installed only if its SHA-256 matches the digest the index pins.
+    private static async Task<int> InstallFromRegistryAsync(ExtInstallSettings settings, CancellationToken ct)
+    {
+        RemoteExtensionCatalogue registry = null!;
+        if (ExtOutput.Guard(() =>
+            {
+                if (settings.Sha256 is not null)
+                {
+                    throw new ExtensionInstallException("--sha256 verifies a local archive; a registry install checks the digest the index pins.");
+                }
+
+                registry = settings.Registry();
+                return 0;
+            }) != 0)
+        {
+            return 1;
+        }
+
+        CatalogueEntry? entry = await registry.GetAsync(settings.Path, ct);
+        if (entry is null)
+        {
+            Console.Error.WriteLine($"error: no extension folder or archive at '{settings.Path}', and no registry extension with that id.");
+            DiagnosticPrinter.Print(registry.Diagnostics, [], ExtensionManifest.FileName);
+            return 1;
+        }
+
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("koine-ext-");
+        try
+        {
+            string archive = System.IO.Path.Combine(temp.FullName, entry.Id + System.IO.Path.GetExtension(new Uri(entry.ArtifactUrl!).AbsolutePath));
+            try
+            {
+                await using FileStream file = File.Create(archive);
+                await registry.DownloadAsync(entry, file, ct);
+            }
+            catch (ExtensionInstallException ex)
+            {
+                Console.Error.WriteLine($"error: {ex.Message}");
+                return 1;
+            }
+
+            return ExtOutput.Guard(() =>
+            {
+                ExtensionInstaller installer = settings.Installer();
+                ExtensionState state = installer.Install(archive, settings.Yes, entry.Sha256);
+                Console.Write("installed: ");
+                ExtOutput.Report(installer, state);
+                Console.WriteLine($"  sha256: {entry.Sha256} (verified against the registry index)");
+                return 0;
+            });
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    private static int InstallLocal(ExtInstallSettings settings) => ExtOutput.Guard(() =>
     {
         ExtensionInstaller installer = settings.Installer();
         if (settings.Dev && settings.Sha256 is not null)

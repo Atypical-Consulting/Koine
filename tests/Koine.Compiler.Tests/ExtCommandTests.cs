@@ -11,7 +11,11 @@ public sealed class ExtCommandTests : IDisposable
 {
     private readonly string _work = Directory.CreateTempSubdirectory("koine-ext-cmd-").FullName;
 
-    public void Dispose() => Directory.Delete(_work, recursive: true);
+    public void Dispose()
+    {
+        Koine.Cli.Commands.ExtRegistrySettings.Handler = null;
+        Directory.Delete(_work, recursive: true);
+    }
 
     private string Root => Path.Combine(_work, "installed");
 
@@ -95,7 +99,116 @@ public sealed class ExtCommandTests : IDisposable
         code.ShouldBe(0);
         stdout.ShouldContain("alpha 1.0.0 - alpha name");
         stdout.ShouldContain("read files: docs");
-        Run("ext", "search").Code.ShouldBe(1); // no --from: no catalogue yet
+    }
+
+    // --- the registry index (issue #2237) ---------------------------------------------------------
+
+    private const string Index = RemoteExtensionCatalogueTests.IndexUrl;
+
+    /// <summary>Zip <see cref="Package"/>'s folder; the bytes the registry serves.</summary>
+    private byte[] Zip(string id, string capabilities = "[]")
+    {
+        string zip = Path.Combine(_work, id + ".zip");
+        System.IO.Compression.ZipFile.CreateFromDirectory(Package(id, capabilities), zip);
+        return File.ReadAllBytes(zip);
+    }
+
+    /// <summary>Serve an index of one entry for <paramref name="id"/>, and <paramref name="archive"/> at its artifact URL.</summary>
+    private static StubHttpHandler Registry(string id, byte[] archive, string? sha256 = null, string artifact = "https://registry.test/artifacts/a.zip")
+    {
+        string sha = sha256 ?? Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(archive));
+        string index = $$"""
+            {"schemaVersion":1,"extensions":[{"id":"{{id}}","version":"1.0.0","apiVersion":"0.1.0","name":"{{id}} name",
+             "description":"from the registry","license":"MIT","artifact":"{{artifact}}","sha256":"{{sha}}",
+             "capabilities":[{"kind":"fs:read","paths":["docs"]}],"kinds":[]}]}
+            """;
+        var handler = new StubHttpHandler(new()
+        {
+            [Index] = () => StubHttpHandler.Ok(index),
+            ["https://registry.test/artifacts/a.zip"] = () => StubHttpHandler.Ok(archive),
+        });
+        Koine.Cli.Commands.ExtRegistrySettings.Handler = handler;
+        return handler;
+    }
+
+    [Fact]
+    public void SearchWithoutFromListsTheRegistryIndex()
+    {
+        Registry("remote-one", []);
+
+        (int code, string stdout, _) = Run("ext", "search", "remote", "--index", Index);
+
+        code.ShouldBe(0);
+        stdout.ShouldContain("remote-one 1.0.0 - remote-one name");
+        stdout.ShouldContain("read files: docs");
+        stdout.ShouldContain("install: koine ext install remote-one");
+    }
+
+    [Fact]
+    public void SearchReadsTheIndexFromTheEnvironmentWhenNoOptionIsGiven()
+    {
+        Registry("env-one", []);
+        Environment.SetEnvironmentVariable("KOINE_EXTENSION_INDEX", Index);
+        try
+        {
+            Run("ext", "search").Out.ShouldContain("env-one 1.0.0");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("KOINE_EXTENSION_INDEX", null);
+        }
+    }
+
+    [Fact]
+    public void AnUnreachableIndexFailsTheSearchWithADiagnostic()
+    {
+        Koine.Cli.Commands.ExtRegistrySettings.Handler = new StubHttpHandler([]);
+
+        (int code, string stdout, string stderr) = Run("ext", "search", "--index", Index);
+
+        code.ShouldBe(1);
+        (stdout + stderr).ShouldContain("HTTP 404");
+    }
+
+    [Fact]
+    public void InstallByIdDownloadsVerifiesAndInstallsFromTheRegistry()
+    {
+        Registry("remote-one", Zip("remote-one", """[{"kind":"fs:read","paths":["docs"]}]"""));
+
+        (int code, string stdout, string stderr) = Run("ext", "install", "remote-one", "--index", Index);
+
+        stderr.ShouldBeEmpty();
+        code.ShouldBe(0);
+        stdout.ShouldContain("installed: remote-one 1.0.0 disabled"); // declares a capability: consent still applies
+        stdout.ShouldContain("verified against the registry index");
+        Directory.Exists(Path.Combine(Root, "remote-one")).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ATamperedRegistryArchiveIsRefusedAndTheRootIsUnchanged()
+    {
+        Registry("remote-one", Zip("remote-one"), sha256: new string('0', 64));
+
+        (int code, _, string stderr) = Run("ext", "install", "remote-one", "--index", Index);
+
+        code.ShouldBe(1);
+        stderr.ShouldContain("Integrity check failed");
+        Directory.Exists(Path.Combine(Root, "remote-one")).ShouldBeFalse();
+        File.Exists(Path.Combine(Root, ExtensionInstaller.StateFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AnArtifactOffTheRegistrysOriginIsNeverDownloaded()
+    {
+        StubHttpHandler handler = Registry("remote-one", Zip("remote-one"), artifact: "https://elsewhere.test/a.zip");
+
+        (int code, string stdout, string stderr) = Run("ext", "install", "remote-one", "--index", Index);
+
+        code.ShouldBe(1);
+        stderr.ShouldContain("no registry extension with that id");
+        (stdout + stderr).ShouldContain("origin");
+        handler.Requested.ShouldBe([Index]);
+        Directory.Exists(Path.Combine(Root, "remote-one")).ShouldBeFalse();
     }
 
     [Fact]
