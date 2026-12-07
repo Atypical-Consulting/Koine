@@ -57,6 +57,7 @@ public sealed partial class TypeScriptEmitter
         public const string Queries = "queries";
         public const string Application = "application";
         public const string Realtime = "realtime";
+        public const string Api = "api";
     }
 
     /// <summary>
@@ -97,7 +98,7 @@ public sealed partial class TypeScriptEmitter
         var folder = FolderFor(ns);
         if (_options.LayerFirst)
         {
-            return kindFolder is KindFolder.Infrastructure or KindFolder.Application or KindFolder.Realtime
+            return kindFolder is KindFolder.Infrastructure or KindFolder.Application or KindFolder.Realtime or KindFolder.Api
                 ? $"{kindFolder}/{folder}"
                 : kindFolder.Length == 0 ? $"domain/{folder}" : $"domain/{folder}/{kindFolder}";
         }

@@ -150,13 +150,18 @@ public sealed partial class TypeScriptEmitter : IEmitter
         {
             runtimeSource += "\n" + TsRuntime.QueryHandlerSource;   // #2106: the generic handler seam
         }
-        if (_options.EmitsApplication && model.Contexts.Any(c => c.Types.OfType<AggregateDecl>().Any(a => a.RootEntity() is not null)))
+        var emitsApi = _options.EmitsApi && model.Contexts.Any(HasApiRoutes);
+        if ((_options.EmitsApplication && model.Contexts.Any(c => c.Types.OfType<AggregateDecl>().Any(a => a.RootEntity() is not null))) || emitsApi)
         {
             runtimeSource += "\n" + TsRuntime.ApplicationSource;   // #2107: the dispatcher + not-found seams
         }
         if (_options.EmitsRealtime && model.Contexts.Any(c => RealtimeEvents(c, index).Any(e => e.Target is not null)))
         {
             runtimeSource += "\n" + TsRuntime.RealtimeSource;   // #2110: the transport seam
+        }
+        if (emitsApi)
+        {
+            runtimeSource += "\n" + TsRuntime.ApiSource;   // #2109: the route table, request decoders and dispatcher
         }
         files.Add(new EmittedFile(TsRuntime.FileName, runtimeSource + "\n"));
 
@@ -280,6 +285,11 @@ public sealed partial class TypeScriptEmitter : IEmitter
                 if (_options.EmitsRealtime)
                 {
                     EmitRealtimeLayer(emit, files, ctx);
+                }
+
+                if (_options.EmitsApi)
+                {
+                    EmitApiLayer(emit, files, ctx, typeMapper);
                 }
             }
         }

@@ -161,6 +161,219 @@ internal static class TsRuntime
         }
         """;
 
+    /// <summary>
+    /// The API-layer seam (#2109), appended only when <c>--layers api</c> emits a route table: the
+    /// framework-free route/request/response shapes, the request decoders the generated routes build their
+    /// application requests with, and a reference dispatcher. The TS analogue of ASP.NET Minimal APIs'
+    /// routing + model binding, kept to plain functions so any HTTP framework can sit in front of it.
+    /// </summary>
+    public const string ApiSource =
+        """
+
+        export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
+
+        /** The route values a request matched, keyed by the `{token}` names of its path template. */
+        export type ApiParams = Readonly<Record<string, string>>;
+
+        /** What a generated route handles: matched route values, the query string and the parsed JSON body. */
+        export interface ApiRequest {
+          readonly params: ApiParams;
+          readonly query: Readonly<Record<string, unknown>>;
+          readonly body?: unknown;
+        }
+
+        /** What a generated route answers: an HTTP status and an optional body to serialize. */
+        export interface ApiResponse {
+          readonly status: number;
+          readonly body?: unknown;
+        }
+
+        /**
+         * One generated HTTP operation. `path` is the OpenAPI-style template (`/orders/{id}`); `auth` is the
+         * role an `@auth` annotation requires. Mount a route table through `dispatchApi`, or adapt each route
+         * onto your framework (Express/Hono: `app[method.toLowerCase()](path.replace(/\{(\w+)[^}]*\}/g, ':$1'), ...)`).
+         */
+        export interface ApiRoute {
+          readonly method: ApiMethod;
+          readonly path: string;
+          readonly auth?: string;
+          handle(request: ApiRequest): Promise<ApiResponse>;
+        }
+
+        /** A request rejected before it reaches a handler (undecodable or invalid input): HTTP 400. */
+        export class ApiBadRequestError extends Error {
+          readonly errors: readonly string[];
+
+          constructor(errors: readonly string[]) {
+            super(errors.join('; '));
+            this.name = 'ApiBadRequestError';
+            this.errors = errors;
+          }
+        }
+
+        /** Decodes one JSON/route/query value into its domain type; `path` names it in a 400's message. */
+        export type ApiDecoder<T> = (value: unknown, path: string) => T;
+
+        function apiReject(path: string, expected: string): never {
+          throw new ApiBadRequestError([`${path}: expected ${expected}`]);
+        }
+
+        export function decodeObject(value: unknown, path: string): Readonly<Record<string, unknown>> {
+          if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+            apiReject(path, 'an object');
+          }
+          return value as Record<string, unknown>;
+        }
+
+        export function decodeString(value: unknown, path: string): string {
+          return typeof value === 'string' ? value : apiReject(path, 'a string');
+        }
+
+        /** An integer: a JSON number, or the digit string a route or query value carries. */
+        export function decodeInt(value: unknown, path: string): number {
+          const n = typeof value === 'string' && /^[+-]?\d+$/.test(value.trim()) ? Number(value) : value;
+          return typeof n === 'number' && Number.isSafeInteger(n) ? n : apiReject(path, 'an integer');
+        }
+
+        export function decodeBool(value: unknown, path: string): boolean {
+          if (typeof value === 'boolean') {
+            return value;
+          }
+          return value === 'true' ? true : value === 'false' ? false : apiReject(path, 'a boolean');
+        }
+
+        /** A decimal: a decimal string (exact) or a JSON number. */
+        export function decodeDecimal(value: unknown, path: string): Decimal {
+          if (typeof value === 'number' && Number.isFinite(value)) {
+            return new Decimal(String(value));
+          }
+          return typeof value === 'string' ? new Decimal(value) : apiReject(path, 'a decimal');
+        }
+
+        export function decodeInstant(value: unknown, path: string): Instant {
+          return typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? Instant.of(value) : apiReject(path, 'an ISO-8601 instant');
+        }
+
+        export function decodeOptional<T>(inner: ApiDecoder<T>): ApiDecoder<T | undefined> {
+          return (value, path) => (value === undefined || value === null ? undefined : inner(value, path));
+        }
+
+        export function decodeList<T>(inner: ApiDecoder<T>): ApiDecoder<readonly T[]> {
+          return (value, path) => (Array.isArray(value) ? value.map((e, i) => inner(e, `${path}[${i}]`)) : apiReject(path, 'an array'));
+        }
+
+        export function decodeSet<T>(inner: ApiDecoder<T>): ApiDecoder<ReadonlySet<T>> {
+          return (value, path) => new Set(decodeList(inner)(value, path));
+        }
+
+        /** A type the generated decoders cannot read from a request (a map, a range, an entity): bind it by hand. */
+        export function decodeUnsupported(typeName: string): ApiDecoder<never> {
+          return (_value, path) => {
+            throw new Error(`${path}: ${typeName} cannot be decoded from a request; bind it by hand.`);
+          };
+        }
+
+        /**
+         * Builds a route's application request, then runs its validator. A domain invariant a decoded value
+         * object rejects, a decode failure and a failed validation rule all surface as ApiBadRequestError (400).
+         */
+        export function apiInput<T>(build: () => T, validate?: (input: T) => readonly string[]): T {
+          let input: T;
+          try {
+            input = build();
+          } catch (e) {
+            if (e instanceof DomainInvariantViolationError) {
+              throw new ApiBadRequestError([e.rule]);
+            }
+            throw e;
+          }
+          const errors = validate === undefined ? [] : validate(input);
+          if (errors.length > 0) {
+            throw new ApiBadRequestError(errors);
+          }
+          return input;
+        }
+
+        function apiSegment(raw: string): string {
+          try {
+            return decodeURIComponent(raw);
+          } catch {
+            return raw;
+          }
+        }
+
+        /**
+         * Matches a request path against a route template, returning its route values or undefined. Literal
+         * segments compare case-insensitively (as ASP.NET routing does); `{name}` captures one segment and
+         * `{*name}` the rest of the path; a constraint (`{id:guid}`) is not enforced.
+         */
+        export function matchApiPath(template: string, path: string): ApiParams | undefined {
+          const want = template.split('/').filter((s) => s.length > 0);
+          const got = path.split('?')[0].split('/').filter((s) => s.length > 0);
+          const params: Record<string, string> = {};
+          for (let i = 0; i < want.length; i++) {
+            const token = /^\{(\*{0,2})([^}:=?]+)[^}]*\}$/.exec(want[i]);
+            if (token !== null && token[1].length > 0) {
+              params[token[2]] = got.slice(i).map(apiSegment).join('/');
+              return params;
+            }
+            if (i >= got.length) {
+              return undefined;
+            }
+            if (token !== null) {
+              params[token[2]] = apiSegment(got[i]);
+            } else if (want[i].toLowerCase() !== got[i].toLowerCase()) {
+              return undefined;
+            }
+          }
+          return got.length === want.length ? params : undefined;
+        }
+
+        /** An incoming HTTP call, as a framework adapter hands it to dispatchApi. */
+        export interface ApiCall {
+          readonly method: string;
+          readonly path: string;
+          readonly query?: Readonly<Record<string, unknown>>;
+          readonly body?: unknown;
+          /** The authenticated caller's roles; undefined when the call is anonymous. */
+          readonly roles?: readonly string[];
+        }
+
+        /**
+         * A reference dispatcher over a generated route table: finds the route, enforces its `auth` role
+         * (401 anonymous, 403 missing role), runs it, and maps ApiBadRequestError to 400 and
+         * AggregateNotFoundError to 404. No matching route is a 404; any other error propagates (your
+         * framework's 500).
+         */
+        export async function dispatchApi(routes: readonly ApiRoute[], call: ApiCall): Promise<ApiResponse> {
+          const method = call.method.toUpperCase();
+          for (const route of routes) {
+            const params = route.method === method ? matchApiPath(route.path, call.path) : undefined;
+            if (params === undefined) {
+              continue;
+            }
+            if (route.auth !== undefined && call.roles === undefined) {
+              return { status: 401 };
+            }
+            if (route.auth !== undefined && !call.roles!.includes(route.auth)) {
+              return { status: 403 };
+            }
+            try {
+              return await route.handle({ params, query: call.query ?? {}, body: call.body });
+            } catch (e) {
+              if (e instanceof ApiBadRequestError) {
+                return { status: 400, body: { errors: e.errors } };
+              }
+              if (e instanceof AggregateNotFoundError) {
+                return { status: 404, body: { error: e.message } };
+              }
+              throw e;
+            }
+          }
+          return { status: 404 };
+        }
+        """;
+
     /// <summary>The full source of the runtime module.</summary>
     public const string Source =
         """
