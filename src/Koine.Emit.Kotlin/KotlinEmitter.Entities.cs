@@ -73,7 +73,9 @@ public sealed partial class KotlinEmitter
 
         // Primary constructor: identity first, then the required members (defaulted members take their
         // initializer inside the body; they are not constructor parameters).
-        sb.Append("class ").Append(name).Append("(\n");
+        // Factory-only construction (R8): when the entity declares a factory the primary constructor is
+        // private, so the companion factory is the sole way in (the factory body is inside the class).
+        sb.Append("class ").Append(name).Append(entity.Factories.Count > 0 ? " private constructor(\n" : "(\n");
         sb.Append(Indent).Append("id: ").Append(idType).Append(",\n");
         foreach (Member m in required)
         {

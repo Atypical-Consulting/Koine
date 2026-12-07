@@ -90,4 +90,11 @@ public class KotlinParityBatch1Tests
         order.ShouldContain("fun clearDomainEvents() = this._domainEvents.clear()");
         order.ShouldContain("fun clearIntegrationEvents() = this._integrationEvents.clear()");
     }
+
+    [Fact]
+    public void Entity_with_a_factory_has_a_private_constructor()
+    {
+        Src(Emit(Fixture), "Order.kt").ShouldContain("class Order private constructor(");
+        Src(Emit("context C { entity E identified by EId { n: String } }"), "E.kt").ShouldContain("class E(");
+    }
 }
