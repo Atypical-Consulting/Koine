@@ -97,7 +97,11 @@ public sealed partial class CSharpEmitter
         sb.Append("}\n");
 
         files.Add(new EmittedFile(PathFor(emit, ns, KindFolder.Endpoints, $"{ns}Endpoints.cs"),
-            Assemble(emit, ns, sb.ToString(), usesLinq: false, AspNetCoreUsings)));
+            Assemble(emit, LayerNs(ns, KindFolder.Endpoints), sb.ToString(), usesLinq: false,
+                // Under layerFirst the handlers live in the application layer's own namespace (#1040).
+                _options.IsLayerFirst
+                    ? AspNetCoreUsings.Append(emit.RemapNamespace(LayerNs(ns, KindFolder.Application)))
+                    : AspNetCoreUsings)));
     }
 
     /// <summary>A command → <c>POST /{entity}/{command}</c> bound to <c>&lt;Behavior&gt;Handler</c> — or the

@@ -1,5 +1,5 @@
 ---
-id: 0028
+id: 0030
 title: Template-pack emit targets render through a minimal in-house template engine
 status: proposed
 date: 2026-12-07

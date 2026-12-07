@@ -14,9 +14,9 @@
 |---|---|---|---|---|
 | **W1** | Handler-shape options (make the Application layer adoptable) ✅ **Done** (#1036 landed `HandlerResult`/`NotFoundPolicy`; #1721 landed `PostCommitDispatch`) | M | — | the `QueueAppService` write path (282 LOC) |
 | **W2** | ASP.NET endpoint/DTO C# layer (`api`, opt-in) | L | after W1 | uniform GET/POST binding in `Endpoints.cs` (8 GET + 17 POST) + DTO half of `Contracts.cs` |
-| **W3** | SignalR/realtime C# layer (`realtime`, opt-in) | L | after W1 | the uniform push skeleton in `QueueHub.cs` + `QueueBroadcaster` (34 LOC) |
+| **W3** | SignalR/realtime C# layer (`realtime`, opt-in) ✅ **Done** (#1039 — `--layers realtime`, v1 convention) | L | after W1 | the uniform push skeleton in `QueueHub.cs` + `QueueBroadcaster` (34 LOC) |
 | **W4** | Land Mapperly mapping (finish a reserved feature) | M | — | the dispersed inline domain↔DTO projections |
-| **W5** | `Layout` = single-project layer folders (default) + opt-in assembly split + optional emitted reflection arch-test | M–L | — | single-project `layerFirst` tree + an arch-test; opt-in `Linelo.{Domain,Application,Infrastructure}` split |
+| **W5** | `Layout` = single-project layer folders (default) + opt-in assembly split + optional emitted reflection arch-test ✅ **Done** (#1040; split by folder glob, see ADR-0029) | M–L | — | single-project `layerFirst` tree + an arch-test; opt-in `Linelo.{Domain,Application,Infrastructure}` split |
 
 **Sequencing (risk-ordered, not priority-ordered):** do **W1** and **W4** first — they change no decision on record, are strictly lower-risk, and block nothing by waiting. Then **W2 ∥ W3** (the opt-in presentation layers; sequenced after W1 by recommendation, not hard dependency). **W5** any time. Sequencing W2/W3 later reflects risk order alone — they are in-thesis, not suspect.
 
@@ -133,6 +133,8 @@ Request/response **records** need not be re-derived — reuse the Application la
 
 **Design.** New `CSharpLayer.Realtime` + `CSharpEmitter.Realtime.cs` emitting a `Hub` + typed client-contract + broadcaster, riding W1's `PostCommitDispatch` seam.
 
+✅ **v1 done (#1039).** `--layers realtime` (implies `application` and post-commit dispatch) emits `<Context>/Realtime/<Context>Realtime.cs` per context whose aggregate roots record domain events: `I<Context>RealtimeClient` (one method per domain event — the domain-event record is the payload), `<Context>Hub` (`Join<Aggregate>`/`Leave<Aggregate>`, group `"<Aggregate>:" + id`), and `<Context>RealtimeBroadcaster : IDomainEventDispatcher` routing each event to `Group("<Aggregate>:" + e.<Identity>.Value)` or `All` when the event carries no identity of its root. v1 broadcasts **domain** events (the dispatcher seam carries `IDomainEvent`); integration-event broadcast and `@broadcast(groupKey)` remain v2. The emitted hub is Roslyn-compiled in the test harness (the test project references `Microsoft.AspNetCore.App`).
+
 **Reuses cleanly from AsyncApi (AST-only):**
 - integration-event payload (`IntegrationEventDecl.Members`, `AsyncApiEmitter.Schemas.cs`) → a message DTO record
 - event/channel (`AsyncApiEmitter.Channels.cs:18-58`) → a broadcast-method name / typed client-contract method
@@ -164,6 +166,8 @@ Request/response **records** need not be re-derived — reuse the Application la
 ---
 
 ## W5 — `Layout` support: single-project layer folders (default) + opt-in assembly split  *(effort M–L · independent · lowest priority)*
+
+> ✅ **Done (#1040).** `--layout layerFirst` (config `targets.csharp.layout`) emits `Domain/`, `Application/`, `Infrastructure/` and `Api/` trees whose outer layers get their own `<Context>.<Layer>` namespaces. `--emit-arch-test` (config `targets.csharp.archTest`) emits the reflection arch-test described below. The assembly split works by globbing those folders from one run, **not** through the "don't-imply-domain" flag sketched below. [ADR-0029](../../adr/0029-csharp-layer-first-layout-with-per-layer-namespaces.md) records why. The text below is kept as the original plan.
 
 **Problem.** `Layout` is an inert forward key. It is plumbed config→options→provider but read by no emitter — `CSharpEmitterProvider.cs:21` documents it as *"accepted and currently a no-op (file-per-type is the only layout)"*, and `ToCSharpOptions` (`:27-51`) doesn't even forward it into the `CSharpEmitterOptions` ctor (`:47-50`). The **current** layout is context-first, file-per-type: `PathFor` (`CSharpEmitter.cs:2250`) → `FolderFor(ns)` = `ns.Replace('.','/')` (~`:2240`) → `<Context>/<KindFolder>/File.cs`. Domain aggregate roots land at the context root (`KindFolder.Root=""`, `:2261`); `Application/` (`:2276`) and `Infrastructure/` (`:2279`) are already **distinct per-context subfolders**. Two properties matter downstream: (1) opt-in layers always imply `domain` (`BuildCommand.cs:207-208`; `ParseLayers` seeds `CSharpLayer.Domain`, `CSharpEmitterProvider.cs:66`), so you can't emit application/infra standalone; (2) all three layers **share the same context namespace** (`CSharpEmitter.Application.cs:323` — "the application layer emits into the base context namespace"; snapshots emit `Billing.Invoicing` / `Sales` with no `.Application`/`.Infrastructure` suffix).
 

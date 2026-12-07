@@ -54,7 +54,7 @@ public sealed partial class CSharpEmitter
 
         return new EmittedFile(
             PathFor(emit, context, KindFolder.Infrastructure, "OutboxMessage.cs"),
-            Assemble(emit, context, sb.ToString(), usesLinq: false, OutboxMessageUsings));
+            Assemble(emit, LayerNs(context, KindFolder.Infrastructure), sb.ToString(), usesLinq: false, OutboxMessageUsings));
     }
 
     /// <summary>
@@ -121,6 +121,6 @@ public sealed partial class CSharpEmitter
 
         return new EmittedFile(
             PathFor(emit, context, KindFolder.Infrastructure, "IntegrationEventDispatcher.cs"),
-            Assemble(emit, context, sb.ToString(), usesLinq: true, DispatcherUsings));
+            Assemble(emit, LayerNs(context, KindFolder.Infrastructure), sb.ToString(), usesLinq: true, DispatcherUsings));
     }
 }

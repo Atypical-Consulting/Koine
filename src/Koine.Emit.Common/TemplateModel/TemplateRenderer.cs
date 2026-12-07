@@ -27,7 +27,7 @@ public sealed record TemplateRenderOptions
 }
 
 /// <summary>
-/// The sandbox-safe template renderer behind template-pack emit targets (issue #1938, ADR 0028).
+/// The sandbox-safe template renderer behind template-pack emit targets (issue #1938, ADR 0030).
 /// <para>
 /// The language is interpolation (<c>{{ path | filter }}</c>), <c>{{ for x in list }}</c>,
 /// <c>{{ if [not] path }}</c> / <c>{{ else }}</c>, <c>{{ end }}</c>, <c>{{ include "partial" }}</c> and

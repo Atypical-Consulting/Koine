@@ -7,7 +7,6 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { appDataDir, documentDir, join } from '@tauri-apps/api/path';
-import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import type {
   AcpTransport,
@@ -759,11 +758,14 @@ export class TauriPlatform implements Platform {
   async saveZip(defaultName: string, data: Uint8Array): Promise<boolean> {
     // The dialog title + type filter are derived from the filename extension (#271) so a diagram export
     // (`.svg`/`.png`/`.puml`) doesn't reuse the zip-only filter; `.zip` callers keep their original dialog.
+    // The HOST opens the save dialog (#2076): `write_bytes` refuses a path outside every opened root
+    // unless it is the one the user just picked there, so the pick cannot be reported by the webview.
     const meta = saveMetaFor(defaultName);
-    const path = await saveDialog({
+    const path = await invoke<string | null>('pick_save_path', {
       title: meta.title,
-      defaultPath: defaultName,
-      filters: meta.ext ? [{ name: meta.filterName, extensions: [meta.ext] }] : [],
+      defaultName,
+      filterName: meta.filterName,
+      extensions: meta.ext ? [meta.ext] : [],
     });
     if (!path) return false; // cancelled
     await invoke('write_bytes', { path, contents: Array.from(data) });
