@@ -2706,4 +2706,406 @@ public class JavaConformanceTests
 
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
+
+    /// <summary>
+    /// Issue #2178: a quantity's <c>plus</c> rejects mixed units and <c>Range</c> rejects <c>start &gt; end</c>.
+    /// Compiled AND executed.
+    /// </summary>
+    [Fact]
+    public void Quantity_mixed_unit_and_inverted_range_are_rejected_at_runtime()
+    {
+        var result = new KoineCompiler().Compile("""
+            context Shop {
+              enum MassUnit { Gram, Kilogram }
+              quantity Weight {
+                amount: Decimal
+                unit:   MassUnit
+              }
+              value Parcel {
+                a: Weight
+                b: Weight
+                total: Weight = a + b
+              }
+            }
+            """, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var weight = result.Files.Single(f => f.RelativePath.EndsWith("Weight.java", StringComparison.Ordinal)).Contents;
+        weight.ShouldContain("cannot add quantities of different units");
+
+        const string driver = """
+            import java.math.BigDecimal;
+            import koine.generated.shop.MassUnit;
+            import koine.generated.shop.Weight;
+            import koine.runtime.DomainException;
+            import koine.runtime.Range;
+
+            public class QuantityRangeDriver {
+                public static void main(String[] args) {
+                    Weight sum = new Weight(BigDecimal.ONE, MassUnit.Gram).plus(new Weight(BigDecimal.ONE, MassUnit.Gram));
+                    if (sum.amount().compareTo(new BigDecimal("2")) != 0) throw new AssertionError("same unit must add");
+                    try {
+                        new Weight(BigDecimal.ONE, MassUnit.Gram).plus(new Weight(BigDecimal.ONE, MassUnit.Kilogram));
+                        throw new AssertionError("mixed units must be rejected");
+                    } catch (DomainException e) { /* expected */ }
+                    new Range<Long>(1L, 1L);
+                    try {
+                        new Range<Long>(5L, 1L);
+                        throw new AssertionError("an inverted range must be rejected");
+                    } catch (DomainException e) { /* expected */ }
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("QuantityRangeDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "QuantityRangeDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
+
+    /// <summary>
+    /// Issue #2185: <c>@deprecated</c> renders the Java <c>@Deprecated</c> annotation (and a Javadoc tag) on a
+    /// type and on a record component. Compiled AND executed: the annotations are read back by reflection.
+    /// </summary>
+    [Fact]
+    public void Deprecated_type_and_member_carry_the_Deprecated_annotation_at_runtime()
+    {
+        var result = new KoineCompiler().Compile("""
+            context Shop {
+              @deprecated("use Money") value OldMoney {
+                amount: Decimal
+                @deprecated("use amount") legacyAmount: Decimal
+              }
+            }
+            """, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var oldMoney = result.Files.Single(f => f.RelativePath.EndsWith("OldMoney.java", StringComparison.Ordinal)).Contents;
+        oldMoney.ShouldContain(" * @deprecated use Money");
+        oldMoney.ShouldContain("@Deprecated java.math.BigDecimal legacyAmount");
+
+        const string driver = """
+            import koine.generated.shop.OldMoney;
+
+            public class DeprecatedDriver {
+                public static void main(String[] args) {
+                    if (!OldMoney.class.isAnnotationPresent(Deprecated.class)) throw new AssertionError("type not @Deprecated");
+                    // @Deprecated cannot target a record component: javac propagates it to the accessor.
+                    try {
+                        if (OldMoney.class.getMethod("amount").isAnnotationPresent(Deprecated.class)) throw new AssertionError("amount must not be deprecated");
+                        if (!OldMoney.class.getMethod("legacyAmount").isAnnotationPresent(Deprecated.class)) throw new AssertionError("legacyAmount not @Deprecated");
+                    } catch (NoSuchMethodException e) { throw new AssertionError(e); }
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("DeprecatedDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "DeprecatedDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
+
+    /// <summary>
+    /// Issue #2181: <c>clearDomainEvents()</c> / <c>clearIntegrationEvents()</c> empty the recorded lists.
+    /// Compiled AND executed: a factory records one of each, clearing empties them.
+    /// </summary>
+    [Fact]
+    public void ClearDomainEvents_empties_the_recorded_events_at_runtime()
+    {
+        var result = new KoineCompiler().Compile("""
+            context Shop {
+              publishes OrderPlaced
+              integration event OrderPlaced { at: Instant }
+              aggregate Ordering root Order {
+                event Opened { order: OrderId }
+                entity Order identified by OrderId {
+                  customer: String
+                  command place {
+                    publish OrderPlaced(at: now)
+                  }
+                  create open(customer: String) {
+                    emit Opened(order: id)
+                  }
+                }
+              }
+            }
+            """, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var order = result.Files.Single(f => f.RelativePath.EndsWith("shop/Order.java", StringComparison.Ordinal)).Contents;
+        order.ShouldContain("public void clearDomainEvents() {");
+        order.ShouldContain("public void clearIntegrationEvents() {");
+
+        const string driver = """
+            import koine.generated.shop.Order;
+
+            public class ClearEventsDriver {
+                public static void main(String[] args) {
+                    Order order = Order.open("ada");
+                    order.place();
+                    if (order.domainEvents().size() != 1) throw new AssertionError("one domain event expected");
+                    if (order.integrationEvents().size() != 1) throw new AssertionError("one integration event expected");
+                    order.clearDomainEvents();
+                    if (!order.domainEvents().isEmpty()) throw new AssertionError("domain events not cleared");
+                    if (order.integrationEvents().size() != 1) throw new AssertionError("clearDomainEvents must keep integration events");
+                    order.clearIntegrationEvents();
+                    if (!order.integrationEvents().isEmpty()) throw new AssertionError("integration events not cleared");
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("ClearEventsDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "ClearEventsDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
+
+    /// <summary>
+    /// Issue #2179: the root entity of an aggregate implements <c>koine.runtime.AggregateRoot&lt;ID&gt;</c>; a
+    /// non-root nested entity does not. Compiled AND executed: the root is assignable to the marker.
+    /// </summary>
+    [Fact]
+    public void Aggregate_root_implements_the_AggregateRoot_marker_at_runtime()
+    {
+        var result = new KoineCompiler().Compile("""
+            context Shop {
+              aggregate Ordering root Order {
+                entity Order identified by OrderId {
+                  customer: String
+                  create open(customer: String) {}
+                }
+                entity Line identified by LineId {
+                  sku: String
+                }
+              }
+            }
+            """, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        result.Files.ShouldContain(f => f.RelativePath == "koine/runtime/AggregateRoot.java");
+        var line = result.Files.Single(f => f.RelativePath.EndsWith("shop/Line.java", StringComparison.Ordinal)).Contents;
+        line.ShouldNotContain("AggregateRoot");
+
+        const string driver = """
+            import koine.generated.shop.Line;
+            import koine.generated.shop.Order;
+            import koine.generated.shop.OrderId;
+            import koine.runtime.AggregateRoot;
+
+            public class AggregateRootDriver {
+                public static void main(String[] args) {
+                    Order order = Order.open("ada");
+                    AggregateRoot<OrderId> root = order;
+                    if (!root.id().equals(order.id())) throw new AssertionError("id() must read the root identity");
+                    if (AggregateRoot.class.isAssignableFrom(Line.class)) throw new AssertionError("a nested entity is not a root");
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("AggregateRootDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "AggregateRootDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
+
+    /// <summary>
+    /// Issue #2187: an integration event implements the runtime <c>IntegrationEvent</c> marker and is NOT part of the
+    /// sealed <c>DomainEvent</c> sum; the entity's published list is typed on the marker. Compiled AND executed.
+    /// </summary>
+    [Fact]
+    public void Integration_event_implements_the_IntegrationEvent_marker_at_runtime()
+    {
+        var result = new KoineCompiler().Compile("""
+            context Shop {
+              publishes OrderPlaced
+              integration event OrderPlaced { at: Instant }
+              aggregate Ordering root Order {
+                event Opened { order: OrderId }
+                entity Order identified by OrderId {
+                  customer: String
+                  command place {
+                    emit Opened(order: id)
+                    publish OrderPlaced(at: now)
+                  }
+                  create open(customer: String) {}
+                }
+              }
+            }
+            """, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var order = result.Files.Single(f => f.RelativePath.EndsWith("shop/Order.java", StringComparison.Ordinal)).Contents;
+        order.ShouldContain("public java.util.List<koine.runtime.IntegrationEvent> integrationEvents()");
+
+        const string driver = """
+            import koine.generated.shop.DomainEvent;
+            import koine.generated.shop.Order;
+            import koine.generated.shop.OrderPlaced;
+            import koine.runtime.IntegrationEvent;
+
+            public class IntegrationEventDriver {
+                public static void main(String[] args) {
+                    Order order = Order.open("ada");
+                    order.place();
+                    IntegrationEvent published = order.integrationEvents().get(0);
+                    if (!(published instanceof OrderPlaced)) throw new AssertionError("OrderPlaced expected");
+                    if (DomainEvent.class.isAssignableFrom(OrderPlaced.class)) throw new AssertionError("an integration event is not a DomainEvent");
+                    if (order.domainEvents().size() != 1) throw new AssertionError("only the domain event is recorded as one");
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("IntegrationEventDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "IntegrationEventDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
+
+    /// <summary>
+    /// Issue #2182: an entity with a factory can only be built through it (private constructor); an entity
+    /// without one keeps its public constructor. Compiled AND executed, constructors read back by reflection.
+    /// </summary>
+    [Fact]
+    public void Factory_entity_has_a_private_constructor_at_runtime()
+    {
+        var result = new KoineCompiler().Compile("""
+            context Shop {
+              aggregate Ordering root Order {
+                entity Order identified by OrderId {
+                  customer: String
+                  create open(customer: String) {}
+                }
+                entity Line identified by LineId {
+                  sku: String
+                }
+              }
+            }
+            """, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        const string driver = """
+            import java.lang.reflect.Modifier;
+            import koine.generated.shop.Line;
+            import koine.generated.shop.Order;
+
+            public class FactoryCtorDriver {
+                public static void main(String[] args) {
+                    if (Order.open("ada") == null) throw new AssertionError("the factory must build the entity");
+                    for (var ctor : Order.class.getDeclaredConstructors())
+                        if (!Modifier.isPrivate(ctor.getModifiers())) throw new AssertionError("Order constructor must be private");
+                    for (var ctor : Line.class.getDeclaredConstructors())
+                        if (!Modifier.isPublic(ctor.getModifiers())) throw new AssertionError("Line (no factory) keeps a public constructor");
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("FactoryCtorDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "FactoryCtorDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
+
+    /// <summary>
+    /// Issue #2186: the domain layer declares a <c>&lt;Context&gt;UnitOfWork</c> contract, and the infrastructure
+    /// <c>UnitOfWork</c> implements it. Compiled AND executed: domain code holds the contract, reads a repository
+    /// through it and commits.
+    /// </summary>
+    [Fact]
+    public void Infrastructure_unit_of_work_satisfies_the_domain_contract_at_runtime()
+    {
+        const string src = """
+            context Shop {
+              aggregate Ordering root Order {
+                repository { operations: getById, add }
+                entity Order identified by OrderId {
+                  customer: String
+                  create open(customer: String) {}
+                }
+              }
+            }
+            """;
+        var domainOnly = new KoineCompiler().Compile(src, new JavaEmitter());
+        domainOnly.Success.ShouldBeTrue(string.Join("\n", domainOnly.Diagnostics.Select(d => d.ToString())));
+        domainOnly.Files.ShouldContain(f => f.RelativePath.EndsWith("shop/ShopUnitOfWork.java", StringComparison.Ordinal));
+        domainOnly.Files.ShouldNotContain(f => f.RelativePath.EndsWith("shop/UnitOfWork.java", StringComparison.Ordinal));
+
+        var result = new KoineCompiler().Compile(
+            src, new JavaEmitterProvider().Create(EmitterOptions.Empty with { Layers = "domain,infrastructure" }));
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        const string driver = """
+            import koine.generated.shop.Order;
+            import koine.generated.shop.ShopUnitOfWork;
+            import koine.generated.shop.UnitOfWork;
+
+            public class UnitOfWorkDriver {
+                public static void main(String[] args) throws Exception {
+                    ShopUnitOfWork uow = new UnitOfWork();
+                    Order order = Order.open("ada");
+                    uow.orders().add(order);
+                    if (uow.orders().getById(order.id()).isEmpty()) throw new AssertionError("the added order must be found");
+                    uow.saveChanges().get();
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("UnitOfWorkDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "UnitOfWorkDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
+
+    /// <summary>
+    /// Issue #2190: a shared-kernel enum / value object is emitted once into <c>&lt;base&gt;.&lt;a&gt;__&lt;b&gt;.kernel</c>
+    /// and both partner contexts use that single type. Compiled AND executed.
+    /// </summary>
+    [Fact]
+    public void Shared_kernel_types_live_in_one_kernel_package_at_runtime()
+    {
+        var result = new KoineCompiler().Compile("""
+            context Sales {
+              enum Currency { EUR, USD }
+              value Money { amount: Decimal  currency: Currency }
+              value Price { total: Money }
+            }
+            context Shipping {
+              enum Currency { EUR, USD }
+              value Money { amount: Decimal  currency: Currency }
+              value Tariff { cost: Money  c: Currency }
+            }
+            contextmap { Sales <-> Shipping : shared-kernel { Currency, Money } }
+            """, new JavaEmitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        const string driver = """
+            import java.math.BigDecimal;
+            import koine.generated.sales.Price;
+            import koine.generated.sales__shipping.kernel.Currency;
+            import koine.generated.sales__shipping.kernel.Money;
+            import koine.generated.shipping.Tariff;
+
+            public class KernelDriver {
+                public static void main(String[] args) {
+                    Money money = new Money(BigDecimal.TEN, Currency.EUR);
+                    Price price = new Price(money);
+                    Tariff tariff = new Tariff(money, Currency.USD);
+                    if (price.total() != money || tariff.cost() != money) throw new AssertionError("both contexts share the kernel Money");
+                    if (!Money.class.getPackageName().equals("koine.generated.sales__shipping.kernel")) throw new AssertionError("wrong package");
+                }
+            }
+            """;
+
+        var files = result.Files.Append(new EmittedFile("KernelDriver.java", driver)).ToList();
+        var r = TestSupport.CompileJava(files, "KernelDriver");
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
 }

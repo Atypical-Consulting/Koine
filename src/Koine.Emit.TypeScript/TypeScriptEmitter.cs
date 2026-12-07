@@ -263,6 +263,12 @@ public sealed partial class TypeScriptEmitter : IEmitter
             EmitInfrastructure(emit, model, files, typeMapper);
         }
 
+        // 4b. Layer-boundary arch rule (#2111): only under the layer-first layout, mirroring the C# arch test.
+        if (_options.LayerFirst && _options.EmitArchTest && files.Any(f => f.RelativePath.StartsWith("domain/", StringComparison.Ordinal)))
+        {
+            files.Add(new EmittedFile(".dependency-cruiser.cjs", TsRuntime.ArchRuleSource));
+        }
+
         // 5. Source maps (gated): attach the per-module declaration segments to the module's
         // EmittedFile and emit a Source Map v3 sidecar alongside it. No-op when the flag is off
         // (SourceMaps stays empty), so the default path is byte-identical.
@@ -296,7 +302,7 @@ public sealed partial class TypeScriptEmitter : IEmitter
 
     private void EmitType(
         TsEmitContext emit, List<EmittedFile> files, TypeDecl type, string ns,
-        EntityDecl? root, TypeScriptTypeMapper typeMapper)
+        EntityDecl? root, TypeScriptTypeMapper typeMapper, bool versioned = false)
     {
         switch (type)
         {
@@ -307,7 +313,7 @@ public sealed partial class TypeScriptEmitter : IEmitter
                 files.Add(EmitEnum(emit, @enum, ns, typeMapper));
                 break;
             case EntityDecl entity:
-                files.Add(EmitEntity(emit, entity, ns, ReferenceEquals(entity, root), typeMapper));
+                files.Add(EmitEntity(emit, entity, ns, ReferenceEquals(entity, root), typeMapper, versioned && ReferenceEquals(entity, root)));
                 // #1848: an identity type the model ALSO declares explicitly (`value OrderId { … }`)
                 // is already emitted via the ValueObjectDecl case above — synthesizing a second one
                 // here would duplicate it under the same RelativePath and fail to compile.
@@ -332,7 +338,7 @@ public sealed partial class TypeScriptEmitter : IEmitter
                 EntityDecl? aggRoot = agg.RootEntity();
                 foreach (TypeDecl nested in agg.Types)
                 {
-                    EmitType(emit, files, nested, ns, aggRoot, typeMapper);
+                    EmitType(emit, files, nested, ns, aggRoot, typeMapper, agg.IsVersioned);
                 }
                 // The aggregate root's persistence-ignorant repository contract (mirrors the C#
                 // I<Root>Repository): getById/add/update/remove plus the model's declarative finders.
@@ -403,7 +409,8 @@ public sealed partial class TypeScriptEmitter : IEmitter
             if (ops.Contains(op))
             {
                 Gap();
-                sb.Append(Indent).Append(op).Append("(aggregate: ").Append(rootName).Append("): Promise<void>;\n");
+                sb.Append(Indent).Append(op).Append("(aggregate: ").Append(rootName)
+                  .Append(agg.IsVersioned && op != "add" ? ", expectedVersion?: number" : "").Append("): Promise<void>;\n");
             }
         }
 

@@ -61,6 +61,7 @@ public sealed partial class RustEmitter
         // The struct (identity equality, so only Debug/Clone are derived).
         body.Append('\n');
         WriteDoc(body, entity.Doc, string.Empty);
+        WriteDeprecated(body, entity.Deprecated, string.Empty);
         body.Append("#[derive(Debug, Clone)]\n");
         body.Append("pub struct ").Append(name).Append(" {\n");
         body.Append(Indent).Append("id: ").Append(idType).Append(",\n");
@@ -101,7 +102,10 @@ public sealed partial class RustEmitter
         ctorParams.AddRange(required.Select(m => RustNaming.Field(m.Name) + ": " + typeMapper.Map(m.Type)));
         ctorParams.AddRange(defaultedParams.Select(m => RustNaming.Field(m.Name) + ": " + typeMapper.Map(m.Type with { IsOptional = true })));
         body.Append(Indent).Append("/// Creates a validated `").Append(name).Append("`, running its invariants.\n");
-        body.Append(Indent).Append("pub fn new(").Append(string.Join(", ", ctorParams)).Append(") -> Result<Self, DomainError> {\n");
+        // With a `create` factory the all-fields constructor is reconstitution-only (C#: a private ctor), so
+        // it narrows to the crate; the factory is the public way to build one.
+        var ctorVisibility = entity.Factories.Count > 0 ? "pub(crate)" : "pub";
+        body.Append(Indent).Append(ctorVisibility).Append(" fn new(").Append(string.Join(", ", ctorParams)).Append(") -> Result<Self, DomainError> {\n");
 
         // A defaulted member unwraps its `Option<T>` parameter to the declared default (so invariants
         // can see the resolved, bare value before the checks — and so does `isPresent`/`isNone`, see
