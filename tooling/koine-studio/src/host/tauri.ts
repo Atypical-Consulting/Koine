@@ -236,6 +236,7 @@ class TauriTerminalTransport implements TerminalTransport {
  */
 class TauriCollabTransport implements CollabTransport {
   private updateCb?: (update: Uint8Array) => void;
+  private restartCb?: (frame: Uint8Array) => void;
   private presenceCb?: (presence: CollabPresence) => void;
   private joinCb?: (peer: CollabParticipant) => void;
   private leaveCb?: (participantId: string) => void;
@@ -243,6 +244,10 @@ class TauriCollabTransport implements CollabTransport {
 
   onUpdate(cb: (update: Uint8Array) => void): void {
     this.updateCb = cb;
+  }
+
+  onRestart(cb: (frame: Uint8Array) => void): void {
+    this.restartCb = cb;
   }
 
   onPresence(cb: (presence: CollabPresence) => void): void {
@@ -264,6 +269,7 @@ class TauriCollabTransport implements CollabTransport {
     await this.detach();
     this.unlisten.push(
       await listen<number[]>('collab://update', (e) => this.updateCb?.(Uint8Array.from(e.payload ?? []))),
+      await listen<number[]>('collab://restart', (e) => this.restartCb?.(Uint8Array.from(e.payload ?? []))),
       await listen<CollabPresence>('collab://presence', (e) => this.presenceCb?.(e.payload)),
       await listen<CollabParticipant>('collab://peer-join', (e) => this.joinCb?.(e.payload)),
       await listen<string>('collab://peer-leave', (e) => this.leaveCb?.(e.payload)),
@@ -289,6 +295,11 @@ class TauriCollabTransport implements CollabTransport {
   send(update: Uint8Array): Promise<void> {
     // `Array.from` because Tauri IPC carries JSON, not binary — the Rust side reads it back as Vec<u8>.
     return invoke('collab_send', { update: Array.from(update) });
+  }
+
+  sendRestart(frame: Uint8Array): Promise<void> {
+    // Same JSON-array encoding as `send`; the broker drops it unless this window is the authority.
+    return invoke('collab_send_restart', { frame: Array.from(frame) });
   }
 
   sendPresence(presence: CollabPresence): Promise<void> {

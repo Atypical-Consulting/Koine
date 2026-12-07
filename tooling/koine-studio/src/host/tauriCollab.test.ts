@@ -94,6 +94,7 @@ beforeEach(() => {
         const leg = broker.createTransport();
         peer.leg = leg;
         leg.onUpdate((update) => emit('collab://update', Array.from(update)));
+        leg.onRestart?.((frame) => emit('collab://restart', Array.from(frame)));
         leg.onPresence((presence) => emit('collab://presence', presence));
         leg.onPeerJoin((joined) => emit('collab://peer-join', joined));
         leg.onPeerLeave((participantId) => emit('collab://peer-leave', participantId));
@@ -105,6 +106,8 @@ beforeEach(() => {
       }
       case 'collab_send':
         return await peer.leg?.send(Uint8Array.from(args?.update as number[]));
+      case 'collab_send_restart':
+        return await peer.leg?.sendRestart?.(Uint8Array.from(args?.frame as number[]));
       case 'collab_send_presence':
         return await peer.leg?.sendPresence(args?.presence as CollabPresence);
       case 'collab_leave':
@@ -143,7 +146,7 @@ describe('TauriCollabTransport — the wire contract with the Rust broker', () =
     const transport = new TauriPlatform().createCollabTransport();
     await transport.start({ mode: 'create', identity: ADA });
 
-    for (const event of ['collab://update', 'collab://presence', 'collab://peer-join', 'collab://peer-leave']) {
+    for (const event of ['collab://update', 'collab://restart', 'collab://presence', 'collab://peer-join', 'collab://peer-leave']) {
       expect(listenMock).toHaveBeenCalledWith(event, expect.any(Function));
     }
     const firstInvoke = invokeMock.mock.invocationCallOrder[0];
@@ -190,10 +193,18 @@ describe('TauriCollabTransport — the wire contract with the Rust broker', () =
     expect(invokeMock).toHaveBeenLastCalledWith('collab_send', { update: [0, 255, 17] });
   });
 
+  it('encodes a restart frame the same way, on its own command', async () => {
+    const transport = new TauriPlatform().createCollabTransport();
+    await transport.start({ mode: 'create', identity: ADA });
+    await transport.sendRestart?.(Uint8Array.from([3, 0, 9]));
+
+    expect(invokeMock).toHaveBeenLastCalledWith('collab_send_restart', { frame: [3, 0, 9] });
+  });
+
   it('detaches its listeners and leaves the session on stop', async () => {
     const transport = new TauriPlatform().createCollabTransport();
     await transport.start({ mode: 'create', identity: ADA });
-    expect(peerOf('ada').handlers.size).toBe(4);
+    expect(peerOf('ada').handlers.size).toBe(5);
 
     await transport.stop();
 
@@ -250,6 +261,22 @@ describe('TauriCollabTransport — round trip between two participants', () => {
 
     await as('grace', () => guest.send(Uint8Array.from([9])));
     expect(hostSeen.updates).toEqual([Uint8Array.from([9])]);
+  });
+
+  it('carries a restart from the authority to the joiner, never on the update channel, and drops a joiner\'s', async () => {
+    const { host, guest, hostSeen, guestSeen } = await pair();
+    const hostRestarts: Uint8Array[] = [];
+    const guestRestarts: Uint8Array[] = [];
+    host.onRestart?.((f) => hostRestarts.push(f));
+    guest.onRestart?.((f) => guestRestarts.push(f));
+
+    await as('ada', () => host.sendRestart!(Uint8Array.from([1, 0, 0, 0, 0, 7])));
+    expect(guestRestarts).toEqual([Uint8Array.from([1, 0, 0, 0, 0, 7])]);
+    expect(guestSeen.updates).toEqual([]);
+
+    await as('grace', () => guest.sendRestart!(Uint8Array.from([2])));
+    expect(hostRestarts).toEqual([]);
+    expect(hostSeen.updates).toEqual([]);
   });
 
   it('carries a presence frame, and announces peers joining and leaving', async () => {

@@ -149,6 +149,10 @@ A few things are happening:
   constructor so callers can't mutate it behind the aggregate's back.
 - `submittedAt: Instant?` is an optional timestamp — `DateTimeOffset?` in C#. The derived `isPlaced`
   reads it with `submittedAt.isPresent`, which compiles to `SubmittedAt is not null`.
+  Inside a command body, once a transition such as `submittedAt -> now` has written a non-optional
+  value, that member is treated as non-optional for the rest of that same body (so a later `publish`
+  or `emit` can pass `submittedAt` where a total `Instant` is required). It does not carry into other
+  commands, invariants or derived members.
 - The derived `total` and `lineCount` use the same derived-field syntax you met in
   [part 1](/Koine/tutorials/values-and-invariants/), but now they fold over the `lines` collection, and the
   invariant checks *every* line.

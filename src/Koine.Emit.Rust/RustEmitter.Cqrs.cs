@@ -23,6 +23,13 @@ public sealed partial class RustEmitter
         var typeMapper = new RustTypeMapper(emit.Index, context, _options);
         var typeName = RustNaming.ToPascalCase(name);
 
+        // A derived member is a computed method, never a stored field (#1899) -- a stored snapshot could
+        // go stale against its inputs and breaks the positional `new(..)` the entity slice emits.
+        var allMembers = members;
+        var memberNames = new HashSet<string>(members.Select(m => m.Name), StringComparer.Ordinal);
+        var derived = members.Where(m => MemberAnalysis.IsDerived(m, memberNames)).ToList();
+        members = members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).ToList();
+
         WriteDoc(body, doc, string.Empty);
         body.Append("#[derive(Debug, Clone, PartialEq)]\n");
         body.Append("pub struct ").Append(typeName).Append(" {\n");
@@ -43,6 +50,16 @@ public sealed partial class RustEmitter
         }
         body.Append(Indent).Append(Indent).Append("}\n");
         body.Append(Indent).Append("}\n");
+        if (derived.Count > 0)
+        {
+            var translator = new RustExpressionTranslator(emit.Index, allMembers, emit.EnumMemberToType, emit.EnumVariants, typeMapper, context);
+            foreach (Member m in derived)
+            {
+                body.Append('\n');
+                WriteDerived(body, m, translator, typeMapper);
+            }
+        }
+
         body.Append("}\n");
     }
 
