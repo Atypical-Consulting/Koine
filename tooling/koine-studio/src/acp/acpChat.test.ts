@@ -111,6 +111,27 @@ describe('createAcpChat', () => {
     expect(silent.stopped).toBe(true);
   });
 
+  it('serves terminal/* through the host broker, asking the turn’s permission handler per create (#2229)', async () => {
+    const terminal = {
+      create: vi.fn(async () => 'term-1'),
+      output: vi.fn(async () => ({ output: 'ok\n', truncated: false })),
+      waitForExit: vi.fn(async () => ({ exitCode: 0 })),
+      kill: vi.fn(async () => {}),
+      release: vi.fn(async () => {}),
+    };
+    let output: unknown;
+    const { chat, agents, turn } = setup({ terminal }, async () => {
+      const { terminalId } = (await agents[0].request('terminal/create', { command: 'ls' })).result as { terminalId: string };
+      output = (await agents[0].request('terminal/output', { terminalId })).result;
+    });
+    await chat.prompt('run', { ...turn(), requestPermission: async () => 'allow_once' });
+
+    expect(agents[0].calls('initialize')[0].params?.clientCapabilities).toMatchObject({ terminal: true });
+    expect(output).toEqual({ output: 'ok\n', truncated: false });
+    await chat.close();
+    expect(terminal.release).toHaveBeenCalledWith('term-1');
+  });
+
   it('close() stops the agent', async () => {
     const { chat, agents, turn } = setup();
     await chat.prompt('hi', turn());

@@ -14,9 +14,10 @@ import type { SessionModeState, SessionUpdate } from '@agentclientprotocol/sdk';
 import { createAcpClient, type AcpClient, type AcpClientOptions } from '@/acp/client';
 import { createFsBridge, type FsBridge } from '@/acp/fsBridge';
 import { koineMcpServers } from '@/acp/mcpHandoff';
+import { createTerminalBridge } from '@/acp/terminalBridge';
 import type { WorkspaceFilesSnapshot } from '@/ai/aiPanel';
 import { createEditSession, type EditSession } from '@/ai/editSession';
-import type { AcpTransport, AgentSpec, McpEndpoint } from '@/host/types';
+import type { AcpTransport, AgentSpec, AgentTerminalHost, McpEndpoint } from '@/host/types';
 
 export interface AcpChatDeps {
   /** `Platform.createAcpTransport` — one per launched agent. */
@@ -27,6 +28,8 @@ export interface AcpChatDeps {
   mcpEndpoint: () => Promise<McpEndpoint | null>;
   /** `Platform.readTextFile` — the host-gated read behind `fs/read_text_file`. */
   readFile: (path: string) => Promise<string>;
+  /** `Platform.acpTerminal` — the broker behind `terminal/*`. Omitted, the agent is offered no terminal. */
+  terminal?: AgentTerminalHost;
   /** Every `session/update` of the live session, in or out of a turn — commands and modes (#2229). */
   onSessionUpdate?: (update: SessionUpdate) => void;
   /** A session started (with the modes `session/new` declared, or null) or ended (null): whatever the
@@ -94,6 +97,8 @@ export function createAcpChat(deps: AcpChatDeps): AcpChat {
     session.client = createAcpClient(watched, {
       requestPermission: (request, signal) => (ask ? ask(request, signal) : Promise.resolve(null)),
       fs: { read: (p) => turnBridge().read(p), write: (p) => turnBridge().write(p) },
+      // One bridge per agent: the client releases its terminals whenever the session ends.
+      terminal: deps.terminal ? createTerminalBridge(deps.terminal) : undefined,
       onSessionUpdate: (u) => deps.onSessionUpdate?.(u),
       onSessionStart: (modes) => deps.onSessionReset?.(modes),
     });

@@ -36,13 +36,14 @@
 // pin matches. Any change to the command, its resolved path, args, env or root is a new fingerprint
 // and a new prompt. No IPC command writes a pin.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
@@ -118,6 +119,12 @@ pub struct AcpState {
     /// is running, and leaving B unkillable. The PTY broker learned the same lesson in #829/#830;
     /// this is that guard, carried over rather than rediscovered.
     pub generation: Arc<AtomicU64>,
+    /// The running agent's generation and verified launch root — where its terminals run by default,
+    /// and what a relative terminal `cwd` resolves under. `None` while no agent runs: a terminal is
+    /// then refused.
+    pub agent_root: Mutex<Option<(u64, PathBuf)>>,
+    /// The agent's `terminal/*` children (#2229), killed and released with the agent.
+    pub terminals: Terminals,
 }
 
 // --- pure framing functions (the cargo test gate) ---------------------------
@@ -390,6 +397,36 @@ fn canonical_encoding(
     out
 }
 
+/// Rule 3's program-and-environment half, shared by the agent and its terminals: `command` resolved
+/// to an absolute executable on the SCRUBBED host PATH (never the workspace), the scrubbed host env
+/// followed by the caller's `declared` env, and — for a Windows `.cmd`/`.bat` target, which runs
+/// through cmd.exe — cmd metacharacters refused and the cwd taken out of cmd's executable search.
+fn resolve_command(
+    command: &str,
+    args: &[String],
+    declared: &[EnvVar],
+    host_env: Vec<(String, String)>,
+) -> Result<(PathBuf, Vec<(String, String)>), String> {
+    let mut env = scrub_env(host_env);
+    let lookup = |name: &str| {
+        env.iter()
+            .rev()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.clone())
+    };
+    let pathext =
+        cfg!(windows).then(|| lookup("PATHEXT").unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".into()));
+    let program = resolve_executable(command, lookup("PATH").as_deref(), pathext.as_deref())?;
+
+    env.extend(declared.iter().map(|e| (e.name.clone(), e.value.clone())));
+    if cfg!(windows) && is_batch(&program) {
+        refuse_cmd_metachars(command, args)?;
+        // cmd.exe would otherwise resolve the shim's own `node` in the workspace before PATH.
+        env.push(("NoDefaultCurrentDirectoryInExePath".into(), "1".into()));
+    }
+    Ok((program, env))
+}
+
 /// Resolve `spec` into the launch that would run, applying every rule-3 check. `verify_root` is
 /// `roots::require_opened` in the app; it runs FIRST, so an unverified root is refused before any
 /// dialog could be shown. It is only ever a check — nothing here registers a root.
@@ -410,24 +447,7 @@ pub fn prepare_launch(
     let cwd = std::fs::canonicalize(cwd)
         .map(simplify_verbatim)
         .map_err(|e| format!("workspace root `{cwd}`: {e}"))?;
-
-    let mut env = scrub_env(host_env);
-    let lookup = |name: &str| {
-        env.iter()
-            .rev()
-            .find(|(n, _)| n.eq_ignore_ascii_case(name))
-            .map(|(_, v)| v.clone())
-    };
-    let pathext =
-        cfg!(windows).then(|| lookup("PATHEXT").unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".into()));
-    let program = resolve_executable(&spec.command, lookup("PATH").as_deref(), pathext.as_deref())?;
-
-    env.extend(spec.env.iter().map(|e| (e.name.clone(), e.value.clone())));
-    if cfg!(windows) && is_batch(&program) {
-        refuse_cmd_metachars(&spec.command, &spec.args)?;
-        // cmd.exe would otherwise resolve the shim's own `node` in the workspace before PATH.
-        env.push(("NoDefaultCurrentDirectoryInExePath".into(), "1".into()));
-    }
+    let (program, env) = resolve_command(&spec.command, &spec.args, &spec.env, host_env)?;
 
     let encoding = canonical_encoding(spec.command.trim(), &program, &spec.args, &spec.env, &cwd);
     Ok(Launch {
@@ -754,6 +774,324 @@ fn ask_consent(app: &AppHandle, spec: &AgentSpec, launch: &Launch) -> Consent {
         .unwrap_or(Consent::Deny)
 }
 
+// --- agent terminals (#2229, ADR 0027 rule 4) --------------------------------
+//
+// An agent's `terminal/*` run a command for it: through the rule-3 launch path above (the executable
+// resolved on the scrubbed host PATH, the scrubbed env plus the request's, a cwd that is an opened
+// root), with NO shell and not through the PTY (`pty_start` spawns only the login shell, ADR 0030).
+// They are never pinned — the frontend asks the user before every create — and they belong to the
+// agent generation that opened them: `acp_stop` and the agent's exit kill and release them all, so a
+// frontend that forgets cannot leak a process.
+
+/// An agent's `terminal/create`, straight off `acp_terminal_create` (ACP's own field names). Nothing
+/// in it is trusted; [`prepare_terminal`] decides what runs.
+#[derive(serde::Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalRequest {
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub env: Vec<EnvVar>,
+    /// Absolute, or relative to the agent's root; absent, the agent's root.
+    #[serde(default)]
+    pub cwd: Option<String>,
+    #[serde(default)]
+    pub output_byte_limit: Option<u64>,
+}
+
+/// The most output a terminal keeps, whatever the agent asks for: a command that prints forever must
+/// not grow the host without bound.
+const MAX_TERMINAL_OUTPUT: usize = 1 << 20;
+
+/// Resolve an agent's `terminal/create` into the launch that would run, applying every rule-3 check.
+/// `agent_root` is the running agent's verified root (`None`: no agent, refused). A relative `cwd`
+/// resolves under it through `contained_path`; every cwd then passes `verify_root`
+/// (`roots::require_opened`), which only checks. The `fingerprint` stays empty: terminals are never
+/// pinned.
+pub fn prepare_terminal(
+    req: &TerminalRequest,
+    agent_root: Option<&Path>,
+    host_env: Vec<(String, String)>,
+    verify_root: impl Fn(&str) -> Result<(), String>,
+) -> Result<Launch, String> {
+    if req.command.trim().is_empty() {
+        return Err("terminal command is empty".to_string());
+    }
+    let root = agent_root.ok_or("no ACP agent is running to own a terminal")?;
+    let cwd = match req.cwd.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+        None => root.to_path_buf(),
+        Some(c) if Path::new(c).is_absolute() => PathBuf::from(c),
+        Some(c) => crate::paths::contained_path(root, Path::new(c))
+            .map_err(|e| format!("terminal cwd `{c}`: {e}"))?,
+    };
+    verify_root(&cwd.to_string_lossy())?;
+    let cwd = std::fs::canonicalize(&cwd)
+        .map(simplify_verbatim)
+        .map_err(|e| format!("terminal cwd `{}`: {e}", cwd.display()))?;
+    let (program, env) = resolve_command(&req.command, &req.args, &req.env, host_env)?;
+    Ok(Launch {
+        program,
+        args: req.args.clone(),
+        env,
+        cwd,
+        fingerprint: String::new(),
+    })
+}
+
+/// Drop bytes from the START of `buf` until it fits `limit`, then on to the next UTF-8 character
+/// boundary so no half character leads (ACP `outputByteLimit`). Returns whether anything was dropped.
+pub fn truncate_front(buf: &mut Vec<u8>, limit: usize) -> bool {
+    if buf.len() <= limit {
+        return false;
+    }
+    let mut cut = buf.len() - limit;
+    while buf.get(cut).is_some_and(|b| b & 0xC0 == 0x80) {
+        cut += 1;
+    }
+    buf.drain(..cut);
+    true
+}
+
+/// How a terminal's command ended (ACP `TerminalExitStatus`).
+#[derive(serde::Serialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalExitStatus {
+    pub exit_code: Option<u32>,
+    pub signal: Option<String>,
+}
+
+impl TerminalExitStatus {
+    fn of(status: ExitStatus) -> Self {
+        #[cfg(unix)]
+        let signal = {
+            use std::os::unix::process::ExitStatusExt;
+            status.signal().map(|s| s.to_string())
+        };
+        #[cfg(not(unix))]
+        let signal = None;
+        TerminalExitStatus {
+            exit_code: status.code().map(|c| c as u32),
+            signal,
+        }
+    }
+}
+
+/// A terminal's output so far (ACP `terminal/output`).
+#[derive(serde::Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalOutput {
+    pub output: String,
+    pub truncated: bool,
+    pub exit_status: Option<TerminalExitStatus>,
+}
+
+#[derive(Default)]
+struct Captured {
+    bytes: Vec<u8>,
+    truncated: bool,
+    /// stdout and stderr readers still running.
+    open_pipes: u8,
+    exit: Option<TerminalExitStatus>,
+    released: bool,
+}
+
+pub struct Terminal {
+    /// The agent generation that opened it — see [`AcpState::generation`].
+    pub generation: u64,
+    limit: usize,
+    child: Mutex<Child>,
+    captured: Mutex<Captured>,
+    changed: Condvar,
+}
+
+/// A poisoned lock still holds consistent data here (plain buffers and a `Child`), and a terminal that
+/// can no longer be killed or released is worse than one that reads after a panic.
+fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Terminal {
+    /// Kill the command and, on Unix, its whole process group — [`spawn`] makes every terminal the
+    /// leader of its own group, so a grandchild it started (`npm test` → `node`) dies with it and an
+    /// abandoned session cannot leak one.
+    /// ponytail: on Windows only the direct child dies; a Job object would take its descendants too.
+    fn kill(&self) {
+        let mut child = locked(&self.child);
+        #[cfg(unix)]
+        if let Ok(pid) = i32::try_from(child.id()) {
+            // The group outlives its leader while a grandchild still runs, so kill it even once the
+            // child itself has exited. ESRCH (no such group) is the expected answer after that.
+            let _ = nix::sys::signal::killpg(
+                nix::unistd::Pid::from_raw(pid),
+                nix::sys::signal::Signal::SIGKILL,
+            );
+        }
+        let _ = child.kill(); // an already-exited child is not an error here
+    }
+
+    fn release(&self) {
+        self.kill();
+        locked(&self.captured).released = true;
+        self.changed.notify_all();
+    }
+
+    /// Append one pipe's output, keeping only the last `limit` bytes.
+    fn pump(&self, mut pipe: impl Read) {
+        let mut chunk = [0u8; 8192];
+        loop {
+            match pipe.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => {
+                    let mut c = locked(&self.captured);
+                    c.bytes.extend_from_slice(&chunk[..n]);
+                    if truncate_front(&mut c.bytes, self.limit) {
+                        c.truncated = true;
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => break,
+            }
+        }
+        locked(&self.captured).open_pipes -= 1;
+        self.changed.notify_all();
+    }
+
+    /// Reap the child and record its exit. Polls `try_wait` rather than blocking in `wait` so `kill`
+    /// can take the child at any time.
+    ///
+    /// ponytail: a 25 ms poll per running terminal; a pidfd/waitpid thread if terminals get numerous.
+    fn watch(&self) {
+        let status = loop {
+            match locked(&self.child).try_wait() {
+                Ok(Some(status)) => break TerminalExitStatus::of(status),
+                Ok(None) => std::thread::sleep(Duration::from_millis(25)),
+                Err(_) => break TerminalExitStatus::default(),
+            }
+        };
+        // Let the readers drain what the child wrote before it exited — but not wait forever on a
+        // grandchild that inherited the pipe and is still running.
+        let c = locked(&self.captured);
+        let (mut c, _) = self
+            .changed
+            .wait_timeout_while(c, Duration::from_millis(500), |c| c.open_pipes > 0)
+            .unwrap_or_else(PoisonError::into_inner);
+        c.exit = Some(status);
+        self.changed.notify_all();
+    }
+}
+
+/// Every live agent terminal, by id. Owned by [`AcpState`].
+#[derive(Default)]
+pub struct Terminals {
+    map: Mutex<HashMap<String, Arc<Terminal>>>,
+    next: AtomicU64,
+}
+
+impl Terminals {
+    /// Spawn `launch` as a terminal of agent `generation`, capturing stdout+stderr (at most `limit`
+    /// bytes). `still_live` is checked under the map lock: a terminal whose agent stopped meanwhile is
+    /// killed at once instead of registered, so it cannot outlive the release that already ran.
+    pub fn create(
+        &self,
+        launch: &Launch,
+        limit: usize,
+        generation: u64,
+        still_live: impl Fn() -> bool,
+    ) -> Result<String, String> {
+        let mut child = spawn(launch, true)?;
+        let stdout = child.stdout.take().ok_or("no stdout on terminal child")?;
+        let stderr = child.stderr.take().ok_or("no stderr on terminal child")?;
+        let term = Arc::new(Terminal {
+            generation,
+            limit,
+            child: Mutex::new(child),
+            captured: Mutex::new(Captured {
+                open_pipes: 2,
+                ..Captured::default()
+            }),
+            changed: Condvar::new(),
+        });
+        // The pipes drain and the child is reaped whatever happens next — even a refused terminal.
+        let t = term.clone();
+        std::thread::spawn(move || t.pump(stdout));
+        let t = term.clone();
+        std::thread::spawn(move || t.pump(stderr));
+        let t = term.clone();
+        std::thread::spawn(move || t.watch());
+
+        let mut map = locked(&self.map);
+        if !still_live() {
+            term.release();
+            return Err("the agent stopped before its terminal started".to_string());
+        }
+        let id = format!("term-{}", self.next.fetch_add(1, Ordering::SeqCst) + 1);
+        map.insert(id.clone(), term);
+        Ok(id)
+    }
+
+    fn get(&self, id: &str) -> Result<Arc<Terminal>, String> {
+        locked(&self.map)
+            .get(id)
+            .cloned()
+            .ok_or_else(|| format!("unknown terminal {id}"))
+    }
+
+    pub fn output(&self, id: &str) -> Result<TerminalOutput, String> {
+        let term = self.get(id)?;
+        let c = locked(&term.captured);
+        Ok(TerminalOutput {
+            output: String::from_utf8_lossy(&c.bytes).into_owned(),
+            truncated: c.truncated,
+            exit_status: c.exit.clone(),
+        })
+    }
+
+    /// Block until the command exits (call it off the IPC thread). Fails if the terminal is released.
+    pub fn wait(&self, id: &str) -> Result<TerminalExitStatus, String> {
+        let term = self.get(id)?;
+        let c = locked(&term.captured);
+        let c = term
+            .changed
+            .wait_while(c, |c| c.exit.is_none() && !c.released)
+            .unwrap_or_else(PoisonError::into_inner);
+        c.exit
+            .clone()
+            .ok_or_else(|| format!("terminal {id} was released"))
+    }
+
+    /// Kill the command; the terminal stays readable until released.
+    pub fn kill(&self, id: &str) -> Result<(), String> {
+        self.get(id)?.kill();
+        Ok(())
+    }
+
+    /// Kill (if still running) and forget one terminal.
+    pub fn release(&self, id: &str) -> Result<(), String> {
+        let term = locked(&self.map)
+            .remove(id)
+            .ok_or_else(|| format!("unknown terminal {id}"))?;
+        term.release();
+        Ok(())
+    }
+
+    /// Kill and forget every terminal `which` selects.
+    pub fn release_where(&self, which: impl Fn(&Terminal) -> bool) {
+        let gone: Vec<Arc<Terminal>> = {
+            let mut map = locked(&self.map);
+            let ids: Vec<String> = map
+                .iter()
+                .filter(|(_, t)| which(t))
+                .map(|(id, _)| id.clone())
+                .collect();
+            ids.iter().filter_map(|id| map.remove(id)).collect()
+        };
+        for term in gone {
+            term.release();
+        }
+    }
+}
+
 // --- spawning ---------------------------------------------------------------
 
 // The Windows `npx.cmd` case needs no `cmd /C` of our own any more: `resolve_executable` finds the
@@ -777,28 +1115,41 @@ fn exit_code_of(status: ExitStatus) -> i32 {
     status.code().unwrap_or(-1)
 }
 
-/// Spawn the agent with the broker's stdio wiring and detach its stdin/stdout. stderr is inherited so
-/// an agent's own diagnostics reach the host's console instead of filling an unread pipe and blocking
-/// the child once the OS buffer is full.
+/// THE spawn site of this file, for the agent and its terminals alike. It spawns exactly the prepared
+/// [`Launch`] — built only by [`prepare_launch`] or [`prepare_terminal`], so every rule-3 check has
+/// passed: the absolute program, no shell, a cleared environment refilled with the launch's own, and
+/// the verified root (or an opened folder) as `cwd`.
 ///
-/// It spawns exactly the authorized [`Launch`]: the absolute program, a cleared environment refilled
-/// with the launch's own, and the verified root as `cwd`.
-fn spawn_agent(launch: &Launch) -> Result<(Child, ChildStdin, ChildStdout), String> {
-    let mut child = Command::new(&launch.program)
+/// An agent speaks JSON-RPC on stdin/stdout, and its stderr is inherited so its diagnostics reach the
+/// host's console instead of filling an unread pipe and blocking the child once the OS buffer is full.
+/// A `terminal` reads nothing, and both of its output streams are captured for `terminal/output`.
+fn spawn(launch: &Launch, terminal: bool) -> Result<Child, String> {
+    let (stdin, stderr, what) = if terminal {
+        (Stdio::null(), Stdio::piped(), "terminal command")
+    } else {
+        (Stdio::piped(), Stdio::inherit(), "ACP agent")
+    };
+    let mut command = Command::new(&launch.program);
+    #[cfg(unix)]
+    if terminal {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0); // its own group, so `Terminal::kill` reaches its descendants
+    }
+    command
         .args(&launch.args)
         .env_clear()
         .envs(launch.env.iter().map(|(k, v)| (k, v)))
         .current_dir(&launch.cwd)
-        .stdin(Stdio::piped())
+        .stdin(stdin)
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
+        .stderr(stderr)
         .spawn()
-        .map_err(|e| {
-            format!(
-                "failed to spawn ACP agent `{}`: {e}",
-                launch.program.display()
-            )
-        })?;
+        .map_err(|e| format!("failed to spawn {what} `{}`: {e}", launch.program.display()))
+}
+
+/// Spawn the agent and detach its stdin/stdout for the broker.
+fn spawn_agent(launch: &Launch) -> Result<(Child, ChildStdin, ChildStdout), String> {
+    let mut child = spawn(launch, false)?;
     let stdin = child.stdin.take().ok_or("no stdin on agent child")?;
     let stdout = child.stdout.take().ok_or("no stdout on agent child")?;
     Ok((child, stdin, stdout))
@@ -837,6 +1188,8 @@ fn spawn_reader_thread(
         if generation.load(Ordering::SeqCst) != my_generation {
             return;
         }
+        // The agent is gone: so are its terminals, whoever forgot to release them.
+        end_agent(&app.state::<AcpState>(), Some(my_generation));
 
         // An intentional stop already took and killed the child, so there is nothing to reap and 0 is
         // the honest code.
@@ -912,12 +1265,9 @@ fn start_agent(app: &AppHandle, spec: &AgentSpec) -> Result<(), String> {
     }
     let store = consent_store(app)?;
     let key = store.key()?;
-    let host_env = std::env::vars_os()
-        .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
-        .collect();
     let (launch, pin) = authorize(
         spec,
-        host_env,
+        host_env(),
         &key,
         &store.pins(),
         crate::roots::require_opened,
@@ -941,6 +1291,7 @@ fn start_agent(app: &AppHandle, spec: &AgentSpec) -> Result<(), String> {
     let (child, stdin, stdout) = spawn_agent(&launch)?;
     *state.stdin.lock().map_err(|e| e.to_string())? = Some(stdin);
     *child_guard = Some(child); // stored while still holding the guard => atomic
+    *locked(&state.agent_root) = Some((my_generation, launch.cwd.clone()));
 
     spawn_reader_thread(
         app.clone(),
@@ -958,6 +1309,14 @@ pub fn acp_send(state: State<'_, AcpState>, message: String) -> Result<(), Strin
     let mut guard = state.stdin.lock().map_err(|e| e.to_string())?;
     let stdin = guard.as_mut().ok_or("ACP agent not started")?;
     write_line(stdin, &message).map_err(|e| e.to_string())
+}
+
+/// The host's own environment, as the input to `scrub_env` (names or values that are not UTF-8 are
+/// dropped, never passed on lossily).
+fn host_env() -> Vec<(String, String)> {
+    std::env::vars_os()
+        .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+        .collect()
 }
 
 fn consent_store(app: &AppHandle) -> Result<ConsentStore, String> {
@@ -985,6 +1344,7 @@ pub fn acp_revoke(app: AppHandle, fingerprint: String) -> Result<(), String> {
 #[tauri::command]
 pub fn acp_stop(state: State<'_, AcpState>) -> Result<(), String> {
     state.shutting_down.store(true, Ordering::SeqCst);
+    end_agent(&state, None);
     if let Ok(mut g) = state.stdin.lock() {
         *g = None;
     }
@@ -995,6 +1355,85 @@ pub fn acp_stop(state: State<'_, AcpState>) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The agent ended: it owns no root any more, and its terminals are killed and released. With a
+/// `generation`, only that agent's — a stale reader thread must not end its successor's.
+fn end_agent(state: &AcpState, generation: Option<u64>) {
+    {
+        let mut root = locked(&state.agent_root);
+        if generation.is_none_or(|g| root.as_ref().is_some_and(|(r, _)| *r == g)) {
+            *root = None;
+        }
+    }
+    state
+        .terminals
+        .release_where(|t| generation.is_none_or(|g| t.generation == g));
+}
+
+// --- terminal commands (#2229) ------------------------------------------------
+//
+// Path-capable (a `cwd`), so they live here under ADR 0027 rule 3's accounting rather than in lib.rs.
+
+/// Run an agent's `terminal/create` (the frontend has already asked the user). Refused when no agent
+/// runs; the command is resolved and confined by [`prepare_terminal`]. Returns the terminal id.
+#[tauri::command]
+pub async fn acp_terminal_create(
+    app: AppHandle,
+    request: TerminalRequest,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AcpState>();
+        let running = locked(&state.agent_root).clone();
+        let launch = prepare_terminal(
+            &request,
+            running.as_ref().map(|(_, root)| root.as_path()),
+            host_env(),
+            crate::roots::require_opened,
+        )?;
+        let generation = running.map_or(0, |(g, _)| g);
+        let limit = request.output_byte_limit.map_or(MAX_TERMINAL_OUTPUT, |l| {
+            usize::try_from(l).map_or(MAX_TERMINAL_OUTPUT, |l| l.min(MAX_TERMINAL_OUTPUT))
+        });
+        state.terminals.create(&launch, limit, generation, || {
+            locked(&state.agent_root)
+                .as_ref()
+                .is_some_and(|(g, _)| *g == generation)
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn acp_terminal_output(
+    state: State<'_, AcpState>,
+    terminal_id: String,
+) -> Result<TerminalOutput, String> {
+    state.terminals.output(&terminal_id)
+}
+
+/// Resolve once the terminal's command exits — on a blocking worker, never the IPC thread.
+#[tauri::command]
+pub async fn acp_terminal_wait(
+    app: AppHandle,
+    terminal_id: String,
+) -> Result<TerminalExitStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<AcpState>().terminals.wait(&terminal_id)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn acp_terminal_kill(state: State<'_, AcpState>, terminal_id: String) -> Result<(), String> {
+    state.terminals.kill(&terminal_id)
+}
+
+#[tauri::command]
+pub fn acp_terminal_release(state: State<'_, AcpState>, terminal_id: String) -> Result<(), String> {
+    state.terminals.release(&terminal_id)
 }
 
 #[cfg(test)]
@@ -1602,7 +2041,9 @@ mod tests {
     }
 
     /// ADR 0027 rule 3 brings this file under the ADR 0021 accounting: the one `cwd` that reaches a
-    /// spawn is the launch's verified root, and that root only comes from `require_opened`.
+    /// spawn is a prepared `Launch`'s, and it only comes from `require_opened` — the agent's root in
+    /// `prepare_launch`, an agent terminal's opened folder in `prepare_terminal` (#2229), both through
+    /// the single `spawn` site.
     #[test]
     fn the_only_spawn_cwd_is_the_verified_launch_root() {
         const SOURCE: &str = include_str!("acp.rs");
@@ -1664,5 +2105,215 @@ mod tests {
             consent_from_answer(&R::Custom(CONSENT_ALWAYS.into())),
             Consent::Always
         );
+    }
+
+    // --- agent terminals (#2229) -----------------------------------------------
+
+    fn terminal(command: &str, cwd: Option<&str>) -> TerminalRequest {
+        TerminalRequest {
+            command: command.into(),
+            args: vec!["test".into()],
+            env: vec![EnvVar {
+                name: "CI".into(),
+                value: "1".into(),
+            }],
+            cwd: cwd.map(Into::into),
+            output_byte_limit: None,
+        }
+    }
+
+    #[test]
+    fn a_terminal_is_refused_when_no_agent_runs() {
+        let f = Fixture::new("term_noagent");
+        let err =
+            prepare_terminal(&terminal("fakeagent", None), None, f.env(), opened).unwrap_err();
+        assert!(err.contains("no ACP agent"), "{err}");
+    }
+
+    #[test]
+    fn a_terminal_runs_in_the_agent_root_or_an_opened_folder_under_it() {
+        let f = Fixture::new("term_cwd");
+        std::fs::create_dir_all(f.root.0.join("src")).unwrap();
+        let root = std::fs::canonicalize(&f.root.0)
+            .map(simplify_verbatim)
+            .unwrap();
+        let prep = |cwd: Option<&str>, verify: &dyn Fn(&str) -> Result<(), String>| {
+            prepare_terminal(
+                &terminal("fakeagent", cwd),
+                Some(&f.root.0),
+                f.env(),
+                verify,
+            )
+        };
+
+        // Absent: the agent's own root. Relative: resolved under it by `contained_path`.
+        assert_eq!(prep(None, &opened).unwrap().cwd, root);
+        assert_eq!(prep(Some("src"), &opened).unwrap().cwd, root.join("src"));
+        assert!(
+            prep(Some("../elsewhere"), &opened).is_err(),
+            "a `..` escape is refused"
+        );
+
+        // Every cwd — absolute, relative or defaulted — must pass `require_opened` (never registers one).
+        let closed = |_: &str| Err("not an opened workspace folder".to_string());
+        for cwd in [None, Some("src"), Some(root.to_str().unwrap())] {
+            let err = prep(cwd, &closed).unwrap_err();
+            assert!(err.contains("not an opened"), "{cwd:?}: {err}");
+        }
+        assert!(prep(Some(root.join("src").to_str().unwrap()), &opened).is_ok());
+    }
+
+    #[test]
+    fn a_terminal_command_is_never_resolved_from_its_cwd() {
+        let f = Fixture::new("term_planted");
+        f.root.file("planted"); // a binary the workspace ships, absent from PATH
+        let prep =
+            |cmd: &str| prepare_terminal(&terminal(cmd, None), Some(&f.root.0), f.env(), opened);
+        assert!(prep("planted").unwrap_err().contains("not found on PATH"));
+        assert!(prep("./planted").unwrap_err().contains("relative path"));
+        // The same bare name resolves on the host's PATH, to the absolute file there.
+        assert_eq!(prep("fakeagent").unwrap().program, f.bin.0.join(AGENT_FILE));
+    }
+
+    #[test]
+    fn a_terminal_env_is_the_scrubbed_host_env_then_the_request_env() {
+        let f = Fixture::new("term_env");
+        let launch = prepare_terminal(
+            &terminal("fakeagent", None),
+            Some(&f.root.0),
+            f.env(),
+            opened,
+        )
+        .unwrap();
+        assert!(
+            !launch.env.iter().any(|(n, _)| n == "GITHUB_TOKEN"),
+            "ambient credentials are scrubbed"
+        );
+        assert_eq!(
+            launch.env.last(),
+            Some(&("CI".to_string(), "1".to_string()))
+        );
+        assert_eq!(launch.args, vec!["test".to_string()]);
+        assert!(launch.fingerprint.is_empty(), "a terminal is never pinned");
+    }
+
+    #[test]
+    fn terminal_output_is_truncated_from_the_start_at_a_char_boundary() {
+        let mut buf = b"abcdef".to_vec();
+        assert!(!truncate_front(&mut buf, 6));
+        assert!(truncate_front(&mut buf, 4));
+        assert_eq!(buf, b"cdef");
+        // "é" is two bytes: cutting into it drops the whole character, never half of it.
+        let mut buf = "aébc".as_bytes().to_vec(); // 61 c3 a9 62 63
+        assert!(truncate_front(&mut buf, 3));
+        assert_eq!(std::str::from_utf8(&buf).unwrap(), "bc");
+        let mut buf = b"abc".to_vec();
+        assert!(truncate_front(&mut buf, 0));
+        assert!(buf.is_empty());
+    }
+
+    /// A real child, no shell: its stdout is captured, its exit reported, a kill keeps it readable,
+    /// and ending the agent's generation releases (kills and forgets) every terminal it opened.
+    #[cfg(unix)]
+    #[test]
+    fn terminals_capture_output_and_die_with_their_agent() {
+        let f = Fixture::new("term_run");
+        let env = vec![("PATH".to_string(), "/bin:/usr/bin".to_string())];
+        let launch = |cmd: &str, args: &[&str]| {
+            let mut req = terminal(cmd, None);
+            req.args = args.iter().map(|a| a.to_string()).collect();
+            prepare_terminal(&req, Some(&f.root.0), env.clone(), opened).unwrap()
+        };
+        let terms = Terminals::default();
+
+        let echo = terms
+            .create(&launch("echo", &["hello"]), 1024, 1, || true)
+            .unwrap();
+        assert_eq!(terms.wait(&echo).unwrap().exit_code, Some(0));
+        let out = terms.output(&echo).unwrap();
+        assert_eq!(out.output, "hello\n");
+        assert!(!out.truncated);
+
+        let sleeper = terms
+            .create(&launch("sleep", &["30"]), 1024, 1, || true)
+            .unwrap();
+        terms.kill(&sleeper).unwrap();
+        assert!(terms.wait(&sleeper).unwrap().signal.is_some());
+        assert!(
+            terms.output(&sleeper).is_ok(),
+            "killed, still readable until released"
+        );
+
+        let other = terms
+            .create(&launch("sleep", &["30"]), 1024, 2, || true)
+            .unwrap();
+        terms.release_where(|t| t.generation == 1);
+        assert!(terms.output(&echo).is_err() && terms.output(&sleeper).is_err());
+        assert!(
+            terms.output(&other).is_ok(),
+            "another agent's terminal is untouched"
+        );
+        terms.release_where(|_| true);
+        assert!(terms
+            .output(&other)
+            .unwrap_err()
+            .contains("unknown terminal"));
+
+        // A terminal created after its agent stopped is killed at once, never registered.
+        let late = terms.create(&launch("sleep", &["30"]), 1024, 3, || false);
+        assert!(late.is_err());
+    }
+
+    /// Killing a terminal ends its whole process group, so a grandchild the command started (the
+    /// `npm test` → `node` shape) cannot outlive the session that opened it.
+    #[cfg(unix)]
+    #[test]
+    fn killing_a_terminal_kills_its_grandchildren() {
+        let f = Fixture::new("term_group");
+        let mut req = terminal("sh", None);
+        req.args = vec!["-c".into(), "sleep 30 & echo $!; wait".into()];
+        let env = vec![("PATH".to_string(), "/bin:/usr/bin".to_string())];
+        let launch = prepare_terminal(&req, Some(&f.root.0), env, opened).unwrap();
+        let terms = Terminals::default();
+        let id = terms.create(&launch, 1024, 1, || true).unwrap();
+        let grandchild = (0..200)
+            .find_map(|_| {
+                let out = terms.output(&id).unwrap().output;
+                let pid = out.trim().parse::<i32>().ok();
+                if pid.is_none() {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                pid
+            })
+            .expect("the shell printed its background child's pid");
+        terms.release_where(|_| true);
+        let pid = nix::unistd::Pid::from_raw(grandchild);
+        let gone = (0..200).any(|_| {
+            // Signal 0 probes existence. The orphaned grandchild is reaped by init once killed, so
+            // ESRCH is what "gone" looks like.
+            let dead = nix::sys::signal::kill(pid, None).is_err();
+            if !dead {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            dead
+        });
+        assert!(gone, "the grandchild {grandchild} survived its terminal");
+    }
+
+    /// The truncation applies to a live child's output too.
+    #[cfg(unix)]
+    #[test]
+    fn terminal_output_keeps_only_the_last_limit_bytes() {
+        let f = Fixture::new("term_limit");
+        let mut req = terminal("echo", None);
+        req.args = vec!["0123456789".into()];
+        let env = vec![("PATH".to_string(), "/bin:/usr/bin".to_string())];
+        let launch = prepare_terminal(&req, Some(&f.root.0), env, opened).unwrap();
+        let terms = Terminals::default();
+        let id = terms.create(&launch, 4, 1, || true).unwrap();
+        terms.wait(&id).unwrap();
+        let out = terms.output(&id).unwrap();
+        assert_eq!(out.output, "789\n");
+        assert!(out.truncated);
     }
 }

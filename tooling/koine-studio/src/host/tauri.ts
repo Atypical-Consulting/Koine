@@ -11,6 +11,9 @@ import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import type {
   AcpTransport,
   AgentSpec,
+  AgentTerminalExit,
+  AgentTerminalHost,
+  AgentTerminalOutput,
   ApprovedAgent,
   FsEntry,
   GitLogEntry,
@@ -386,6 +389,14 @@ export class TauriPlatform implements Platform {
   revokeApprovedAgent(fingerprint: string): Promise<void> {
     return invoke('acp_revoke', { fingerprint });
   }
+
+  readonly acpTerminal: AgentTerminalHost = {
+    create: (request) => invoke<string>('acp_terminal_create', { request }),
+    output: (terminalId) => invoke<AgentTerminalOutput>('acp_terminal_output', { terminalId }),
+    waitForExit: (terminalId) => invoke<AgentTerminalExit>('acp_terminal_wait', { terminalId }),
+    kill: (terminalId) => invoke('acp_terminal_kill', { terminalId }),
+    release: (terminalId) => invoke('acp_terminal_release', { terminalId }),
+  };
 
   createCollabTransport(): CollabTransport {
     return new TauriCollabTransport();

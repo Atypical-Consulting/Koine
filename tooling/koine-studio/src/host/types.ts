@@ -132,6 +132,50 @@ export interface AcpTransport {
   stop: () => Promise<void>;
 }
 
+/** An agent's `terminal/create`, as the host receives it (ACP's own field names). The host resolves
+ *  `command` itself — no shell, never from the workspace — and refuses a `cwd` outside an opened root. */
+export interface AgentTerminalRequest {
+  command: string;
+  args?: string[];
+  env?: { name: string; value: string }[];
+  /** Absolute, or relative to the running agent's root; omitted, the agent's root. */
+  cwd?: string | null;
+  /** Keep at most this many bytes of output, dropping from the start. */
+  outputByteLimit?: number | null;
+}
+
+/** How an agent terminal's command ended: an exit code, or the signal that killed it. */
+export interface AgentTerminalExit {
+  exitCode?: number | null;
+  signal?: string | null;
+}
+
+/** An agent terminal's output so far (ACP `terminal/output`). */
+export interface AgentTerminalOutput {
+  output: string;
+  truncated: boolean;
+  /** Present once the command has exited. */
+  exitStatus?: AgentTerminalExit | null;
+}
+
+/**
+ * The host's broker for an ACP agent's `terminal/*` requests (#2229, ADR 0027 rule 4). Not the PTY
+ * ({@link TerminalTransport}): the host runs the agent's command with no shell, through the same
+ * launch checks as the agent itself, and owns every terminal by id — stopping or losing the agent
+ * kills and releases them all.
+ */
+export interface AgentTerminalHost {
+  /** Spawn the command; resolves with the terminal id. */
+  create(request: AgentTerminalRequest): Promise<string>;
+  output(terminalId: string): Promise<AgentTerminalOutput>;
+  /** Resolves once the command exits. */
+  waitForExit(terminalId: string): Promise<AgentTerminalExit>;
+  /** Kill the command; the terminal stays readable until released. */
+  kill(terminalId: string): Promise<void>;
+  /** Kill the command if still running and forget the terminal. */
+  release(terminalId: string): Promise<void>;
+}
+
 /**
  * Transport for the integrated terminal's pseudo-terminal (PTY). The desktop host brokers a real
  * shell over Tauri IPC (`pty_start`/`pty_write`/`pty_resize`/`pty_stop` + `pty://data`/`pty://exit`
@@ -405,6 +449,9 @@ export interface Platform {
   /** Revoke one approval by fingerprint, so that launch prompts again. Delete-only. Present iff
    *  {@link canHostAgents}. */
   revokeApprovedAgent?: (fingerprint: string) => Promise<void>;
+
+  /** The broker behind an agent's `terminal/*` requests (#2229). Present iff {@link canHostAgents}. */
+  acpTerminal?: AgentTerminalHost;
 
   /**
    * Whether this host can broker a real-time co-editing session (issue #481) — true iff it can relay

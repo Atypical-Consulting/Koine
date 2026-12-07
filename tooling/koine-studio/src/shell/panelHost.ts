@@ -265,6 +265,7 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
             },
             mcpEndpoint: () => deps.platform.mcpEndpoint(),
             readFile: (path) => deps.platform.readTextFile(path),
+            terminal: deps.platform.acpTerminal,
             // The session's commands and modes (#2229) feed the composer through the chat slice.
             onSessionUpdate: (u) => deps.store.getState().updateChatAgent((a) => applyAgentUpdate(a, u)),
             onSessionReset: (modes) => deps.store.getState().updateChatAgent(() => ({ commands: [], modes })),
