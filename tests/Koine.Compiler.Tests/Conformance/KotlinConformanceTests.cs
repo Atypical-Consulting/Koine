@@ -1638,6 +1638,20 @@ public class KotlinConformanceTests
     }
 
     [Fact]
+    public void Harness_accepts_a_remapped_and_rebased_package_layout()
+    {
+        var remapped = new KoineCompiler().Compile(
+            KotlinParityBatch1Tests.TwoContexts,
+            new KotlinEmitterProvider().Create(new Koine.Compiler.Emit.EmitterOptions(
+                new Dictionary<string, string> { ["Catalog"] = "com.acme.catalogue", ["*"] = "org.example" })));
+        remapped.Success.ShouldBeTrue(string.Join("\n", remapped.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.CompileKotlin(remapped.Files);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
+    }
+
+    [Fact]
     public void Harness_accepts_read_models_and_queries()
     {
         var result = new KoineCompiler().Compile(KotlinCqrsTests.Fixture, new KotlinEmitter());

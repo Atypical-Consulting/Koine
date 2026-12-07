@@ -119,4 +119,42 @@ public class KotlinParityBatch1Tests
         uow.ShouldContain("fun saveChanges(): Int");
         Emit("context C { enum S { A B } }").ShouldNotContain(f => f.RelativePath.EndsWith("UnitOfWork.kt", StringComparison.Ordinal));
     }
+
+    internal const string TwoContexts = """
+        contextmap {
+          Catalog -> Sales : conformist
+        }
+
+        context Catalog {
+          enum Currency { EUR, USD }
+        }
+
+        context Sales {
+          import Catalog.{ Currency }
+
+          value Price {
+            amount:   Decimal
+            currency: Currency
+          }
+        }
+        """;
+
+    private static IReadOnlyList<EmittedFile> EmitWith(Dictionary<string, string> map) =>
+        Emit(TwoContexts, (KotlinEmitter)new KotlinEmitterProvider().Create(new EmitterOptions(map)));
+
+    [Fact]
+    public Task Kotlin_namespace_remap_rewrites_packages_and_cross_context_references()
+    {
+        var files = EmitWith(new() { ["Catalog"] = "com.acme.catalogue", ["Sales"] = "com.acme.sales" });
+        Src(files, "com/acme/sales/Price.kt").ShouldContain("val currency: com.acme.catalogue.Currency");
+        return Snapshot.Match(TestSupport.Render(files.Where(f => !f.RelativePath.StartsWith("koine/", StringComparison.Ordinal))), "Snapshots");
+    }
+
+    [Fact]
+    public void Kotlin_base_package_key_moves_every_unmapped_context()
+    {
+        var files = EmitWith(new() { [KotlinEmitterProvider.BasePackageKey] = "com.acme" });
+        Src(files, "com/acme/sales/Price.kt").ShouldContain("package com.acme.sales");
+        Src(files, "com/acme/sales/Price.kt").ShouldContain("val currency: com.acme.catalog.Currency");
+    }
 }
