@@ -10,9 +10,7 @@ public sealed partial class TypeScriptEmitter
 {
     private static readonly FrozenSet<EmitConstruct> Unsupported = new[]
     {
-        EmitConstruct.ApplicationLayer,   // A09 #2107
         EmitConstruct.ApiLayer,           // O04 #2109
-        EmitConstruct.RealtimeLayer,      // O05 #2110
     }.ToFrozenSet();
 
     /// <inheritdoc />

@@ -1,19 +1,21 @@
 // The lazy-panel host, extracted from ide.tsx's init() (#757). Owns the on-demand construction of the
 // Settings center page, the AI assistant, the scenario runner, the integrated terminal, and the Review
 // panel — each built the first time its surface is shown and reused thereafter. The laziness is the
-// point: nothing here is constructed until first use (the Anthropic SDK, the PTY broker, etc. stay
-// unloaded until the user opens the panel). Pure structural lift: each ensure* keeps its exact config;
+// point: nothing here is constructed until first use (the coding agent, the PTY broker, etc. stay
+// unstarted until the user opens the panel). Pure structural lift: each ensure* keeps its exact config;
 // it just moves out of init() and reaches the editor / workspace / host through the injected `deps`.
 import { createElement, render } from 'preact';
 import { createSettingsPage, type SettingsPageHandle } from '@/settings/settingsPage';
-import { createAssistantChat, type AssistantPanel, type AssistantContext } from '@/ai/aiPanel';
+import { createAssistantChat, type AssistantPanel } from '@/ai/aiPanel';
 import { createAcpChat, type AcpChat } from '@/acp/acpChat';
+import { agentSecretsReady } from '@/acp/agentEnvSecrets';
 import { agentRegistry, selectedAgent, toAgentSpec } from '@/acp/registry';
+import { applyAgentUpdate } from '@/acp/sessionUpdate';
 import { AssistantView, ASSISTANT_MOUNT_CLASS } from '@atypical/koine-ui';
 import { createScenarioPanel, type ScenarioPanel } from '@/scenarios/scenarioPanel';
 import { createTerminalPanel, type TerminalPanel } from '@/shell/terminal/terminalPanel';
 import { createReviewPanel, type ReviewPanel } from '@/review/ReviewPanel';
-import { loadSettings } from '@/settings/persistence';
+import { loadAcpSession, loadSettings, saveAcpSession } from '@/settings/persistence';
 import { createCollabGate, type CollabGate } from '@/collab/CollabGate';
 import { resolveCollabIdentity } from '@/collab/collabIdentity';
 import { createCollabSession, type CollabEditorPort, type CollabSession } from '@/editor/collab/session';
@@ -38,8 +40,6 @@ export interface PanelHostDeps {
   getSource(): string;
   /** The editor's current selection (or the cursor line; null → whole file) — the assistant's selection. */
   getSelection(): { text: string } | null;
-  /** Apply an assistant-produced model to the active editor (replaceActiveDoc). */
-  applyModel(source: string): void;
   /** The active file's diagnostics (editorSession.diagnosticsFor) for the assistant context. */
   diagnosticsFor(uri: string): Array<{ range: { start: { line: number; character: number } }; severity?: number; message: string }>;
   workspace: {
@@ -51,8 +51,6 @@ export interface PanelHostDeps {
      *  primary root or an explicitly chosen one, respectively. */
     applyFileEdit(key: string, body: string): Promise<unknown>;
   };
-  /** The controller's cached domain index (two LSP recompiles), reused until the next edit clears it. */
-  getCachedDomainIndex(): Promise<AssistantContext['domainIndex'] | null>;
   lsp: KoineLsp;
   platform: Platform;
   reviewStore: NonNullable<Parameters<typeof createReviewPanel>[0]>['store'];
@@ -157,8 +155,8 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
     target.focus();
   }
 
-  // The AI assistant panel is created lazily the first time its center pane is shown (the Anthropic SDK
-  // is dynamically imported inside ai.ts, so creating the panel does not load it — only sending).
+  // The AI assistant panel is created lazily the first time its center pane is shown (creating it
+  // launches no agent — the first send does).
   let assistant: AssistantPanel | null = null;
   // The panel's agent session, ended on teardown so an open permission prompt resolves `cancelled`.
   let acpChat: AcpChat | null = null;
@@ -175,53 +173,26 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
     if (!assistantMount) throw new Error('missing assistant mount node');
     assistant = createAssistantChat({
       container: assistantMount,
-      getProvider: () => loadSettings().aiProvider,
-      getBaseUrl: () => loadSettings().aiBaseUrl,
-      getApiKey: () => loadSettings().aiApiKey,
-      getModel: () => {
-        const s = loadSettings();
-        return s.aiProvider === 'openai' ? s.aiModelOpenai : s.aiModel;
-      },
-      getTemperature: () => loadSettings().aiTemperature,
-      getContext: async () => {
+      store: deps.store, // the same store the agent session state below lands in
+      getContext: () => {
         const diagnostics = deps.diagnosticsFor(deps.workspace.activeUri()).map((d) => ({
           line: d.range.start.line + 1,
           col: d.range.start.character + 1,
           severity: severityErrorOrWarning(d.severity),
           message: d.message,
         }));
-        const base: AssistantContext = {
+        return {
           fileName: deps.workspace.buffers.get(deps.workspace.activeUri())?.name ?? 'model.koi',
           source: deps.getSource(),
           diagnostics,
         };
-        // The file/diagnostics snapshot above is cheap and per-call; the domain index is the expensive
-        // part (two LSP recompiles), so the controller builds it once and reuses it until the next edit
-        // clears the cache (invalidateDocViews) rather than rebuilding it on every send.
-        const domainIndex = await deps.getCachedDomainIndex();
-        return domainIndex ? { ...base, domainIndex } : base;
       },
       getSelection: () => deps.getSelection(),
-      onApplyModel: (source) => deps.applyModel(source),
       onOpenPrefs: () => openSettings(),
       // Per-workspace conversation key: each opened folder keeps its own transcript; scratch mode
       // (no host folder behind it) uses the literal 'scratch'.
       getWorkspaceKey: () => deps.workspace.folderRootToken() ?? 'scratch',
-      // Let the assistant call koine tools (validate/compile/format), executed by the host: in-WASM in
-      // the browser, via the `koine mcp --http` sidecar on the desktop.
-      runCompilerTool: deps.platform.runCompilerTool
-        ? (name, argsJson) => deps.platform.runCompilerTool!(name, argsJson)
-        : undefined,
-      // Opt-in: advertising tools makes local servers (LM Studio) buffer instead of stream, so the
-      // tools are only offered when the user enables them in Settings → Assistant.
-      getUseTools: () => loadSettings().aiAgenticTools,
-      // On by default (#257): constrain a grammar-capable local model to the Koine GBNF, and
-      // validate-and-repair every other provider's output before "Apply to editor" is enabled.
-      getConstrainGrammar: () => loadSettings().aiConstrainGrammar,
-      // The GBNF comes from the host's resident compiler. Browser-host only — the desktop host omits
-      // gbnfGrammar(), so the panel falls back to parse-and-repair there.
-      getGrammar: deps.platform.gbnfGrammar ? () => deps.platform.gbnfGrammar!() : undefined,
-      // Workspace snapshot for multi-file agentic editing (#472): the REAL uri-keyed map — EVERY open
+      // Workspace snapshot the agent turn stages against (#472): the REAL uri-keyed map — EVERY open
       // buffer contributes its own entry (two roots' `model.koi` both survive; no relPath collapse),
       // with displayPath carrying each uri's workspace-relative label for the review UI.
       getWorkspaceFiles: () => {
@@ -237,34 +208,40 @@ export function createPanelHost(deps: PanelHostDeps): PanelHost {
         }
         return { files, displayPath, rootOf };
       },
-      // Host executor for the staged list/read/write edit tools (browser WASM / desktop MCP).
-      runEditTool: deps.platform.runEditTool ? (name, argsJson, session) => deps.platform.runEditTool!(name, argsJson, session) : undefined,
-      // Once-per-turn whole-staged-workspace validation (issue #474): the loop calls this a single time
-      // at end of turn (browser WASM DiagnoseWorkspace / desktop MCP koine_validate) instead of after
-      // each write, and the panel surfaces the diagnostics for pre-apply review.
+      // Once-per-turn whole-staged-workspace validation (issue #474) after a turn that staged writes
+      // (desktop MCP koine_validate); the panel surfaces the diagnostics for pre-apply review.
       validateStaged: deps.platform.validateStagedWorkspace ? (session) => deps.platform.validateStagedWorkspace!(session) : undefined,
+      // Desktop (#2123, ADR 0022): the panel drives the agent picked in Settings → Assistant, launched
+      // in the opened folder; the host asks for consent before the first launch (ADR 0027). A host that
+      // cannot spawn agents (the web build never shows the assistant) fails the send with a clear note.
+      acp: (acpChat = createAcpChat({
+        createTransport: () => {
+          if (!deps.platform.createAcpTransport) throw new Error('This host cannot run coding agents; use Studio Desktop.');
+          return deps.platform.createAcpTransport();
+        },
+        agentSpec: async () => {
+          const root = deps.workspace.folderRootToken();
+          if (!root) return null;
+          await agentSecretsReady(); // a launch during the boot warm must not get a blank credential
+          const s = loadSettings();
+          return toAgentSpec(selectedAgent(agentRegistry(s.acpCustomAgents), s.acpAgent), root);
+        },
+        mcpEndpoint: () => deps.platform.mcpEndpoint(),
+        readFile: (path) => deps.platform.readTextFile(path),
+        terminal: deps.platform.acpTerminal,
+        // The session's commands and modes (#2229) feed the composer through the chat slice.
+        onSessionUpdate: (u) => deps.store.getState().updateChatAgent((a) => applyAgentUpdate(a, u)),
+        onSessionReset: (modes) => deps.store.getState().updateChatAgent(() => ({ commands: [], modes })),
+        // A relaunched agent resumes its last session in this folder when it can (#2229).
+        sessions: { load: loadAcpSession, save: saveAcpSession },
+      })),
       // Commit an accepted multi-file change set through the controller, each write addressed by the
       // staged edit's OPAQUE key (#472 Task 3): the buffer uri for a revision — unambiguous across the
       // roots of a multi-root workspace — or a `new:<relPath>` key creating under the primary root.
       // applyFileEdit returns null (not throw) on a failed write/create/unknown key — collect those
-      // files' DISPLAY labels (the payload's relPath slot carries the tool layer's disambiguated
+      // files' DISPLAY labels (the payload's relPath slot carries the disambiguated
       // `relPath@n` for colliding twins, #472) so the panel reports a partial apply naming the exact
       // file instead of a false "Applied ✓".
-      // Desktop (#2123, ADR 0022): the panel drives the agent picked in Settings → Assistant, launched
-      // in the opened folder; the host asks for consent before the first launch (ADR 0027).
-      acp: deps.platform.createAcpTransport
-        ? (acpChat = createAcpChat({
-            createTransport: () => deps.platform.createAcpTransport!(),
-            agentSpec: () => {
-              const root = deps.workspace.folderRootToken();
-              if (!root) return null;
-              const s = loadSettings();
-              return toAgentSpec(selectedAgent(agentRegistry(s.acpCustomAgents), s.acpAgent), root);
-            },
-            mcpEndpoint: () => deps.platform.mcpEndpoint(),
-            readFile: (path) => deps.platform.readTextFile(path),
-          }))
-        : undefined,
       onApplyChangeSet: async (files) => {
         const failed: string[] = [];
         for (const f of files) {

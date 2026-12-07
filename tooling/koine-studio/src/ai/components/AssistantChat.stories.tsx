@@ -71,7 +71,6 @@ const meta = {
   parameters: { layout: 'padded' },
   args: {
     store: createAppStore(),
-    onApplyModel: () => {},
     onOpenPrefs: () => {},
     onApplyChangeSet: () => {},
     onDiscardChangeSet: () => {},

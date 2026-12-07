@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { createAppStore } from '@/store/index';
-import type { ChatMessage, ChatToolCall } from '@/ai/ai';
+import type { ChatMessage, ChatToolCall } from '@/ai/chatTypes';
 import type { StagedEdit } from '@/ai/editSession';
 import type { ChatSlice } from '@/store/slices/chat';
 
@@ -121,6 +121,18 @@ describe('chat slice', () => {
     // The review belongs to the cleared conversation — a pending set must not outlive its transcript
     // (the retired imperative panel's rebuild dropped it too; the slice is the one owner now).
     expect(s.getState().chat.changeSet).toBeNull();
+  });
+});
+
+describe('agent session state (#2229)', () => {
+  test('an update that changes nothing notifies no subscriber', () => {
+    const store = createAppStore();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.getState().updateChatAgent((a) => a);
+    expect(listener).not.toHaveBeenCalled();
+    store.getState().updateChatAgent((a) => ({ ...a, commands: [{ name: 'review', description: '' }] }));
+    expect(listener).toHaveBeenCalledOnce();
   });
 });
 

@@ -132,6 +132,50 @@ export interface AcpTransport {
   stop: () => Promise<void>;
 }
 
+/** An agent's `terminal/create`, as the host receives it (ACP's own field names). The host resolves
+ *  `command` itself — no shell, never from the workspace — and refuses a `cwd` outside an opened root. */
+export interface AgentTerminalRequest {
+  command: string;
+  args?: string[];
+  env?: { name: string; value: string }[];
+  /** Absolute, or relative to the running agent's root; omitted, the agent's root. */
+  cwd?: string | null;
+  /** Keep at most this many bytes of output, dropping from the start. */
+  outputByteLimit?: number | null;
+}
+
+/** How an agent terminal's command ended: an exit code, or the signal that killed it. */
+export interface AgentTerminalExit {
+  exitCode?: number | null;
+  signal?: string | null;
+}
+
+/** An agent terminal's output so far (ACP `terminal/output`). */
+export interface AgentTerminalOutput {
+  output: string;
+  truncated: boolean;
+  /** Present once the command has exited. */
+  exitStatus?: AgentTerminalExit | null;
+}
+
+/**
+ * The host's broker for an ACP agent's `terminal/*` requests (#2229, ADR 0027 rule 4). Not the PTY
+ * ({@link TerminalTransport}): the host runs the agent's command with no shell, through the same
+ * launch checks as the agent itself, and owns every terminal by id — stopping or losing the agent
+ * kills and releases them all.
+ */
+export interface AgentTerminalHost {
+  /** Spawn the command; resolves with the terminal id. */
+  create(request: AgentTerminalRequest): Promise<string>;
+  output(terminalId: string): Promise<AgentTerminalOutput>;
+  /** Resolves once the command exits. */
+  waitForExit(terminalId: string): Promise<AgentTerminalExit>;
+  /** Kill the command; the terminal stays readable until released. */
+  kill(terminalId: string): Promise<void>;
+  /** Kill the command if still running and forget the terminal. */
+  release(terminalId: string): Promise<void>;
+}
+
 /**
  * Transport for the integrated terminal's pseudo-terminal (PTY). The desktop host brokers a real
  * shell over Tauri IPC (`pty_start`/`pty_write`/`pty_resize`/`pty_stop` + `pty://data`/`pty://exit`
@@ -406,6 +450,9 @@ export interface Platform {
    *  {@link canHostAgents}. */
   revokeApprovedAgent?: (fingerprint: string) => Promise<void>;
 
+  /** The broker behind an agent's `terminal/*` requests (#2229). Present iff {@link canHostAgents}. */
+  acpTerminal?: AgentTerminalHost;
+
   /**
    * Whether this host can broker a real-time co-editing session (issue #481) — true iff it can relay
    * CRDT updates and presence between participants, which means the Tauri desktop shell's session
@@ -453,41 +500,13 @@ export interface Platform {
   mcpStop: () => Promise<void>;
 
   /**
-   * Execute a Koine compiler tool (`koine_validate` / `koine_compile` / `koine_format`) by name with a
-   * JSON args string, resolving its result as text for the Assistant's agentic tool loop (src/ai.ts).
-   * The browser host runs it in-process via Koine.Wasm; the desktop host proxies it to the
-   * `koine mcp --http` sidecar. Both hosts implement it; a host that couldn't would omit it and the
-   * Assistant would stay plain chat. Resolves an error string (never throws) on bad input so the model
-   * can recover.
-   */
-  runCompilerTool?(name: string, argsJson: string): Promise<string>;
-
-  /**
-   * Run a host-local edit tool (koine_list_files/koine_read_file/koine_write_file) against the per-turn
-   * staging `session`. list/read are pure session reads; write STAGES a body (NO disk write) and is
-   * stage-only — the whole-staged-workspace validation now runs once per turn via
-   * {@link validateStagedWorkspace}, not after every write (issue #474). Returns the model-facing text;
-   * never throws.
-   */
-  runEditTool?(name: string, argsJson: string, session: EditSession): Promise<string>;
-
-  /**
    * Validate the WHOLE staged workspace once, at the end of an agentic turn (browser: in-process WASM
    * `DiagnoseWorkspace`; desktop: the MCP `koine_validate` sidecar — both over the staged set). The
    * Assistant calls this a single time per turn instead of after every staged write (issue #474), so a
    * multi-file refactor pays one whole-model compile (O(N)) rather than one per write (≈O(M×N)).
-   * Returns the model-facing `ok:` diagnostics string; never throws. Paired with {@link runEditTool}.
+   * Returns the `ok:` diagnostics string; never throws.
    */
   validateStagedWorkspace?(session: EditSession): Promise<string>;
-
-  /**
-   * The llama.cpp GBNF grammar for constrained `.koi` decoding (issue #257), used to constrain a
-   * grammar-capable local model so the assistant's generated model can only parse. Browser-host ONLY:
-   * the in-process Koine.Wasm module exposes `GbnfGrammar()`, so the web host implements this; the
-   * desktop host routes interop differently and omits it, in which case the Assistant falls back to
-   * validate-and-repair. Optional so a host that can't derive the grammar simply leaves it off.
-   */
-  gbnfGrammar?(): Promise<string>;
 
   /**
    * Open an absolute http(s) URL in the user's default browser. In the browser host this is a new

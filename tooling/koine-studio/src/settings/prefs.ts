@@ -263,9 +263,8 @@ export function mountPreferencesPane(
     const output = buildOutputSection({ scopeKit });
 
     // --- Assistant (AI) -------------------------------------------------------
-    // Construction + control wiring — including the Compiler-tools/grammar mutual exclusion (#447) and
-    // the on-open secret back-fill (backfillSecret) — extracted whole into prefsSections/assistant.ts
-    // (#987 task 6).
+    // Construction + control wiring — including the on-open secret back-fill (backfillSecret) —
+    // extracted whole into prefsSections/assistant.ts (#987 task 6).
 
     const assistant = buildAssistantSection(sectionCtx, cb);
 
