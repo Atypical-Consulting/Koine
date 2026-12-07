@@ -5,7 +5,7 @@ namespace Koine.Compiler.Tests;
 
 /// <summary>
 /// Snapshot coverage for the Kotlin application layer (issue #2207, <c>--layers application</c>). The runtime facts
-/// (the handlers executed against an in-memory unit of work) live in <see cref="Conformance.KotlinConformanceTests"/>.
+/// (the handlers executed against an in-memory unit of work) live in <see cref="Conformance.KotlinApplicationConformanceTests"/>.
 /// </summary>
 public class KotlinApplicationLayerTests
 {
@@ -147,22 +147,132 @@ public class KotlinApplicationLayerTests
     [Fact]
     public void Kotlin_application_names_never_shadow_a_domain_type()
     {
+        var result = new KoineCompiler().Compile(ShadowFixture, Emitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        string App(string type) =>
+            result.Files.Single(f => f.RelativePath == $"koine/generated/sales/application/{type}.kt").Contents;
+
+        result.Files.ShouldNotContain(f => f.RelativePath == "koine/generated/sales/application/OrderPlaceRequest.kt");
+        result.Files.ShouldNotContain(f => f.RelativePath == "koine/generated/sales/application/SalesHandlers.kt");
+        result.Files.ShouldNotContain(f => f.RelativePath == "koine/generated/sales/application/DomainEventDispatcher.kt");
+        App("OrderPlace2Handler").ShouldContain("suspend fun handle(request: OrderPlace2Request) {");
+        App("OrderPlace2Handler").ShouldContain("private val dispatcher: DomainEventDispatcher2,");
+        App("DomainEventDispatcher2").ShouldContain("interface DomainEventDispatcher2 {");
+        App("SalesHandlers2").ShouldContain("class SalesHandlers2(uow: UnitOfWork, dispatcher: DomainEventDispatcher2) {");
+    }
+
+    /// <summary>Domain types named like every application type the layer would emit for <c>Order.place</c>.</summary>
+    internal const string ShadowFixture = """
+        context Sales {
+          value OrderPlaceRequest { note: String }
+          value SalesHandlers { note: String }
+          value DomainEventDispatcher { note: String }
+          aggregate Ordering root Order {
+            event Placed { by: SalesHandlers }
+            entity Order identified by OrderId {
+              placed: Bool = false
+              command place(request: OrderPlaceRequest, by: SalesHandlers, via: DomainEventDispatcher) {
+                placed -> true
+                emit Placed(by: by)
+              }
+            }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// The shapes the main fixture leaves out: an event-free aggregate whose repository has no <c>update</c>, a factory
+    /// with no parameters, a command parameter named <c>id</c>, and a service with a bodyless operation and a void use case.
+    /// </summary>
+    internal const string EdgeFixture = """
+        context Library {
+          aggregate Shelving root Shelf {
+            repository {
+              operations: getById, add
+            }
+
+            entity Shelf identified by ShelfId {
+              label: String = "main"
+              books: Int = 0
+
+              command stock(id: Int): Int {
+                requires id > 0   "a book id is positive"
+                books -> books + 1
+                result books
+              }
+
+              create empty {}
+            }
+          }
+
+          service Catalog {
+            operation count(n: Int): Int
+            usecase archive(shelf: ShelfId)
+          }
+        }
+        """;
+
+    [Fact]
+    public void Kotlin_application_layer_follows_the_repository_operations_and_event_free_roots()
+    {
+        var result = new KoineCompiler().Compile(EdgeFixture, Emitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        string App(string type) =>
+            result.Files.Single(f => f.RelativePath == $"koine/generated/library/application/{type}.kt").Contents;
+
+        var stock = App("ShelfStockHandler");
+        stock.ShouldNotContain(".update(");
+        stock.ShouldNotContain("dispatcher");
+        stock.ShouldContain("getById(request.aggregateId)");
+        App("ShelfStockRequest").ShouldContain("val aggregateId: ShelfId,");
+        App("ShelfEmptyRequest").ShouldContain("data object ShelfEmptyRequest");
+        App("LibraryHandlers").ShouldContain("class LibraryHandlers(uow: UnitOfWork) {");
+        App("CatalogApplication").ShouldContain("override fun count(n: Long): Long =");
+        result.Files.ShouldNotContain(f => f.RelativePath.EndsWith("/DomainEventDispatcher.kt", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Kotlin_application_layer_honours_a_package_remap_in_both_layouts()
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal) { ["Sales"] = "com.acme.sales" };
+        var plain = new KoineCompiler().Compile(Fixture, Emitter(new EmitterOptions(map)));
+        plain.Files.Single(f => f.RelativePath == "com/acme/sales/application/SalesHandlers.kt").Contents
+            .ShouldContain("package com.acme.sales.application");
+
+        var layered = new KoineCompiler().Compile(Fixture, Emitter(new EmitterOptions(map) with { Layout = "layerFirst" }));
+        layered.Files.Single(f => f.RelativePath == "com/acme/sales/application/SalesHandlers.kt").Contents
+            .ShouldContain("import com.acme.sales.domain.*");
+    }
+
+    [Fact]
+    public void Kotlin_arch_test_never_counts_an_application_package_as_domain()
+    {
         const string src = """
-            context Sales {
-              value OrderPlaceRequest { note: String }
-              aggregate Order root Order {
-                entity Order identified by OrderId {
-                  placed: Bool = false
-                  command place(request: OrderPlaceRequest) { placed -> true }
+            context Domain {
+              aggregate Ledger root Entry {
+                entity Entry identified by EntryId {
+                  n: Int = 0
+                  command bump { n -> n + 1 }
                 }
               }
             }
             """;
-        var result = new KoineCompiler().Compile(src, Emitter());
+        var result = new KoineCompiler().Compile(src, Emitter(EmitterOptions.Empty with { Layout = "layerFirst", EmitArchTest = true }));
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
-        result.Files.ShouldNotContain(f => f.RelativePath == "koine/generated/sales/application/OrderPlaceRequest.kt");
-        var handler = result.Files.Single(f => f.RelativePath == "koine/generated/sales/application/OrderPlace2Handler.kt").Contents;
-        handler.ShouldContain("suspend fun handle(request: OrderPlace2Request) {");
+        result.Files.ShouldContain(f => f.RelativePath == "koine/generated/application/domain/DomainHandlers.kt");
+        var archTest = result.Files.Single(f => f.RelativePath == "tests/LayerBoundaryTest.kt").Contents;
+        archTest.ShouldContain("\"koine.generated.domain.domain\",");
+        archTest.ShouldNotContain("\"koine.generated.application.domain\",");
+    }
+
+    [Fact]
+    public void Kotlin_cache_discriminator_separates_the_application_layer()
+    {
+        var provider = new KotlinEmitterProvider();
+        provider.Create(EmitterOptions.Empty with { Layers = "domain" }).CacheDiscriminator
+            .ShouldNotBe(provider.Create(EmitterOptions.Empty with { Layers = "domain,application" }).CacheDiscriminator);
     }
 }

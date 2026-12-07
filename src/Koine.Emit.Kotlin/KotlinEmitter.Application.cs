@@ -103,9 +103,8 @@ public sealed partial class KotlinEmitter
             .Select(Path.GetFileNameWithoutExtension)
             .OfType<string>()
             .ToHashSet(StringComparer.Ordinal);
-        var bundle = KotlinNaming.ToTypeName(ctx.Name) + "Handlers";
-        taken.Add(bundle);
-        taken.Add("DomainEventDispatcher");
+        var bundle = ClaimStem(taken, KotlinNaming.ToTypeName(ctx.Name) + "Handlers", "");
+        var dispatcher = ClaimStem(taken, "DomainEventDispatcher", "");
 
         var typeMapper = NewTypeMapper(emit.Index, ctx.Name);
         var handlers = new List<KtHandler>();
@@ -119,7 +118,7 @@ public sealed partial class KotlinEmitter
             {
                 foreach (CommandDecl cmd in root.Commands)
                 {
-                    handlers.Add(WriteCommandHandler(emit, ctx, root, cmd, ops.Contains("update"), typeMapper, taken, layerFiles));
+                    handlers.Add(WriteCommandHandler(emit, ctx, root, cmd, ops.Contains("update"), dispatcher, typeMapper, taken, layerFiles));
                 }
             }
 
@@ -127,7 +126,7 @@ public sealed partial class KotlinEmitter
             {
                 foreach (FactoryDecl factory in root.Factories)
                 {
-                    handlers.Add(WriteFactoryHandler(emit, ctx, root, factory, typeMapper, taken, layerFiles));
+                    handlers.Add(WriteFactoryHandler(emit, ctx, root, factory, dispatcher, typeMapper, taken, layerFiles));
                 }
             }
         }
@@ -151,16 +150,16 @@ public sealed partial class KotlinEmitter
         {
             var sb = new StringBuilder();
             WriteKdoc(sb, "Publishes a domain event once its aggregate's changes are committed (implement it to route events in-process or to a broker).", string.Empty);
-            sb.Append("interface DomainEventDispatcher {\n");
+            sb.Append("interface ").Append(dispatcher).Append(" {\n");
             WriteKdoc(sb, "Dispatches one committed [event].", Indent);
             sb.Append(Indent).Append("suspend fun dispatch(event: DomainEvent)\n");
             sb.Append("}\n");
-            layerFiles.Insert(0, ("DomainEventDispatcher", sb.ToString()));
+            layerFiles.Insert(0, (dispatcher, sb.ToString()));
         }
 
         if (handlers.Count > 0)
         {
-            layerFiles.Add((bundle, WriteWiring(ctx.Name, bundle, handlers)));
+            layerFiles.Add((bundle, WriteWiring(ctx.Name, bundle, dispatcher, handlers)));
         }
 
         foreach (var (name, body) in layerFiles)
@@ -283,11 +282,11 @@ public sealed partial class KotlinEmitter
     }
 
     /// <summary>A handler's class header: KDoc, the constructor-injected unit of work and dispatcher, and the open brace.</summary>
-    private static void WriteHandlerHeader(StringBuilder sb, string className, string doc, bool uow, bool dispatcher, string? implements = null)
+    private static void WriteHandlerHeader(StringBuilder sb, string className, string doc, bool uow, string? dispatcher, string? implements = null)
     {
         WriteKdoc(sb, doc, string.Empty);
         sb.Append("class ").Append(className);
-        if (uow || dispatcher)
+        if (uow || dispatcher is not null)
         {
             sb.Append("(\n");
             if (uow)
@@ -295,9 +294,9 @@ public sealed partial class KotlinEmitter
                 sb.Append(Indent).Append("private val uow: UnitOfWork,\n");
             }
 
-            if (dispatcher)
+            if (dispatcher is not null)
             {
-                sb.Append(Indent).Append("private val dispatcher: DomainEventDispatcher,\n");
+                sb.Append(Indent).Append("private val dispatcher: ").Append(dispatcher).Append(",\n");
             }
 
             sb.Append(')');
@@ -332,7 +331,7 @@ public sealed partial class KotlinEmitter
         }
     }
 
-    private KtHandler WriteCommandHandler(KotlinEmitContext emit, ContextNode ctx, EntityDecl root, CommandDecl cmd, bool persistsThroughUpdate,
+    private KtHandler WriteCommandHandler(KotlinEmitContext emit, ContextNode ctx, EntityDecl root, CommandDecl cmd, bool persistsThroughUpdate, string dispatcher,
         KotlinTypeMapper typeMapper, ISet<string> taken, List<(string Name, string Body)> layerFiles)
     {
         var rootName = KotlinNaming.ToTypeName(root.Name);
@@ -352,7 +351,7 @@ public sealed partial class KotlinEmitter
         }
 
         var sb = new StringBuilder();
-        WriteHandlerHeader(sb, handler, $"Loads the {rootName}, runs `{cmd.Name}`, commits, then dispatches its domain events.", true, dispatches);
+        WriteHandlerHeader(sb, handler, $"Loads the {rootName}, runs `{cmd.Name}`, commits, then dispatches its domain events.", true, dispatches ? dispatcher : null);
         var i2 = Indent + Indent;
         var returnType = cmd.ReturnType is { } rt ? ": " + typeMapper.Map(rt) : string.Empty;
         sb.Append(Indent).Append("suspend fun handle(request: ").Append(request).Append(')').Append(returnType).Append(" {\n");
@@ -393,7 +392,7 @@ public sealed partial class KotlinEmitter
         return new KtHandler(KotlinNaming.ToMemberName(stem), handler, true, dispatches);
     }
 
-    private KtHandler WriteFactoryHandler(KotlinEmitContext emit, ContextNode ctx, EntityDecl root, FactoryDecl factory,
+    private KtHandler WriteFactoryHandler(KotlinEmitContext emit, ContextNode ctx, EntityDecl root, FactoryDecl factory, string dispatcher,
         KotlinTypeMapper typeMapper, ISet<string> taken, List<(string Name, string Body)> layerFiles)
     {
         var rootName = KotlinNaming.ToTypeName(root.Name);
@@ -410,7 +409,7 @@ public sealed partial class KotlinEmitter
         }
 
         var sb = new StringBuilder();
-        WriteHandlerHeader(sb, handler, $"Creates a new {rootName} through `{factory.Name}`, adds it, commits, then dispatches its domain events.", true, dispatches);
+        WriteHandlerHeader(sb, handler, $"Creates a new {rootName} through `{factory.Name}`, adds it, commits, then dispatches its domain events.", true, dispatches ? dispatcher : null);
         var i2 = Indent + Indent;
         sb.Append(Indent).Append("suspend fun handle(request: ").Append(request).Append("): ").Append(rootName).Append(" {\n");
         if (validator is not null)
@@ -454,7 +453,7 @@ public sealed partial class KotlinEmitter
         var sb = new StringBuilder();
         if (criterion is null)
         {
-            WriteHandlerHeader(sb, className, $"Answers [{queryName}] from a read store the model does not express: implement it.", false, false, queryName + "Handler");
+            WriteHandlerHeader(sb, className, $"Answers [{queryName}] from a read store the model does not express: implement it.", false, null, queryName + "Handler");
             sb.Append(Indent).Append("override fun handle(query: ").Append(queryName).Append("): ").Append(resultType).Append(" =\n");
             sb.Append(i2).Append("TODO(")
               .Append(KotlinStringLiteral($"{queryName} requires a read-store query the Koine model does not express; implement it against your projection store."))
@@ -466,7 +465,7 @@ public sealed partial class KotlinEmitter
 
         var rootName = KotlinNaming.ToTypeName(root!.Name);
         var by = KotlinNaming.ToMemberName(criterion.Name);
-        WriteHandlerHeader(sb, className, $"Answers [{queryName}] by loading the {rootName} and projecting it.", true, false, queryName + "Handler");
+        WriteHandlerHeader(sb, className, $"Answers [{queryName}] by loading the {rootName} and projecting it.", true, null, queryName + "Handler");
         sb.Append(Indent).Append("override fun handle(query: ").Append(queryName).Append("): ").Append(resultType).Append(" {\n");
         sb.Append(i2).Append("val aggregate = uow.").Append(KotlinNaming.ToMemberName(Pluralize(root.Name))).Append(".getById(query.").Append(by)
           .Append(") ?: throw koine.runtime.NotFoundException(").Append(KotlinStringLiteral(rootName)).Append(", query.").Append(by).Append(")\n");
@@ -521,7 +520,7 @@ public sealed partial class KotlinEmitter
     }
 
     /// <summary>The <c>&lt;Context&gt;Handlers</c> class: constructing it wires every handler to one unit of work (and dispatcher).</summary>
-    private static string WriteWiring(string context, string bundle, IReadOnlyList<KtHandler> handlers)
+    private static string WriteWiring(string context, string bundle, string dispatcher, IReadOnlyList<KtHandler> handlers)
     {
         var takesUow = handlers.Any(h => h.TakesUow);
         var takesDispatcher = handlers.Any(h => h.TakesDispatcher);
@@ -537,7 +536,7 @@ public sealed partial class KotlinEmitter
 
         if (takesDispatcher)
         {
-            ctor.Add("dispatcher: DomainEventDispatcher");
+            ctor.Add("dispatcher: " + dispatcher);
         }
 
         if (ctor.Count > 0)

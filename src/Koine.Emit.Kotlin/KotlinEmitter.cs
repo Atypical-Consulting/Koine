@@ -198,7 +198,7 @@ public sealed partial class KotlinEmitter : IEmitter
             AttachSourceMaps(files, sourceMaps);
         }
 
-        if (EmitArchTest(files) is { } archTest)
+        if (EmitArchTest(files, model) is { } archTest)
         {
             files.Add(archTest);
         }

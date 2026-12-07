@@ -13,15 +13,73 @@ public class KotlinApplicationConformanceTests
     private const string NoToolchainNotice =
         "No usable kotlinc toolchain available; kotlinc not run. Install kotlinc (or set KOINE_KOTLINC) — CI runs this for real.";
 
-    private static string RunDriver(IEmitter emitter, string driver)
+    private static string RunDriver(IEmitter emitter, string driver, string koi = KotlinApplicationLayerTests.Fixture)
     {
-        var result = new KoineCompiler().Compile(KotlinApplicationLayerTests.Fixture, emitter);
+        var result = new KoineCompiler().Compile(koi, emitter);
         result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
 
         var r = TestSupport.RunKotlin(result.Files.Append(new EmittedFile("Driver.kt", driver)).ToList(), "DriverKt");
         TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
         r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
         return r.Output;
+    }
+
+    /// <summary>
+    /// The edge shapes compile and run: an event-free root wired without a dispatcher, a repository without
+    /// <c>update</c>, a parameterless factory request, an <c>id</c> parameter beside the aggregate id, and a service stub
+    /// with a bodyless operation and a void use case.
+    /// </summary>
+    [Fact]
+    public void Emitted_kotlin_application_edge_shapes_compile_and_run()
+    {
+        string output = RunDriver(KotlinApplicationLayerTests.Emitter(), """
+            import koine.generated.library.*
+            import koine.generated.library.application.*
+            import kotlin.coroutines.Continuation
+            import kotlin.coroutines.EmptyCoroutineContext
+            import kotlin.coroutines.startCoroutine
+
+            fun <T> await(block: suspend () -> T): T {
+                var outcome: Result<T>? = null
+                block.startCoroutine(Continuation(EmptyCoroutineContext) { outcome = it })
+                return outcome!!.getOrThrow()
+            }
+
+            class Repo : ShelfRepository {
+                val rows = HashMap<ShelfId, Shelf>()
+                override fun getById(id: ShelfId): Shelf? = rows[id]
+                override fun add(aggregate: Shelf) { rows[aggregate.id] = aggregate }
+            }
+
+            class Uow : UnitOfWork {
+                override val shelfs = Repo()
+                override fun saveChanges(): Int = 1
+            }
+
+            fun main() {
+                val app = LibraryHandlers(Uow())
+                val shelf = await { app.shelfEmpty.handle(ShelfEmptyRequest) }
+                println("STOCK ${await { app.shelfStock.handle(ShelfStockRequest(shelf.id, 7L)) }}")
+                try { CatalogApplication().count(1L) } catch (e: NotImplementedError) { println("UNBOUND op") }
+                try { await { CatalogApplication().archive(shelf.id) } } catch (e: NotImplementedError) { println("UNBOUND usecase") }
+            }
+            """, KotlinApplicationLayerTests.EdgeFixture);
+
+        output.ShouldContain("STOCK 1");
+        output.ShouldContain("UNBOUND op");
+        output.ShouldContain("UNBOUND usecase");
+    }
+
+    /// <summary>Domain types named like the application's own types are not shadowed: the claimed names compile.</summary>
+    [Fact]
+    public void Emitted_kotlin_application_layer_compiles_beside_domain_types_named_like_its_own()
+    {
+        var result = new KoineCompiler().Compile(KotlinApplicationLayerTests.ShadowFixture, KotlinApplicationLayerTests.Emitter());
+        result.Success.ShouldBeTrue(string.Join("\n", result.Diagnostics.Select(d => d.ToString())));
+
+        var r = TestSupport.CompileKotlin(result.Files);
+        TestSupport.RequireOrSkip(r.ToolchainAvailable, NoToolchainNotice);
+        r.Ok.ShouldBeTrue(string.Join("\n", r.Errors));
     }
 
     /// <summary>An in-memory unit of work and a recording dispatcher, plus a stdlib-only coroutine runner.</summary>
