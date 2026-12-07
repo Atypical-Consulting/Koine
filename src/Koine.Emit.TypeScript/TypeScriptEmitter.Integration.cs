@@ -37,12 +37,12 @@ public sealed partial class TypeScriptEmitter
         var ctorMembers = ev.Members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).ToList();
 
         var sb = new StringBuilder();
-        WriteDoc(sb, ev.Doc, "");
+        WriteDoc(sb, ev.Doc, "", ev.Deprecated);
         sb.Append("export class ").Append(name).Append(" {\n");
 
         foreach (Member m in ctorMembers)
         {
-            WriteDoc(sb, m.Doc, Indent);
+            WriteDoc(sb, m.Doc, Indent, m.Deprecated);
             sb.Append(Indent).Append("readonly ").Append(TypeScriptNaming.ToCamelCase(m.Name)).Append(FieldBang).Append(": ")
               .Append(typeMapper.Map(m.Type, context)).Append(";\n");
         }

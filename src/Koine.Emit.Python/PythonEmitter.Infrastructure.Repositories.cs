@@ -159,7 +159,7 @@ public sealed partial class PythonEmitter
             .ToList();
 
         var sb = new StringBuilder();
-        sb.Append("class UnitOfWork:\n");
+        sb.Append("class UnitOfWork(").Append(UnitOfWorkContractName(contextName)).Append("):\n");
         WriteDoc(sb, $"In-memory unit of work over the {contextName} context's aggregate repositories.", Indent);
         sb.Append('\n');
 
@@ -209,7 +209,10 @@ public sealed partial class PythonEmitter
             sb.Append(Indent).Append(Indent).Append("return None\n");
         }
 
-        var imports = new List<(string, string)>();
+        var imports = new List<(string, string)>
+        {
+            (ModuleDottedFor(contextName, KindFolder.Abstractions, UnitOfWorkContractName(contextName)), UnitOfWorkContractName(contextName)),
+        };
         foreach (AggregateDecl agg in aggregates)
         {
             var root = PythonNaming.ToPascalCase(agg.RootEntity()!.Name);

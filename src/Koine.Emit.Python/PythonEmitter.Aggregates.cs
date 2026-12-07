@@ -134,6 +134,40 @@ public sealed partial class PythonEmitter
             Kind: KindForFolder(KindFolder.Repositories));
     }
 
+    /// <summary>The domain-level unit-of-work contract's class name for a context (issue #2116).</summary>
+    private static string UnitOfWorkContractName(string contextName) =>
+        PythonNaming.ToPascalCase(contextName) + "UnitOfWork";
+
+    /// <summary>
+    /// Emits the per-context domain <c>&lt;Context&gt;UnitOfWork</c> Protocol (issue #2116): one repository
+    /// attribute per aggregate root (declaration order, pluralized) plus <c>async save_changes()</c>, the
+    /// persistence-ignorant contract the infrastructure unit of work implements.
+    /// </summary>
+    private EmittedFile EmitUnitOfWorkContract(string contextName, IReadOnlyList<AggregateDecl> aggregates)
+    {
+        var sb = new StringBuilder();
+        sb.Append("class ").Append(UnitOfWorkContractName(contextName)).Append("(Protocol):\n");
+        WriteDoc(sb, $"The {contextName} context's unit of work: its aggregate repositories and one commit point.", Indent);
+        sb.Append('\n');
+
+        var imports = new List<(string, string)>();
+        foreach (AggregateDecl agg in aggregates)
+        {
+            var root = PythonNaming.ToPascalCase(agg.RootEntity()!.Name);
+            var attr = PythonNaming.EscapeIdentifier(PythonNaming.ToSnakeCase(Pluralize(root)));
+            sb.Append(Indent).Append(attr).Append(": ").Append(root).Append("Repository\n");
+            var aggNs = ModelIndex.NamespaceOf(contextName, agg.ModulePath);
+            imports.Add((ModuleDottedFor(aggNs, KindFolder.Repositories, $"{root}Repository"), $"{root}Repository"));
+        }
+
+        sb.Append('\n');
+        sb.Append(Indent).Append("async def save_changes(self) -> None: ...\n");
+
+        return new EmittedFile(
+            PathFor(contextName, KindFolder.Abstractions, UnitOfWorkContractName(contextName)),
+            RenderPyInfra(sb.ToString(), new[] { "from typing import Protocol" }, imports));
+    }
+
     // ----------------------------------------------------------------------
     // Services — pure domain operations + application use cases (Protocol).
     // ----------------------------------------------------------------------
@@ -166,16 +200,18 @@ public sealed partial class PythonEmitter
     }
 
     /// <summary>
-    /// Emits a domain service's pure operations as a <c>Protocol</c>. An operation with a body is a
-    /// concrete method (the translated result expression); a bodyless operation is an abstract seam
-    /// (<c>def … : ...</c>). Operations are synchronous (pure computation, not a persistence
+    /// Emits a domain service's pure operations: a plain class when every operation has a body, an
+    /// <c>ABC</c> when any is a bodyless <c>@abstractmethod</c> seam. Operations are synchronous (pure computation, not a persistence
     /// boundary). The service lands at the context package root.
     /// </summary>
     private EmittedFile EmitDomainService(PyEmitContext emit, ServiceDecl svc, string context, PythonTypeMapper typeMapper)
     {
         var name = PythonNaming.ToPascalCase(svc.Name);
         var sb = new StringBuilder();
-        sb.Append("class ").Append(name).Append("(Protocol):\n");
+        // All operations bodied -> an instantiable plain class; any bodyless seam -> an ABC whose
+        // seams are @abstractmethod (C# EmitService: sealed vs abstract class). Issue #2114.
+        var hasSeam = svc.Operations.Any(o => o.Body is null);
+        sb.Append("class ").Append(name).Append(hasSeam ? "(ABC):\n" : ":\n");
         WriteDoc(sb, svc.Doc ?? "A stateless domain service.", Indent);
         sb.Append('\n');
 
@@ -214,6 +250,7 @@ public sealed partial class PythonEmitter
             if (op.Body is null)
             {
                 WriteDoc(sb, op.Doc, Indent);
+                sb.Append(Indent).Append("@abstractmethod\n");
                 sb.Append(Indent).Append("def ").Append(method).Append("(self").Append(paramList)
                   .Append(") -> ").Append(ret).Append(": ...\n");
             }
