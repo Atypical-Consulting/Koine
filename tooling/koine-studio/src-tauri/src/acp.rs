@@ -602,56 +602,156 @@ impl ConsentStore {
         Ok(bytes)
     }
 
-    /// The pinned fingerprints. A missing or unreadable file is an empty set — it fails closed, into
-    /// a prompt, never open.
-    fn pins(&self) -> HashSet<String> {
-        std::fs::read_to_string(self.pins_path())
-            .ok()
-            .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
-            .map(|v| v.into_iter().collect())
+    /// Every pin record. A missing or unreadable file is empty — it fails closed, into a prompt, never
+    /// open. A file from before the listing existed (a bare array of fingerprints) still reads, with
+    /// blank display fields.
+    fn records(&self) -> Vec<ApprovedAgent> {
+        let Ok(text) = std::fs::read_to_string(self.pins_path()) else {
+            return Vec::new();
+        };
+        if let Ok(records) = serde_json::from_str::<Vec<ApprovedAgent>>(&text) {
+            return records;
+        }
+        serde_json::from_str::<Vec<String>>(&text)
+            .map(|fps| {
+                fps.into_iter()
+                    .map(|fingerprint| ApprovedAgent {
+                        fingerprint,
+                        ..Default::default()
+                    })
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
-    fn pin(&self, fingerprint: &str) -> Result<(), String> {
-        let mut pins: Vec<String> = self.pins().into_iter().collect();
-        pins.push(fingerprint.to_string());
-        pins.sort();
-        pins.dedup();
+    /// The pinned fingerprints — what `authorize` checks.
+    fn pins(&self) -> HashSet<String> {
+        self.records().into_iter().map(|r| r.fingerprint).collect()
+    }
+
+    fn save(&self, records: &[ApprovedAgent]) -> Result<(), String> {
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-        let text = serde_json::to_string_pretty(&pins).map_err(|e| e.to_string())?;
+        let text = serde_json::to_string_pretty(records).map_err(|e| e.to_string())?;
         std::fs::write(self.pins_path(), text)
-            .map_err(|e| format!("cannot save the consent pin: {e}"))
+            .map_err(|e| format!("cannot save the consent pins: {e}"))
+    }
+
+    /// Pin a launch after "Always allow". The record keeps only the keyed fingerprint and non-secret
+    /// display fields — never an env value — so the Settings listing cannot leak one.
+    fn pin(&self, record: ApprovedAgent) -> Result<(), String> {
+        let _guard = PIN_FILE_LOCK.lock().map_err(|e| e.to_string())?;
+        let mut records = self.records();
+        records.retain(|r| r.fingerprint != record.fingerprint);
+        records.push(record);
+        records.sort_by(|a, b| a.fingerprint.cmp(&b.fingerprint));
+        self.save(&records)
+    }
+
+    /// Remove one pin, so that launch prompts again. It can only remove: an unknown fingerprint
+    /// changes nothing, and nothing here adds a record.
+    fn revoke(&self, fingerprint: &str) -> Result<(), String> {
+        let _guard = PIN_FILE_LOCK.lock().map_err(|e| e.to_string())?;
+        let mut records = self.records();
+        let before = records.len();
+        records.retain(|r| r.fingerprint != fingerprint);
+        if records.len() == before {
+            return Ok(());
+        }
+        self.save(&records)
     }
 }
 
-/// Show the native consent dialog and wait for the answer. Closing it is a denial.
-fn ask_consent(app: &AppHandle, spec: &AgentSpec, launch: &Launch) -> Consent {
-    use tauri_plugin_dialog::{
-        DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
-    };
-    const ALWAYS: &str = "Always allow";
-    const ONCE: &str = "Allow once";
-    const DENY: &str = "Deny";
-    // ponytail: the plugin's three-button dialog makes the Yes slot the Return default and maps
-    // close/Escape to the Cancel slot, and no slot is both. Deny takes the Cancel slot (closing never
-    // runs anything) and "Always allow" stays off the default, so Return can never write a pin. A
-    // dialog with Deny as an explicit default button is tracked in #2086.
-    let answer = app
-        .dialog()
-        .message(consent_message(spec, launch))
-        .title("Allow this agent to run?")
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::YesNoCancelCustom(
-            ONCE.into(),
-            ALWAYS.into(),
-            DENY.into(),
-        ))
-        .blocking_show_with_result();
+/// Serializes the pin file's read-modify-write, so a revoke racing an "Always allow" cannot be
+/// undone by the pin writer's stale copy (both run on IPC/blocking threads).
+static PIN_FILE_LOCK: Mutex<()> = Mutex::new(());
+
+/// One approved launch, as the pin file stores it and as Settings lists it (ADR 0027 rule 2: a
+/// read-only listing and a delete-only revoke). The display fields are what the dialog showed; the
+/// label is the caller's own words. No env value is ever stored here.
+#[derive(serde::Deserialize, serde::Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ApprovedAgent {
+    /// The keyed launch fingerprint — the pin itself, and the id `acp_revoke` takes.
+    pub fingerprint: String,
+    pub label: String,
+    /// The resolved absolute executable.
+    pub program: String,
+    /// The verified workspace root the pin covers.
+    pub root: String,
+}
+
+impl ApprovedAgent {
+    fn of(spec: &AgentSpec, launch: &Launch) -> Self {
+        ApprovedAgent {
+            fingerprint: launch.fingerprint.clone(),
+            label: spec.label.clone().unwrap_or_default(),
+            program: launch.program.display().to_string(),
+            root: launch.cwd.display().to_string(),
+        }
+    }
+}
+
+const CONSENT_DENY: &str = "Deny";
+const CONSENT_ONCE: &str = "Allow once";
+const CONSENT_ALWAYS: &str = "Always allow";
+
+/// The consent dialog's buttons. Deny takes the first slot, which macOS (NSAlert / CFUserNotification's
+/// default button) and Windows (the TaskDialog's `nDefaultButton: 0`) make the Return default. GTK
+/// sets no default response, so Return follows focus there — it still never lands on "Always allow"
+/// by default, and a closed dialog denies on every backend.
+fn consent_buttons() -> rfd::MessageButtons {
+    rfd::MessageButtons::YesNoCancelCustom(
+        CONSENT_DENY.into(),
+        CONSENT_ONCE.into(),
+        CONSENT_ALWAYS.into(),
+    )
+}
+
+/// Map the dialog's answer to a decision. Only a click on an allow button's own label allows;
+/// everything else is a denial — `Cancel`, which is how rfd reports a closed or Escaped dialog on
+/// macOS, Windows (`TDF_ALLOW_DIALOG_CANCELLATION` → `IDCANCEL`) and GTK (`DELETE_EVENT`), and any
+/// slot result a backend reports without its label (the non-common-controls `MessageBoxW` fallback
+/// returns only Yes/No/Cancel), which fails closed rather than guessing.
+///
+/// ponytail: rfd's zenity backend (the `xdg-portal` feature, not enabled here) reports a closed dialog
+/// as the third button's label; enabling that feature needs a dialog of our own.
+fn consent_from_answer(answer: &rfd::MessageDialogResult) -> Consent {
     match answer {
-        MessageDialogResult::Custom(s) if s == ALWAYS => Consent::Always,
-        MessageDialogResult::Custom(s) if s == ONCE => Consent::Once,
+        rfd::MessageDialogResult::Custom(s) if s == CONSENT_ALWAYS => Consent::Always,
+        rfd::MessageDialogResult::Custom(s) if s == CONSENT_ONCE => Consent::Once,
         _ => Consent::Deny,
     }
+}
+
+/// Show the native consent dialog and wait for the answer. Deny is the default button, and closing
+/// the dialog is a denial. Called on a blocking worker (see `acp_start`). The dialog is opened on the
+/// main thread, as tauri-plugin-dialog does (GTK is not thread-safe), and awaited from a helper
+/// thread so the main thread keeps driving the window; anything that stops the answer arriving denies.
+fn ask_consent(app: &AppHandle, spec: &AgentSpec, launch: &Launch) -> Consent {
+    let message = consent_message(spec, launch);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let handle = app.clone();
+    let opened = app.run_on_main_thread(move || {
+        let mut dialog = rfd::AsyncMessageDialog::new()
+            .set_level(rfd::MessageLevel::Warning)
+            .set_title("Allow this agent to run?")
+            .set_description(message)
+            .set_buttons(consent_buttons());
+        // Parented to Studio's window so it cannot open behind it and leave the launch waiting unseen.
+        if let Some(window) = handle.webview_windows().into_values().next() {
+            dialog = dialog.set_parent(&window);
+        }
+        let answer = dialog.show();
+        std::thread::spawn(move || {
+            let _ = tx.send(tauri::async_runtime::block_on(answer));
+        });
+    });
+    if opened.is_err() {
+        return Consent::Deny;
+    }
+    rx.recv()
+        .map(|answer| consent_from_answer(&answer))
+        .unwrap_or(Consent::Deny)
 }
 
 // --- spawning ---------------------------------------------------------------
@@ -810,9 +910,7 @@ fn start_agent(app: &AppHandle, spec: &AgentSpec) -> Result<(), String> {
     {
         return Err(ALREADY_RUNNING.to_string());
     }
-    let store = ConsentStore {
-        dir: app.path().app_config_dir().map_err(|e| e.to_string())?,
-    };
+    let store = consent_store(app)?;
     let key = store.key()?;
     let host_env = std::env::vars_os()
         .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
@@ -826,7 +924,7 @@ fn start_agent(app: &AppHandle, spec: &AgentSpec) -> Result<(), String> {
         |launch| ask_consent(app, spec, launch),
     )?;
     if pin {
-        store.pin(&launch.fingerprint)?;
+        store.pin(ApprovedAgent::of(spec, &launch))?;
     }
 
     let state = app.state::<AcpState>();
@@ -860,6 +958,26 @@ pub fn acp_send(state: State<'_, AcpState>, message: String) -> Result<(), Strin
     let mut guard = state.stdin.lock().map_err(|e| e.to_string())?;
     let stdin = guard.as_mut().ok_or("ACP agent not started")?;
     write_line(stdin, &message).map_err(|e| e.to_string())
+}
+
+fn consent_store(app: &AppHandle) -> Result<ConsentStore, String> {
+    Ok(ConsentStore {
+        dir: app.path().app_config_dir().map_err(|e| e.to_string())?,
+    })
+}
+
+/// The approved launches, for Settings. READ-ONLY: there is deliberately no command that writes a pin
+/// — only "Always allow" in the host's own dialog does (ADR 0027 rule 2).
+#[tauri::command]
+pub fn acp_approved_list(app: AppHandle) -> Result<Vec<ApprovedAgent>, String> {
+    Ok(consent_store(&app)?.records())
+}
+
+/// Revoke one approved launch by fingerprint, so its next start prompts again. DELETE-ONLY: removing a
+/// pin can only take authority away.
+#[tauri::command]
+pub fn acp_revoke(app: AppHandle, fingerprint: String) -> Result<(), String> {
+    consent_store(&app)?.revoke(&fingerprint)
 }
 
 /// Intentional shutdown: arm the clean-exit flag, drop stdin so the agent sees EOF, then kill to be
@@ -1399,14 +1517,88 @@ mod tests {
             key,
             "the key is stable across launches"
         );
-        store.pin("abc").unwrap();
-        store.pin("abc").unwrap();
+        let record = |fp: &str| ApprovedAgent {
+            fingerprint: fp.to_string(),
+            ..Default::default()
+        };
+        store.pin(record("abc")).unwrap();
+        store.pin(record("abc")).unwrap();
         assert_eq!(store.pins(), HashSet::from(["abc".to_string()]));
         std::fs::write(store.pins_path(), "not json").unwrap();
         assert!(
             store.pins().is_empty(),
             "a corrupt pin file prompts, never allows"
         );
+        std::fs::write(store.pins_path(), r#"["old"]"#).unwrap();
+        assert_eq!(
+            store.pins(),
+            HashSet::from(["old".to_string()]),
+            "a pin file from before the listing still counts"
+        );
+    }
+
+    #[test]
+    fn approved_launches_list_without_env_and_revoke_only_removes() {
+        let fx = Fixture::new("revoke");
+        let mut spec = fx.spec();
+        spec.env.push(EnvVar {
+            name: "SERVICE_TOKEN".into(),
+            value: "super-secret-value".into(),
+        });
+        spec.label = Some("My agent".into());
+        let launch = prepare_launch(&spec, fx.env(), b"k", opened).unwrap();
+        let store = ConsentStore {
+            dir: fx.root.0.join("cfg"),
+        };
+        store.pin(ApprovedAgent::of(&spec, &launch)).unwrap();
+
+        let listed = store.records();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].label, "My agent");
+        assert_eq!(listed[0].program, launch.program.display().to_string());
+        assert_eq!(listed[0].root, launch.cwd.display().to_string());
+        let on_disk = std::fs::read_to_string(store.pins_path()).unwrap();
+        assert!(
+            !on_disk.contains("super-secret-value"),
+            "no env value reaches the pin file or the listing"
+        );
+
+        store.revoke("not-a-pin").unwrap();
+        assert_eq!(store.records().len(), 1, "an unknown id changes nothing");
+        store.revoke(&launch.fingerprint).unwrap();
+        assert!(store.pins().is_empty());
+        // Revoked, the same launch is unpinned again, so `authorize` asks.
+        let asked = std::cell::Cell::new(false);
+        let _ = authorize(&spec, fx.env(), b"k", &store.pins(), opened, |_| {
+            asked.set(true);
+            Consent::Deny
+        });
+        assert!(asked.get(), "a revoked launch prompts again");
+    }
+
+    /// ADR 0027: the listing is read-only and revoke delete-only. The only pin writer is the dialog
+    /// path in `start_agent`, so no IPC command can add one.
+    #[test]
+    fn no_ipc_command_can_add_a_pin() {
+        const SOURCE: &str = include_str!("acp.rs");
+        let production = SOURCE.split("#[cfg(test)]").next().unwrap();
+        let pin_calls = production.matches("store.pin(").count();
+        assert_eq!(pin_calls, 1, "exactly one pin writer");
+        let writer = production.find("store.pin(").unwrap();
+        let start = production.find("fn start_agent").unwrap();
+        let after_start = production[start..].find("\n}\n").unwrap() + start;
+        assert!(
+            (start..after_start).contains(&writer),
+            "the pin writer lives in start_agent, after the dialog"
+        );
+        // The listing and revoke are the only approval commands, and the app registers both.
+        const LIB: &str = include_str!("lib.rs");
+        for cmd in ["acp::acp_approved_list", "acp::acp_revoke"] {
+            assert!(
+                LIB.contains(cmd),
+                "{cmd} is registered in generate_handler!"
+            );
+        }
     }
 
     /// ADR 0027 rule 3 brings this file under the ADR 0021 accounting: the one `cwd` that reaches a
@@ -1444,5 +1636,33 @@ mod tests {
         }
         .validate()
         .is_ok());
+    }
+
+    #[test]
+    fn the_consent_dialog_defaults_to_deny_and_closing_it_denies() {
+        use rfd::{MessageButtons, MessageDialogResult as R};
+        // Deny is the first slot — the one every backend makes the Return default.
+        match consent_buttons() {
+            MessageButtons::YesNoCancelCustom(first, _, _) => assert_eq!(first, CONSENT_DENY),
+            other => panic!("unexpected buttons {other:?}"),
+        }
+        // A closed / Escaped dialog is `Cancel` in rfd: a denial, never the third button.
+        assert_eq!(consent_from_answer(&R::Cancel), Consent::Deny);
+        // Slot results without a label (the MessageBoxW fallback) fail closed.
+        for slot in [R::Yes, R::No, R::Ok] {
+            assert_eq!(consent_from_answer(&slot), Consent::Deny);
+        }
+        assert_eq!(
+            consent_from_answer(&R::Custom(CONSENT_DENY.into())),
+            Consent::Deny
+        );
+        assert_eq!(
+            consent_from_answer(&R::Custom(CONSENT_ONCE.into())),
+            Consent::Once
+        );
+        assert_eq!(
+            consent_from_answer(&R::Custom(CONSENT_ALWAYS.into())),
+            Consent::Always
+        );
     }
 }

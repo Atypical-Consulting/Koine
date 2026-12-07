@@ -11,6 +11,7 @@ import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import type {
   AcpTransport,
   AgentSpec,
+  ApprovedAgent,
   FsEntry,
   GitLogEntry,
   GitNumstatEntry,
@@ -376,6 +377,14 @@ export class TauriPlatform implements Platform {
 
   createAcpTransport(): AcpTransport {
     return new TauriAcpTransport();
+  }
+
+  listApprovedAgents(): Promise<ApprovedAgent[]> {
+    return invoke<ApprovedAgent[]>('acp_approved_list');
+  }
+
+  revokeApprovedAgent(fingerprint: string): Promise<void> {
+    return invoke('acp_revoke', { fingerprint });
   }
 
   createCollabTransport(): CollabTransport {

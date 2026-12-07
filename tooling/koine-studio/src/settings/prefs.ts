@@ -33,7 +33,7 @@ import { buildAboutSection } from "@/settings/prefsSections/about";
 import { buildEditorSection } from "@/settings/prefsSections/editor";
 import { buildKeyboardSection } from "@/settings/prefsSections/keyboard";
 import { buildOutputSection } from "@/settings/prefsSections/output";
-import { buildAssistantSection } from "@/settings/prefsSections/assistant";
+import { buildAssistantSection, type AssistantDeps } from "@/settings/prefsSections/assistant";
 import { buildMcpSection } from "@/settings/prefsSections/mcp";
 import { buildAdvancedSection } from "@/settings/prefsSections/advanced";
 
@@ -75,9 +75,10 @@ export interface PrefsCallbacks {
      */
     hasIntegratedTerminal?: boolean;
 
-    /** Whether this host can launch ACP coding agents (Tauri desktop only). When false or omitted the
-     *  Assistant section's "Coding agent" picker is hidden. */
-    canHostAgents?: boolean;
+    /** ACP agent hosting (Tauri desktop only): the Assistant section's agent picker and approvals list.
+     *  Omitted hides both. */
+    canHostAgents?: AssistantDeps["canHostAgents"];
+    approvedAgents?: AssistantDeps["approvedAgents"];
 
     /** Return the remembered workspace root's display name (for Settings), or null if not yet set. */
     workspaceRootName?: () => Promise<string | null>;
@@ -264,9 +265,7 @@ export function mountPreferencesPane(
     // the on-open secret back-fill (backfillSecret) — extracted whole into prefsSections/assistant.ts
     // (#987 task 6).
 
-    const assistant = buildAssistantSection(sectionCtx, {
-        canHostAgents: cb.canHostAgents,
-    });
+    const assistant = buildAssistantSection(sectionCtx, cb);
 
     // --- MCP server (Settings → MCP) -------------------------------------------
     // Construction + control wiring — including the sidecar start/stop lifecycle, the copy-confirmation

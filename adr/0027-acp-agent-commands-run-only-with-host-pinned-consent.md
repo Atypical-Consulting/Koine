@@ -196,9 +196,10 @@ We will:
   example `acp-consent.json`). **No IPC command writes a pin.** A read-only listing for Settings and a
   revoke command that only deletes pins are allowed, because deleting a pin can only remove authority.
 * In `acp_start`, before spawning: look up the fingerprint. If no pin matches, show a **native
-  dialog from the host** using `tauri-plugin-dialog`, which is already in `src-tauri/Cargo.toml`. The
-  dialog offers **Deny** (the default button), **Allow once** and **Always allow**. Only "Always
-  allow" writes the pin. A denial refuses the spawn with an error that names the reason. The webview
+  dialog from the host** through `rfd`, the dialog library `tauri-plugin-dialog` wraps (the plugin's
+  wrapper reports a closed three-button dialog as a click on its third button, so it cannot make Deny
+  both the default and the close answer). The dialog offers **Deny** (the default button), **Allow
+  once** and **Always allow**; closing it denies. Only "Always allow" writes the pin. A denial refuses the spawn with an error that names the reason. The webview
   never learns how to skip the prompt, because no input it can send affects it.
 * Lay the dialog out for reading, not for clicking:
   * The full command line comes first, exactly as it will run, with the resolved executable path.
