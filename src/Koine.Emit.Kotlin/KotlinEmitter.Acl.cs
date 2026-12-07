@@ -41,7 +41,7 @@ public sealed partial class KotlinEmitter
     /// </summary>
     private EmittedFile EmitAclTranslator(KotlinEmitContext emit, ContextRelation r)
     {
-        var typeMapper = new KotlinTypeMapper(emit.Index, r.Downstream, PackageFor);
+        var typeMapper = NewTypeMapper(emit.Index, r.Downstream);
         var iface = $"{KotlinNaming.ToTypeName(r.Upstream)}To{KotlinNaming.ToTypeName(r.Downstream)}Translator";
 
         var sb = new StringBuilder();
@@ -72,6 +72,6 @@ public sealed partial class KotlinEmitter
         }
 
         sb.Append("}\n");
-        return TypeFile(r.Downstream, iface, sb.ToString());
+        return TypeFile(emit, r.Downstream, iface, sb.ToString());
     }
 }

@@ -33,6 +33,7 @@ internal sealed class KotlinTypeMapper
     private readonly ModelIndex _index;
     private readonly string? _context;
     private readonly Func<string, string>? _packageFor;
+    private readonly Func<string, string, string>? _packageOfType;
 
     /// <summary>
     /// Creates a type mapper over <paramref name="index"/> (used to classify named references). When
@@ -44,11 +45,21 @@ internal sealed class KotlinTypeMapper
     /// single-context behaviour (bare names). <paramref name="packageFor"/> is the emitter's own
     /// <c>PackageFor</c> so the qualification matches the owner's emitted package byte-for-byte.
     /// </summary>
-    public KotlinTypeMapper(ModelIndex index, string? context = null, Func<string, string>? packageFor = null)
+    /// <param name="packageOfType">
+    /// Optional <c>(ownerContext, koineTypeName) -&gt; package</c> resolver (module sub-packages #2208 and the
+    /// shared-kernel package #2210). When supplied, a type that lives below its context's root package (a
+    /// <c>module</c> type of a foreign context, or ANY shared-kernel type) is qualified with that exact package.
+    /// </param>
+    public KotlinTypeMapper(
+        ModelIndex index,
+        string? context = null,
+        Func<string, string>? packageFor = null,
+        Func<string, string, string>? packageOfType = null)
     {
         _index = index;
         _context = context;
         _packageFor = packageFor;
+        _packageOfType = packageOfType;
     }
 
     /// <summary>
@@ -98,10 +109,16 @@ internal sealed class KotlinTypeMapper
             return pascal;
         }
 
+        // A shared-kernel type lives in its dedicated kernel package for EVERY context, its owner included.
+        if (_packageOfType is not null && _index.IsSharedKernelType(type.Name))
+        {
+            return _packageOfType(owner, type.Name) + "." + pascal;
+        }
+
         var ownerPackage = _packageFor(owner);
         return string.Equals(ownerPackage, _packageFor(_context), StringComparison.Ordinal)
             ? pascal
-            : ownerPackage + "." + pascal;
+            : (_packageOfType?.Invoke(owner, type.Name) ?? ownerPackage) + "." + pascal;
     }
 
     /// <summary>

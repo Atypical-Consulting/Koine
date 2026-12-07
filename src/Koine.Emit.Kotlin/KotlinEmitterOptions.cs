@@ -12,8 +12,12 @@ namespace Koine.Compiler;
 /// </summary>
 internal sealed record KotlinEmitterOptions(
     string BasePackage,
-    IReadOnlyDictionary<string, string> PackageMap)
+    IReadOnlyDictionary<string, string> PackageMap,
+    int RegexMatchTimeoutMs = KotlinEmitterOptions.DefaultRegexMatchTimeoutMs)
 {
+    /// <summary>The per-call regex match budget (milliseconds) a <c>matches</c> guard gets unless configured (issue #641, same as C#).</summary>
+    public const int DefaultRegexMatchTimeoutMs = 1000;
+
     /// <summary>The base package used when none is configured — the widest-reach neutral default.</summary>
     public const string DefaultBasePackage = "koine.generated";
 

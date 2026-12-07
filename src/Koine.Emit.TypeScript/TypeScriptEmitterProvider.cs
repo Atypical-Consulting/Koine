@@ -52,7 +52,8 @@ public sealed class TypeScriptEmitterProvider : IEmitterProvider
     /// <see cref="CSharpEmitterProvider"/>'s parser. <c>null</c> (the default) maps to <c>null</c> ⇒
     /// Domain-only; the opt-in <c>infrastructure</c> (issue #241) always implies <c>domain</c>. Names are
     /// case-insensitive; unknown names are dropped here (the CLI rejects them up front). The opt-in
-    /// <c>application</c> layer (#2107) also implies <c>domain</c>.
+    /// <c>application</c> layer (#2107) also implies <c>domain</c>; <c>realtime</c> (#2110) and <c>api</c>
+    /// (#2109) imply <c>application</c>.
     /// </summary>
     private static IReadOnlySet<TsLayer>? ParseLayers(string? layers)
     {
@@ -77,6 +78,12 @@ public sealed class TypeScriptEmitterProvider : IEmitterProvider
                 // The broadcaster is dispatched by the Application-layer handlers, so it implies application.
                 set.Add(TsLayer.Application);
                 set.Add(TsLayer.Realtime);
+            }
+            else if (string.Equals(name, "api", StringComparison.OrdinalIgnoreCase))
+            {
+                // The routes call the Application-layer handlers, so api implies application (as in C#).
+                set.Add(TsLayer.Application);
+                set.Add(TsLayer.Api);
             }
         }
 

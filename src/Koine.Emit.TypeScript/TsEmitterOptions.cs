@@ -22,6 +22,9 @@ internal enum TsLayer
 
     /// <summary>The opt-in realtime layer: a typed client contract, per-aggregate groups and a broadcasting dispatcher (#2110).</summary>
     Realtime,
+
+    /// <summary>The opt-in API layer: a framework-free HTTP route table over the application handlers (#2109).</summary>
+    Api,
 }
 
 /// <summary>
@@ -92,6 +95,9 @@ internal sealed record TsEmitterOptions
 
     /// <summary>True when the opt-in Realtime layer (#2110) is requested; it implies the Application layer.</summary>
     public bool EmitsRealtime => Layers is not null && Layers.Contains(TsLayer.Realtime);
+
+    /// <summary>True when the opt-in API layer (#2109) is requested; it implies the Application layer.</summary>
+    public bool EmitsApi => Layers is not null && Layers.Contains(TsLayer.Api);
 
     /// <summary>
     /// Opt-in layer-first layout (#2111, ADR 0029): files go under <c>domain/</c> or <c>infrastructure/</c>

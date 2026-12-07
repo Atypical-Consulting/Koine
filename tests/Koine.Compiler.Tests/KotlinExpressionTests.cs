@@ -64,12 +64,12 @@ public class KotlinExpressionTests
     }
 
     [Fact]
-    public void Matches_lowers_to_an_unanchored_Regex_containsMatchIn()
+    public void Matches_lowers_to_a_timeout_bounded_unanchored_KoineRegex_call()
     {
         // email matches /^[^@]+@[^@]+$/ -> Kotlin unanchored search (NOT full-anchored `.matches()`). The
         // `$` end-anchor is escaped (`\$`) so Kotlin reads it literally rather than as a string template.
         NewTranslator().Translate(new MatchExpr(Id("email"), "^[^@]+@[^@]+$"))
-            .ShouldBe("Regex(\"^[^@]+@[^@]+\\$\").containsMatchIn(email)");
+            .ShouldBe("koine.runtime.KoineRegex.matches(\"^[^@]+@[^@]+\\$\", email)");
     }
 
     [Fact]

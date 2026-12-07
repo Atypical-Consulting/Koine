@@ -3,7 +3,8 @@ using Koine.Compiler.Services;
 namespace Koine.Compiler.Tests.Conformance;
 
 /// <summary>
-/// TypeScript emitter parity batch 3 (epic #2099): the application layer (#2107). Snapshots plus real
+/// TypeScript emitter parity batch 3 (epic #2099): the application (#2107), realtime (#2110) and API (#2109)
+/// layers. Snapshots plus real
 /// <c>tsc --strict</c> / <c>node</c> runs where behaviour is asserted.
 /// </summary>
 public class TypeScriptParityBatch3Tests
@@ -226,5 +227,165 @@ public class TypeScriptParityBatch3Tests
         var result = Compile(source, RealtimeOptions);
         result.Files.ShouldNotContain(f => f.RelativePath.Contains("/realtime/", StringComparison.Ordinal));
         result.Files.Single(f => f.RelativePath == "runtime.ts").Contents.ShouldNotContain("RealtimeTransport");
+    }
+
+    // ---- #2109 API layer --------------------------------------------------------------------------
+
+    /// <summary>The API layer (it implies the application layer) over the in-memory infrastructure.</summary>
+    internal static readonly TsEmitterOptions ApiOptions = new()
+    {
+        Layers = new HashSet<TsLayer> { TsLayer.Domain, TsLayer.Application, TsLayer.Api, TsLayer.Infrastructure },
+    };
+
+    /// <summary>R19 annotations: a PUT whose <c>{id}</c> binds the aggregate identity behind an admin role, a
+    /// parameterless factory, and a GET query whose criterion binds from the route with an optional result.</summary>
+    private const string AnnotatedApiSource = """
+        context Sales {
+          enum OrderStatus { Draft, Placed }
+          aggregate Order root Order {
+            entity Order identified by OrderId {
+              status: OrderStatus = Draft
+
+              @route("/orders/{id}")
+              @put
+              @auth("admin")
+              command place {
+                requires status == Draft   "order must be a draft to place"
+                status -> Placed
+              }
+
+              create open { }
+            }
+          }
+          readmodel OrderSummary from Order { id status }
+
+          @route("/orders/{id}")
+          query OrderById(id: OrderId): OrderSummary?
+        }
+        """;
+
+    [Fact]
+    public Task TypeScript_api_layer_maps_routes_onto_the_application_handlers()
+    {
+        var result = Compile(R18CSharpApplicationTests.Fixture, ApiOptions);
+        return Snapshot.Match(TestSupport.Render(result.Files.Where(f => f.RelativePath.Contains("/api/", StringComparison.Ordinal)).ToList()), "Snapshots");
+    }
+
+    [Fact]
+    public void Api_layer_type_checks_under_tsc_strict()
+    {
+        foreach (var source in new[] { R18CSharpApplicationTests.Fixture, AnnotatedApiSource })
+        {
+            var check = TestSupport.TypeCheckTypeScript(Compile(source, ApiOptions).Files);
+            TestSupport.RequireOrSkip(check.ToolchainAvailable, NoToolchainNotice);
+            check.Ok.ShouldBeTrue(string.Join("\n", check.Errors));
+        }
+    }
+
+    [Fact]
+    public void Request_routed_through_the_api_reaches_the_handler_and_maps_400_and_404()
+    {
+        const string driver = """
+            import { dispatchApi } from './runtime';
+            import { salesRoutes } from './Sales/api/SalesRoutes';
+            import { registerSalesApplication } from './Sales/application/SalesApplication';
+            import { UnitOfWork } from './Sales/infrastructure/UnitOfWork';
+            (async () => {
+              const routes = salesRoutes(registerSalesApplication(new UnitOfWork(), { dispatch: () => Promise.resolve() }));
+              const opened = await dispatchApi(routes, { method: 'POST', path: '/order/open', body: { customer: 'c-1', total: { amount: '5', currency: 'EUR' } } });
+              const id = (opened.body as { id: { value: string } }).id.value;
+              console.log('open=' + opened.status);
+              const placed = await dispatchApi(routes, { method: 'post', path: '/order/place', body: { id } });
+              console.log('place=' + placed.status + ' ' + JSON.stringify(placed.body));
+              const found = await dispatchApi(routes, { method: 'GET', path: '/order-by-id', query: { id } });
+              console.log('query=' + found.status + ' ' + (found.body as { status: { name: string } }).status.name);
+              const missing = await dispatchApi(routes, { method: 'POST', path: '/order/place', body: { id: 'nope' } });
+              console.log('missing=' + missing.status);
+              const negative = await dispatchApi(routes, { method: 'POST', path: '/order/open', body: { customer: 'c-1', total: { amount: '-1', currency: 'EUR' } } });
+              console.log('negative=' + negative.status + ' ' + JSON.stringify(negative.body));
+              const malformed = await dispatchApi(routes, { method: 'POST', path: '/order/open', body: { total: 3 } });
+              console.log('malformed=' + malformed.status + ' ' + JSON.stringify(malformed.body));
+              console.log('unknown=' + (await dispatchApi(routes, { method: 'GET', path: '/nowhere' })).status);
+            })();
+            """;
+        var stdout = RunOk(Compile(R18CSharpApplicationTests.Fixture, ApiOptions), driver);
+        stdout.ShouldContain("open=200");
+        stdout.ShouldContain("place=200 undefined");
+        stdout.ShouldContain("query=200 Placed");
+        stdout.ShouldContain("missing=404");
+        stdout.ShouldContain("negative=400 {\"errors\":[\"amount cannot be negative\"]}");
+        stdout.ShouldContain("malformed=400 {\"errors\":[\"customer: expected a string\"]}");
+        stdout.ShouldContain("unknown=404");
+    }
+
+    [Fact]
+    public void Annotated_route_binds_the_identity_from_the_path_and_enforces_its_role()
+    {
+        const string driver = """
+            import { dispatchApi } from './runtime';
+            import { salesRoutes } from './Sales/api/SalesRoutes';
+            import { registerSalesApplication } from './Sales/application/SalesApplication';
+            import { UnitOfWork } from './Sales/infrastructure/UnitOfWork';
+            (async () => {
+              const routes = salesRoutes(registerSalesApplication(new UnitOfWork()));
+              const opened = await dispatchApi(routes, { method: 'POST', path: '/order/open' });
+              const id = (opened.body as { id: { value: string } }).id.value;
+              const path = '/orders/' + id;
+              console.log('anonymous=' + (await dispatchApi(routes, { method: 'PUT', path })).status);
+              console.log('forbidden=' + (await dispatchApi(routes, { method: 'PUT', path, roles: ['clerk'] })).status);
+              // The body's id is ignored: the route value wins, as in C#'s `with { Id = id }` rebind.
+              const placed = await dispatchApi(routes, { method: 'PUT', path, roles: ['admin'], body: { id: 'ignored' } });
+              console.log('placed=' + placed.status);
+              const found = await dispatchApi(routes, { method: 'GET', path });
+              console.log('found=' + found.status + ' ' + (found.body as { status: { name: string } }).status.name);
+              console.log('miss=' + (await dispatchApi(routes, { method: 'GET', path: '/orders/nope' })).status);
+              const again = await dispatchApi(routes, { method: 'PUT', path, roles: ['admin'] });
+              console.log('again=' + again.status + ' ' + JSON.stringify(again.body));
+            })();
+            """;
+        var stdout = RunOk(Compile(AnnotatedApiSource, ApiOptions), driver);
+        stdout.ShouldContain("anonymous=401");
+        stdout.ShouldContain("forbidden=403");
+        stdout.ShouldContain("placed=200");
+        stdout.ShouldContain("found=200 Placed");
+        stdout.ShouldContain("miss=404");
+        stdout.ShouldContain("again=400 {\"errors\":[\"order must be a draft to place\"]}");
+    }
+
+    [Fact]
+    public void Dispatcher_prefers_a_literal_segment_and_honours_optional_and_catch_all_tokens()
+    {
+        const string driver = """
+            import { ApiRoute, dispatchApi } from './runtime';
+            const route = (path: string): ApiRoute => ({
+              method: 'GET', path, handle: (r) => Promise.resolve({ status: 200, body: path + ' ' + JSON.stringify(r.params) }),
+            });
+            const routes = [route('/orders/{id}'), route('/orders/pending'), route('/files/{*rest}'), route('/pages/{page?}')];
+            (async () => {
+              for (const path of ['/orders/pending', '/ORDERS/42', '/files/a/b%20c', '/pages', '/pages/2']) {
+                console.log((await dispatchApi(routes, { method: 'get', path })).body);
+              }
+            })();
+            """;
+        var stdout = RunOk(Compile(R18CSharpApplicationTests.Fixture, ApiOptions), driver);
+        stdout.ShouldContain("/orders/pending {}");
+        stdout.ShouldContain("/orders/{id} {\"id\":\"42\"}");
+        stdout.ShouldContain("/files/{*rest} {\"rest\":\"a/b c\"}");
+        stdout.ShouldContain("/pages/{page?} {}");
+        stdout.ShouldContain("/pages/{page?} {\"page\":\"2\"}");
+    }
+
+    [Fact]
+    public void Api_layer_is_off_by_default_and_implied_by_the_api_selector()
+    {
+        var off = Compile(R18CSharpApplicationTests.Fixture);
+        off.Files.ShouldNotContain(f => f.RelativePath.Contains("/api/", StringComparison.Ordinal));
+        off.Files.Single(f => f.RelativePath == "runtime.ts").Contents.ShouldNotContain("ApiRoute");
+
+        var emitter = new TypeScriptEmitterProvider().Create(new Koine.Compiler.Emit.EmitterOptions(
+            new Dictionary<string, string>(StringComparer.Ordinal), Layers: "api"));
+        var on = new KoineCompiler().Compile(R18CSharpApplicationTests.Fixture, emitter);
+        on.Files.ShouldContain(f => f.RelativePath == "Sales/api/SalesRoutes.ts");
+        on.Files.ShouldContain(f => f.RelativePath == "Sales/application/SalesApplication.ts");
     }
 }
