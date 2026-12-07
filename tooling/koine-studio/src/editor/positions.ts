@@ -28,6 +28,7 @@ export function lspToCm(doc: Text, d: LspDiagnostic): CmDiagnostic {
     to,
     severity: severityErrorOrWarning(d.severity),
     message: (d.code != null ? d.code + ': ' : '') + d.message,
+    ...(d.source ? { source: d.source } : {}),
   };
 }
 

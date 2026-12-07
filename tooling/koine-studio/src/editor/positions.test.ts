@@ -66,6 +66,11 @@ describe('lspToCm', () => {
     expect(lspToCm(doc, diag({ range: range(0, 0, 0, 1) })).message).toBe('boom');
   });
 
+  test('carries an analyzer extension source through, and adds none for the compiler', () => {
+    expect(lspToCm(doc, diag({ range: range(0, 0, 0, 1), source: 'acme-rules' })).source).toBe('acme-rules');
+    expect('source' in lspToCm(doc, diag({ range: range(0, 0, 0, 1) }))).toBe(false);
+  });
+
   test('nudges a zero-width range so to > from (a caret still highlights one char)', () => {
     const cm = lspToCm(doc, diag({ range: range(1, 2, 1, 2) }));
     expect(cm.from).toBe(8);
