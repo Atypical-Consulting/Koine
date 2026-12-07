@@ -2052,3 +2052,9 @@ static Koine.Compiler.Extensions.ExtensionCapability.SettingsWrite.operator ==(K
 virtual Koine.Compiler.Extensions.ExtensionCapability.EqualityContract.get -> System.Type!
 virtual Koine.Compiler.Extensions.ExtensionCapability.Equals(Koine.Compiler.Extensions.ExtensionCapability? other) -> bool
 virtual Koine.Compiler.Extensions.ExtensionCapability.PrintMembers(System.Text.StringBuilder! builder) -> bool
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ExtensionApiVersionUnsupported = "KOI5013" -> string!
+Koine.Compiler.Extensions.KoineExtensionApi
+static Koine.Compiler.Extensions.KoineExtensionApi.IsSupported(System.Version! apiVersion) -> bool
+static Koine.Compiler.Extensions.KoineExtensionApi.ParseApiVersion(string! apiVersion) -> System.Version?
+static readonly Koine.Compiler.Extensions.KoineExtensionApi.MaxVersion -> System.Version!
+static readonly Koine.Compiler.Extensions.KoineExtensionApi.MinVersion -> System.Version!

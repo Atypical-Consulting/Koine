@@ -39,7 +39,12 @@ public static class ExtensionLoader
     /// </summary>
     internal static string ManifestPathOf(string extensionFolder) => Path.Combine(extensionFolder, ExtensionManifest.FileName);
 
-    /// <summary>Read, parse and validate the <c>koine-extension.json</c> in <paramref name="extensionFolder"/>.</summary>
+    /// <summary>
+    /// Read, parse and validate the <c>koine-extension.json</c> in <paramref name="extensionFolder"/>,
+    /// then negotiate its <c>apiVersion</c> against <see cref="KoineExtensionApi"/>: an extension
+    /// targeting an API outside <c>[MinVersion, MaxVersion]</c> carries a
+    /// <see cref="DiagnosticCodes.ExtensionApiVersionUnsupported"/> diagnostic and is not loadable.
+    /// </summary>
     public static LoadedExtension Load(string extensionFolder)
     {
         string manifestPath = ManifestPathOf(extensionFolder);
@@ -61,9 +66,26 @@ public static class ExtensionLoader
             return new LoadedExtension(null, extensionFolder, [diag]);
         }
 
-        return new LoadedExtension(
-            manifest,
-            extensionFolder,
-            ExtensionManifestValidator.Validate(manifest, extensionFolder, ExtensionManifestValidator.BuiltInCommandIds));
+        List<Diagnostic> diagnostics =
+            [.. ExtensionManifestValidator.Validate(manifest, extensionFolder, ExtensionManifestValidator.BuiltInCommandIds)];
+
+        // A non-semver apiVersion is already KOI5002; only a parseable one is negotiated.
+        if (KoineExtensionApi.ParseApiVersion(manifest.ApiVersion) is { } api
+            && !diagnostics.Any(d => d.Code == DiagnosticCodes.ExtensionVersionNotSemver)
+            && !KoineExtensionApi.IsSupported(api))
+        {
+            string min = KoineExtensionApi.MinVersion.ToString(3);
+            string max = KoineExtensionApi.MaxVersion.ToString(3);
+            string reason = api > KoineExtensionApi.MaxVersion
+                ? $"requires a newer Koine: it targets extension API {manifest.ApiVersion}, and this Koine supports {min} to {max}"
+                : $"targets extension API {manifest.ApiVersion}, older than the oldest this Koine supports ({min})";
+            diagnostics.Add(new Diagnostic(
+                DiagnosticSeverity.Error,
+                DiagnosticCodes.ExtensionApiVersionUnsupported,
+                $"Extension '{manifest.Id}' {reason}.",
+                new SourceSpan(1, 1, manifestPath)));
+        }
+
+        return new LoadedExtension(manifest, extensionFolder, diagnostics);
     }
 }

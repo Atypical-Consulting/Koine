@@ -266,6 +266,7 @@ public static class DiagnosticCodes
     public const string ExtensionInvalidValue = "KOI5010";
     public const string ExtensionPathMissing = "KOI5011";
     public const string ExtensionCapabilityInvalidScope = "KOI5012";
+    public const string ExtensionApiVersionUnsupported = "KOI5013";
 
     // Helper: build a descriptor that carries the existing one-line description into both Title and
     // MessageFormat, so no information is lost while the richer shape is adopted incrementally.
@@ -495,5 +496,6 @@ public static class DiagnosticCodes
             [ExtensionInvalidValue] = D(ExtensionInvalidValue, "A manifest value breaks the published schema: a blank required string, a contribution id that is not kebab-case, a setting type or export format outside its enum, a severity rule that is not KOIxxxx → none|hidden|info|warning|error, or an 'args'/'options' that is not an object.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
             [ExtensionPathMissing] = D(ExtensionPathMissing, "A contribution 'path' stays inside the extension folder but names nothing there (or a template folder lacks its template.json).", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
             [ExtensionCapabilityInvalidScope] = D(ExtensionCapabilityInvalidScope, "A declared capability does not name what it reaches: its scope is missing or empty, it carries a field that belongs to another kind, or a scope is a wildcard such as * or ** (a grant can never mean everything).", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [ExtensionApiVersionUnsupported] = D(ExtensionApiVersionUnsupported, "An extension targets an extension-API version outside what this Koine supports: newer than its ceiling (the extension requires a newer Koine) or older than the never-raised floor.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
         };
 }
