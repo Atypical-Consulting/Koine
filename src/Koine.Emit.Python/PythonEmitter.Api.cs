@@ -1,0 +1,112 @@
+using System.Text;
+using Koine.Compiler.Ast;
+using Koine.Compiler.Emit;
+
+namespace Koine.Compiler;
+
+/// <summary>
+/// The opt-in API layer of <see cref="PythonEmitter"/> (issue #2121, <c>--layers api</c>), the Python port of
+/// <c>CSharpEmitter.Api.cs</c>. Per context with application handlers it emits <c>&lt;ctx&gt;/api/router.py</c>:
+/// a <c>create_&lt;ctx&gt;_router(handlers)</c> returning one FastAPI <c>APIRouter</c> with an endpoint per handler,
+/// its verb/path/auth taken from the shared <see cref="RouteDerivation"/> (<c>@route</c>, <c>@get</c>…, <c>@auth</c>).
+/// Routes are registered with <c>add_api_route</c>, so the module type-checks with or without FastAPI installed;
+/// an <c>@auth</c> role becomes <c>Depends(require_role("&lt;role&gt;"))</c> over a consumer-supplied dependency factory.
+/// </summary>
+public sealed partial class PythonEmitter
+{
+    /// <summary>True once the API layer emitted a router: the tree then declares and type-checks against FastAPI.</summary>
+    private static bool UsesFastApi(IEnumerable<EmittedFile> files) =>
+        files.Any(f => f.Contents.Contains("from fastapi import ", StringComparison.Ordinal));
+
+    private void EmitApiLayer(
+        PyEmitContext emit, List<EmittedFile> files, PythonTypeMapper typeMapper,
+        Dictionary<string, List<(PyHandler Handler, object Decl, EntityDecl? Root)>> handlersByContext)
+    {
+        foreach (var (context, handlers) in handlersByContext)
+        {
+            var endpoints = new StringBuilder();
+            var seen = new HashSet<(string, string)>();
+            var requestTypes = new List<string>();
+            var auth = false;
+            foreach (var (handler, decl, root) in handlers)
+            {
+                (RouteInfo route, string requestType, string returnType) = decl switch
+                {
+                    CommandDecl c => (RouteDerivation.ForCommand(root!, c), handler.ClassName[..^"Handler".Length] + "Request",
+                        c.ReturnType is { } rt ? typeMapper.Map(rt, context) : "None"),
+                    FactoryDecl f => (RouteDerivation.ForFactory(root!, f), handler.ClassName[..^"Handler".Length] + "Request",
+                        PythonNaming.ToPascalCase(root!.Name)),
+                    QueryDecl q => (RouteDerivation.ForQuery(q), PythonNaming.ToPascalCase(q.Name), typeMapper.Map(q.ResultType, context)),
+                    _ => throw new InvalidOperationException("unknown handler declaration"),
+                };
+
+                // First wins on a duplicate (path, verb), as in C# (the validator reports it as KOI1211).
+                if (!seen.Add((route.Route, route.Verb)))
+                {
+                    continue;
+                }
+
+                // A query's criteria are the endpoint's own parameters (the C# [AsParameters]): their annotations
+                // resolve in this module, so FastAPI reads scalars from the query string. Commands take the request body.
+                var i2 = Indent + Indent;
+                string parameters, argument;
+                if (decl is QueryDecl query)
+                {
+                    parameters = string.Join(", ", query.Criteria.Select(c => Snake(c.Name) + ": " + typeMapper.Map(c.Type, context)));
+                    argument = requestType + "(" + string.Join(", ", query.Criteria.Select(c => Snake(c.Name))) + ")";
+                }
+                else
+                {
+                    requestTypes.Add(requestType);
+                    parameters = "request: " + requestType;
+                    argument = "request";
+                }
+
+                endpoints.Append(Indent).Append("async def ").Append(handler.Attr).Append('(').Append(parameters).Append(") -> ")
+                         .Append(returnType).Append(":\n");
+                endpoints.Append(i2).Append(returnType == "None" ? "await " : "return await ").Append("handlers.").Append(handler.Attr)
+                         .Append(".handle(").Append(argument).Append(")\n\n");
+                // ponytail: `{token}` path segments of an @route are matched but not rebound; the value travels in the
+                // request. Bind path parameters into the request when an API needs them in the URL only.
+                endpoints.Append(Indent).Append("router.add_api_route(").Append(PyString(route.Route)).Append(", ").Append(handler.Attr)
+                         .Append(", methods=[").Append(PyString(route.Verb)).Append(']');
+                if (route.AuthRole is { } role)
+                {
+                    auth = true;
+                    endpoints.Append(", dependencies=[Depends(require_role(").Append(PyString(role)).Append("))]");
+                }
+
+                endpoints.Append(")\n\n");
+            }
+
+            var bundle = PythonNaming.ToPascalCase(context) + "Handlers";
+            var sb = new StringBuilder();
+            sb.Append("def create_").Append(PythonNaming.ToSnakeCase(context)).Append("_router(handlers: ").Append(bundle);
+            if (auth)
+            {
+                sb.Append(", require_role: Callable[[str], Callable[..., object]]");
+            }
+
+            sb.Append(") -> APIRouter:\n");
+            WriteDoc(sb, auth
+                ? $"The {context} context's HTTP endpoints over its application handlers; `require_role(role)` returns the FastAPI dependency guarding an `@auth` route."
+                : $"The {context} context's HTTP endpoints over its application handlers.", Indent);
+            sb.Append(Indent).Append("router = APIRouter()\n\n");
+            sb.Append(endpoints);
+            sb.Append(Indent).Append("return router\n");
+
+            var appModule = ModuleDottedFor(context, KindFolder.Application, "handlers");
+            var extra = new List<(string Module, string Symbol)> { ("fastapi", "APIRouter"), (appModule, bundle) };
+            extra.AddRange(requestTypes.Select(t => (appModule, t)));
+            var body = sb.ToString();
+            if (body.Contains("Depends(", StringComparison.Ordinal))
+            {
+                extra.Add(("fastapi", "Depends"));
+            }
+
+            files.Add(new EmittedFile(
+                PathFor(context, KindFolder.Api, "router"),
+                WithImports(Assemble(emit, context, body, "router"), extra)));
+        }
+    }
+}

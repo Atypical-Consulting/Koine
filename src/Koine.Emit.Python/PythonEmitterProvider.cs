@@ -54,8 +54,8 @@ public sealed class PythonEmitterProvider : IEmitterProvider
     /// Parses the comma-separated <c>layers</c> selector into a <see cref="PythonLayer"/> set, mirroring
     /// <see cref="CSharpEmitterProvider"/>'s parser. <c>null</c> (the default) maps to <c>null</c> ⇒
     /// Domain-only; the opt-in <c>infrastructure</c> (issue #241) always implies <c>domain</c>. Names are
-    /// case-insensitive; unknown names are dropped here (the CLI rejects them up front). The Python target
-    /// has no Application layer, so <c>application</c> is accepted and ignored (it still implies <c>domain</c>).
+    /// case-insensitive; unknown names are dropped here (the CLI rejects them up front). <c>api</c> and
+    /// <c>realtime</c> imply <c>application</c>, as in the C# parser.
     /// </summary>
     private static IReadOnlySet<PythonLayer>? ParseLayers(string? layers)
     {
@@ -67,9 +67,22 @@ public sealed class PythonEmitterProvider : IEmitterProvider
         var set = new HashSet<PythonLayer> { PythonLayer.Domain };
         foreach (var name in layers.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (string.Equals(name, "infrastructure", StringComparison.OrdinalIgnoreCase))
+            switch (name.ToLowerInvariant())
             {
-                set.Add(PythonLayer.Infrastructure);
+                case "infrastructure":
+                    set.Add(PythonLayer.Infrastructure);
+                    break;
+                case "application":
+                    set.Add(PythonLayer.Application);
+                    break;
+                case "api":
+                    set.Add(PythonLayer.Application);
+                    set.Add(PythonLayer.Api);
+                    break;
+                case "realtime":
+                    set.Add(PythonLayer.Application);
+                    set.Add(PythonLayer.Realtime);
+                    break;
             }
         }
 
