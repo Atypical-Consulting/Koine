@@ -9,6 +9,7 @@
 
 import type { WorkerLike } from '@/host/browser/workerClient';
 import type { LspDiagnostic, SyntaxTreeNode } from '@/lsp/protocol';
+import { createLifecycleGuard } from '@/shared/lifecycleGuard';
 import { ungrantedCapabilities, type CapabilityDeclaration, type CapabilityGrant } from '../capabilities';
 import { ABI_VERSION } from './abi';
 import { loadAnalyzer, type AnalyzerHandle } from './loader';
@@ -32,6 +33,8 @@ export interface AnalyzerDiagnosticsSink {
   publish(source: string, diagnostics: LspDiagnostic[]): void;
   /** An analyzer that will not run, and why (wrong ABI, refused import, ungranted capability, timeout). */
   skip(source: string, analyzerId: string, reason: string): void;
+  /** A guest's `koine:host/log` message. */
+  log?(source: string, analyzerId: string, message: string): void;
 }
 
 export interface AnalyzerHost {
@@ -65,8 +68,12 @@ export function modelView(tree: SyntaxTreeNode): string {
   const lines: string[] = [];
   const visit = (node: SyntaxTreeNode, types: string[], services: string[]): void => {
     for (const child of node.children) {
+      // Error-recovery nodes and still-unnamed declarations are not part of the model yet.
+      if (child.isMissing || child.isError) continue;
       const at = `${child.span.line}\t${child.span.column}`;
-      if (TYPE_DECLS.has(child.kind)) types.push(`T\t${child.name}\t${child.kind.slice(0, -'Decl'.length)}\t${at}`);
+      if (child.name == null) {
+        // An unnamed declaration gets no record, but its named children still do.
+      } else if (TYPE_DECLS.has(child.kind)) types.push(`T\t${child.name}\t${child.kind.slice(0, -'Decl'.length)}\t${at}`);
       else if (child.kind === 'ServiceDecl') services.push(`S\t${child.name}\t${at}`);
       visit(child, types, services);
     }
@@ -90,11 +97,9 @@ export function modelView(tree: SyntaxTreeNode): string {
 /** `code\tline\tcol\tmessage` lines (1-based) to LSP diagnostics (0-based), tagged with `source`. */
 function toDiagnostics(output: string, source: string): LspDiagnostic[] {
   return output.split('\n').flatMap((line) => {
-    const [code, l, c, ...rest] = line.split('\t');
-    const ln = Number(l) - 1;
-    const col = Number(c) - 1;
-    if (!code || rest.length === 0 || !Number.isInteger(ln) || !Number.isInteger(col)) return [];
-    const at = { line: Math.max(ln, 0), character: Math.max(col, 0) };
+    const [code, l, c, ...rest] = line.replace(/\r$/, '').split('\t');
+    if (!code || rest.length === 0 || !/^\d+$/.test(l) || !/^\d+$/.test(c)) return [];
+    const at = { line: Math.max(Number(l) - 1, 0), character: Math.max(Number(c) - 1, 0) };
     // ABI v1 carries no severity; an extension's findings surface as warnings.
     return [{ range: { start: at, end: at }, severity: 2 as const, code, message: rest.join('\t'), source }];
   });
@@ -123,13 +128,15 @@ export async function registerAnalyzerContributions(
       }
       try {
         const bytes = await host.readModule(def.path);
-        live.set(def.id, await loadAnalyzer(bytes, { deadlineMs: host.deadlineMs ?? DEFAULT_ANALYZER_DEADLINE_MS, spawn: host.spawn }));
+        const onLog = (message: string): void => sink.log?.(source, def.id, message);
+        live.set(def.id, await loadAnalyzer(bytes, { deadlineMs: host.deadlineMs ?? DEFAULT_ANALYZER_DEADLINE_MS, spawn: host.spawn, onLog }));
       } catch (err) {
         sink.skip(source, def.id, reasonOf(err));
       }
     }
   }
 
+  const life = createLifecycleGuard();
   return {
     async run(tree) {
       const view = modelView(tree);
@@ -138,15 +145,17 @@ export async function registerAnalyzerContributions(
         try {
           diagnostics.push(...toDiagnostics(await handle.analyze(view), source));
         } catch (err) {
+          if (life.isDisposed()) return; // disposed mid-run: publish nothing for a removed extension
           // A timed-out or failed guest is dead; drop it rather than retry it on every compile.
           handle.dispose();
           live.delete(id);
           sink.skip(source, id, reasonOf(err));
         }
       }
-      sink.publish(source, diagnostics);
+      if (!life.isDisposed()) sink.publish(source, diagnostics);
     },
     dispose() {
+      life.dispose();
       live.forEach((h) => h.dispose());
       live.clear();
     }

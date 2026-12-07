@@ -28,7 +28,11 @@ const read = (ptr: number, len: number): string => (guest ? decoder.decode(new U
 const post = (msg: unknown): void => (self as unknown as { postMessage(m: unknown): void }).postMessage(msg);
 
 async function init(module: WebAssembly.Module): Promise<void> {
-  const host = { 'koine:host': { log: (ptr: number, len: number) => post({ type: 'log', message: read(ptr, len) }) } };
+  // A log from the module's start function runs before its memory is reachable; it is dropped.
+  const log = (ptr: number, len: number): void => {
+    if (guest) post({ type: 'log', message: read(ptr, len) });
+  };
+  const host = { 'koine:host': { log } };
   const exports = (await WebAssembly.instantiate(module, host)).exports;
   for (const name of ['input', 'analyze', 'output']) {
     if (typeof exports[name] !== 'function') throw new Error(`guest does not export the ABI function '${name}'`);

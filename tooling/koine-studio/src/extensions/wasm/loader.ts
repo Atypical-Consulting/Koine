@@ -53,11 +53,6 @@ export async function loadAnalyzer(bytes: Uint8Array<ArrayBuffer>, opts: LoadAna
   let dead = false;
   let pending: { resolve(output: string): void; reject(err: Error): void; timer: ReturnType<typeof setTimeout> } | undefined;
 
-  const dispose = (): void => {
-    if (dead) return;
-    dead = true;
-    worker.terminate();
-  };
   const settle = (outcome: string | Error): void => {
     const call = pending;
     if (!call) return;
@@ -65,6 +60,13 @@ export async function loadAnalyzer(bytes: Uint8Array<ArrayBuffer>, opts: LoadAna
     clearTimeout(call.timer);
     if (typeof outcome === 'string') call.resolve(outcome);
     else call.reject(outcome);
+  };
+  // Terminating mid-call settles that call now, rather than leaving it to time out later.
+  const dispose = (): void => {
+    if (dead) return;
+    dead = true;
+    worker.terminate();
+    settle(new ExtensionFailedError('extension was terminated'));
   };
 
   worker.onmessage = ({ data }) => {
@@ -74,8 +76,8 @@ export async function loadAnalyzer(bytes: Uint8Array<ArrayBuffer>, opts: LoadAna
     else settle(reply.type === 'result' ? reply.output : '');
   };
   worker.onerror = (ev) => {
-    dispose();
     settle(new ExtensionFailedError(ev.message ?? 'extension worker failed'));
+    dispose();
   };
 
   // One call in flight at a time; `analyze` queues behind the previous call.
@@ -83,8 +85,8 @@ export async function loadAnalyzer(bytes: Uint8Array<ArrayBuffer>, opts: LoadAna
     new Promise((resolve, reject) => {
       if (dead) return reject(new ExtensionFailedError('extension was terminated'));
       const timer = setTimeout(() => {
-        dispose();
         settle(new ExtensionTimeoutError(opts.deadlineMs));
+        dispose();
       }, opts.deadlineMs);
       pending = { resolve, reject, timer };
       worker.postMessage(msg);

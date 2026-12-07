@@ -158,7 +158,9 @@ The guest exports `memory`, `input(len) -> ptr`, `analyze(len) -> outLen` and `o
 Studio writes a UTF-8 model view into `input`'s buffer, one tab-separated record per line
 (`C <context>`, `T <type> <Kind> <line> <col>`, `S <service> <line> <col>`), calls `analyze`, and
 reads back `outLen` bytes of `code<TAB>line<TAB>col<TAB>message` lines. Those become warnings whose
-source is your extension id. Analyzers run in Studio only; `koine build` does not run them yet.
+source is your extension id. Analyzers are a Studio-only diagnostic source (`koine build` does not run
+them), and Studio starts running them once it can install extensions (the gallery, #1941); until then
+`koine ext validate` checks the contribution.
 
 ### Reserved: executable kinds
 

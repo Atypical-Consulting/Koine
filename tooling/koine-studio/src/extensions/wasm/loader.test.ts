@@ -42,6 +42,15 @@ describe('loadAnalyzer', () => {
     expect(await fresh.analyze(text('view-tricky.txt'))).toBe(text('expected-tricky.txt'));
   });
 
+  it('settles an in-flight call at once when the analyzer is disposed', async () => {
+    const spinner = await load(loopForeverGuest(), 10_000);
+    const call = spinner.analyze('C\tA\n');
+    setTimeout(() => spinner.dispose(), 50);
+    const started = Date.now();
+    await expect(call).rejects.toThrow(/terminated/);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
   it('refuses a module importing outside the ABI without ever spawning a Worker', async () => {
     const log = { spawned: 0 };
     const refused = loadAnalyzer(moduleImporting([{ module: 'env', name: 'fetch', kind: 'function' }]), {

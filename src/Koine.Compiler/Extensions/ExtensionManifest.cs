@@ -203,7 +203,7 @@ public sealed record ExtensionContributions
 
     /// <summary>
     /// Executable analyzers: core wasm modules run behind the <c>koine:host</c> import ABI (ADR 0025,
-    /// #2047). Studio runs them; the CLI does not yet.
+    /// #2047). A Studio-only diagnostic source; the CLI does not run them.
     /// </summary>
     [JsonPropertyName("analyzers")] public IReadOnlyList<AnalyzerContribution> Analyzers { get; init; } = [];
 }

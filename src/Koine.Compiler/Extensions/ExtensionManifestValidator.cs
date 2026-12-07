@@ -235,7 +235,7 @@ public static partial class ExtensionManifestValidator
                 yield return $"Analyzer '{a.Id}' targets koine:host ABI {a.Abi}; this Koine implements ABI {AnalyzerContribution.SupportedAbi}.";
             }
 
-            if (!a.Path.EndsWith(".wasm", StringComparison.Ordinal))
+            if (!a.Path.EndsWith(".wasm", StringComparison.OrdinalIgnoreCase))
             {
                 yield return $"Analyzer '{a.Id}' path '{a.Path}' must name a .wasm module.";
             }

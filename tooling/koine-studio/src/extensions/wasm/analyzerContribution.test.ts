@@ -29,7 +29,11 @@ function recordingSink() {
   return {
     published,
     skipped,
+    logs: [] as string[],
     publish: (source: string, diagnostics: LspDiagnostic[]) => published.push({ source, diagnostics }),
+    log(source: string, analyzerId: string, message: string) {
+      this.logs.push(`${source}/${analyzerId}: ${message}`);
+    },
     skip: (source: string, analyzerId: string, reason: string) => skipped.push({ source, analyzerId, reason })
   };
 }
@@ -57,8 +61,20 @@ function expectOneSkip(sink: ReturnType<typeof recordingSink>, analyzerId: strin
 }
 
 describe('modelView', () => {
-  it('produces the same view as the C# ModelView from the compiler syntax tree', () => {
+  it('produces the view the C# side pins (WasmAnalyzerFixtureTests) from the compiler syntax tree', () => {
     expect(modelView(trickyTree)).toBe(text('view-tricky.txt'));
+  });
+
+  it('leaves out error-recovery nodes and unnamed declarations, but keeps their named children', () => {
+    const span = { file: null, line: 1, column: 1, endLine: 1, endColumn: 1, offset: 0, length: 0 };
+    const node = (kind: string, name: string | null, children: SyntaxTreeNode[] = [], flags = {}): SyntaxTreeNode =>
+      ({ kind, name, span, isMissing: false, isError: false, leaf: null, children, ...flags });
+    const tree = node('KoineModel', null, [node('ContextNode', 'A', [
+      node('ValueObjectDecl', null),
+      node('ValueObjectDecl', 'Broken', [], { isError: true }),
+      node('AggregateDecl', null, [node('EntityDecl', 'Order')])
+    ])]);
+    expect(modelView(tree)).toBe('C\tA\nT\tOrder\tEntity\t1\t1\n');
   });
 });
 
@@ -69,6 +85,7 @@ describe('registerAnalyzerContributions', () => {
     await r.run(trickyTree);
 
     expect(sink.skipped).toEqual([]);
+    expect(sink.logs).toEqual(['acme-rules/unique-names: unique-type-names: 3 diagnostic(s)']);
     expect(sink.published).toHaveLength(1);
     const { source, diagnostics } = sink.published[0];
     expect(source).toBe('acme-rules');

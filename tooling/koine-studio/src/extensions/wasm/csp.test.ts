@@ -33,4 +33,10 @@ describe('Tauri CSP', () => {
     expect(directive(csp, 'object-src')).toEqual(["'none'"]);
     expect(directive(csp, 'worker-src')).toEqual(["'self'"]);
   });
+
+  it('still lets the shell reach the Tauri IPC bridge', () => {
+    const connectSrc = directive(conf.app.security.csp as string, 'connect-src');
+    expect(connectSrc).toContain('ipc:');
+    expect(connectSrc).toContain('http://ipc.localhost');
+  });
 });
