@@ -82,8 +82,7 @@ public class PythonInfrastructureSnapshotTests
                     || f.RelativePath.EndsWith("unit_of_work.py", StringComparison.Ordinal)))
             .ToList();
 
-        return Verify(TestSupport.Render(infraFiles))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(infraFiles), "Snapshots");
     }
 
     /// <summary>The concrete repository implements the protocol over the in-memory store seam.</summary>
@@ -125,8 +124,7 @@ public class PythonInfrastructureSnapshotTests
                     || f.RelativePath.EndsWith("unit_of_work.py", StringComparison.Ordinal)))
             .ToList();
 
-        return Verify(TestSupport.Render(infraFiles))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(infraFiles), "Snapshots");
     }
 
     /// <summary>A publishing context emits the dispatcher and a unit of work that enqueues to the outbox.</summary>
@@ -165,8 +163,7 @@ public class PythonInfrastructureSnapshotTests
                     || f.RelativePath.EndsWith("_infrastructure.py", StringComparison.Ordinal)))
             .ToList();
 
-        return Verify(TestSupport.Render(infraFiles))
-            .UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(infraFiles), "Snapshots");
     }
 
     /// <summary>The behaviors are emitted as validation + transaction pipeline-behavior factories.</summary>

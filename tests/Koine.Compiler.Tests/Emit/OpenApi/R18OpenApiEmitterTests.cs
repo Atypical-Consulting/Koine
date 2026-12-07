@@ -98,7 +98,7 @@ public class R18OpenApiEmitterTests(ITestOutputHelper output)
         yaml.ShouldContain("$ref: \"#/components/schemas/Money\"");
         yaml.ShouldContain("type: array");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>The §constraints fixture carries static length, regex, and numeric value-object invariants.</summary>
@@ -137,7 +137,7 @@ public class R18OpenApiEmitterTests(ITestOutputHelper output)
         yaml.ShouldContain("minimum: 1");
         yaml.ShouldContain("maximum: 999");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>The §ordering fixture pairs an entity command with a query so both path shapes appear.</summary>
@@ -190,7 +190,7 @@ public class R18OpenApiEmitterTests(ITestOutputHelper output)
         yaml.ShouldContain("parameters:");
         yaml.ShouldContain("in: query");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>A factory whose repository exposes <c>add</c> — the fixture the C# <c>api</c> layer would
@@ -476,7 +476,7 @@ public class R18OpenApiEmitterTests(ITestOutputHelper output)
         yaml.ShouldContain("get:");
         yaml.ShouldContain("- analyst: []");
 
-        return Verify(TestSupport.Render(result.Files)).UseDirectory("Snapshots");
+        return Snapshot.Match(TestSupport.Render(result.Files), "Snapshots");
     }
 
     /// <summary>

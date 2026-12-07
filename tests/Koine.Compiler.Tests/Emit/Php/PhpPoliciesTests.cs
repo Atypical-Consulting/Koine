@@ -86,6 +86,6 @@ public class PhpPoliciesTests
     {
         var files = Emit(PolicyFixture);
         var content = FileContent(files, "src/Sales/Policies/PostToLedgerPolicy.php");
-        return Verify(content);
+        return Snapshot.Match(content);
     }
 }
