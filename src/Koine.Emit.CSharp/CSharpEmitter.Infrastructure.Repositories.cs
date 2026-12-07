@@ -91,7 +91,7 @@ public sealed partial class CSharpEmitter
         var requiredUsings = finders.Count > 0 ? RepositoryQueryUsings : Array.Empty<string>();
         return new EmittedFile(
             PathFor(emit, context, KindFolder.Infrastructure, $"{className}.cs"),
-            Assemble(emit, context, body, usesLinq: body.Contains(".Where(", StringComparison.Ordinal), requiredUsings));
+            Assemble(emit, LayerNs(context, KindFolder.Infrastructure), body, usesLinq: body.Contains(".Where(", StringComparison.Ordinal), requiredUsings));
     }
 
     /// <summary>Writes a synchronous mutating op (<c>Update</c>/<c>Remove</c>) returning a completed task.</summary>
@@ -228,7 +228,7 @@ public sealed partial class CSharpEmitter
         };
         return new EmittedFile(
             PathFor(emit, context, KindFolder.Infrastructure, "UnitOfWork.cs"),
-            Assemble(emit, context, sb.ToString(), usesLinq: false, requiredUsings));
+            Assemble(emit, LayerNs(context, KindFolder.Infrastructure), sb.ToString(), usesLinq: false, requiredUsings));
     }
 
     /// <summary>

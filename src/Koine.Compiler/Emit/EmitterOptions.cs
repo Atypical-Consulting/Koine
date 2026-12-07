@@ -24,7 +24,9 @@ namespace Koine.Compiler.Emit;
 /// today) simply ignore it. <see cref="RegexMode"/> is a neutral forward key (issue #831) the C#
 /// provider interprets as <c>inline</c> | <c>sourceGenerated</c> (case-insensitive) to select how a
 /// <c>matches</c>-invariant regex guard is evaluated; other targets carry but ignore it (like
-/// <see cref="RegexMatchTimeoutMs"/>). <see cref="Empty"/> applies no configuration, so a provider
+/// <see cref="RegexMatchTimeoutMs"/>). <see cref="EmitArchTest"/> asks for a layer-boundary
+/// architecture test (issue #1040; the C# provider honours it with <c>layout = layerFirst</c>);
+/// it defaults to <c>false</c>. <see cref="Empty"/> applies no configuration, so a provider
 /// given it produces output byte-identical to a parameterless emitter.</para>
 /// </summary>
 public sealed record EmitterOptions(
@@ -40,7 +42,8 @@ public sealed record EmitterOptions(
     string? RegexMode = null,
     string? ApplicationHandlerResult = null,
     string? ApplicationNotFound = null,
-    bool ApplicationDispatchEvents = false)
+    bool ApplicationDispatchEvents = false,
+    bool EmitArchTest = false)
 {
     /// <summary>An options bag with no remapping and all defaults — the parameterless path.</summary>
     public static readonly EmitterOptions Empty =

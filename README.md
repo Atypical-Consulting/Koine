@@ -334,6 +334,12 @@ The C# EF Core mappings are exercised end-to-end: every persisted aggregate roun
 roots, owned scalar value objects, versioned aggregates, nested value objects, and value-object
 collections all insert and re-query correctly.
 
+Add `--layout layerFirst` (or `targets.csharp.layout = layerFirst`) to group the output by layer
+(`Domain/`, `Application/`, `Infrastructure/`, `Api/`), each outer layer in its own `<Context>.<Layer>`
+namespace. Each folder can then be its own project, giving one assembly per layer. Add
+`--emit-arch-test` to also emit a reflection-based xUnit test that fails if a Domain type references
+an outer layer. See [C# output layout](https://atypical-consulting.github.io/Koine/guides/cli/#c-output-layout---layout).
+
 </details>
 
 <details>

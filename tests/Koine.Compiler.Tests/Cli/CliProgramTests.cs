@@ -455,4 +455,22 @@ public class CliProgramTests
         code.ShouldBe(1);
         stderr.ShouldContain("regexMatchTimeoutMs must be a positive integer");
     }
+
+    [Fact]
+    public void Build_with_layer_first_and_arch_test_writes_the_layered_tree()
+    {
+        // Issue #1040: the real CLI parses --layout/--emit-arch-test and writes the layerFirst tree.
+        var (src, dir) = TempModel(Program.ScaffoldModel);
+        try
+        {
+            var outDir = Path.Combine(dir, "generated");
+
+            var (code, _, stderr) = Run("build", src, "--out", outDir, "--layout", "layerFirst", "--emit-arch-test");
+
+            code.ShouldBe(0, stderr);
+            Directory.Exists(Path.Combine(outDir, "Domain")).ShouldBeTrue();
+            File.Exists(Path.Combine(outDir, "Tests", "LayerBoundaryTests.cs")).ShouldBeTrue();
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
 }
