@@ -13,8 +13,8 @@ namespace Koine.Compiler.Extensions;
 /// </summary>
 /// <remarks>
 /// A tooling concept, deliberately outside <c>Ast/</c>: the semantic model stays target- and
-/// host-agnostic. <see cref="ApiVersion"/> and <see cref="Capabilities"/> are parsed but not yet
-/// negotiated or granted — that is Stage 1 (#1939).
+/// host-agnostic. <see cref="ApiVersion"/> is negotiated by <see cref="KoineExtensionApi"/> and
+/// <see cref="Capabilities"/> are granted per extension by <see cref="CapabilityGranter"/> (Stage 1, #1939).
 /// </remarks>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ExtensionManifest
@@ -34,7 +34,7 @@ public sealed record ExtensionManifest
     /// <summary>The extension's own semver version.</summary>
     [JsonPropertyName("version")] public required string Version { get; init; }
 
-    /// <summary>The semver extension-API version this manifest targets (negotiated in Stage 1, #1939).</summary>
+    /// <summary>The semver extension-API version this manifest targets, negotiated by <see cref="KoineExtensionApi"/>.</summary>
     [JsonPropertyName("apiVersion")] public required string ApiVersion { get; init; }
 
     /// <summary>One paragraph describing what the extension contributes.</summary>
@@ -55,7 +55,7 @@ public sealed record ExtensionManifest
     /// <summary>Free-form discovery tags.</summary>
     [JsonPropertyName("tags")] public IReadOnlyList<string> Tags { get; init; } = [];
 
-    /// <summary>What the extension asks to reach. Parsed and kind-checked here; granted by Stage 1 (#1939).</summary>
+    /// <summary>What the extension asks to reach: deny-by-default, granted per extension by <see cref="CapabilityGranter"/>.</summary>
     [JsonPropertyName("capabilities")] public IReadOnlyList<ExtensionCapabilityDeclaration> Capabilities { get; init; } = [];
 
     /// <summary>The declarative contributions, one list per registry.</summary>
@@ -135,8 +135,8 @@ public sealed record ExtensionManifest
 
 /// <summary>
 /// One entry of a manifest's <c>capabilities</c> array: the raw declaration. Stage 0 checks only that
-/// <see cref="Kind"/> is one of <see cref="KnownKinds"/>; Stage 1 (#1939) maps a declaration onto its
-/// typed, default-deny capability and decides whether it is granted.
+/// <see cref="Kind"/> is one of <see cref="KnownKinds"/>; <see cref="ExtensionCapability.FromDeclaration"/>
+/// types it (KOI5012) and <see cref="CapabilityGranter"/> decides whether it is granted (#1939).
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ExtensionCapabilityDeclaration

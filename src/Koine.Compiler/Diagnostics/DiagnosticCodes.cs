@@ -265,6 +265,8 @@ public static class DiagnosticCodes
     public const string ExtensionManifestMalformed = "KOI5009";
     public const string ExtensionInvalidValue = "KOI5010";
     public const string ExtensionPathMissing = "KOI5011";
+    public const string ExtensionCapabilityInvalidScope = "KOI5012";
+    public const string ExtensionApiVersionUnsupported = "KOI5013";
 
     // Template-pack emit targets (issue #1938, ADR 0030). A separate sub-range so the manifest's own
     // codes above can keep growing without colliding.
@@ -502,5 +504,7 @@ public static class DiagnosticCodes
             [ExtensionEmitTargetCollision] = D(ExtensionEmitTargetCollision, "An emitTargets contribution's 'target' is already served by a built-in emit target or by another template pack; a pack can add a target but never replace one.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
             [TemplatePackTemplateError] = D(TemplatePackTemplateError, "A template-pack template failed to parse or render: a syntax error, an unknown name, filter or partial, or a value used the wrong way. The message names the template and line.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
             [TemplatePackOutputPathEscapes] = D(TemplatePackOutputPathEscapes, "A template pack's layout rendered an output path that is absolute, climbs with '..', or has no folder, so it would not land inside the emit output directory.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [ExtensionCapabilityInvalidScope] = D(ExtensionCapabilityInvalidScope, "A declared capability does not name what it reaches: its scope is missing or empty, it carries a field that belongs to another kind, or a scope is a wildcard such as * or ** (a grant can never mean everything).", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [ExtensionApiVersionUnsupported] = D(ExtensionApiVersionUnsupported, "An extension targets an extension-API version outside what this Koine supports: newer than its ceiling (the extension requires a newer Koine) or older than the never-raised floor.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
         };
 }

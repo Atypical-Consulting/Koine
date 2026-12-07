@@ -179,10 +179,20 @@ public static partial class ExtensionManifestValidator
             Error(DiagnosticCodes.ExtensionInvalidValue, problem);
         }
 
-        // Capability kinds (parsed and kind-checked here; granted by Stage 1, #1939).
+        // Capability kinds (kind-checked here; granted by CapabilityGranter, #1939).
         foreach (ExtensionCapabilityDeclaration cap in manifest.Capabilities.Where(cap => !ExtensionCapabilityDeclaration.KnownKinds.Contains(cap.Kind)))
         {
             Error(DiagnosticCodes.ExtensionUnknownCapability, $"Capability kind '{cap.Kind}' is unknown. Known: {string.Join(", ", ExtensionCapabilityDeclaration.KnownKinds.Order(StringComparer.Ordinal))}.");
+        }
+
+        // Capability scopes (#1939): each known kind carries exactly its own scope, non-empty and never
+        // a wildcard, so a grant always names what it reaches.
+        foreach (ExtensionCapabilityDeclaration cap in manifest.Capabilities.Where(cap => ExtensionCapabilityDeclaration.KnownKinds.Contains(cap.Kind)))
+        {
+            if (ExtensionCapability.FromDeclaration(cap, out string? problem) is null)
+            {
+                Error(DiagnosticCodes.ExtensionCapabilityInvalidScope, problem!);
+            }
         }
 
         return diags;
