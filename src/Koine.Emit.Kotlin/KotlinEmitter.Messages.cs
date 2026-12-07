@@ -195,6 +195,9 @@ public sealed partial class KotlinEmitter
                 IntegrationEventDecl iev => iev.Members.Select(m => m.Type),
                 AggregateDecl agg => (agg.Repository?.Finders ?? Array.Empty<FinderDecl>())
                     .SelectMany(f => f.Parameters.Select(p => p.Type)),
+                // The Phase-2 read side (#1104): a derived read-model field, a query's criteria and result.
+                ReadModelDecl rm => rm.Fields.Where(f => f.Type is not null).Select(f => f.Type!),
+                QueryDecl q => q.Criteria.Select(p => p.Type).Append(q.ResultType),
                 _ => Array.Empty<TypeRef>(),
             };
 
@@ -204,7 +207,12 @@ public sealed partial class KotlinEmitter
             }
         }
 
-        return false;
+        // A service's operation/use-case signatures (#1104) live on ContextNode.Services, outside Types.
+        return ctx.Services.Any(svc =>
+            svc.Operations.SelectMany(op => op.Parameters.Select(p => p.Type).Append(op.ReturnType))
+                .Concat(svc.UseCases.SelectMany(uc => uc.Parameters.Select(p => p.Type)
+                    .Concat(uc.ReturnType is { } r ? [r] : Array.Empty<TypeRef>())))
+                .Any(tr => TypeRefMentions(tr, idName)));
     }
 
     /// <summary>True when a type reference names <paramref name="name"/> at the top level or in a type argument (list element, map key/value).</summary>
