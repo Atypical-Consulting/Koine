@@ -1854,8 +1854,19 @@ fn delete_entry(root: String, token: String) -> Result<(), String> {
 
 /// Recursively copy `src` to `dst`. `src` may be a file or a directory tree;
 /// intermediate destination directories are created as needed.
+///
+/// A symlink is copied AS A LINK, never followed (#2058): following one nested inside the copied
+/// tree would pull whatever it points at — possibly outside the workspace — into the copy. The new
+/// link carries the same raw target, so anything later done THROUGH it still goes through the
+/// containment primitive. On Windows, where creating a link needs a privilege CI and most users
+/// lack, a symlink in the tree is refused instead.
 fn copy_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<(), String> {
-    if src.is_dir() {
+    let meta = std::fs::symlink_metadata(src)
+        .map_err(|e| format!("failed to read {}: {e}", src.display()))?;
+    if meta.file_type().is_symlink() {
+        return copy_symlink(src, dst);
+    }
+    if meta.is_dir() {
         std::fs::create_dir_all(dst)
             .map_err(|e| format!("failed to create {}: {e}", dst.display()))?;
         let entries = std::fs::read_dir(src)
@@ -1870,6 +1881,24 @@ fn copy_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<(), St
             .map(|_| ())
             .map_err(|e| format!("failed to copy {} -> {}: {e}", src.display(), dst.display()))
     }
+}
+
+#[cfg(unix)]
+fn copy_symlink(src: &std::path::Path, dst: &std::path::Path) -> Result<(), String> {
+    let target = std::fs::read_link(src)
+        .map_err(|e| format!("failed to read link {}: {e}", src.display()))?;
+    std::os::unix::fs::symlink(&target, dst).map_err(|e| {
+        format!(
+            "failed to copy link {} -> {}: {e}",
+            src.display(),
+            dst.display()
+        )
+    })
+}
+
+#[cfg(not(unix))]
+fn copy_symlink(src: &std::path::Path, _dst: &std::path::Path) -> Result<(), String> {
+    Err(format!("refusing to copy symbolic link {}", src.display()))
 }
 
 /// Move (or, when `copy` is true, duplicate) the entry at `token` — under the opened `src_root` — to
@@ -2853,6 +2882,36 @@ pub fn run() {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[cfg(unix)]
+    #[test]
+    fn duplicating_a_folder_copies_a_nested_symlink_as_a_link_not_its_target() {
+        // #2058: a link inside the duplicated tree pointing OUTSIDE the workspace must not pull the
+        // outside content into the copy.
+        let base = std::env::temp_dir().join(format!("koine_copylink_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let ws = base.join("ws");
+        std::fs::create_dir_all(ws.join("a")).unwrap();
+        std::fs::create_dir_all(base.join("outside")).unwrap();
+        std::fs::write(base.join("outside/secret.txt"), "secret").unwrap();
+        std::os::unix::fs::symlink("../../outside", ws.join("a/link")).unwrap();
+        let ws_s = ws.to_string_lossy().into_owned();
+        let token = ws.join("a").to_string_lossy().into_owned();
+
+        move_entry(ws_s.clone(), token, ws_s, "b".into(), true).unwrap();
+
+        let copied = ws.join("b/link");
+        let meta = std::fs::symlink_metadata(&copied).unwrap();
+        assert!(
+            meta.file_type().is_symlink(),
+            "the link was followed and its target copied in"
+        );
+        assert_eq!(
+            std::fs::read_link(&copied).unwrap(),
+            std::path::Path::new("../../outside")
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn workspace_commands_refuse_a_root_that_was_never_opened() {
