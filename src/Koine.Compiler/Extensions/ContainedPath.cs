@@ -56,6 +56,7 @@
 //   * The root's own symlinks are resolved first, so a root reached through a link (macOS' /var ->
 //     /private/var) is compared, and reported, at its canonical location.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace Koine.Compiler.Extensions;
@@ -86,9 +87,9 @@ public enum PathEscapeReason
     Absolute = 2,
 
     /// <summary>
-    /// Containment could not be established once the filesystem had its say: the candidate resolves
-    /// outside the root through a symlink, the root itself cannot be canonicalized, a component
-    /// cannot be resolved at all (a dangling symlink), or a level of the tree could not be READ.
+    /// The filesystem proved the candidate does not belong: it resolves outside the root through a
+    /// symlink, or a component is a symlink that cannot be resolved at all (a dangling one — its
+    /// target is wherever a write through it would land).
     /// </summary>
     SymlinkEscape = 3,
 
@@ -107,6 +108,71 @@ public enum PathEscapeReason
     /// </para>
     /// </summary>
     Malformed = 4,
+
+    /// <summary>
+    /// The ENVIRONMENT, not the candidate, stopped the proof (#1962): the root is empty or cannot be
+    /// canonicalized (it does not exist, or is unreadable), or a level of the tree could not be READ.
+    /// Still a refusal — fail closed — but one a caller can report as "the destination is missing or
+    /// unreadable" rather than "hostile input".
+    /// </summary>
+    Unresolvable = 5,
+}
+
+/// <summary>
+/// A root that has already been canonicalized (#1962). The only way to build one is
+/// <see cref="TryCreate"/>, so holding one IS the proof, and
+/// <see cref="ContainedPath.TryResolve(CanonicalRoot, string, out string, out PathEscapeReason)"/> can
+/// skip re-canonicalizing it for every candidate — the shape of a caller that resolves many members
+/// under one destination, such as an archive extraction.
+/// </summary>
+/// <remarks>
+/// The value describes the root at the moment it was built. A root later renamed, deleted or replaced
+/// by a symbolic link is not re-checked; build a new one when that matters.
+/// </remarks>
+public sealed class CanonicalRoot
+{
+    private CanonicalRoot(string path) => Path = path;
+
+    /// <summary>The canonical absolute path: the root's own symbolic links already resolved.</summary>
+    public string Path { get; }
+
+    /// <summary>
+    /// Canonicalizes <paramref name="root"/>, or refuses with
+    /// <see cref="PathEscapeReason.Unresolvable"/> when it is empty, does not exist, or cannot be read.
+    /// </summary>
+    public static bool TryCreate(string root, [NotNullWhen(true)] out CanonicalRoot? canonicalRoot, out PathEscapeReason reason)
+    {
+        canonicalRoot = null;
+        reason = PathEscapeReason.Unresolvable;
+        if (string.IsNullOrEmpty(root))
+        {
+            // With no root there is nothing to prove containment against, and resolving against the
+            // working directory would silently widen the boundary to wherever the process runs.
+            return false;
+        }
+
+        try
+        {
+            // `GetFullPath` on the ROOT only, and only to absolutize it. The root is ours, not the
+            // untrusted input; it is the candidate that must never be trusted to a lexical check.
+            if (!ContainedPath.TryCanonicalizeRoot(System.IO.Path.GetFullPath(root), out string canonical))
+            {
+                return false;
+            }
+
+            canonicalRoot = new CanonicalRoot(canonical);
+            reason = PathEscapeReason.None;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException
+                                      or UnauthorizedAccessException
+                                      or ArgumentException
+                                      or NotSupportedException
+                                      or System.Security.SecurityException)
+        {
+            return false;
+        }
+    }
 }
 
 /// <summary>
@@ -249,7 +315,7 @@ public static class ContainedPath
             // Fail closed: with no root there is nothing to prove containment against, and resolving
             // against the working directory would silently widen the boundary to wherever the
             // process happens to be running.
-            reason = PathEscapeReason.SymlinkEscape;
+            reason = PathEscapeReason.Unresolvable;
             return false;
         }
 
@@ -267,41 +333,83 @@ public static class ContainedPath
             // try/catch would eventually catch too much, and a swallowed exception around a
             // containment check is how a check stops being one.
             resolved = string.Empty;
-            reason = PathEscapeReason.SymlinkEscape;
+            reason = PathEscapeReason.Unresolvable;
             return false;
         }
     }
+
+    /// <summary>
+    /// <see cref="TryResolve(string, string, out string, out PathEscapeReason)"/> against a root
+    /// canonicalized once up front (#1962). Same contract and the same answers — the shared corpus
+    /// runs through both overloads — it only skips canonicalizing the root again for every candidate.
+    /// </summary>
+    /// <param name="root">A root built by <see cref="CanonicalRoot.TryCreate"/>.</param>
+    /// <param name="candidate">The untrusted relative path.</param>
+    /// <param name="resolved">On success the resolved absolute path; empty on failure.</param>
+    /// <param name="reason"><see cref="PathEscapeReason.None"/> on success, otherwise why it was refused.</param>
+    /// <returns><see langword="true"/> if the candidate resolves to a path under the root.</returns>
+    public static bool TryResolve(CanonicalRoot root, string candidate, out string resolved, out PathEscapeReason reason)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        resolved = string.Empty;
+        try
+        {
+            if (!TryLexicalComponents(candidate ?? string.Empty, out List<string> relative, out reason))
+            {
+                return false;
+            }
+
+            return TryResolveUnder(root.Path, relative, out resolved, out reason);
+        }
+        catch (Exception ex) when (ex is IOException
+                                      or UnauthorizedAccessException
+                                      or ArgumentException
+                                      or NotSupportedException
+                                      or System.Security.SecurityException)
+        {
+            resolved = string.Empty;
+            reason = PathEscapeReason.Unresolvable;
+            return false;
+        }
+    }
+
+    /// <summary>The root half of <see cref="CanonicalRoot.TryCreate"/>, kept here beside the walk it shares.</summary>
+    internal static bool TryCanonicalizeRoot(string absoluteRoot, out string canonical) =>
+        TryCanonicalize(absoluteRoot, out canonical);
 
     private static bool TryResolveCore(string root, string candidate, out string resolved, out PathEscapeReason reason)
     {
         resolved = string.Empty;
 
         // (1) + (2) — pure lexical work, no filesystem access, so a hostile candidate is rejected
-        // before it can make us stat anything.
+        // before it can make us stat anything (and before a missing root can mask its real reason).
         if (!TryLexicalComponents(candidate, out List<string> relative, out reason))
         {
             return false;
         }
 
-        // `GetFullPath` on the ROOT only, and only to absolutize it. The root is ours, not the
-        // untrusted input; it is the candidate that must never be trusted to a lexical check.
-        string absoluteRoot = Path.GetFullPath(root);
-
         // (4a) The yardstick. Canonicalizing the root first means a root that does not exist fails
         // here rather than after a pile of pointless filesystem probes.
-        if (!TryCanonicalize(absoluteRoot, out string canonicalRoot))
+        if (!CanonicalRoot.TryCreate(root, out CanonicalRoot? canonicalRoot, out reason))
         {
-            reason = PathEscapeReason.SymlinkEscape;
             return false;
         }
 
-        // Build `<absoluteRoot>/<relative…>` once, remembering where each ancestor ENDS. The walk
+        return TryResolveUnder(canonicalRoot.Path, relative, out resolved, out reason);
+    }
+
+    /// <summary>Steps 3 and 4: the filesystem half, shared by both <c>TryResolve</c> overloads.</summary>
+    private static bool TryResolveUnder(string canonicalRoot, List<string> relative, out string resolved, out PathEscapeReason reason)
+    {
+        resolved = string.Empty;
+
+        // Build `<canonicalRoot>/<relative…>` once, remembering where each ancestor ENDS. The walk
         // below then slices a prefix instead of calling `Path.GetDirectoryName` per level: that
         // allocates a fresh O(n) string every iteration, which made the loop O(n²) over the
         // candidate — 23 seconds of CPU for a 50,000-component name, from a sink (an archive member,
         // a plugin-supplied relative path) that ships. `MaxCandidateComponents` is the real fix; this
         // shape is what stops the next caller from re-earning the same bill under a higher cap.
-        var builder = new StringBuilder(absoluteRoot);
+        var builder = new StringBuilder(canonicalRoot);
         int[] ancestorEnds = new int[relative.Count + 1];
         ancestorEnds[0] = builder.Length;
         for (int i = 0; i < relative.Count; i++)
@@ -327,7 +435,8 @@ public static class ContainedPath
         // is here" from "I could not look": `File.Exists`/`Directory.Exists` answer `false` to both,
         // so a directory whose mode forbids traversal used to look exactly like a free name — the
         // walk sailed past a symlink it could not read and handed back a path that writes through it
-        // the moment the mode is restored. `CannotTell` fails closed.
+        // the moment the mode is restored. `CannotTell` fails closed, as the environment's failure
+        // rather than the candidate's (#1962).
         int depth = relative.Count;
         while (depth >= 0)
         {
@@ -339,7 +448,7 @@ public static class ContainedPath
 
             if (existence == Existence.CannotTell)
             {
-                reason = PathEscapeReason.SymlinkEscape;
+                reason = PathEscapeReason.Unresolvable;
                 return false;
             }
 
@@ -348,10 +457,9 @@ public static class ContainedPath
 
         if (depth < 0)
         {
-            // Ran out of ancestors without finding one that exists. Unreachable in practice (the
-            // canonicalized root above proves at least the root exists), but there is no safe guess
-            // to make here.
-            reason = PathEscapeReason.SymlinkEscape;
+            // Ran out of ancestors without finding one that exists — the canonical root has since
+            // disappeared. There is no safe guess to make here.
+            reason = PathEscapeReason.Unresolvable;
             return false;
         }
 

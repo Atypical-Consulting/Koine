@@ -75,6 +75,14 @@ internal static class Program
                 .WithDescription("Flag breaking changes vs a published baseline.")
                 .WithExample("check", "domain.koi", "--baseline", "./published");
 
+            config.AddBranch("ext", ext =>
+            {
+                ext.SetDescription("Work with declarative Koine extensions (koine-extension.json).");
+                ext.AddCommand<ExtValidateCommand>("validate")
+                    .WithDescription("Validate an extension folder, or every extension under a folder.")
+                    .WithExample("ext", "validate", "./extensions/examples");
+            });
+
             config.AddCommand<LspCommand>("lsp")
                 .WithDescription("Language Server (stdio) for editor diagnostics.");
 
@@ -82,6 +90,12 @@ internal static class Program
                 .WithDescription("MCP server exposing the compiler tools to AI agents (stdio, or --http by URL).")
                 .WithExample("mcp", "--http")
                 .WithExample("mcp", "--http", "--port", "3001");
+
+            config.AddCommand<CollabRelayCommand>("collab-relay")
+                .WithDescription("WebSocket relay a Koine Studio browser tab collaborates through (ws:// on loopback, wss:// with --cert).")
+                .WithExample("collab-relay")
+                .WithExample("collab-relay", "--port", "7420")
+                .WithExample("collab-relay", "--host", "0.0.0.0", "--port", "443", "--cert", "relay.pfx");
 
             // HIDDEN: the sandbox child of the executed scenario runner (#236, ADR 0011). It speaks a
             // stdio JSON protocol with ScenarioExecutionHost, which spawns this very binary — it is not

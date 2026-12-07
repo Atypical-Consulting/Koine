@@ -35,6 +35,7 @@ import type { TextEdit, WorkspaceEdit } from '@/lsp/lsp';
 import type { StoreApi } from 'zustand/vanilla';
 import type { AppState } from '@/store/index';
 import type { Buffer } from '@/store/slices/workspace';
+import { rootOfTokenIn, relOfTokenIn } from '@/shell/tokenRoots';
 
 /** Outcome of an openFolderPath attempt, so callers (recent-open recovery) can react to a failure. */
 export type OpenResult = { ok: true } | { ok: false; reason: 'unreadable' | 'empty' };
@@ -317,28 +318,14 @@ export function createWorkspaceController(deps: WorkspaceControllerDeps): Worksp
 
   // --- token <-> path helpers (unchanged from ide.ts) -----------------------
 
-  /**
-   * The root in the workspace that `token` IS, or lives under (separator-aware). When several roots
-   * match (a nested root), the LONGEST wins so a token under the inner root resolves to it. Returns
-   * undefined when no root owns the token (e.g. before any folder opens, or a foreign path).
-   */
   function rootOfToken(token: string): string | undefined {
-    let best: string | undefined;
-    for (const root of st().roots) {
-      if (token === root || token.startsWith(root + '/') || token.startsWith(root + '\\')) {
-        if (best === undefined || root.length > best.length) best = root;
-      }
-    }
-    return best;
+    return rootOfTokenIn(st().roots, token);
   }
 
   /** The root-relative, forward-slashed path of a token under its OWNING root ('' for the root itself).
    *  Falls back to the token unchanged when no root owns it (preserving the single-root behavior). */
   function relOfToken(token: string): string {
-    const root = rootOfToken(token);
-    if (root === undefined) return token;
-    if (token === root) return '';
-    return token.slice(root.length + 1).replace(/\\/g, '/');
+    return relOfTokenIn(st().roots, token);
   }
 
   // --- tree render ----------------------------------------------------------

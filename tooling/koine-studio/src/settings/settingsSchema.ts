@@ -4,6 +4,7 @@
 import Ajv2020, { type ErrorObject } from 'ajv/dist/2020';
 import { isEmitTarget } from '@/shared/emitTargets';
 import { DEFAULT_SETTINGS, WORKSPACE_SCOPED_KEYS, type Settings } from './persistence';
+import { withContributions } from '@/extensions/contributions';
 
 // --- the field map: the single source of truth (#750) ------------------------
 // One declarative table maps each runtime `Settings` key to its VS Code-style namespaced
@@ -41,7 +42,7 @@ export interface FieldDef {
  * few that differ (e.g. runtime `enableMinimap` → doc `editor.minimap`, `aiProvider` → `ai.provider`)
  * are the renames that live ONLY in the document — the runtime field names never change.
  */
-export const SETTINGS_FIELDS: readonly FieldDef[] = [
+const BUILT_IN_SETTINGS_FIELDS: readonly FieldDef[] = [
   { runtimeKey: 'theme', group: 'appearance', docKey: 'theme' },
   { runtimeKey: 'accent', group: 'appearance', docKey: 'accent' },
   { runtimeKey: 'reduceMotion', group: 'appearance', docKey: 'reduceMotion' },
@@ -73,6 +74,13 @@ export const SETTINGS_FIELDS: readonly FieldDef[] = [
   { runtimeKey: 'collabRelayUrl', group: 'collab', docKey: 'relayUrl' },
   { runtimeKey: 'startupView', group: 'appearance', docKey: 'startupView' },
 ];
+
+/**
+ * The field map: the built-in rows above, then any enabled extension's contributed settings
+ * (issue #1937). Every consumer below derives from this table. Stage 0 installs no extension, so it
+ * equals the built-ins; giving a contributed row its leaf schema is the Stage 3 loader's job (#1941).
+ */
+export const SETTINGS_FIELDS: readonly FieldDef[] = withContributions('settings', BUILT_IN_SETTINGS_FIELDS);
 
 // --- per-field leaf schemas -------------------------------------------------
 // One leaf schema per runtime key, carrying its type/enum/bounds (mirroring the editor input bounds
@@ -194,7 +202,7 @@ const LEAF_SCHEMAS: Record<FieldDef['runtimeKey'], LeafSchema> = {
     type: 'string',
     title: 'Collaboration relay',
     description:
-      'Optional relay to broker collaboration sessions through instead of this machine, as host:port/<public-key> — the key is what your session pins so nobody can answer in the relay’s place. A relay reads the session in the clear, so it is a machine you have to trust. Blank hosts the session locally.',
+      'Optional relay to broker collaboration sessions through instead of this machine. Desktop: host:port/<public-key> — the key is what your session pins so nobody can answer in the relay’s place. Browser: a WebSocket relay URL such as wss://relay.example/collab (run one with `koine collab-relay`; plain ws:// only to this machine) — it is what lets a browser tab collaborate at all. A relay reads the session in the clear, so it is a machine you have to trust. Blank hosts the session locally (desktop only).',
   },
   startupView: {
     type: 'string',

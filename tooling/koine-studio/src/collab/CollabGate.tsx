@@ -16,14 +16,14 @@ import { ExternalLink } from '@/shared/ExternalLink';
 import { DOWNLOADS_URL, INSTALL_GUIDE_URL } from '@/shared/colophon';
 
 /**
- * Why a host can't collaborate, in the user's terms — and what to do about it. A browser tab can neither
- * listen for peers nor dial one, so the remedy is the desktop shell; the relay is named because it is
- * what the desktop points at when the two participants can't reach each other directly (#481 Task 5).
+ * Why a host can't collaborate, in the user's terms — and what to do about it. A browser tab cannot
+ * broker a session itself, so it needs either a WebSocket relay (`koine collab-relay`, #1810) named in
+ * the `collab.relayUrl` setting, or the desktop shell, which brokers the session on its own.
  */
 const PLACEHOLDER_TEXT =
-  'Live collaboration needs a host that can broker a session, which a browser tab cannot do. Open this ' +
-  'workspace in the Koine Studio desktop app to co-edit a model with someone else — it brokers the ' +
-  'session itself, or through a relay you configure.';
+  'Live collaboration needs a host that can broker a session, which a browser tab cannot do on its own. ' +
+  'Set collab.relayUrl to a wss:// relay (run one with `koine collab-relay`), or open this workspace in ' +
+  'the Koine Studio desktop app — it brokers the session itself.';
 
 /** Shown to a broker-capable host that was handed neither a session nor a custom `renderSession`. */
 const NOT_WIRED_TEXT = 'This host can broker a session. Session controls are not wired up yet.';

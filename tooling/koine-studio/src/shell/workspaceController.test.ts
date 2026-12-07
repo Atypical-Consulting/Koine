@@ -18,6 +18,7 @@ import {
   type WorkspaceController,
   type WorkspaceControllerDeps,
 } from '@/shell/workspaceController';
+import { rootOfTokenIn, relOfTokenIn } from '@/shell/tokenRoots';
 import { createAppStore } from '@/store/index';
 import { pathToFileUri } from '@/shell/ideUtils';
 import { newFileKey, newFileKeyInRoot } from '@/ai/editSession';
@@ -2576,5 +2577,22 @@ describe('createWorkspaceController — seq seams (#982)', () => {
     // any in-place write here must fail `tsc --noEmit` (it does NOT fail at vitest runtime — see
     // the test-level comment above).
     buf.text = 'mutated';
+  });
+});
+
+describe('rootOfTokenIn / relOfTokenIn compare by path components (#2058)', () => {
+  it('matches a root spelled with a trailing separator', () => {
+    expect(rootOfTokenIn(['/ws/'], '/ws/docs/a.koi')).toBe('/ws/');
+    expect(relOfTokenIn(['/ws/'], '/ws/docs/a.koi')).toBe('docs/a.koi');
+    expect(rootOfTokenIn(['C:\\ws\\'], 'C:\\ws\\a.koi')).toBe('C:\\ws\\');
+  });
+
+  it('never matches a sibling that merely shares a string prefix', () => {
+    expect(rootOfTokenIn(['/ws'], '/ws2/a.koi')).toBeUndefined();
+  });
+
+  it('picks the deepest of nested roots, and the root itself has an empty rel path', () => {
+    expect(rootOfTokenIn(['/ws', '/ws/inner'], '/ws/inner/a.koi')).toBe('/ws/inner');
+    expect(relOfTokenIn(['/ws'], '/ws')).toBe('');
   });
 });

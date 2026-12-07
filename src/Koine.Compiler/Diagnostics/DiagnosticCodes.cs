@@ -26,6 +26,7 @@ public enum DiagnosticCategory
     ContextMaps,
     Versioning,
     References,
+    Extensions,
 }
 
 /// <summary>
@@ -250,6 +251,21 @@ public static class DiagnosticCodes
     // ---- Constant-foldable default/derived expressions (KOI1606–1609) -----
     public const string DivisionByZeroInConstantDefault = "KOI1606";
 
+    // ---- Extension manifests, koine-extension.json (KOI5000–5099) ---------
+    // Raised by Extensions/ExtensionManifestValidator and ExtensionLoader (issue #1937), not by the
+    // model compiler: they describe an extension folder, not .koi source.
+    public const string ExtensionIdMismatch = "KOI5001";
+    public const string ExtensionVersionNotSemver = "KOI5002";
+    public const string ExtensionPathEscapes = "KOI5003";
+    public const string ExtensionUnknownCommand = "KOI5004";
+    public const string ExtensionSettingNotNamespaced = "KOI5005";
+    public const string ExtensionUnsupportedContribution = "KOI5006";
+    public const string ExtensionDuplicateContribution = "KOI5007";
+    public const string ExtensionUnknownCapability = "KOI5008";
+    public const string ExtensionManifestMalformed = "KOI5009";
+    public const string ExtensionInvalidValue = "KOI5010";
+    public const string ExtensionPathMissing = "KOI5011";
+
     // Helper: build a descriptor that carries the existing one-line description into both Title and
     // MessageFormat, so no information is lost while the richer shape is adopted incrementally.
     private static DiagnosticDescriptor D(
@@ -464,5 +480,18 @@ public static class DiagnosticCodes
 
             // ---- Constant-foldable default/derived expressions ---------------
             [DivisionByZeroInConstantDefault] = D(DivisionByZeroInConstantDefault, "A member's initializer — a stored constant default or a derived (computed) expression — divides by a provably-literal zero; no target can represent the result.", DiagnosticCategory.Expressions, DiagnosticSeverity.Error),
+
+            // ---- Extension manifests -----------------------------------------
+            [ExtensionIdMismatch] = D(ExtensionIdMismatch, "An extension manifest's 'id' is not lowercase kebab-case (^[a-z0-9][a-z0-9-]*$) or does not equal the extension's folder name.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [ExtensionVersionNotSemver] = D(ExtensionVersionNotSemver, "An extension manifest's 'version' or 'apiVersion' is not a valid semantic version.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [ExtensionPathEscapes] = D(ExtensionPathEscapes, "A contribution 'path' does not resolve inside the extension folder (traversal, an absolute path, or a symlink out).", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [ExtensionUnknownCommand] = D(ExtensionUnknownCommand, "A command contribution's 'runs' names no existing command; a declarative command can only run a built-in command with arguments.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [ExtensionSettingNotNamespaced] = D(ExtensionSettingNotNamespaced, "A setting contribution's 'key' is not prefixed with the extension id and a dot.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [ExtensionUnsupportedContribution] = D(ExtensionUnsupportedContribution, "A 'contributes' key is not a declarative contribution kind: either reserved for executable extensions, which are not supported yet, or unknown.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [ExtensionDuplicateContribution] = D(ExtensionDuplicateContribution, "Two contributions of the same kind in one manifest share an id (or a setting key).", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [ExtensionUnknownCapability] = D(ExtensionUnknownCapability, "A declared capability's 'kind' is not one of fs:read, fs:write, net:fetch, process:exec, settings:write.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [ExtensionManifestMalformed] = D(ExtensionManifestMalformed, "An extension folder's koine-extension.json is missing, unreadable, not valid JSON, or lacks a required field.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [ExtensionInvalidValue] = D(ExtensionInvalidValue, "A manifest value breaks the published schema: a blank required string, a contribution id that is not kebab-case, a setting type or export format outside its enum, a severity rule that is not KOIxxxx → none|hidden|info|warning|error, or an 'args'/'options' that is not an object.", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
+            [ExtensionPathMissing] = D(ExtensionPathMissing, "A contribution 'path' stays inside the extension folder but names nothing there (or a template folder lacks its template.json).", DiagnosticCategory.Extensions, DiagnosticSeverity.Error),
         };
 }

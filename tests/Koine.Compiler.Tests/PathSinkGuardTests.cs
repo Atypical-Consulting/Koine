@@ -70,8 +70,9 @@ namespace Koine.Compiler.Tests;
 /// <b>What this guard proves, precisely.</b> That every path-capable command parameter is
 /// <em>accounted for</em>: routed through the primitive, or written down with a reason. <b>Not</b>
 /// that they are all contained — several allowlist rows below describe parameters that genuinely are
-/// not, and say so: the dialog-chosen absolute paths of <c>read_text_file</c>,
-/// <c>write_text_file</c> and <c>write_bytes</c>. (The explorer tokens of <c>move_entry</c>,
+/// not, and say so. (<c>read_text_file</c>, <c>write_text_file</c> and <c>write_bytes</c> still carry
+/// rows, but since #2076 the host bounds them to an opened root or a save-dialog grant through the root
+/// registry rather than the primitive's <c>resolve_in</c>.) (The explorer tokens of <c>move_entry</c>,
 /// <c>delete_entry</c> and <c>rename_entry</c> used to sit here too; issue #1957 contained them, so
 /// they are now routed and carry no row.) The value of the guard is that the
 /// NEXT one cannot be added without somebody noticing.
@@ -226,6 +227,10 @@ public class PathSinkGuardTests
         // through resolve_in would reject every legitimate call while protecting nothing. The issue's
         // Non-goals draw exactly this line: "the scope is paths a third party can influence.
         // User-chosen paths from the file dialog are a different trust class."
+        ("adopt_recent_folders", UnroutedCommand, "`paths: Vec<String>`",
+            "the frontend's existing Recents, adopted as opened roots ONCE and only when no registry store existed yet (#2058) — registered with the host's root registry, never opened, read or written"),
+        ("pick_folder", UnroutedCommand, "`title: String`",
+            "the native folder dialog's window title — display text, never a path; the PICKED folder is registered host-side as an opened root (#2058)"),
         ("list_koi_files", UnroutedCommand, "`dir: String`", "the opened workspace folder — the root itself, walked to collect .koi files"),
         ("list_entries", UnroutedCommand, "`dir: String`", "the opened workspace folder — the root itself, walked to build the explorer tree"),
         ("git_log_for_range", UnroutedCommand, "`dir: String`", "the opened repository, passed to `git -C <dir>`"),
@@ -247,13 +252,17 @@ public class PathSinkGuardTests
         ("git_clone", UnroutedCommand, "`parent_dir: String`",
             "the folder the user picked to clone INTO — the root itself; the clone is confined to it by clone_dest_name, which reduces the destination to a single segment"),
 
-        // --- Rule 2: user-chosen absolute paths from the OS dialog --------------------------------
+        // --- Rule 2: raw absolute paths, bounded by the root registry or a save-dialog grant ------
         ("read_text_file", UnroutedCommand, "`path: String`",
-            "an absolute path the user picked in the OS file dialog (or an explorer token minted from it). NOT contained — the user's own choice IS the root, so there is no root to contain it against. (The explorer-token commands — rename_entry, delete_entry, move_entry — ARE contained since #1957: each takes the owning root — supplied by Studio's own code, like every `folder` — and resolves its token through resolve_token/resolve_in against it)"),
+            "an absolute path — an open tab's file or a .gitignore under an opened root. bounded since #2076: roots::resolve_file_arg accepts it only when it resolves under an opened root (contained_path_under — the I/O uses the resolved path) or is the exact path the user picked in the host's native save dialog (a one-shot grant from pick_save_path); a file directly inside the host's config folder is refused either way"),
         ("write_text_file", UnroutedCommand, "`path: String`",
-            "the save side of the same user-chosen dialog path, and likewise NOT contained"),
+            "the save side of the same raw path; likewise bounded since #2076: roots::resolve_file_arg accepts it only when it resolves under an opened root (contained_path_under — the I/O uses the resolved path) or is the exact path the user picked in the host's native save dialog (a one-shot grant from pick_save_path); a file directly inside the host's config folder is refused either way"),
         ("write_bytes", UnroutedCommand, "`path: String`",
-            "the absolute save-zip target the user chose in the OS dialog; write_text_file cannot carry binary. Likewise NOT contained"),
+            "the zip/diagram export target; write_text_file cannot carry binary. Likewise bounded since #2076: roots::resolve_file_arg accepts it only when it resolves under an opened root (contained_path_under — the I/O uses the resolved path) or is the exact path the user picked in the host's native save dialog (a one-shot grant from pick_save_path); a file directly inside the host's config folder is refused either way"),
+        ("pick_save_path", UnroutedCommand, "`title: String`", "the native save dialog's window title — display text, never a path"),
+        ("pick_save_path", UnroutedCommand, "`default_name: String`", "the file name the native save dialog suggests — the USER's pick, not this string, becomes the grant"),
+        ("pick_save_path", UnroutedCommand, "`filter_name: String`", "the save dialog's type-filter label — display text, never a path"),
+        ("pick_save_path", UnroutedCommand, "`extensions: Vec<String>`", "the save dialog's type-filter extensions — never a path"),
 
         // --- Rule 2: pathspecs and arguments the git BINARY resolves ------------------------------
         //
@@ -737,6 +746,10 @@ public class PathSinkGuardTests
             "absolutizes the CALLER'S OWN destination root — the trusted half of the pair — before the "
             + "per-level directory creation walks it; no archive member name is composed here (every member "
             + "goes through ContainedPath.TryResolve, and the walk only re-creates levels of this root)"),
+        ($"{NetExtensionLayer}/ExtensionLoader.cs", "Path.Combine(extensionFolder, ExtensionManifest.FileName)",
+            "appends the CONSTANT manifest file name (koine-extension.json) to the extension folder the CALLER "
+            + "chose (the CLI argument, or a folder Discover enumerated under it); no manifest-supplied path is "
+            + "composed here — every contribution path goes through ContainedPath.TryResolve in the validator"),
     ];
 
     private static IReadOnlyList<NetSite> FindNetPathCompositions()

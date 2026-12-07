@@ -7,7 +7,6 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { appDataDir, documentDir, join } from '@tauri-apps/api/path';
-import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import type {
   AcpTransport,
@@ -469,15 +468,18 @@ export class TauriPlatform implements Platform {
     return revealItemInDir(path);
   }
 
+  // The host only operates inside folders it saw the user pick (#2058). On the first launch after that
+  // registry shipped it adopts the folders already in Recents, once, so they keep opening; the host
+  // ignores the call on every later launch.
+  async adoptRecentFolders(paths: string[]): Promise<void> {
+    await invoke('adopt_recent_folders', { paths });
+  }
+
   async pickFolder(title: string): Promise<string | null> {
-    // openDialog resolves to `any` here, and `Array.isArray()` on an `any` narrows to `any[]` — so
-    // without pinning the type at the seam, `picked[0]` is an `any` leaking straight out of this
-    // method. The plugin types `{ directory: true }` without `multiple` as `string | null`; the array
-    // branch below stays as a tolerance for a host that hands one back anyway. It must be an
-    // assertion, not an annotation: a declared type on an `any` initializer is checked but does not
-    // become the variable's flow type.
-    const picked = (await openDialog({ directory: true, title })) as string | string[] | null;
-    return Array.isArray(picked) ? picked[0] ?? null : picked;
+    // The HOST opens the native dialog and registers the picked folder as an opened workspace root
+    // (#2058): every workspace command refuses a folder the host never saw the user pick, so the pick
+    // has to happen host-side rather than be reported back by the webview.
+    return invoke<string | null>('pick_folder', { title });
   }
 
   // Browser-first: desktop keeps "Open folder…". A ~/koine-style root here is a follow-up.
@@ -756,11 +758,14 @@ export class TauriPlatform implements Platform {
   async saveZip(defaultName: string, data: Uint8Array): Promise<boolean> {
     // The dialog title + type filter are derived from the filename extension (#271) so a diagram export
     // (`.svg`/`.png`/`.puml`) doesn't reuse the zip-only filter; `.zip` callers keep their original dialog.
+    // The HOST opens the save dialog (#2076): `write_bytes` refuses a path outside every opened root
+    // unless it is the one the user just picked there, so the pick cannot be reported by the webview.
     const meta = saveMetaFor(defaultName);
-    const path = await saveDialog({
+    const path = await invoke<string | null>('pick_save_path', {
       title: meta.title,
-      defaultPath: defaultName,
-      filters: meta.ext ? [{ name: meta.filterName, extensions: [meta.ext] }] : [],
+      defaultName,
+      filterName: meta.filterName,
+      extensions: meta.ext ? [meta.ext] : [],
     });
     if (!path) return false; // cancelled
     await invoke('write_bytes', { path, contents: Array.from(data) });
