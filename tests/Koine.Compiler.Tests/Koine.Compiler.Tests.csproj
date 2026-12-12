@@ -19,11 +19,11 @@
          (issue #128). The package DLLs are copied to the test output and thus appear in TPA. -->
     <PackageReference Include="FluentValidation" Version="12.2.0" />
     <PackageReference Include="MediatR" Version="15.0.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
     <!-- The SQLite in-memory provider backs the EF Core round-trip meta-test (issue #171): it
          materializes a generated aggregate that owns a value-object collection (OwnsMany) to prove
          the mapping round-trips at runtime, not merely that it compiles. -->
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
     <!-- Pin the patched SQLitePCLRaw bundle to clear high-severity advisory GHSA-2m69-gcr7-jv3q
          (NU1903): EF Core Sqlite 10.0.9 transitively pulls the vulnerable native bundle
          SQLitePCLRaw.lib.e_sqlite3 2.1.11, and the 2.1.x line has no patched release. The 3.x bundle
@@ -36,8 +36,8 @@
          layer's runtime harness boots the emitted host in-process and drives it with real HTTP requests,
          which needs TestServer itself — not part of the Microsoft.AspNetCore.App shared framework
          referenced below, that FrameworkReference only gets the endpoint-authoring types (MapPost/Results). -->
-    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="11.0.0" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="11.0.1" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="Shouldly" Version="4.3.0" />
     <PackageReference Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.3" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
