@@ -7,7 +7,7 @@ name: Publish extensions
 # re-implementation -- and packages it into the registry layout (index.json + artifacts/*.zip) through
 # scripts/ci/package-extensions.sh.
 #
-# `publish` is SECRET-GATED: it runs only for a push to main (or a manual dispatch on main) when the
+# `publish` is SECRET-GATED: it runs only for a push to the default branch (or a manual dispatch on it) when the
 # KOINE_EXTENSION_REGISTRY_TOKEN secret is set. It alone holds the OIDC/attestation permissions, never
 # runs PR code paths, attests the archives `package` built and pushes them to the registry repository.
 # Without the secret -- forks, PRs, a repository that has not set it up -- the run is a dry run that
@@ -21,7 +21,7 @@ on:
       - 'scripts/ci/package-extensions.sh'
       - '.github/workflows/publish-extensions.yml'
   push:
-    branches: [main]
+    branches: [dev]
     paths:
       - 'extensions/examples/**'
       - 'extensions/registry/**'
@@ -70,9 +70,9 @@ jobs:
         id: gate
         env:
           HAS_TOKEN: ${{ secrets.KOINE_EXTENSION_REGISTRY_TOKEN != '' }}
-          ON_MAIN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+          ON_DEFAULT: ${{ github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         run: |
-          if [ "$HAS_TOKEN" = true ] && [ "$ON_MAIN" = true ]; then
+          if [ "$HAS_TOKEN" = true ] && [ "$ON_DEFAULT" = true ]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
             echo "publish=false" >> "$GITHUB_OUTPUT"

@@ -213,7 +213,7 @@ public sealed partial class RemoteExtensionCatalogue(HttpClient http, Uri index)
             ExtensionCapabilityDeclaration? declaration;
             try
             {
-                declaration = c.Deserialize<ExtensionCapabilityDeclaration>();
+                declaration = c.Deserialize(ExtensionJson.Default.ExtensionCapabilityDeclaration);
             }
             catch (JsonException ex)
             {

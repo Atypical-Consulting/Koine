@@ -92,11 +92,11 @@ Over stdio (LSP), `koine lsp` provides:
 Rider runs external LSP servers through the **LSP4IJ** plugin.
 
 1. Build the CLI once: `dotnet build src/Koine.Cli -c Release`
-   (note the path to `…/src/Koine.Cli/bin/Release/net10.0/Koine.Cli.dll`).
+   (note the path to `…/src/Koine.Cli/bin/Release/net11.0/Koine.Cli.dll`).
 2. **Settings → Plugins → Marketplace** → install **LSP4IJ** → restart.
 3. **Settings → Languages & Frameworks → Language Servers** → **+** (New Language Server):
    - **Name:** `Koine`
-   - **Command:** `dotnet "<abs-path>/src/Koine.Cli/bin/Release/net10.0/Koine.Cli.dll" lsp`
+   - **Command:** `dotnet "<abs-path>/src/Koine.Cli/bin/Release/net11.0/Koine.Cli.dll" lsp`
    - **Mappings → File name patterns:** `*.koi`
 4. **OK**, then open a `.koi` file. Errors appear as you type; fix one and the squiggle clears.
 

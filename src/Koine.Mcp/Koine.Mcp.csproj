@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>Koine.Mcp</RootNamespace>
@@ -19,11 +19,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
+    <PackageReference Include="ModelContextProtocol" />
     <!-- The Streamable HTTP / SSE server transport (WithHttpTransport + MapMcp) lives in the
          ASP.NET Core companion package; it brings the Microsoft.AspNetCore.App framework reference
          transitively. Only the HTTP host (HttpHost) uses it; the stdio host is unaffected. -->
-    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
     <!-- Microsoft.Extensions.Hosting (Host.CreateApplicationBuilder, WaitForShutdownAsync) is now
          provided by the Microsoft.AspNetCore.App framework reference below, so it is no longer a
          separate package dependency. -->

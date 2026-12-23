@@ -11,3 +11,4 @@ Koine.Compiler.RustEmitterProvider.DisplayName.get -> string!
 Koine.Compiler.RustEmitterProvider.FileExtension.get -> string!
 Koine.Compiler.RustEmitterProvider.RustEmitterProvider() -> void
 Koine.Compiler.RustEmitterProvider.Target.get -> string!
+Koine.Compiler.RustEmitter.UnsupportedConstructs.get -> System.Collections.Generic.IReadOnlySet<Koine.Compiler.Emit.EmitConstruct>!

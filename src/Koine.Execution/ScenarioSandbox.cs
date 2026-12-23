@@ -122,6 +122,25 @@ internal static class ScenarioSandbox
     private static readonly Lazy<string?> UnsharePath = new(() =>
         OperatingSystem.IsLinux() ? Locate("unshare") : null);
 
+    /// <summary>How to invoke this same binary as the Landlock launcher, or <c>null</c> where that cannot
+    /// be resolved (an embedder whose <c>koine</c> is reachable only through the host's command
+    /// override — see <see cref="ScenarioExecutionHost.ResolveSelfCommand"/>).</summary>
+    private static readonly Lazy<(string FileName, IReadOnlyList<string> Arguments)?> LandlockLauncher =
+        new(() => OperatingSystem.IsLinux()
+            ? ScenarioExecutionHost.ResolveSelfCommand(LandlockLauncherVerb)
+            : null);
+
+    /// <summary>
+    /// Whether this Linux can confine the child's writes. Both halves are necessary and neither is assumed:
+    /// the KERNEL must speak Landlock (ABI v1, 5.13+, not disabled through <c>lsm=</c>, on an architecture
+    /// whose syscall numbers are known), and the launcher that installs the ruleset must be resolvable.
+    /// Unlike an unprivileged network namespace, Landlock needs no privileges and no user namespace at all,
+    /// so this stays true on hosts where <see cref="LinuxNetwork"/> finds no namespace it may create.
+    /// </summary>
+    private static readonly Lazy<bool> LandlockAvailable = new(() =>
+        OperatingSystem.IsLinux() && LandlockLauncher.Value is { } launcher
+        && File.Exists(launcher.FileName) && LinuxLandlock.AbiVersion >= 1);
+
     /// <summary>The network mechanism this Linux settled on, probed once per process. The fallback probe
     /// only runs when the first choice was refused, so a host where the mapped namespace works pays for one
     /// probe exactly as before.</summary>
@@ -150,25 +169,6 @@ internal static class ScenarioSandbox
 
     /// <summary>The launcher option that adds Landlock's network rules to its ruleset (issue #1787).</summary>
     internal const string LandlockDenyNetworkOption = "--deny-network";
-
-    /// <summary>How to invoke this same binary as the Landlock launcher, or <c>null</c> where that cannot
-    /// be resolved (an embedder whose <c>koine</c> is reachable only through the host's command
-    /// override — see <see cref="ScenarioExecutionHost.ResolveSelfCommand"/>).</summary>
-    private static readonly Lazy<(string FileName, IReadOnlyList<string> Arguments)?> LandlockLauncher =
-        new(() => OperatingSystem.IsLinux()
-            ? ScenarioExecutionHost.ResolveSelfCommand(LandlockLauncherVerb)
-            : null);
-
-    /// <summary>
-    /// Whether this Linux can confine the child's writes. Both halves are necessary and neither is assumed:
-    /// the KERNEL must speak Landlock (ABI v1, 5.13+, not disabled through <c>lsm=</c>, on an architecture
-    /// whose syscall numbers are known), and the launcher that installs the ruleset must be resolvable.
-    /// Unlike an unprivileged network namespace, Landlock needs no privileges and no user namespace at all,
-    /// so this stays true on hosts where <see cref="LinuxNetwork"/> finds no namespace it may create.
-    /// </summary>
-    private static readonly Lazy<bool> LandlockAvailable = new(() =>
-        OperatingSystem.IsLinux() && LandlockLauncher.Value is { } launcher
-        && File.Exists(launcher.FileName) && LinuxLandlock.AbiVersion >= 1);
 
     /// <summary>
     /// Whether this platform can confine the child's WRITES to its run directory. False does not mean the

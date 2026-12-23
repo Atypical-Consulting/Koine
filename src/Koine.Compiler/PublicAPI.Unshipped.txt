@@ -2199,3 +2199,27 @@ Koine.Compiler.Extensions.RemoteExtensionCatalogue.RemoteExtensionCatalogue(Syst
 Koine.Compiler.Extensions.RemoteExtensionCatalogue.SearchAsync(string! query, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Koine.Compiler.Extensions.CatalogueEntry!>!>!
 Koine.Compiler.Extensions.RemoteExtensionCatalogue
 static readonly Koine.Compiler.Extensions.RemoteExtensionCatalogue.DefaultIndex -> System.Uri!
+Koine.Compiler.Diagnostics.DiagnosticCategory.Targets = 21 -> Koine.Compiler.Diagnostics.DiagnosticCategory
+Koine.Compiler.Emit.EmitConstruct
+Koine.Compiler.Emit.EmitConstruct.AclTranslator = 7 -> Koine.Compiler.Emit.EmitConstruct
+Koine.Compiler.Emit.EmitConstruct.ApiLayer = 10 -> Koine.Compiler.Emit.EmitConstruct
+Koine.Compiler.Emit.EmitConstruct.ApplicationLayer = 8 -> Koine.Compiler.Emit.EmitConstruct
+Koine.Compiler.Emit.EmitConstruct.DomainService = 3 -> Koine.Compiler.Emit.EmitConstruct
+Koine.Compiler.Emit.EmitConstruct.InfrastructureLayer = 9 -> Koine.Compiler.Emit.EmitConstruct
+Koine.Compiler.Emit.EmitConstruct.LayerFirstLayout = 12 -> Koine.Compiler.Emit.EmitConstruct
+Koine.Compiler.Emit.EmitConstruct.Policy = 5 -> Koine.Compiler.Emit.EmitConstruct
+Koine.Compiler.Emit.EmitConstruct.RealtimeLayer = 11 -> Koine.Compiler.Emit.EmitConstruct
+Koine.Compiler.Emit.EmitConstruct.ReferenceOnly = 13 -> Koine.Compiler.Emit.EmitConstruct
+Koine.Compiler.Emit.EmitConstruct.SourceMaps = 14 -> Koine.Compiler.Emit.EmitConstruct
+Koine.Compiler.Emit.EmitConstruct.Specification = 2 -> Koine.Compiler.Emit.EmitConstruct
+Koine.Compiler.Emit.EmitConstruct.StateMachine = 1 -> Koine.Compiler.Emit.EmitConstruct
+Koine.Compiler.Emit.EmitConstruct.Subscriber = 6 -> Koine.Compiler.Emit.EmitConstruct
+Koine.Compiler.Emit.EmitConstruct.UseCase = 4 -> Koine.Compiler.Emit.EmitConstruct
+Koine.Compiler.Emit.EmitConstruct.VersionedAggregate = 0 -> Koine.Compiler.Emit.EmitConstruct
+Koine.Compiler.Emit.EmitConstructs
+Koine.Compiler.Emit.IEmitter.UnsupportedConstructs.get -> System.Collections.Generic.IReadOnlySet<Koine.Compiler.Emit.EmitConstruct>!
+Koine.Compiler.Services.KoineCompiler.Compile(Koine.Compiler.Services.KoineCompilation! compilation, Koine.Compiler.Emit.IEmitter! emitter, Koine.Compiler.Diagnostics.DiagnosticFilterOptions! filterOptions, Koine.Compiler.Emit.EmitterOptions! emitterOptions) -> Koine.Compiler.Services.CompileResult!
+Koine.Compiler.Services.KoineCompiler.Compile(System.Collections.Generic.IReadOnlyList<Koine.Compiler.Services.SourceFile>! files, Koine.Compiler.Emit.IEmitter! emitter, Koine.Compiler.Diagnostics.DiagnosticFilterOptions! filterOptions, Koine.Compiler.Emit.EmitterOptions! emitterOptions) -> Koine.Compiler.Services.CompileResult!
+const Koine.Compiler.Diagnostics.DiagnosticCodes.ConstructUnsupportedByTarget = "KOI1701" -> string!
+static Koine.Compiler.Emit.EmitConstructs.RequestedBy(Koine.Compiler.Emit.EmitterOptions! options) -> System.Collections.Generic.IEnumerable<Koine.Compiler.Emit.EmitConstruct>!
+static readonly Koine.Compiler.Emit.EmitConstructs.None -> System.Collections.Generic.IReadOnlySet<Koine.Compiler.Emit.EmitConstruct>!

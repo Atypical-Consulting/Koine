@@ -10,8 +10,7 @@
   -->
   <PropertyGroup>
     <!-- net11.0 + the browser-wasm RID engages the WebAssembly SDK and emits the _framework/dotnet.js
-         AppBundle (the wasm-experimental 'wasmbrowser' model). The rest of the solution stays net10.0
-         (a net11.0 app may reference net10.0 libraries); net10.0 browser-wasm no longer builds on the
+         AppBundle (the wasm-experimental 'wasmbrowser' model). net10.0 browser-wasm no longer builds on the
          .NET 11 SDK (ManagedToNativeGenerator fails loading the core assembly, issue #1987).
          SelfContained is explicit: the trimmer (PublishTrimmed) fails with NETSDK1102 otherwise. -->
     <TargetFramework>net11.0</TargetFramework>

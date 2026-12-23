@@ -11,3 +11,4 @@ Koine.Compiler.JavaEmitterProvider.DisplayName.get -> string!
 Koine.Compiler.JavaEmitterProvider.FileExtension.get -> string!
 Koine.Compiler.JavaEmitterProvider.JavaEmitterProvider() -> void
 Koine.Compiler.JavaEmitterProvider.Target.get -> string!
+Koine.Compiler.JavaEmitter.UnsupportedConstructs.get -> System.Collections.Generic.IReadOnlySet<Koine.Compiler.Emit.EmitConstruct>!

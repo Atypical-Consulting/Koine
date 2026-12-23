@@ -36,9 +36,11 @@ public sealed partial class KotlinEmitter
             return null;
         }
 
-        // An application package can carry a `domain` segment (a context named Domain, a remap through `….domain.…`):
+        // An application or infrastructure package can carry a `domain` segment (a context named Domain, a remap through `….domain.…`):
         // it is never a domain package, or the arch test would flag the layer's own package line.
-        var applicationPackages = model.Contexts.Select(c => ApplicationPackageFor(c.Name)).ToHashSet(StringComparer.Ordinal);
+        var applicationPackages = model.Contexts
+            .SelectMany(c => new[] { ApplicationPackageFor(c.Name), LayerPackageFor(c.Name, InfrastructureLayer) })
+            .ToHashSet(StringComparer.Ordinal);
         var domainPackages = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var file in files)
         {
@@ -207,9 +209,11 @@ public sealed partial class KotlinEmitter
                 sb.Append(lines[j]).Append('\n');
             }
 
-            if (kind == '{')
+            // An expression-bodied `fun` with no declared return type would infer `Nothing` from the stub, which
+            // Kotlin rejects ("return type 'Nothing' needs to be specified explicitly"): stub it as a block instead.
+            if (kind == '{' || (isFun && lines[row][..col].TrimEnd().EndsWith(')')))
             {
-                var end = BlockEnd(lines, row, col);
+                var end = kind == '{' ? BlockEnd(lines, row, col) : ExpressionEnd(lines, row, col + 1, indent);
                 sb.Append(lines[row][..col]).Append("{\n").Append(pad).Append("    ").Append(StubBody).Append('\n').Append(pad).Append("}\n");
                 i = end + 1;
             }

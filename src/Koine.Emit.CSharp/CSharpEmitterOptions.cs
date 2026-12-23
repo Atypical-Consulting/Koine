@@ -130,7 +130,7 @@ internal enum CSharpLayout
 /// <c>System.Text.RegularExpressions.Generator</c> source generator), compiling the pattern once ahead of
 /// time. Both modes carry the SAME pattern, <c>RegexOptions.None</c>, and timeout, so match behavior —
 /// including a timed-out match surfacing as a contained <c>RegexMatchTimeoutException</c> — is identical;
-/// only the evaluation strategy differs. Requires C# 11+/.NET 7+ (the repo is on <c>net10.0</c> with
+/// only the evaluation strategy differs. Requires C# 11+/.NET 7+ (the repo is on <c>net11.0</c> with
 /// <c>LangVersion latest</c>, so it is satisfied).
 /// </summary>
 internal enum RegexMode

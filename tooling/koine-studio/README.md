@@ -301,7 +301,7 @@ Both the LSP sidecar (`resolve_sidecar_command`) and the MCP HTTP sidecar (`reso
    packaged sidecar — no .NET SDK needed.
 2. **Bundled binary** — the `koine[.exe]` the Tauri bundler drops next to the app executable via
    `externalBin: ["binaries/koine"]`. This is the path a packaged/installed Studio uses.
-3. **Dev Debug DLL** — `dotnet <repo>/src/Koine.Cli/bin/Debug/net10.0/Koine.Cli.dll` (path resolved
+3. **Dev Debug DLL** — `dotnet <repo>/src/Koine.Cli/bin/Debug/net11.0/Koine.Cli.dll` (path resolved
    relative to the crate at compile time). The `dotnet` fallback for a checkout with no override and no
    bundled binary — build the CLI first so the DLL exists.
 

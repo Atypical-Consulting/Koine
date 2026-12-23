@@ -1,10 +1,12 @@
 <Project>
 
   <!-- Shared properties for every project in the repo. -->
-  <!-- Note: TreatWarningsAsErrors is intentionally NOT set — the generated demo
-       code (demo/Pizzeria.Domain) may emit warnings and must still build. -->
 
   <PropertyGroup>
+    <!-- docs/adr/0020. Covers the generated demo code too: a warning in emitted C# is an emitter defect. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- A newly published advisory (NuGet audit) stays a warning: it must not turn main red with no commit. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
@@ -22,10 +24,10 @@
        CapabilitiesTests guard against that exact value as the "informational version wasn't wired
        up" sentinel. -->
   <PropertyGroup>
-    <Version>0.251.0</Version> <!-- x-release-please-version -->
+    <Version>0.252.0</Version> <!-- x-release-please-version -->
     <!-- Carries the real version into the assembly so the CLI version command can read it
          (the four-part AssemblyVersion otherwise reports 1.0.0.0). -->
-    <InformationalVersion>0.251.0</InformationalVersion> <!-- x-release-please-version -->
+    <InformationalVersion>0.252.0</InformationalVersion> <!-- x-release-please-version -->
     <Authors>Philippe Matray</Authors>
     <Company>Atypical Consulting</Company>
     <RepositoryUrl>https://github.com/Atypical-Consulting/Koine</RepositoryUrl>
@@ -34,9 +36,23 @@
     <Copyright>Copyright (c) 2026 Atypical Consulting / Philippe Matray</Copyright>
   </PropertyGroup>
 
-  <!-- The shared NuGet package README (issue #1190) is wired in Directory.Build.targets, not here:
-       it must be guarded on $(IsPackable), and most projects set IsPackable in their own csproj body
-       (evaluated AFTER this early props import), so an IsPackable condition here would see an empty
-       value. Directory.Build.targets imports at the bottom, where IsPackable is fully resolved. -->
+  <!-- Package metadata every publishable package shares (docs/adr/0026, 0027, 0045, 0046, 0047). Inert on
+       projects that never pack. The README and icon FILES are packed by Directory.Build.targets. -->
+  <PropertyGroup>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>koine-icon.png</PackageIcon>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <!-- Not in the test projects: it rewrites source paths to /_/, and [CallerFilePath] is how a test finds its snapshots. -->
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true' and !$(MSBuildProjectName.EndsWith('Tests'))">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <!-- The published libraries only (docs/adr/0040, 0044): IsAotCompatible is invalid on netstandard2.0
+       (Koine.Compiler.SourceGen) and the CLI/MCP/Wasm hosts are applications. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Koine.Compiler' or $(MSBuildProjectName.StartsWith('Koine.Emit.'))">
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
 
 </Project>

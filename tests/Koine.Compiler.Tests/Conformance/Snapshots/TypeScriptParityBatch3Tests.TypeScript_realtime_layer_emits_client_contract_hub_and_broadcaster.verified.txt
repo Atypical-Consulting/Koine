@@ -3,6 +3,7 @@
 import { DomainEvent, DomainEventDispatcher, RealtimeTransport, idKey } from '../../runtime';
 import { Order } from '../Order';
 import { OrderPlaced } from '../events/OrderPlaced';
+import { OrderId } from '../value-objects/OrderId';
 
 /** The typed realtime client contract for Sales: one handler per domain event its aggregates record (socket.io's ServerToClientEvents shape). */
 export interface SalesRealtimeClient {
@@ -11,7 +12,11 @@ export interface SalesRealtimeClient {
 
 /** The realtime group of one Order: every client watching it joins this group. */
 export function orderGroup(id: string): string {
-  return `Order:${id}`;
+  const key = id.trim().replace(/^\{(.*)\}$/, '$1').toLowerCase();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(key)) {
+    throw new Error(`'${id}' is not a valid OrderId.`);
+  }
+  return `Order:${key}`;
 }
 
 /** The Sales realtime hub: a connection joins an aggregate's group to receive its domain events. Authenticate the connection before routing a join here. */

@@ -19,7 +19,7 @@ on **port 1430** (`--mode web`, non-strict so it may fall back to 1431+).
 ## Prerequisites (one-time)
 
 - **Node** + studio deps: `cd tooling/koine-studio && npm install`
-- **.NET SDK 10** + WASM workloads — `scripts/build-wasm.mjs` does a
+- **.NET SDK 11** + WASM workloads — `scripts/build-wasm.mjs` does a
   `dotnet publish -c Release` of `Koine.Wasm`, which needs:
   ```bash
   dotnet workload install wasm-tools wasm-experimental

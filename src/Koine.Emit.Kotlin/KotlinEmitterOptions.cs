@@ -12,7 +12,9 @@ namespace Koine.Compiler;
 /// context's domain types under a <c>domain</c> layer package (<c>&lt;base&gt;.domain.&lt;context&gt;</c>) and
 /// <see cref="EmitArchTest"/> adds a dependency-free layer-boundary check; <see cref="ReferenceOnly"/> and
 /// <see cref="EmitSourceMaps"/> (issue #2217) emit <c>TODO()</c> stub bodies and <c>.kt.map</c> sidecars.
-/// <see cref="Application"/> (issue #2207, <c>--layers application</c>) adds the application layer.
+/// <see cref="Application"/> (issue #2207, <c>--layers application</c>) adds the application layer;
+/// <see cref="Infrastructure"/> (issues #2211–#2213, <c>--layers infrastructure</c>) adds the in-memory
+/// infrastructure layer.
 /// </summary>
 internal sealed record KotlinEmitterOptions(
     string BasePackage,
@@ -22,7 +24,8 @@ internal sealed record KotlinEmitterOptions(
     bool EmitArchTest = false,
     bool ReferenceOnly = false,
     bool EmitSourceMaps = false,
-    bool Application = false)
+    bool Application = false,
+    bool Infrastructure = false)
 {
     /// <summary>The per-call regex match budget (milliseconds) a <c>matches</c> guard gets unless configured (issue #641, same as C#).</summary>
     public const int DefaultRegexMatchTimeoutMs = 1000;

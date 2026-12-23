@@ -51,9 +51,9 @@ The conventions:
 
 The grammar shown here is **hand-curated for readability**. The canonical, build-time grammar is the
 ANTLR source in
-[`KoineLexer.g4`](https://github.com/Atypical-Consulting/Koine/blob/main/src/Koine.Compiler/Grammar/KoineLexer.g4)
+[`KoineLexer.g4`](https://github.com/Atypical-Consulting/Koine/blob/dev/src/Koine.Compiler/Grammar/KoineLexer.g4)
 and
-[`KoineParser.g4`](https://github.com/Atypical-Consulting/Koine/blob/main/src/Koine.Compiler/Grammar/KoineParser.g4);
+[`KoineParser.g4`](https://github.com/Atypical-Consulting/Koine/blob/dev/src/Koine.Compiler/Grammar/KoineParser.g4);
 where this specification simplifies a production for clarity, those files win.
 
 One simplification is pervasive: member, parameter, and type-name positions are written as `Identifier`,

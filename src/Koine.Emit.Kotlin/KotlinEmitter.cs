@@ -59,7 +59,7 @@ public sealed partial class KotlinEmitter : IEmitter
                     .Select(kv => kv.Key + "=" + kv.Value));
             return string.Join("|", GetType().FullName, "base=" + _options.BasePackage, "packages=" + map, "regexTimeout=" + _options.RegexMatchTimeoutMs,
                 "layerFirst=" + _options.LayerFirst, "archTest=" + _options.EmitArchTest,
-                "refOnly=" + _options.ReferenceOnly, "sourceMaps=" + _options.EmitSourceMaps, "app=" + _options.Application);
+                "refOnly=" + _options.ReferenceOnly, "sourceMaps=" + _options.EmitSourceMaps, "app=" + _options.Application, "infra=" + _options.Infrastructure);
         }
     }
 
@@ -177,6 +177,13 @@ public sealed partial class KotlinEmitter : IEmitter
         if (_options.Application)
         {
             EmitApplicationLayer(emit, model, files);
+        }
+
+        // The opt-in infrastructure layer (#2211–#2213, `--layers infrastructure`): in-memory repositories, the unit
+        // of work, the transactional outbox, pipeline behaviors and a composition root per context.
+        if (_options.Infrastructure)
+        {
+            EmitInfrastructure(emit, model, files);
         }
 
         // The timeout-bounded KoineRegex helper every `matches` guard calls (issue #2196), emitted only when

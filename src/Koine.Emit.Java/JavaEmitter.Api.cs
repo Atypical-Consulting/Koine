@@ -97,7 +97,7 @@ public sealed partial class JavaEmitter
             }
         }
 
-        var appType = JavaNaming.Type(ctx.Name) + "Application";
+        var appType = ApplicationShape(ctx, emit.Index);
         var sb = new StringBuilder();
         WriteJavadoc(sb, $"The {ctx.Name} bounded context's HTTP routes: one per command, factory and query, each decoding its "
             + $"request, validating it and calling the generated application handler. Framework-free: serve them through "
@@ -281,7 +281,7 @@ public sealed partial class JavaEmitter
         // resolves there, not through the flat last-declaration-wins view); a foreign type's decoder is named for it.
         var lookup = api.Emit.Index.ResolveOwner(type.Name, type.Qualifier, context).Owner ?? context;
         var javaType = api.TypeMapper.Map(type with { Qualifier = lookup });
-        var fnName = "decode" + (lookup == api.Context ? "" : JavaNaming.Type(lookup)) + JavaNaming.Type(type.Name);
+        var fnName = "decode" + (lookup == api.Context ? "" : JavaNaming.Type(lookup) + "_") + JavaNaming.Type(type.Name);
         var reference = api.ClassName + "::" + fnName;
         if (api.Decoders.ContainsKey(fnName))
         {
@@ -314,16 +314,36 @@ public sealed partial class JavaEmitter
                 // Reserve the name first: a value object nesting itself (through a list) must not recurse forever.
                 api.Decoders[fnName] = "";
                 var memberNames = new HashSet<string>(vo.Members.Select(m => m.Name), StringComparer.Ordinal);
-                // ponytail: the canonical constructor, so a defaulted member is required in the request too;
-                // decode through the defaulting constructor if omitting one must apply its default.
-                var args = vo.Members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).Select(m =>
+                var stored = vo.Members.Where(m => !MemberAnalysis.IsDerived(m, memberNames)).ToList();
+                string Decode(Member m)
                 {
                     var key = JsonKey(JavaNaming.Member(m.Name));
                     return DecodeCall(api, lookup, m.Type, $"o.get({JavaStringLiteral(key)})", $"path + {JavaStringLiteral("." + key)}");
-                }).ToList();
-                api.Decoders[fnName] = open
-                    + (args.Count > 0 ? $"{i2}java.util.Map<String, Object> o = {KoineApi}.decodeObject(value, path);\n" : "")
-                    + $"{i2}return new {javaType}({string.Join(", ", args)});\n{Indent}}}\n";
+                }
+
+                string body;
+                if (stored.Any(m => m.Initializer is not null))
+                {
+                    // A defaulted member is optional in the request, as in TS: build the defaulting constructor's
+                    // instance from the required members, then take each defaulted member from the request when
+                    // present and from that instance (its default) when omitted.
+                    var required = stored.Where(m => m.Initializer is null).ToList();
+                    var first = string.Join(", ", required.Select(Decode));
+                    var ctorArgs = stored.Select(m => m.Initializer is null
+                        ? $"d.{JavaNaming.Member(m.Name)}()"
+                        : $"o.containsKey({JavaStringLiteral(JsonKey(JavaNaming.Member(m.Name)))}) ? {Decode(m)} : d.{JavaNaming.Member(m.Name)}()");
+                    body = $"{i2}java.util.Map<String, Object> o = {KoineApi}.decodeObject(value, path);\n"
+                        + $"{i2}{javaType} d = new {javaType}({first});\n"
+                        + $"{i2}return new {javaType}({string.Join(", ", ctorArgs)});\n";
+                }
+                else
+                {
+                    var ctorArgs = stored.Select(Decode).ToList();
+                    body = (ctorArgs.Count > 0 ? $"{i2}java.util.Map<String, Object> o = {KoineApi}.decodeObject(value, path);\n" : "")
+                        + $"{i2}return new {javaType}({string.Join(", ", ctorArgs)});\n";
+                }
+
+                api.Decoders[fnName] = open + body + $"{Indent}}}\n";
                 return reference;
 
             default:

@@ -55,7 +55,11 @@ public final class SalesRealtimeHub {
      * The realtime group of one Order: every client watching it joins this group.
      */
     public static String orderGroup(String id) {
-        return "Order:" + id;
+        try {
+            return "Order:" + java.util.UUID.fromString(id.trim().replaceAll("^\\{|\\}$", ""));
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("'" + id + "' is not a valid OrderId.", ex);
+        }
     }
 
     public void joinOrder(String connectionId, String id) {

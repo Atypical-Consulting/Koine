@@ -27,14 +27,14 @@ public sealed class ExtensionInstaller(string root)
     /// <summary>The state file's name inside the root. Dot-prefixed, so discovery never mistakes it for an extension.</summary>
     public const string StateFileName = ".koine-extensions.json";
 
-    private static readonly JsonSerializerOptions Json = new()
+    private static readonly ExtensionJson Json = new(new JsonSerializerOptions
     {
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
-    };
+    });
 
-    private sealed record Entry(string Version, bool Enabled, string? DevPath, IReadOnlyList<ExtensionCapabilityDeclaration> Granted);
+    internal sealed record Entry(string Version, bool Enabled, string? DevPath, IReadOnlyList<ExtensionCapabilityDeclaration> Granted);
 
     private string StatePath => Path.Combine(root, StateFileName);
 
@@ -375,7 +375,7 @@ public sealed class ExtensionInstaller(string root)
     /// <summary>Semver precedence: lower numbers, or a pre-release of the same numbers, is older.</summary>
     private static bool Older(string a, string b)
     {
-        int c = KoineExtensionApi.ParseApiVersion(a).CompareTo(KoineExtensionApi.ParseApiVersion(b));
+        int c = Comparer<Version?>.Default.Compare(KoineExtensionApi.ParseApiVersion(a), KoineExtensionApi.ParseApiVersion(b));
         return c < 0 || (c == 0 && Core(a).Contains('-') && !Core(b).Contains('-'));
     }
 
@@ -390,7 +390,7 @@ public sealed class ExtensionInstaller(string root)
 
         try
         {
-            Dictionary<string, Entry> state = JsonSerializer.Deserialize<Dictionary<string, Entry>>(File.ReadAllText(StatePath), Json) ?? [];
+            Dictionary<string, Entry> state = JsonSerializer.Deserialize(File.ReadAllText(StatePath), Json.DictionaryStringEntry) ?? [];
             return new(state, StringComparer.Ordinal);
         }
         catch (JsonException ex)
@@ -403,7 +403,7 @@ public sealed class ExtensionInstaller(string root)
     {
         Directory.CreateDirectory(root);
         string temp = StatePath + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(state, Json));
+        File.WriteAllText(temp, JsonSerializer.Serialize(state, Json.DictionaryStringEntry));
         File.Move(temp, StatePath, overwrite: true);
     }
 }

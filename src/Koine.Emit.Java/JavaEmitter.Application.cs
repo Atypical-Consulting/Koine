@@ -108,7 +108,7 @@ public sealed partial class JavaEmitter
 
         if (registrations.Count > 0)
         {
-            files.Add(EmitApplicationWiring(ctx, registrations, aggregates.Count > 0, dispatches));
+            files.Add(EmitApplicationWiring(emit, ctx, registrations, aggregates.Count > 0, dispatches));
         }
     }
 
@@ -603,12 +603,28 @@ public sealed partial class JavaEmitter
     // ----------------------------------------------------------------------
 
     /// <summary>
+    /// The wiring record's name: <c>&lt;Context&gt;Application</c>, or <c>&lt;Context&gt;ApplicationWiring</c> when a
+    /// domain type of the context already owns that name (the record would otherwise shadow it, #2280).
+    /// </summary>
+    private static string ApplicationShape(ContextNode ctx, ModelIndex index)
+    {
+        var shape = JavaNaming.Type(ctx.Name) + "Application";
+        var taken = ctx.AllTypeDecls().Select(t => JavaNaming.Type(t.Name)).ToHashSet(StringComparer.Ordinal);
+        while (taken.Contains(shape))
+        {
+            shape += "Wiring";
+        }
+
+        return shape;
+    }
+
+    /// <summary>
     /// The context's <c>&lt;Context&gt;Application</c> record and its static <c>create</c> factory — the idiomatic
     /// analogue of C#'s <c>Add&lt;Context&gt;Application</c> DI extension.
     /// </summary>
-    private EmittedFile EmitApplicationWiring(ContextNode ctx, IReadOnlyList<JavaAppRegistration> registrations, bool hasUnitOfWork, bool dispatches)
+    private EmittedFile EmitApplicationWiring(JavaEmitContext emit, ContextNode ctx, IReadOnlyList<JavaAppRegistration> registrations, bool hasUnitOfWork, bool dispatches)
     {
-        var shape = JavaNaming.Type(ctx.Name) + "Application";
+        var shape = ApplicationShape(ctx, emit.Index);
         var i2 = Indent + Indent;
 
         var sb = new StringBuilder();

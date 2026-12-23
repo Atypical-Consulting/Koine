@@ -6,8 +6,8 @@ description: "Every shipped Koine construct mapped to its .koi syntax, what it e
 This is the everything-at-a-glance page: every construct Koine ships — the full tactical and strategic
 toolkit plus the developer tooling — with the short `.koi` syntax for it, the C# (or Markdown) it emits,
 and a pointer into the canonical
-[pizzeria demo](https://github.com/Atypical-Consulting/Koine/tree/main/demo) (which compiles the
-[`templates/pizzeria`](https://github.com/Atypical-Consulting/Koine/tree/main/templates/pizzeria)
+[pizzeria demo](https://github.com/Atypical-Consulting/Koine/tree/dev/demo) (which compiles the
+[`templates/pizzeria`](https://github.com/Atypical-Consulting/Koine/tree/dev/templates/pizzeria)
 template). Tables are grouped by capability. Each family links to its reference page for the full story.
 
 :::note[Other targets]
@@ -206,7 +206,7 @@ subscribers, the map, the AsyncAPI operations and the docs graph read. The claus
 integration event of its *own* context (`PublishUnknownIntegrationEvent`, KOI1420) and sit in an aggregate
 **root**'s command (`PublishOutsideRoot`, KOI1422); its payload is completeness- and type-checked exactly like
 `emit`'s (KOI0602). See
-[ADR 0019](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0019-publish-is-a-distinct-clause-from-emit.md)
+[ADR 0019](https://github.com/Atypical-Consulting/Koine/blob/dev/adr/0019-publish-is-a-distinct-clause-from-emit.md)
 for why it is a distinct keyword rather than an inference over the event's name.
 :::
 

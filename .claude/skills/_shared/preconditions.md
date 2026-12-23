@@ -48,7 +48,7 @@ Substitute it in every commit/merge/rebase command. Example:
 
 ```bash
 git <commit-identity> commit -m "message here"
-git <commit-identity> merge origin/main
+git <commit-identity> merge origin/dev
 ```
 
 This ensures commits are authored with the canonical identity (usually GitHub, not work email).

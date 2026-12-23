@@ -52,20 +52,48 @@ public sealed partial class KotlinEmitter
     private sealed record KtHandler(string Property, string ClassName, bool TakesUow, bool TakesDispatcher);
 
     /// <summary>The package a context's application layer lives in.</summary>
-    private string ApplicationPackageFor(string context)
+    private string ApplicationPackageFor(string context) => LayerPackageFor(context, ApplicationLayer);
+
+    /// <summary>
+    /// The package a context's outer <paramref name="layer"/> lives in: <c>&lt;context&gt;.&lt;layer&gt;</c>, or
+    /// <c>&lt;base&gt;.&lt;layer&gt;.&lt;context&gt;</c> under the layer-first layout.
+    /// </summary>
+    private string LayerPackageFor(string context, string layer)
     {
         if (!_options.LayerFirst)
         {
-            return PackageFor(context) + "." + ApplicationLayer;
+            return PackageFor(context) + "." + layer;
         }
 
         if (_options.PackageMap.TryGetValue(context.ToLowerInvariant(), out var mapped))
         {
-            return mapped + "." + ApplicationLayer;
+            return mapped + "." + layer;
         }
 
         var basePackage = string.Join('.', _options.BasePackage.Split('.').Select(KotlinNaming.EscapeIdentifier));
-        return $"{basePackage}.{ApplicationLayer}.{KotlinNaming.ToPackageSegmentEscaped(context)}";
+        return $"{basePackage}.{layer}.{KotlinNaming.ToPackageSegmentEscaped(context)}";
+    }
+
+    /// <summary>The domain packages an outer layer of <paramref name="ctx"/> star-imports.</summary>
+    private IReadOnlyList<string> DomainImportsFor(KotlinEmitContext emit, ContextNode ctx) =>
+        emit.ContextPackages is not null && emit.ContextPackages.TryGetValue(ctx.Name, out var pkgs)
+            ? pkgs
+            : [PackageFor(ctx.Name)];
+
+    /// <summary>
+    /// Names an outer-layer package must not reuse: a declaration there would shadow the star-imported domain
+    /// type of the same simple name. Seeded with every type file already emitted into the imported packages.
+    /// </summary>
+    private static HashSet<string> TakenTypeNames(IReadOnlyList<EmittedFile> files, IReadOnlyList<string> imports)
+    {
+        var dirs = imports.Select(p => p.Replace("`", "", StringComparison.Ordinal).Replace('.', '/') + "/").ToList();
+        return files
+            .Select(f => f.RelativePath)
+            .Where(p => p.EndsWith(".kt", StringComparison.Ordinal)
+                && dirs.Any(d => p.StartsWith(d, StringComparison.Ordinal) && p.IndexOf('/', d.Length) < 0))
+            .Select(Path.GetFileNameWithoutExtension)
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -89,20 +117,8 @@ public sealed partial class KotlinEmitter
     private bool EmitContextApplication(KotlinEmitContext emit, ContextNode ctx, List<EmittedFile> files)
     {
         var package = ApplicationPackageFor(ctx.Name);
-        IReadOnlyList<string> imports = emit.ContextPackages is not null && emit.ContextPackages.TryGetValue(ctx.Name, out var pkgs)
-            ? pkgs
-            : [PackageFor(ctx.Name)];
-
-        // Names the application package must not reuse: a declaration here would shadow the star-imported domain
-        // type of the same simple name. Seeded with every type file already emitted into the context's packages.
-        var dirs = imports.Select(p => p.Replace("`", "", StringComparison.Ordinal).Replace('.', '/') + "/").ToList();
-        var taken = files
-            .Select(f => f.RelativePath)
-            .Where(p => p.EndsWith(".kt", StringComparison.Ordinal)
-                && dirs.Any(d => p.StartsWith(d, StringComparison.Ordinal) && p.IndexOf('/', d.Length) < 0))
-            .Select(Path.GetFileNameWithoutExtension)
-            .OfType<string>()
-            .ToHashSet(StringComparer.Ordinal);
+        var imports = DomainImportsFor(emit, ctx);
+        var taken = TakenTypeNames(files, imports);
         var bundle = ClaimStem(taken, KotlinNaming.ToTypeName(ctx.Name) + "Handlers", "");
         var dispatcher = ClaimStem(taken, "DomainEventDispatcher", "");
 

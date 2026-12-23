@@ -86,7 +86,21 @@ public sealed partial class TypeScriptEmitter
         {
             WriteDoc(sb, $"The realtime group of one {agg.Name}: every client watching it joins this group.", "");
             sb.Append("export function ").Append(TypeScriptNaming.ToCamelCase(agg.Name)).Append("Group(id: string): string {\n");
-            sb.Append(Indent).Append("return `").Append(agg.Name).Append(":${id}`;\n");
+            if (agg.RootEntity()!.IdStrategy == IdentityStrategy.Guid
+                && !DeclaredIdentityValueObject.IsDeclaredIn(emit.Index, ctx.Name, agg.RootEntity()!.IdentityName))
+            {
+                // Normalised like C#'s TryParse (#2084): an uppercase or braced Guid joins the broadcaster's group.
+                sb.Append(Indent).Append("const key = id.trim().replace(/^\\{(.*)\\}$/, '$1').toLowerCase();\n");
+                sb.Append(Indent).Append("if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(key)) {\n");
+                sb.Append(Indent).Append(Indent).Append("throw new Error(`'${id}' is not a valid ").Append(agg.RootEntity()!.IdentityName).Append(".`);\n");
+                sb.Append(Indent).Append("}\n");
+                sb.Append(Indent).Append("return `").Append(agg.Name).Append(":${key}`;\n");
+            }
+            else
+            {
+                sb.Append(Indent).Append("return `").Append(agg.Name).Append(":${id}`;\n");
+            }
+
             sb.Append("}\n\n");
         }
 

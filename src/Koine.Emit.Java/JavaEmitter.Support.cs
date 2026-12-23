@@ -78,7 +78,7 @@ public sealed partial class JavaEmitter
                 return package;
             }
 
-            while (_moduleHeads.TryGetValue(context, out var heads) && heads.Contains(segment))
+            while (_moduleHeads is not null && _moduleHeads.TryGetValue(context, out var heads) && heads.Contains(segment))
             {
                 segment += "layer";
             }
