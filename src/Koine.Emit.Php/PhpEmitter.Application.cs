@@ -29,14 +29,17 @@ public sealed partial class PhpEmitter
         {
             var handlers = new List<PhpHandler>();
 
-            // Class names already in use: every catalogued type (so a request never shadows a domain import) and the
-            // query handlers, which keep their declared name. A `<Root><Op>` stem that lands on a taken name
-            // (`Order.placeLine` vs `OrderPlace.line`) gets a numeric suffix rather than silently colliding.
+            // Class names already in use: every catalogued type (so an application class never shadows a domain import).
+            // The fixed-name classes (query handlers, use-case implementations, the bundle) claim theirs first; then a
+            // `<Root><Op>` stem that lands on a taken name (`Order.placeLine` vs `OrderPlace.line`) gets a numeric suffix
+            // rather than silently colliding.
             var taken = new HashSet<string>(_typeCatalog.Keys, StringComparer.Ordinal);
-            foreach (QueryDecl q in ctx.Types.OfType<QueryDecl>())
-            {
-                taken.Add(PhpNaming.ClassName(q.Name) + "Handler");
-            }
+            var queryHandlerNames = ctx.Types.OfType<QueryDecl>()
+                .ToDictionary(q => q, q => ClaimName(taken, PhpNaming.ClassName(q.Name) + "Handler"));
+            var useCaseServices = ctx.Services.Where(sv => sv.UseCases.Count > 0).ToList();
+            var serviceImplNames = useCaseServices
+                .ToDictionary(sv => sv, sv => ClaimName(taken, PhpNaming.ClassName(sv.Name) + "Application"));
+            var bundleName = ClaimName(taken, PhpNaming.ToPascalCase(ctx.Name) + "Handlers");
 
             foreach (AggregateDecl agg in ctx.Types.OfType<AggregateDecl>().Where(a => a.RootEntity() is not null))
             {
@@ -63,24 +66,56 @@ public sealed partial class PhpEmitter
 
             foreach (QueryDecl query in ctx.Types.OfType<QueryDecl>())
             {
-                handlers.Add(EmitQueryHandler(files, ctx, query, typeMapper));
+                handlers.Add(EmitQueryHandler(files, ctx, query, typeMapper, queryHandlerNames[query]));
             }
 
-            foreach (ServiceDecl svc in ctx.Services.Where(sv => sv.UseCases.Count > 0))
+            foreach (ServiceDecl svc in useCaseServices)
             {
-                files.Add(EmitApplicationServiceImpl(svc, ctx.Name, typeMapper));
+                files.Add(EmitApplicationServiceImpl(svc, ctx.Name, typeMapper, serviceImplNames[svc]));
             }
 
             if (handlers.Count > 0)
             {
-                files.Add(EmitHandlersBundle(ctx.Name, handlers));
+                files.Add(EmitHandlersBundle(ctx.Name, handlers, bundleName));
             }
         }
     }
 
-    private EmittedFile AppFile(string context, string className, string body, IReadOnlyDictionary<string, string>? symbolContext = null) =>
+    private EmittedFile AppFile(string context, string className, string body, IReadOnlyDictionary<string, string>? symbolContext = null,
+        IReadOnlyDictionary<string, string>? aliasImports = null) =>
         new(PathFor(context, KindFolder.Application, className),
-            Assemble(context, KindFolder.Application, body, className, symbolContext is { Count: > 0 } ? symbolContext : null));
+            Assemble(context, KindFolder.Application, body, className, symbolContext is { Count: > 0 } ? symbolContext : null,
+                aliasImports is { Count: > 0 } ? aliasImports : null));
+
+    /// <summary>
+    /// Retypes a reference to another context's class whose short name this file already binds elsewhere (the handler's
+    /// own root or id, or another parameter, per <paramref name="hints"/>): it becomes the alias <c>&lt;Ctx&gt;&lt;Name&gt;</c>,
+    /// recorded in <paramref name="aliases"/> for a <c>use … as</c> import, since PHP cannot import both under one name.
+    /// Collection elements are retyped the same way; anything else is returned unchanged.
+    /// </summary>
+    private TypeRef AliasForeign(TypeRef type, string context, IReadOnlyDictionary<string, string> hints, Dictionary<string, string> aliases)
+    {
+        if (type.Element is not null || type.Value is not null)
+        {
+            return type with
+            {
+                Element = type.Element is null ? null : AliasForeign(type.Element, context, hints, aliases),
+                Value = type.Value is null ? null : AliasForeign(type.Value, context, hints, aliases),
+            };
+        }
+
+        var cls = PhpNaming.ClassName(type.Name);
+        var owner = type.Qualifier ?? context;
+        if (!hints.TryGetValue(cls, out var bound) || bound == owner || FqnIn(cls, owner) is not { } fqn)
+        {
+            return type;
+        }
+
+        // ponytail: `<Ctx><Name>` could itself shadow a catalogued type of that name; none is known to.
+        var alias = PhpNaming.ToPascalCase(owner) + cls;
+        aliases[alias] = fqn;
+        return type with { Name = alias, Qualifier = null };
+    }
 
     /// <summary>
     /// The <c>use</c>-import hints for a set of parameters (and an optional result), as every other emit site builds them.
@@ -128,6 +163,18 @@ public sealed partial class PhpEmitter
         return candidate;
     }
 
+    /// <summary>Claims <paramref name="name"/>, or <c>name2</c>, <c>name3</c>… while it is taken.</summary>
+    private static string ClaimName(ISet<string> taken, string name)
+    {
+        var candidate = name;
+        for (var n = 2; !taken.Add(candidate); n++)
+        {
+            candidate = name + n;
+        }
+
+        return candidate;
+    }
+
     private static string Prop(string name) => PhpNaming.EscapeIdentifier(PhpNaming.PropertyName(name));
 
     /// <summary>The request's id property: <c>id</c>, prefixed with <c>aggregate</c> while a parameter already takes the name.</summary>
@@ -145,8 +192,11 @@ public sealed partial class PhpEmitter
 
     /// <summary>Writes the request DTO: a <c>final readonly class</c> of the optional id, then the operation's parameters.</summary>
     private EmittedFile EmitRequest(string context, string requestName, string summary, (string Prop, string Type)? id,
-        IReadOnlyList<Param> parameters, PhpTypeMapper typeMapper, EntityDecl root)
+        IReadOnlyList<Param> declared, PhpTypeMapper typeMapper, EntityDecl root)
     {
+        var hints = ImportHints(context, declared, root: root);
+        var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
+        var parameters = declared.Select(p => p with { Type = AliasForeign(p.Type, context, hints, aliases) }).ToList();
         var sb = new StringBuilder();
         WriteDoc(sb, summary, "");
         sb.Append("final readonly class ").Append(requestName).Append("\n{\n");
@@ -166,7 +216,7 @@ public sealed partial class PhpEmitter
         }
 
         sb.Append("}\n");
-        return AppFile(context, requestName, sb.ToString(), ImportHints(context, parameters, root: root));
+        return AppFile(context, requestName, sb.ToString(), hints, aliases);
     }
 
     /// <summary>
@@ -303,7 +353,10 @@ public sealed partial class PhpEmitter
         var request = behavior + "Request";
         var handler = behavior + "Handler";
         var idProp = RequestIdProp(cmd.Parameters);
-        var returnType = cmd.ReturnType is { } rt ? typeMapper.Map(rt, context) : "void";
+        var hints = ImportHints(context, cmd.Parameters, cmd.ReturnType, root);
+        var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
+        TypeRef? result = cmd.ReturnType is { } declared ? AliasForeign(declared, context, hints, aliases) : null;
+        var returnType = result is { } rt ? typeMapper.Map(rt, context) : "void";
 
         files.Add(EmitRequest(context, request, $"Runs `{cmd.Name}` on the {rootName} identified by `{idProp}`.",
             (idProp, PhpNaming.ClassName(root.IdentityName)), cmd.Parameters, typeMapper, root));
@@ -313,7 +366,7 @@ public sealed partial class PhpEmitter
         var sb = new StringBuilder();
         WriteHandlerHeader(sb, handler, $"Loads the {rootName}, runs `{cmd.Name}`, commits, then dispatches its domain events.",
             UnitOfWorkName(context), dispatches, validated ? behavior + "Validator" : null);
-        if (cmd.ReturnType is { } ret && typeMapper.DocType(ret, context) is { } retDoc)
+        if (result is { } ret && typeMapper.DocType(ret, context) is { } retDoc)
         {
             sb.Append(Indent).Append("/** @return ").Append(retDoc).Append(" */\n");
         }
@@ -348,7 +401,7 @@ public sealed partial class PhpEmitter
         }
 
         sb.Append(Indent).Append("}\n}\n");
-        files.Add(AppFile(context, handler, sb.ToString(), ImportHints(context, cmd.Parameters, cmd.ReturnType, root)));
+        files.Add(AppFile(context, handler, sb.ToString(), hints, aliases));
         return new PhpHandler(PhpNaming.MethodName(behavior), handler, true, dispatches);
     }
 
@@ -390,10 +443,10 @@ public sealed partial class PhpEmitter
     /// aggregate and projects it; anything else needs a read store the model does not express, so the handler throws
     /// <c>LogicException</c> for the consumer to replace (as in C#).
     /// </summary>
-    private PhpHandler EmitQueryHandler(List<EmittedFile> files, ContextNode ctx, QueryDecl query, PhpTypeMapper typeMapper)
+    private PhpHandler EmitQueryHandler(List<EmittedFile> files, ContextNode ctx, QueryDecl query, PhpTypeMapper typeMapper,
+        string className)
     {
         var queryName = PhpNaming.ClassName(query.Name);
-        var className = queryName + "Handler";
         var resultDoc = typeMapper.DocType(query.ResultType, ctx.Name) ?? typeMapper.Map(query.ResultType, ctx.Name);
         var i2 = Indent + Indent;
 
@@ -456,10 +509,9 @@ public sealed partial class PhpEmitter
     /// use case to an aggregate behavior, so each method throws until the consumer wires it (the generated handlers are the
     /// real entry points) - the C# <c>EmitApplicationServiceImpl</c>.
     /// </summary>
-    private EmittedFile EmitApplicationServiceImpl(ServiceDecl svc, string context, PhpTypeMapper typeMapper)
+    private EmittedFile EmitApplicationServiceImpl(ServiceDecl svc, string context, PhpTypeMapper typeMapper, string implType)
     {
-        var iface = PhpNaming.ClassName(svc.Name);
-        var implType = iface + "Application";
+        var iface = UseCaseInterfaceName(svc);
         var sb = new StringBuilder();
         WriteDoc(sb, $"Application-service implementation of {iface}. Koine does not bind use cases to aggregate behaviors, "
             + "so each method throws until wired; the generated command/factory handlers are the real entry points.", "");
@@ -504,9 +556,8 @@ public sealed partial class PhpEmitter
     /// Writes <c>&lt;Ctx&gt;Handlers</c>: a readonly bundle of every handler of the context plus a <c>create()</c> named
     /// constructor wiring them to the unit of work (and dispatcher) — the dependency-free analogue of the C# DI extension.
     /// </summary>
-    private EmittedFile EmitHandlersBundle(string context, IReadOnlyList<PhpHandler> handlers)
+    private EmittedFile EmitHandlersBundle(string context, IReadOnlyList<PhpHandler> handlers, string bundle)
     {
-        var bundle = PhpNaming.ToPascalCase(context) + "Handlers";
         var uow = UnitOfWorkName(context);
         var takesUow = handlers.Any(h => h.TakesUow);
         var takesDispatcher = handlers.Any(h => h.TakesDispatcher);

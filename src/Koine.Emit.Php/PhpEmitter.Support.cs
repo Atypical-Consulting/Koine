@@ -342,6 +342,43 @@ public sealed partial class PhpEmitter
     }
 
     /// <summary>
+    /// The extra PSR-4 <c>(prefix, folder)</c> pairs a remapped context needs, since its namespace is outside <c>Koine\</c>:
+    /// <c>Acme\Sales\ → src/Sales/</c> context-first; under layer-first one per emitted layer (the Application and
+    /// Infrastructure prefixes are longer, so Composer tries them before the Domain one).
+    /// </summary>
+    private List<(string Prefix, string Folder)> RemappedAutoloadEntries(KoineModel model)
+    {
+        var entries = new List<(string Prefix, string Folder)>();
+        foreach (ContextNode c in model.Contexts)
+        {
+            var ctx = PhpNaming.ToPascalCase(c.Name);
+            if (!_options.NamespaceMap.TryGetValue(ctx, out var mapped))
+            {
+                continue;
+            }
+
+            if (!_options.LayerFirst)
+            {
+                entries.Add((mapped, $"src/{ctx}/"));
+                continue;
+            }
+
+            entries.Add((mapped, $"src/Domain/{ctx}/"));
+            if (_options.EmitsApplication)
+            {
+                entries.Add((mapped + @"\" + KindFolder.Application, $"src/{KindFolder.Application}/{ctx}/"));
+            }
+
+            if (_options.EmitsInfrastructure)
+            {
+                entries.Add((mapped + @"\" + KindFolder.Infrastructure, $"src/{KindFolder.Infrastructure}/{ctx}/"));
+            }
+        }
+
+        return entries;
+    }
+
+    /// <summary>
     /// Collects the <c>use</c> import lines a PHP file needs for the cross-namespace types it
     /// references by short name. PHP resolves a bare short name against the file's own namespace, so
     /// every sibling-namespace type (branded id, enum, event, sibling value object, entity) and the
