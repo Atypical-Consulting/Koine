@@ -22,8 +22,11 @@ public sealed class RustEmitterProvider : IEmitterProvider
     private static RustEmitterOptions ToRustOptions(EmitterOptions options)
     {
         var layerFirst = string.Equals(options.Layout, "layerFirst", StringComparison.OrdinalIgnoreCase);
-        // `application` (issue #2164) implies `domain`; `infrastructure`, `api` and `realtime` are not emitted for Rust yet.
-        var application = options.Layers?.Split(',').Any(l => string.Equals(l.Trim(), "application", StringComparison.OrdinalIgnoreCase)) == true;
+        // `application` (issue #2164) implies `domain`; `infrastructure` (#2169–#2171) implies `application`, whose
+        // handlers its pipeline behaviors decorate and its composition root wires. `api` and `realtime` are not emitted
+        // for Rust yet.
+        var infrastructure = HasLayer(options.Layers, "infrastructure");
+        var application = infrastructure || HasLayer(options.Layers, "application");
         if (options.NamespaceMap.Count == 0 && !layerFirst && !options.EmitArchTest && !options.ReferenceOnly && !options.EmitSourceMaps && !application)
         {
             return RustEmitterOptions.Empty;
@@ -35,6 +38,9 @@ public sealed class RustEmitterProvider : IEmitterProvider
             moduleMap[RustNaming.ToSnakeCase(context)] = module;
         }
 
-        return new RustEmitterOptions(moduleMap, layerFirst, options.EmitArchTest, options.ReferenceOnly, options.EmitSourceMaps, application);
+        return new RustEmitterOptions(moduleMap, layerFirst, options.EmitArchTest, options.ReferenceOnly, options.EmitSourceMaps, application, infrastructure);
     }
+
+    private static bool HasLayer(string? layers, string layer) =>
+        layers?.Split(',').Any(l => string.Equals(l.Trim(), layer, StringComparison.OrdinalIgnoreCase)) == true;
 }

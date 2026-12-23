@@ -45,7 +45,7 @@ public class CliStrictTargetTests
     [Fact]
     public void Build_warns_and_succeeds_by_default()
     {
-        var (code, err) = Run("build", Pizzeria(), "--target", "rust", "--layers", "infrastructure");
+        var (code, err) = Run("build", Pizzeria(), "--target", "rust", "--layers", "api");
 
         code.ShouldBe(0);
         err.ShouldContain("warning KOI1701");
@@ -54,7 +54,7 @@ public class CliStrictTargetTests
     [Fact]
     public void Strict_target_fails_the_build()
     {
-        var (code, err) = Run("build", Pizzeria(), "--target", "rust", "--layers", "infrastructure", "--strict-target");
+        var (code, err) = Run("build", Pizzeria(), "--target", "rust", "--layers", "api", "--strict-target");
 
         code.ShouldBe(1);
         err.ShouldContain("error KOI1701");
@@ -67,6 +67,24 @@ public class CliStrictTargetTests
 
         code.ShouldBe(0);
         err.ShouldNotContain("KOI1701");
+    }
+
+    [Fact]
+    public void Rust_infrastructure_layer_builds_clean()
+    {
+        var (code, err) = Run("build", Pizzeria(), "--target", "rust", "--layers", "infrastructure");
+
+        code.ShouldBe(0);
+        err.ShouldNotContain("KOI1701");
+    }
+
+    [Fact]
+    public void Rust_warns_that_an_app_flag_is_ignored()
+    {
+        var (code, err) = Run("build", Pizzeria(), "--target", "rust", "--app-mediatr");
+
+        code.ShouldBe(0);
+        err.ShouldContain("--app-mediatr applies to the csharp target only; ignored for target 'rust'");
     }
 
     [Fact]

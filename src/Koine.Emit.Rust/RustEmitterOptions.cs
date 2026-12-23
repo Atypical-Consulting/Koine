@@ -8,7 +8,8 @@ namespace Koine.Compiler;
 /// (the provider lowers the config's context names when building this map), so <see cref="RemapModule"/>
 /// can match with a plain ordinal lookup. <see cref="Empty"/> applies no remapping, so emitted output
 /// is byte-identical to the unconfigured emitter. <see cref="EmitApplication"/> turns on the opt-in
-/// application layer (<c>--layers application</c>, issue #2164).
+/// application layer (<c>--layers application</c>, issue #2164); <see cref="EmitInfrastructure"/> the opt-in
+/// infrastructure layer (<c>--layers infrastructure</c>, issues #2169–#2171), which implies the application layer.
 /// </summary>
 internal sealed record RustEmitterOptions(
     IReadOnlyDictionary<string, string> ModuleMap,
@@ -16,7 +17,8 @@ internal sealed record RustEmitterOptions(
     bool EmitArchTest = false,
     bool ReferenceOnly = false,
     bool EmitSourceMaps = false,
-    bool EmitApplication = false)
+    bool EmitApplication = false,
+    bool EmitInfrastructure = false)
 {
     /// <summary>The layer module (<c>src/domain/</c>) the layer-first layout (issue #2174) homes every context under.</summary>
     public const string DomainLayer = "domain";
