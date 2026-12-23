@@ -36,7 +36,7 @@ Review happens on the pull request. A maintainer reads the manifest. Above all t
 
 ## 3. The CI gate
 
-`.github/workflows/publish-extensions.yml` runs on every pull request, and every push to `main`, that
+`.github/workflows/publish-extensions.yml` runs on every pull request, and every push to `dev`, that
 touches `extensions/examples/` or `extensions/registry/`. It:
 
 1. builds the CLI and runs **`koine ext validate`** over every submission. This is the client's own
@@ -45,7 +45,7 @@ touches `extensions/examples/` or `extensions/registry/`. It:
    order), computes its SHA-256 and names the archive `<id>-<version>-<digest prefix>.zip`, so an
    unchanged extension republishes the same file;
 3. writes the registry index, holding the latest version of each extension;
-4. on `main` only, and only when the `KOINE_EXTENSION_REGISTRY_TOKEN` secret is set, a separate `publish`
+4. on `dev` only, and only when the `KOINE_EXTENSION_REGISTRY_TOKEN` secret is set, a separate `publish`
    job (the only one holding the attestation permissions) attests each archive with GitHub artifact
    attestations and pushes the index and archives to the registry repository.
 
