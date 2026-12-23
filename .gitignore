@@ -26,3 +26,10 @@ ds-bundle/
 .design-sync/.cache/
 .design-sync/learnings/
 .design-sync/node_modules
+
+# build.cs output
+/artifacts/
+/TestResults/
+
+# act (local CI) secrets: never committed
+.secrets

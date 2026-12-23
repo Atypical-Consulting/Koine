@@ -14,13 +14,13 @@
 
 ## 2. Starting point & tech stack
 
-- **.NET 10**, C#.
+- **.NET 11**, C#.
 - **ANTLR 4** for lexing/parsing, via the `Antlr4BuildTasks` MSBuild integration + `Antlr4.Runtime.Standard` runtime, generating a **visitor** (not a listener).
 - Scaffold from the **`phmatray/Antlr4Library`** template (`dotnet new antlr4`). It ships a CSV grammar + visitor as a reference; we replace the CSV sample with Koine. Mirror its conventions:
   - `Grammar/*.g4` — the ANTLR grammar.
   - A visitor class that walks the parse tree and builds a model (the template's `CSVVisitor` is the pattern to follow).
   - `Models/` for the produced model types, `Services/` for the orchestration entry points.
-  - **NUKE** build (`scripts/build/build.sh` / `build.ps1` / `build.cmd`).
+  - **Isotope** build (`build.cs`, run with `dotnet run build.cs`).
 - Configure the ANTLR build to emit a visitor: in the project file set the `Antlr4` item with `Visitor="true" Listener="false"`.
 
 If `dotnet new antlr4` is available in the environment, scaffold from it and strip the CSV sample. If not, reproduce the equivalent layout by hand.

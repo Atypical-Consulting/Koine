@@ -1,0 +1,3 @@
+-P ubuntu-latest=catthehacker/ubuntu:act-latest
+# The act images lack libicu, without which `dotnet` aborts on its first command.
+--env DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
