@@ -87,8 +87,9 @@ public sealed partial class PhpEmitter : IEmitter
             emit.RootEntities.Count > 0,
             model.Contexts.Any(c => c.AllTypeDecls().OfType<IntegrationEventDecl>().Any()),
             _options.EmitsInfrastructure,
-            _options.EmitsApplication)));
-        files.Add(new EmittedFile("composer.json", PhpRuntime.ComposerJson));
+            _options.EmitsApplication,
+            _options.EmitsInfrastructure && model.Contexts.Any(UsesOutbox))));
+        files.Add(new EmittedFile("composer.json", PhpRuntime.ComposerJsonWith(RemappedAutoloadEntries(model))));
         files.Add(new EmittedFile("phpstan.neon", PhpRuntime.PhpStanNeon));
 
         // 2. Per-type dispatch.
@@ -175,11 +176,11 @@ public sealed partial class PhpEmitter : IEmitter
             EmitApplicationLayer(emit, model, files, typeMapper);
         }
 
-        // 6. Infrastructure layer (opt-in `--layers infrastructure`, #2141): per-context pipeline behaviors
+        // 6. Infrastructure layer (opt-in `--layers infrastructure`, #2139/#2140/#2141): per-context repositories, unit of work, outbox, pipeline behaviors
         //    and the composition root. Off by default, so the domain output is byte-identical.
         if (_options.EmitsInfrastructure)
         {
-            EmitInfrastructure(model, files);
+            EmitInfrastructure(model, files, typeMapper);
         }
 
         // 7. Layer-boundary arch rule (#2144): only under the layer-first layout, mirroring the C# arch test.

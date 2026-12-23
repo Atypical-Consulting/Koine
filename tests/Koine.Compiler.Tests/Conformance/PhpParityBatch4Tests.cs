@@ -243,7 +243,10 @@ public class PhpParityBatch4Tests
         request.ShouldContain("use Koine\\Sales\\ValueObjects\\OrderId;");
         files.Single(f => f.RelativePath == "src/Sales/Application/OrderLinkHandler.php").Contents
             .ShouldContain("use Koine\\Sales\\Entities\\Order;");
-        // ponytail: the foreign `prev` itself still needs an aliased import in the request/handler (follow-up).
+        // The foreign `prev` keeps its own class through an aliased import (#2139 batch, follow-up of #2273).
+        request.ShouldContain("use Koine\\Billing\\ValueObjects\\OrderId as BillingOrderId;");
+        request.ShouldContain("public BillingOrderId $prev");
+        TypeChecks(files);
     }
 
     [Fact]

@@ -169,7 +169,7 @@ public sealed partial class PhpEmitter
         sb.Append("}\n");
 
         return new EmittedFile(
-            PathFor(ctxName, KindFolder.Services, svc.Name),
+            PathFor(ctxName, KindFolder.Services, name),
             Assemble(ctxName, KindFolder.Services, sb.ToString(), name,
                 symbolContext.Count > 0 ? symbolContext : null),
             Kind: KindForFolder(KindFolder.Services));
@@ -180,15 +180,23 @@ public sealed partial class PhpEmitter
     // -----------------------------------------------------------------------
 
     /// <summary>
+    /// The use-case interface's class name: the service's own name, or <c>&lt;Svc&gt;UseCases</c> when the service also has
+    /// operations, whose domain-service class already takes <c>Services/&lt;Svc&gt;.php</c> (the Rust trait convention).
+    /// </summary>
+    private static string UseCaseInterfaceName(ServiceDecl svc) =>
+        PhpNaming.ClassName(svc.Name) + (svc.Operations.Count > 0 ? "UseCases" : "");
+
+    /// <summary>
     /// Emits a service's application boundary (R12.2) as a PHP <c>interface</c>: one method per
     /// use case. A use case with no <see cref="UseCaseDecl.ReturnType"/> (command-style) emits as
     /// <c>…: void</c>; a query-style use case emits as <c>…: &lt;MappedReturnType&gt;</c>.
     /// Mirrors the C# <c>I&lt;Name&gt;</c> interface and Python/TypeScript Protocol/interface.
+    /// A service that also has operations names it <see cref="UseCaseInterfaceName"/>, so the two never share a path.
     /// </summary>
     private EmittedFile EmitApplicationService(
         PhpEmitContext emit, ServiceDecl svc, string ctxName, PhpTypeMapper typeMapper)
     {
-        var name = PhpNaming.ClassName(svc.Name);
+        var name = UseCaseInterfaceName(svc);
 
         var sb = new StringBuilder();
         WriteDoc(sb, svc.Doc ?? $"Application-service boundary for the {svc.Name} use cases.", "");
@@ -240,7 +248,7 @@ public sealed partial class PhpEmitter
         sb.Append("}\n");
 
         return new EmittedFile(
-            PathFor(ctxName, KindFolder.Services, svc.Name),
+            PathFor(ctxName, KindFolder.Services, name),
             Assemble(ctxName, KindFolder.Services, sb.ToString(), name,
                 symbolContext.Count > 0 ? symbolContext : null),
             Kind: KindForFolder(KindFolder.Services));

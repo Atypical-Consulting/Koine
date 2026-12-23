@@ -27,8 +27,8 @@ namespace Koine.Compiler;
 /// move, as the C# layer-first layout does; and
 /// <see cref="EmitArchTest"/> adds a <c>deptrac.yaml</c> forbidding Domain from depending on Infrastructure.
 /// <see cref="ReferenceOnly"/> (#2145) emits throwing method stubs; <see cref="EmitSourceMaps"/> adds a Source
-/// Map v3 sidecar per type file. <see cref="EmitsInfrastructure"/> (<c>--layers infrastructure</c>, #2141) emits
-/// the per-context pipeline behaviors and composition root; <see cref="EmitsApplication"/> (<c>--layers application</c>,
+/// Map v3 sidecar per type file. <see cref="EmitsInfrastructure"/> (<c>--layers infrastructure</c>, #2139/#2140/#2141) emits
+/// the per-context repositories, unit of work, outbox, pipeline behaviors and composition root; <see cref="EmitsApplication"/> (<c>--layers application</c>,
 /// #2136) emits the per-context handlers, validators and handler bundle. All default to off, so output is byte-identical.
 /// </para>
 /// </summary>

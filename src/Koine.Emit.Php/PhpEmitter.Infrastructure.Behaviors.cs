@@ -12,18 +12,35 @@ namespace Koine.Compiler;
 /// supplies — the PHP analogue of the C# <c>IPipelineBehavior</c> decorators and DI extension, and a port of
 /// the TypeScript <c>Behaviors.ts</c>. The shared <c>PipelineBehavior</c>/<c>Validator</c>/<c>ValidationException</c>
 /// contracts live in the once-emitted runtime (<see cref="PhpRuntime.InfrastructureInterfaces"/>).
-/// Concrete repositories and the transactional outbox are separate matrix rows (O01/O02) and not emitted here.
+/// The concrete repositories, unit of work and outbox (O01/O02) live in PhpEmitter.Infrastructure*.cs.
 /// </summary>
 public sealed partial class PhpEmitter
 {
-    /// <summary>The unit-of-work gate shared with <see cref="EmitUnitOfWork"/>: aggregates that have a root entity.</summary>
-    private void EmitInfrastructure(KoineModel model, List<EmittedFile> files)
+    /// <summary>
+    /// Emits the Infrastructure layer for every context with an entity-rooted aggregate (the unit-of-work gate): the
+    /// concrete repositories and unit of work (#2139), the outbox dispatcher for a publishing context (#2140), then the
+    /// pipeline behaviors and composition root (#2141).
+    /// </summary>
+    private void EmitInfrastructure(KoineModel model, List<EmittedFile> files, PhpTypeMapper typeMapper)
     {
         foreach (ContextNode ctx in model.Contexts)
         {
-            if (!ctx.Types.OfType<AggregateDecl>().Any(a => a.RootEntity() is not null))
+            var aggregates = ctx.Types.OfType<AggregateDecl>().Where(a => a.RootEntity() is not null).ToList();
+            if (aggregates.Count == 0)
             {
                 continue;
+            }
+
+            foreach (AggregateDecl agg in aggregates)
+            {
+                files.Add(EmitRepositoryImpl(ctx.Name, agg, typeMapper));
+            }
+
+            var outbox = UsesOutbox(ctx);
+            files.Add(EmitUnitOfWorkImpl(ctx.Name, aggregates, outbox));
+            if (outbox)
+            {
+                files.Add(EmitIntegrationEventDispatcher(ctx.Name));
             }
 
             files.Add(EmitValidationBehavior(ctx.Name));
