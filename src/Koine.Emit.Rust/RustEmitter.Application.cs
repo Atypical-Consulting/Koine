@@ -92,7 +92,9 @@ public sealed partial class RustEmitter
             }
         }
 
-        if (contexts.Count > 0)
+        // The infrastructure layer's behaviors import the seams even when no context has a request to handle.
+        if (contexts.Count > 0
+            || (_options.EmitInfrastructure && model.Contexts.Any(c => c.Types.OfType<AggregateDecl>().Any(a => a.RootEntity() is not null))))
         {
             files.Add(new EmittedFile("src/" + layer + "/mod.rs", ApplicationSeams(contexts.Values.Select(c => c.Module), _options.EmitInfrastructure)));
             DeclareLayer(files, layer);

@@ -146,6 +146,19 @@ public class RustParityBatch7Tests
     }
 
     [Fact]
+    public void An_aggregate_without_any_request_still_compiles_with_the_infrastructure_layer()
+    {
+        const string src = """
+            context Catalog {
+              aggregate Products root Product {
+                entity Product identified by ProductId { name: String }
+              }
+            }
+            """;
+        RunOrSkip(Emit(src, Infrastructure), NoopTest);
+    }
+
+    [Fact]
     public void Infrastructure_layer_persists_relays_validates_and_rolls_back_at_runtime()
     {
         string driver = """
