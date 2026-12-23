@@ -26,7 +26,7 @@ const DLL = join(
   "Koine.Cli",
   "bin",
   "Debug",
-  "net10.0",
+  "net11.0",
   "Koine.Cli.dll"
 );
 

@@ -45,13 +45,13 @@ page. This is what you want if you intend to work *on* Koine rather than only wi
 
 These apply to options 2 and 3; a downloaded binary needs none of them.
 
-- **.NET 10 SDK** or newer. The whole solution targets `net10.0`. Check what you have:
+- **.NET 11 SDK** or newer. The whole solution targets `net11.0`; the published libraries also target `net10.0`. Check what you have:
 
   ```bash
   dotnet --version
   ```
 
-  If you don't see a `10.x` SDK, install it from [the .NET download page](https://dotnet.microsoft.com/download).
+  If you don't see an `11.x` SDK, install it from [the .NET download page](https://dotnet.microsoft.com/download).
 - **Git**, to clone the repository.
 
 That's the entire toolchain. Koine has no other runtime dependencies — the compiler is a plain .NET

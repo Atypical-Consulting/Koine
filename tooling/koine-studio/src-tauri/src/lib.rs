@@ -201,7 +201,7 @@ fn should_restart(shutting_down: bool, attempts_made: u32, max_retries: u32) -> 
 enum KoineLauncher {
     /// A self-contained `koine` executable (env override or the bundled externalBin).
     Bin(PathBuf),
-    /// Dev fallback: `dotnet <repo>/src/Koine.Cli/bin/Debug/net10.0/Koine.Cli.dll`.
+    /// Dev fallback: `dotnet <repo>/src/Koine.Cli/bin/Debug/net11.0/Koine.Cli.dll`.
     DevDll,
 }
 
@@ -249,10 +249,10 @@ fn resolve_sidecar_command() -> Command {
         }
         KoineLauncher::DevDll => {
             // CARGO_MANIFEST_DIR = .../tooling/koine-studio/src-tauri
-            // -> ../../../src/Koine.Cli/bin/Debug/net10.0/Koine.Cli.dll
+            // -> ../../../src/Koine.Cli/bin/Debug/net11.0/Koine.Cli.dll
             let dll = concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../../src/Koine.Cli/bin/Debug/net10.0/Koine.Cli.dll"
+                "/../../../src/Koine.Cli/bin/Debug/net11.0/Koine.Cli.dll"
             );
             let mut c = Command::new("dotnet");
             c.arg(dll).arg("lsp");
@@ -291,7 +291,7 @@ fn resolve_mcp_command(port: u16) -> Command {
         KoineLauncher::DevDll => {
             let dll = concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../../src/Koine.Cli/bin/Debug/net10.0/Koine.Cli.dll"
+                "/../../../src/Koine.Cli/bin/Debug/net11.0/Koine.Cli.dll"
             );
             let mut c = Command::new("dotnet");
             c.arg(dll).args(&mcp_args);

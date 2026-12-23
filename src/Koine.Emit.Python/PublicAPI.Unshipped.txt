@@ -11,3 +11,4 @@ Koine.Compiler.PythonEmitterProvider.DisplayName.get -> string!
 Koine.Compiler.PythonEmitterProvider.FileExtension.get -> string!
 Koine.Compiler.PythonEmitterProvider.PythonEmitterProvider() -> void
 Koine.Compiler.PythonEmitterProvider.Target.get -> string!
+Koine.Compiler.PythonEmitter.UnsupportedConstructs.get -> System.Collections.Generic.IReadOnlySet<Koine.Compiler.Emit.EmitConstruct>!

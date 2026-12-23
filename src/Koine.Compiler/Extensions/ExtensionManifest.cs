@@ -16,6 +16,8 @@ namespace Koine.Compiler.Extensions;
 /// A tooling concept, deliberately outside <c>Ast/</c>: the semantic model stays target- and
 /// host-agnostic. <see cref="ApiVersion"/> is negotiated by <see cref="KoineExtensionApi"/> and
 /// <see cref="Capabilities"/> are granted per extension by <see cref="CapabilityGranter"/> (Stage 1, #1939).
+/// Defaults live in the getters (<c>field ?? []</c>), not in initializers: on net10.0 the JSON source
+/// generator assigns <see langword="null"/> to an absent init-only property, overwriting an initializer.
 /// </remarks>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ExtensionManifest
@@ -54,20 +56,20 @@ public sealed record ExtensionManifest
     [JsonPropertyName("icon")] public string? Icon { get; init; }
 
     /// <summary>Free-form discovery tags.</summary>
-    [JsonPropertyName("tags")] public IReadOnlyList<string> Tags { get; init; } = [];
+    [JsonPropertyName("tags")] public IReadOnlyList<string> Tags { get => field ?? []; init; }
 
     /// <summary>What the extension asks to reach: deny-by-default, granted per extension by <see cref="CapabilityGranter"/>.</summary>
-    [JsonPropertyName("capabilities")] public IReadOnlyList<ExtensionCapabilityDeclaration> Capabilities { get; init; } = [];
+    [JsonPropertyName("capabilities")] public IReadOnlyList<ExtensionCapabilityDeclaration> Capabilities { get => field ?? []; init; }
 
     /// <summary>The declarative contributions, one list per registry.</summary>
-    [JsonPropertyName("contributes")] public ExtensionContributions Contributes { get; init; } = new();
+    [JsonPropertyName("contributes")] public ExtensionContributions Contributes { get => field ??= new(); init; }
 
-    private static readonly JsonSerializerOptions Options = new()
+    private static readonly ExtensionJson Json = new(new JsonSerializerOptions
     {
         RespectNullableAnnotations = true,
         AllowTrailingCommas = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
-    };
+    });
 
     /// <summary>
     /// Parse a manifest. Throws <see cref="JsonException"/> on malformed JSON, a missing required
@@ -76,7 +78,7 @@ public sealed record ExtensionManifest
     /// </summary>
     public static ExtensionManifest Parse(string json)
     {
-        ExtensionManifest manifest = JsonSerializer.Deserialize<ExtensionManifest>(json, Options)
+        ExtensionManifest manifest = JsonSerializer.Deserialize(json, Json.ExtensionManifest)
             ?? throw new JsonException("The manifest is the JSON literal null.");
 
         // RespectNullableAnnotations does not reach collection ELEMENTS, so `"themes": [null]` would
@@ -177,31 +179,31 @@ public sealed record ExtensionCapabilityDeclaration
 public sealed record ExtensionContributions
 {
     /// <summary>Colour themes (must satisfy ADR 0004's Concept-Colors contract).</summary>
-    [JsonPropertyName("themes")] public IReadOnlyList<ThemeContribution> Themes { get; init; } = [];
+    [JsonPropertyName("themes")] public IReadOnlyList<ThemeContribution> Themes { get => field ?? []; init; }
 
     /// <summary>Editor snippet files, per language.</summary>
-    [JsonPropertyName("snippets")] public IReadOnlyList<SnippetContribution> Snippets { get; init; } = [];
+    [JsonPropertyName("snippets")] public IReadOnlyList<SnippetContribution> Snippets { get => field ?? []; init; }
 
     /// <summary>Template folders, each holding an unmodified <c>template.json</c>.</summary>
-    [JsonPropertyName("templates")] public IReadOnlyList<TemplateContribution> Templates { get; init; } = [];
+    [JsonPropertyName("templates")] public IReadOnlyList<TemplateContribution> Templates { get => field ?? []; init; }
 
     /// <summary>Palette entries that run an existing command with arguments.</summary>
-    [JsonPropertyName("commands")] public IReadOnlyList<CommandContribution> Commands { get; init; } = [];
+    [JsonPropertyName("commands")] public IReadOnlyList<CommandContribution> Commands { get => field ?? []; init; }
 
     /// <summary>Settings, namespaced by the extension id.</summary>
-    [JsonPropertyName("settings")] public IReadOnlyList<SettingContribution> Settings { get; init; } = [];
+    [JsonPropertyName("settings")] public IReadOnlyList<SettingContribution> Settings { get => field ?? []; init; }
 
     /// <summary>MCP servers (command + args).</summary>
-    [JsonPropertyName("mcpServers")] public IReadOnlyList<McpServerContribution> McpServers { get; init; } = [];
+    [JsonPropertyName("mcpServers")] public IReadOnlyList<McpServerContribution> McpServers { get => field ?? []; init; }
 
     /// <summary>Named option bundles over the existing diagram export formats.</summary>
-    [JsonPropertyName("exportPresets")] public IReadOnlyList<ExportPresetContribution> ExportPresets { get; init; } = [];
+    [JsonPropertyName("exportPresets")] public IReadOnlyList<ExportPresetContribution> ExportPresets { get => field ?? []; init; }
 
     /// <summary>Diagnostic severity profiles (<c>KOIxxxx</c> → severity).</summary>
-    [JsonPropertyName("severityProfiles")] public IReadOnlyList<SeverityProfileContribution> SeverityProfiles { get; init; } = [];
+    [JsonPropertyName("severityProfiles")] public IReadOnlyList<SeverityProfileContribution> SeverityProfiles { get => field ?? []; init; }
 
     /// <summary>Template-pack emit targets: a new output language as templates, no code (issue #1938).</summary>
-    [JsonPropertyName("emitTargets")] public IReadOnlyList<EmitTargetContribution> EmitTargets { get; init; } = [];
+    [JsonPropertyName("emitTargets")] public IReadOnlyList<EmitTargetContribution> EmitTargets { get => field ?? []; init; }
 
     [JsonExtensionData]
     [JsonInclude]
@@ -215,7 +217,7 @@ public sealed record ExtensionContributions
     /// Executable analyzers: core wasm modules run behind the <c>koine:host</c> import ABI (ADR 0025,
     /// #2047). A Studio-only diagnostic source; the CLI does not run them.
     /// </summary>
-    [JsonPropertyName("analyzers")] public IReadOnlyList<AnalyzerContribution> Analyzers { get; init; } = [];
+    [JsonPropertyName("analyzers")] public IReadOnlyList<AnalyzerContribution> Analyzers { get => field ?? []; init; }
 }
 
 /// <summary>
@@ -334,7 +336,7 @@ public sealed record McpServerContribution
     [JsonPropertyName("command")] public required string Command { get; init; }
 
     /// <summary>Its arguments.</summary>
-    [JsonPropertyName("args")] public IReadOnlyList<string> Args { get; init; } = [];
+    [JsonPropertyName("args")] public IReadOnlyList<string> Args { get => field ?? []; init; }
 }
 
 /// <summary>A named option bundle over an existing diagram export format.</summary>
@@ -365,7 +367,7 @@ public sealed record SeverityProfileContribution
     [JsonPropertyName("label")] public required string Label { get; init; }
 
     /// <summary><c>KOIxxxx</c> → <c>none</c>|<c>hidden</c>|<c>info</c>|<c>warning</c>|<c>error</c>.</summary>
-    [JsonPropertyName("rules")] public IReadOnlyDictionary<string, string> Rules { get; init; } = new Dictionary<string, string>();
+    [JsonPropertyName("rules")] public IReadOnlyDictionary<string, string> Rules { get => field ?? new Dictionary<string, string>(); init; }
 }
 
 /// <summary>
@@ -393,8 +395,14 @@ public sealed record EmitTargetContribution
     /// <c>value-object</c>, <c>event</c>, <c>enum</c>), rendered with the same engine as the templates.
     /// A stereotype with no entry uses <c>{{ context | snake }}/{{ name | snake }}</c> plus the file extension.
     /// </summary>
-    [JsonPropertyName("layout")] public IReadOnlyDictionary<string, string> Layout { get; init; } = new Dictionary<string, string>();
+    [JsonPropertyName("layout")] public IReadOnlyDictionary<string, string> Layout { get => field ?? new Dictionary<string, string>(); init; }
 
     /// <summary>Koine type name to target type spelling, applied by the <c>type</c> template filter.</summary>
-    [JsonPropertyName("typeMap")] public IReadOnlyDictionary<string, string> TypeMap { get; init; } = new Dictionary<string, string>();
+    [JsonPropertyName("typeMap")] public IReadOnlyDictionary<string, string> TypeMap { get => field ?? new Dictionary<string, string>(); init; }
 }
+
+/// <summary>Source-generated JSON for the extension types: reflection-free, so it survives trimming and Native AOT.</summary>
+[JsonSerializable(typeof(ExtensionManifest))]
+[JsonSerializable(typeof(ExtensionCapabilityDeclaration))]
+[JsonSerializable(typeof(Dictionary<string, ExtensionInstaller.Entry>))]
+internal sealed partial class ExtensionJson : JsonSerializerContext;

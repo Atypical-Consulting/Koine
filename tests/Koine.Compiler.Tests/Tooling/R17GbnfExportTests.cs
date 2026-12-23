@@ -46,7 +46,7 @@ public class R17GbnfExportTests
     /// the WASM export <c>CompilerInterop.GbnfGrammar()</c>
     /// (<c>src/Koine.Wasm/CompilerInterop.LanguageService.cs</c>), which is a verified one-line delegation
     /// to <see cref="GbnfExporter.Export"/>. That <c>browser-wasm</c> <c>Exe</c> cannot be referenced from
-    /// this <c>net10.0</c> test project, so we cannot call the interop method directly; instead we pin the
+    /// this <c>net11.0</c> test project, so we cannot call the interop method directly; instead we pin the
     /// exact contract it forwards: the grammar is non-empty and <b>deterministic</b> (repeated calls return
     /// the identical string), which is precisely what a Studio fetch receives across calls.
     /// </summary>

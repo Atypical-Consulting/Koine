@@ -108,7 +108,7 @@ public sealed partial class PythonEmitter
                 if (decl is QueryDecl query)
                 {
                     var byMember = pathParams.Where(b => b.Member is not null)
-                        .ToDictionary(b => b.Member!, b => b, ReferenceEqualityComparer.Instance);
+                        .ToDictionary<PyPathParam, Param, PyPathParam>(b => b.Member!, b => b, ReferenceEqualityComparer.Instance);
                     var names = query.Criteria.Select(c => byMember.TryGetValue(c, out var b) ? b.Name : Snake(c.Name)).ToList();
                     parameters = string.Join(", ", query.Criteria.Select((c, n) =>
                         names[n] + ": " + (byMember.TryGetValue(c, out var b) ? b.Annotation : typeMapper.Map(c.Type, context))));

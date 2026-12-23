@@ -11,3 +11,4 @@ Koine.Compiler.PhpEmitterProvider.DisplayName.get -> string!
 Koine.Compiler.PhpEmitterProvider.FileExtension.get -> string!
 Koine.Compiler.PhpEmitterProvider.PhpEmitterProvider() -> void
 Koine.Compiler.PhpEmitterProvider.Target.get -> string!
+Koine.Compiler.PhpEmitter.UnsupportedConstructs.get -> System.Collections.Generic.IReadOnlySet<Koine.Compiler.Emit.EmitConstruct>!
