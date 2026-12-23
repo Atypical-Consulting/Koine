@@ -1,0 +1,4 @@
+# LF everywhere, on every OS: tests read sources and snapshots byte for byte (Windows runners check out CRLF otherwise).
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf

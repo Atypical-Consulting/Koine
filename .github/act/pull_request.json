@@ -1,0 +1,9 @@
+{
+  "pull_request": {
+    "number": 1,
+    "draft": false,
+    "title": "chore: local run",
+    "base": { "ref": "main" },
+    "head": { "ref": "local" }
+  }
+}

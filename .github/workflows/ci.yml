@@ -303,60 +303,15 @@ jobs:
           mypy --version
           kotlinc -version
 
-      - name: Build
-        run: dotnet build -c Release -nodereuse:false
-
-      # Enforce .editorconfig on hand-written code (generated files carry the
-      # auto-generated header and are skipped here; their conformance is verified
-      # against the freshly emitted demo below). Runs after Build so it reuses the
-      # restore instead of triggering a second implicit compile of the solution.
-      - name: Verify formatting
-        run: dotnet format Koine.slnx --verify-no-changes --no-restore
-
-      # Canonical `.koi` formatting gate for templates/ — the single validated source of truth
-      # (issue #101). Issue #1842: `koine fmt --check templates/` used to disagree with all 25
-      # template files (the formatter split hand-aligned member blocks at every interspersed doc
-      # comment), which made this gate impossible to add without either reformatting away the
-      # templates' deliberate alignment or running an untrusted check. Both are now fixed — the
-      # formatter preserves comment-spanning alignment groups, and the templates were reformatted
-      # to the (now-correct) canonical style — so this closes the loop and keeps templates/ from
-      # silently drifting back to unformatted.
-      - name: Verify templates/ formatting
-        run: dotnet run --project src/Koine.Cli -c Release --no-build -- fmt templates/ --check
-
-      # Run the whole solution so both test projects execute: the compiler suite
-      # (including every emitter's conformance harness, which now type-checks for real
-      # against the toolchains installed above) and tests/Koine.Mcp.Tests.
-      # KOINE_REQUIRE_CONFORMANCE=1 makes a missing toolchain a hard FAILURE here (issue #240):
-      # since all four toolchains are installed above, no RequireOrSkip-based conformance test may
-      # report Skipped in CI, so a toolchain quietly dropping off the runner reddens the build instead
-      # of passing silently.
-      #
-      # The `--hangdump*` flags are hang DIAGNOSTICS (issue #1486), not a behavior change. Twice in
-      # one day this job ran out its full 30-minute `timeout-minutes` budget and was killed with no
-      # signal at all — and in both traces the same single assembly was the culprit: the other three
-      # (Koine.Compiler.PublicApiConsumer, Koine.Wasm.Tests, Koine.Mcp.Tests) each printed `Passed!`
-      # within a minute, while Koine.Compiler.Tests never printed a pass/fail line and the runner's
-      # orphan-process sweep killed it still running. A job cancelled by the workflow timeout leaves
-      # nothing behind to debug, so the next occurrence must capture evidence instead.
-      #
-      # `dotnet test` runs on Microsoft.Testing.Platform (global.json, required by xunit v4), so the
-      # VSTest `--blame-hang-*` flags became MTP's HangDump extension (the
-      # Microsoft.Testing.Extensions.HangDump package every test project references — MTP rejects an
-      # option no installed extension owns). It fires when the test app makes no progress within the
-      # timeout: it dumps the hung test host and logs the tests that were in flight. The whole suite runs in ~3 minutes, so 15m per test is a vast margin that no
-      # healthy test can trip — and it fires ~10 minutes shy of the job's 30-minute ceiling, leaving
-      # room to write the dump and upload it (the plan's 20m would leave ~6, too tight for a full dump).
-      # On a healthy run this is a no-op beyond the collector's per-test bookkeeping. Deliberately NOT
-      # paired with a `timeout-minutes` bump: the ceiling is what surfaces the bug (issue #1486's
-      # "Alternatives considered"), so it stays put — this just makes the hang diagnosable when it hits.
-      - name: Test
+      # Everything the .NET build does lives in build.cs (docs/adr/0039), so the same run works on a
+      # machine: compile, formatting (C# and templates/), the whole test suite, the generated demo and
+      # the published wasm bundle's smoke test. Each target's reason is a comment beside it there, and
+      # Isotope's summary names the target that failed.
+      # KOINE_REQUIRE_CONFORMANCE=1 makes a missing toolchain a hard FAILURE here (issue #240).
+      - name: Build, format, test, demo, wasm (build.cs)
         env:
           KOINE_REQUIRE_CONFORMANCE: 1
-        run: >-
-          dotnet test --solution Koine.slnx -c Release --no-build
-          --results-directory "${{ github.workspace }}/TestResults"
-          --hangdump --hangdump-timeout 15m --hangdump-type Full
+        run: dotnet run build.cs -- ci
 
       # The hang dump is worthless if it dies with the runner. Publish it on any
       # failure of the job (a hang now fails the Test step rather than silently eating the whole
@@ -371,32 +326,6 @@ jobs:
           path: ${{ github.workspace }}/TestResults
           if-no-files-found: ignore
           retention-days: 14
-
-      # End-to-end guard: the demo regenerates C# from .koi and compiles it.
-      # A demo build failure is a CI failure (it proves the emitter still works).
-      - name: Build generated demo
-        run: dotnet build demo/Pizzeria.Domain/Pizzeria.Domain.csproj -c Release
-
-      # Generated code must respect the same .editorconfig as hand-written code.
-      # The build above re-emits the demo; verify the emitter's output conforms.
-      - name: Verify generated code formatting
-        run: dotnet format demo/Pizzeria.Domain/Pizzeria.Domain.csproj --include-generated --verify-no-changes
-
-      # Real-wasm smoke test (issue #333): publish the browser-wasm bundle, then drive the WHOLE
-      # [JSExport] surface under Node against the PUBLISHED module — the one thing the desktop
-      # wire-parity tests (tests/Koine.Wasm.Tests, which run on desktop .NET) cannot do: catch a
-      # trim/runtime failure in the reflection-rooted paths (Ast/NodeWalker reflects, ANTLR
-      # deserializes its ATN — both rooted whole in Koine.Wasm.csproj precisely because TrimMode=full
-      # would otherwise drop them). This is the default (interpreter) publish, NOT the AOT bundle the
-      # docs site deploys (-p:KoineWasmAot=true; ~30s slower) — but PublishTrimmed/TrimMode=full are
-      # identical in both modes, so the trim/reflection breakage this guards is mode-independent; the
-      # AOT bundle's boot is covered separately by the Studio browser smoke. The same run benchmarks
-      # the pizzeria compile and prints its `elapsed=` perf number (issues #327/#219), failing on a
-      # gross regression. A red exit fails CI. Node is already on PATH from the Setup Node step above.
-      - name: Smoke-test the published wasm bundle
-        run: |
-          scripts/ci/retry-antlr.sh dotnet publish src/Koine.Wasm -c Release
-          node src/Koine.Wasm/smoke-test.mjs
 
   # The OS-DEPENDENT slice of the test suite: everything whose behaviour is decided by the platform
   # rather than by the compiler, run on the two operating systems `build-and-test` (ubuntu-only) cannot

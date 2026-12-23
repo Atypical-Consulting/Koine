@@ -930,6 +930,7 @@ impl Captured {
     /// an unrelated group — so it must not be signalled any more.
     /// ponytail: a grandchild that closed its inherited stdio is missed then; a Linux pidfd/cgroup
     /// would track the group exactly.
+    #[cfg(any(unix, test))] // only Unix has process groups to signal
     fn group_may_remain(&self) -> bool {
         self.exit.is_none() || self.open_pipes > 0
     }
@@ -1782,6 +1783,8 @@ mod tests {
             vec![
                 ("PATH".into(), self.bin.0.to_string_lossy().to_string()),
                 ("GITHUB_TOKEN".into(), "ghp_ambient".into()),
+                // Pinned, so the resolved name does not take the runner's own PATHEXT casing (`.EXE`).
+                ("PATHEXT".into(), ".exe".into()),
             ]
         }
     }
@@ -1815,7 +1818,8 @@ mod tests {
             authorize(&f.spec(), f.env(), KEY, &pins, opened, |_| Consent::Always).unwrap();
         assert!(pin, "Always allow writes the pin");
         assert_eq!(launch.program, f.bin.0.join(AGENT_FILE));
-        assert_eq!(launch.cwd, std::fs::canonicalize(&f.root.0).unwrap());
+        let root = std::fs::canonicalize(&f.root.0).map(simplify_verbatim);
+        assert_eq!(launch.cwd, root.unwrap());
     }
 
     #[test]

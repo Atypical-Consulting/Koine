@@ -24,7 +24,7 @@
   <a href="https://www.nuget.org/packages/Koine.Cli"><img alt="NuGet" src="https://img.shields.io/nuget/v/Koine.Cli?logo=nuget&label=NuGet&color=3245b8" /></a>
   <a href="https://www.nuget.org/packages/Koine.Cli"><img alt="NuGet downloads" src="https://img.shields.io/nuget/dt/Koine.Cli?logo=nuget&label=downloads&color=3245b8" /></a>
   <a href="https://github.com/Atypical-Consulting/Koine/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Atypical-Consulting/Koine/ci.yml?branch=main&logo=githubactions&logoColor=white&label=CI" /></a>
-  <a href="https://dotnet.microsoft.com/"><img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" /></a>
+  <a href="https://dotnet.microsoft.com/"><img alt=".NET 11" src="https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&logoColor=white" /></a>
   <a href="https://github.com/Atypical-Consulting/Koine/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/Atypical-Consulting/Koine?logo=github&color=3245b8" /></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue" /></a>
 </p>
@@ -254,7 +254,7 @@ needed for `subtotal` — nothing for you to write, and nothing external to refe
 
 ## Quick start (CLI)
 
-Requires **.NET 10**.
+Requires **.NET 11**.
 
 Install the CLI as a .NET global tool from NuGet, then invoke it as `koine`:
 
@@ -275,7 +275,7 @@ Or run it straight from a clone of this repo with `dotnet run --project src/Koin
 
 ```bash
 # Build everything and run the tests
-./scripts/build/build.sh         # or: dotnet build && dotnet test
+dotnet run build.cs -- test      # or: dotnet build && dotnet test
 
 # Compile a model to C# — swap --target for any target in the table above
 dotnet run --project src/Koine.Cli -- build templates/starters/billing/billing.koi --target csharp --out ./generated
@@ -796,7 +796,7 @@ as a CI gate). See the
 
 ## Tech stack
 
-- .NET 10, C#
+- .NET 11, C#
 - ANTLR 4 via `Antlr4BuildTasks` + `Antlr4.Runtime.Standard` (visitor, not listener)
 - Tests: xUnit, in-house text snapshots, and an in-memory **Roslyn**
   meta-test that compiles and executes the emitted C#.

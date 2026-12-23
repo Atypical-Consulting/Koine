@@ -11,3 +11,4 @@ Koine.Compiler.KotlinEmitterProvider.DisplayName.get -> string!
 Koine.Compiler.KotlinEmitterProvider.FileExtension.get -> string!
 Koine.Compiler.KotlinEmitterProvider.KotlinEmitterProvider() -> void
 Koine.Compiler.KotlinEmitterProvider.Target.get -> string!
+Koine.Compiler.KotlinEmitter.UnsupportedConstructs.get -> System.Collections.Generic.IReadOnlySet<Koine.Compiler.Emit.EmitConstruct>!

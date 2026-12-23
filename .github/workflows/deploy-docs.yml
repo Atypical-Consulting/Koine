@@ -14,6 +14,7 @@ on:
       # The browser edition of Koine Studio is built into the site at /Koine/studio/.
       - 'tooling/koine-studio/**'
       - 'Directory.Build.props'
+      - 'Directory.Packages.props'
       - '.github/workflows/deploy-docs.yml'
   workflow_dispatch:
 

@@ -830,7 +830,7 @@ impl Outbound {
         // could have absorbed. See `MAX_OUTBOUND_BACKLOG_BYTES`.
         let charged = self
             .queued
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |queued| {
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |queued| {
                 (queued == 0 || queued + weight <= MAX_OUTBOUND_BACKLOG_BYTES)
                     .then_some(queued + weight)
             });

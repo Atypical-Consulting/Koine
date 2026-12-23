@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>Koine.Compiler</RootNamespace>
@@ -22,7 +22,7 @@
        RS0016 fails the build if a public member is missing from them, so unintended public API
        cannot ship silently. PrivateAssets=all keeps the analyzer out of consumers' packages. -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
     <AdditionalFiles Include="PublicAPI.Shipped.txt" />
     <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
   </ItemGroup>
@@ -71,8 +71,8 @@
     <!-- Antlr4BuildTasks is build-only (it generates the parser at compile time): PrivateAssets=all
          keeps it out of the package deps. Antlr4.Runtime.Standard is a genuine runtime dependency
          (the generated parser uses it) and MUST flow to package consumers, so it has no PrivateAssets. -->
-    <PackageReference Include="Antlr4BuildTasks" Version="13.0.0" PrivateAssets="all" />
-    <PackageReference Include="Antlr4.Runtime.Standard" Version="4.13.1" />
+    <PackageReference Include="Antlr4BuildTasks" PrivateAssets="all" />
+    <PackageReference Include="Antlr4.Runtime.Standard" />
   </ItemGroup>
 
   <ItemGroup>

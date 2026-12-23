@@ -201,7 +201,7 @@ fn should_restart(shutting_down: bool, attempts_made: u32, max_retries: u32) -> 
 enum KoineLauncher {
     /// A self-contained `koine` executable (env override or the bundled externalBin).
     Bin(PathBuf),
-    /// Dev fallback: `dotnet <repo>/src/Koine.Cli/bin/Debug/net10.0/Koine.Cli.dll`.
+    /// Dev fallback: `dotnet <repo>/src/Koine.Cli/bin/Debug/net11.0/Koine.Cli.dll`.
     DevDll,
 }
 
@@ -249,10 +249,10 @@ fn resolve_sidecar_command() -> Command {
         }
         KoineLauncher::DevDll => {
             // CARGO_MANIFEST_DIR = .../tooling/koine-studio/src-tauri
-            // -> ../../../src/Koine.Cli/bin/Debug/net10.0/Koine.Cli.dll
+            // -> ../../../src/Koine.Cli/bin/Debug/net11.0/Koine.Cli.dll
             let dll = concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../../src/Koine.Cli/bin/Debug/net10.0/Koine.Cli.dll"
+                "/../../../src/Koine.Cli/bin/Debug/net11.0/Koine.Cli.dll"
             );
             let mut c = Command::new("dotnet");
             c.arg(dll).arg("lsp");
@@ -291,7 +291,7 @@ fn resolve_mcp_command(port: u16) -> Command {
         KoineLauncher::DevDll => {
             let dll = concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../../src/Koine.Cli/bin/Debug/net10.0/Koine.Cli.dll"
+                "/../../../src/Koine.Cli/bin/Debug/net11.0/Koine.Cli.dll"
             );
             let mut c = Command::new("dotnet");
             c.arg(dll).args(&mcp_args);
@@ -4558,14 +4558,21 @@ mod tests {
 
     // --- PTY shell resolution (pure) ----------------------------------------
 
+    /// An absolute `$SHELL`: a relative one is ignored (#2082), and `/bin/zsh` has no drive on Windows.
+    const ABS_SHELL: &str = if cfg!(windows) {
+        r"C:\msys64\usr\bin\zsh.exe"
+    } else {
+        "/bin/zsh"
+    };
+
     #[test]
     fn resolve_shell_command_prefers_an_explicit_shell_and_logs_in_on_unix() {
         // `$SHELL` (the first arg) wins over the passwd-recovered shell. On Unix the interactive
         // shell is spawned as a *login* shell (`-l`) so a Finder/Dock launch — whose stripped GUI
         // env never sourced `~/.zprofile` — still gets a real `PATH` (Homebrew/user dirs).
-        let (program, args) = resolve_shell_command(Some("/bin/zsh"), Some("/bin/bash"), None);
+        let (program, args) = resolve_shell_command(Some(ABS_SHELL), Some("/bin/bash"), None);
         assert_eq!(
-            program, "/bin/zsh",
+            program, ABS_SHELL,
             "an explicit $SHELL is honoured verbatim"
         );
         #[cfg(unix)]
@@ -4627,9 +4634,9 @@ mod tests {
         // verbatim on Unix, so a bash user who keeps PATH/aliases only in ~/.bashrc can pass
         // ["-l", "-i"] to get an interactive shell that sources it. Program resolution is unchanged.
         let override_args = vec!["-l".to_string(), "-i".to_string()];
-        let (program, args) = resolve_shell_command(Some("/bin/bash"), None, Some(&override_args));
+        let (program, args) = resolve_shell_command(Some(ABS_SHELL), None, Some(&override_args));
         assert_eq!(
-            program, "/bin/bash",
+            program, ABS_SHELL,
             "the override changes only the args, not the program"
         );
         #[cfg(unix)]

@@ -176,7 +176,7 @@
 - Touch layers in order: grammar (`.g4`) → builder visitor (`Parsing/`) → semantic model (`Ast/`) →
   validators (`Semantics/`) → emitter (`Emit/<Target>/`) → tests (a new `R##…Tests.cs` with snapshot +
   Roslyn coverage). A new emitter target is a new `Emit/<Target>/`, never target concepts in `Ast/`.
-- Do **not** set `TreatWarningsAsErrors` — generated demo code may emit warnings and must still build.
+- `TreatWarningsAsErrors` is on for every project, generated demo code included (`docs/adr/0020`): fix a warning at its source.
 
 ## Worktree home
 - `.claude/worktrees/` (git-ignored).

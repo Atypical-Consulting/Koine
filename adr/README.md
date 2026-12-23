@@ -6,6 +6,9 @@ which supersedes the original Nygard-format choice in [ADR 0001](0001-record-arc
 An ADR captures a decision, the context that motivated it, and its consequences — so the *why* behind
 the codebase survives long after the conversation or PR that produced it.
 
+The **portfolio** decisions, shared by every repository of the owner, are copied verbatim in
+[`docs/adr/`](../docs/adr/); their numbers are the portfolio's, not this directory's.
+
 ## Index
 
 | #    | Title                                                                                   | Status   |
@@ -32,7 +35,7 @@ the codebase survives long after the conversation or PR that produced it.
 | [0020](0020-declarative-first-extension-model.md) | Declarative-first extension model for Koine Studio; executable tier deferred to a spike | Proposed |
 | [0021](0021-one-path-containment-primitive-per-host.md) | One path-containment primitive per host, enforced by a build gate | Proposed |
 | [0022](0022-studio-hosts-coding-agents-over-acp-on-desktop.md) | Studio hosts coding agents over ACP on desktop, and drops the assistant on web | Proposed |
-| [0023](0023-build-on-the-dotnet-11-sdk.md) | Build on the .NET 11 SDK (projects stay net10.0; Koine.Wasm is net11.0) | Proposed |
+| [0023](0023-build-on-the-dotnet-11-sdk.md) | Build on the .NET 11 SDK (projects stay net10.0; Koine.Wasm is net11.0) | Superseded by [docs/adr/0001](../docs/adr/0001-target-net-11.md) |
 | [0024](0024-publish-koine-ui-to-npm-via-release-please-and-trusted-publishing.md) | Publish @atypical/koine-ui to npm via release-please and Trusted Publishing | Proposed |
 | [0025](0025-executable-extensions-run-as-core-wasm-behind-a-default-deny-abi.md) | Executable Studio extensions run as core-module wasm behind a Koine-owned default-deny import ABI | Proposed |
 | [0026](0026-host-side-registry-of-opened-workspace-roots.md) | Studio's host verifies workspace roots against a registry of folders the user opened | Proposed |
