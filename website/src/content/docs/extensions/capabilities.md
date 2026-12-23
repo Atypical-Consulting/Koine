@@ -105,9 +105,9 @@ confine in-process plugins in any other way:
 - If it throws, Koine catches the exception and skips that plugin. If it **never returns**, nothing
   stops it. .NET cannot abort a running managed thread, so a plugin stuck in a loop hangs the compile
   and, through the language server, the editor session
-  ([ADR 0011](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0011-scenario-execution-sandbox.md)).
+  ([ADR 0011](https://github.com/Atypical-Consulting/Koine/blob/dev/adr/0011-scenario-execution-sandbox.md)).
 
 Only load .NET plugins you trust, as you would any other code you run. Confining untrusted plugin code
 is the job of the executable extension tier
-([ADR 0025](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0025-executable-extensions-run-as-core-wasm-behind-a-default-deny-abi.md)),
+([ADR 0025](https://github.com/Atypical-Consulting/Koine/blob/dev/adr/0025-executable-extensions-run-as-core-wasm-behind-a-default-deny-abi.md)),
 not of the load context.

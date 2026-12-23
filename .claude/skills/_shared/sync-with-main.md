@@ -1,4 +1,4 @@
-# Sync a branch with `main` and resolve conflicts
+# Sync a branch with `dev` and resolve conflicts
 
 Shared procedure for the issue/PR lifecycle skills. `ai-migration-kit:implement-issue` reads it before the ready-flip
 (Step 8); `ai-migration-kit:merge-pr` reads it when the merge state reports `BEHIND`/`DIRTY` in its corrections loop
@@ -13,7 +13,7 @@ still holds).
 
 ## Why merge, not rebase
 
-When the profile's *Integration style* is **squash-merge**, merge `main` into the branch — don't
+When the profile's *Integration style* is **squash-merge**, merge `dev` into the branch — don't
 rebase. The branch's history is collapsed to a single commit at landing anyway, so:
 
 - a **merge** resolves each conflict **once**, needs **no force-push**, and the throwaway merge commit
@@ -22,8 +22,8 @@ rebase. The branch's history is collapsed to a single commit at landing anyway, 
   it if the repo actually rebases or merge-commits (follow the profile's *Integration style* then).
 
 ```bash
-git fetch origin main
-git <commit-identity> merge origin/main
+git fetch origin dev
+git <commit-identity> merge origin/dev
 ```
 
 Raw `git fetch`/`git push` can be sandbox-blocked while `gh` works — see the profile's *Environment
@@ -55,7 +55,7 @@ resolution *shapes* it encodes, so you can reason about a file the table doesn't
 
 ## Finish and verify
 
-A clean **text** merge is not a clean **semantic** merge — `main` may have renamed a symbol your branch
+A clean **text** merge is not a clean **semantic** merge — `dev` may have renamed a symbol your branch
 still calls, or two unioned methods may now clash. Prove it builds before you push, with the profile's
 *Build* command (plus the affected test filters; the full suite may need a prerequisite the profile
 flags as CI-only):

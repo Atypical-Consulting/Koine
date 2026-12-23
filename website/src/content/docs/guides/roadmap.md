@@ -7,7 +7,7 @@ Koine ships the **full tactical and strategic Domain-Driven Design toolkit**, em
 languages, and first-class editor tooling. This page is the honest status report — organized by
 **what you can do**, with a per-target maturity matrix so you know exactly what to rely on now and
 what is still ahead. Every construct below is implemented, tested, and demonstrated in the
-[pizzeria demo](https://github.com/Atypical-Consulting/Koine/tree/main/demo).
+[pizzeria demo](https://github.com/Atypical-Consulting/Koine/tree/dev/demo).
 
 ## What you can do today
 
@@ -137,8 +137,8 @@ context Sales version 3 {
 ```
 
 For the complete, copy-pasteable showcase, browse the
-[pizzeria template `.koi` files](https://github.com/Atypical-Consulting/Koine/tree/main/templates/pizzeria)
-and the [emitted C#](https://github.com/Atypical-Consulting/Koine/tree/main/demo/Pizzeria.Domain/Generated)
+[pizzeria template `.koi` files](https://github.com/Atypical-Consulting/Koine/tree/dev/templates/pizzeria)
+and the [emitted C#](https://github.com/Atypical-Consulting/Koine/tree/dev/demo/Pizzeria.Domain/Generated)
 the demo produces from them.
 
 ## What's next
@@ -150,7 +150,7 @@ the demo produces from them.
 
 Every capability above is written up as actionable user stories — with personas, *As a … I want … so
 that …* statements, testable acceptance criteria, and priorities — in
-[`USER-STORIES.md`](https://github.com/Atypical-Consulting/Koine/blob/main/USER-STORIES.md), the
+[`USER-STORIES.md`](https://github.com/Atypical-Consulting/Koine/blob/dev/USER-STORIES.md), the
 contributor roadmap.
 
 ## Where to go next

@@ -1,6 +1,6 @@
 name: release-please
 
-# Derives the next semantic version from Conventional Commits on every push to main and keeps a
+# Derives the next semantic version from Conventional Commits on every push to dev and keeps a
 # release PR up to date (bumping Directory.Build.props + CHANGELOG.md). Merging that PR tags
 # vX.Y.Z; the release-please-action's `release_created` output then gates the cli-binaries and
 # nupkg jobs below, which build and attach release assets in this same workflow run. (A
@@ -9,7 +9,7 @@ name: release-please
 
 on:
   push:
-    branches: [main, dev] # `main` leaves once the default branch is renamed (docs/adr/0012)
+    branches: [dev]
   # Manual dry-run: builds the CLI/Studio matrices without uploading (release_created is false
   # off a dispatch, so every upload step is skipped). Use to validate the build path pre-release.
   workflow_dispatch:
@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # One-time bootstrap: the first push to main with no v* tag yet replays the full Conventional
+  # One-time bootstrap: the first push to dev with no v* tag yet replays the full Conventional
   # Commits history (scripts/release/compute-historical-version.py) to seed the real baseline
   # version instead of a hand-picked one, tags it, and updates the manifest/props to match. Once a
   # tag exists this is a permanent no-op and release-please's normal since-last-tag logic takes
@@ -251,7 +251,7 @@ jobs:
   # triggers deploy-docs.yml immediately, ~40 minutes before the studio-desktop legs finish uploading
   # their installers. The site's downloads manifest is built from the release's REAL asset list, so
   # that early deploy snapshots a half-populated release and under-advertises platforms until the next
-  # push to main. Re-dispatch the docs deploy once the assets are actually there.
+  # push to dev. Re-dispatch the docs deploy once the assets are actually there.
   redeploy-docs:
     needs: [release-please, cli-binaries, nupkg, studio-desktop]
     # !cancelled() rather than success(): a release that shipped 5 of 6 assets still deserves a fresh

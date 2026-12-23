@@ -4,7 +4,7 @@ description: "Publish a Koine extension to the registry: the authoring loop, the
 ---
 
 Koine's extension registry is a JSON index plus one archive per extension, served from a Git repository
-([ADR 0034](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0034-extension-registry-backend.md)).
+([ADR 0034](https://github.com/Atypical-Consulting/Koine/blob/dev/adr/0034-extension-registry-backend.md)).
 You submit an extension as a pull request. Once a maintainer merges it, CI validates it with the same
 validator the client runs, packages it and publishes it. After that, `koine ext search` and Studio's
 gallery list it, along with what it asks for.
@@ -36,7 +36,7 @@ Review happens on the pull request. A maintainer reads the manifest. Above all t
 
 ## 3. The CI gate
 
-`.github/workflows/publish-extensions.yml` runs on every pull request, and every push to `main`, that
+`.github/workflows/publish-extensions.yml` runs on every pull request, and every push to `dev`, that
 touches `extensions/examples/` or `extensions/registry/`. It:
 
 1. builds the CLI and runs **`koine ext validate`** over every submission. This is the client's own
@@ -45,7 +45,7 @@ touches `extensions/examples/` or `extensions/registry/`. It:
    order), computes its SHA-256 and names the archive `<id>-<version>-<digest prefix>.zip`, so an
    unchanged extension republishes the same file;
 3. writes the registry index, holding the latest version of each extension;
-4. on `main` only, and only when the `KOINE_EXTENSION_REGISTRY_TOKEN` secret is set, a separate `publish`
+4. on `dev` only, and only when the `KOINE_EXTENSION_REGISTRY_TOKEN` secret is set, a separate `publish`
    job (the only one holding the attestation permissions) attests each archive with GitHub artifact
    attestations and pushes the index and archives to the registry repository.
 

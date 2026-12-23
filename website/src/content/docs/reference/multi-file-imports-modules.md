@@ -444,7 +444,7 @@ resolves the cross-context references when it merges them into one model.
 
 :::note
 For a real, compiling example, see the
-[`templates/pizzeria`](https://github.com/Atypical-Consulting/Koine/tree/main/templates/pizzeria)
+[`templates/pizzeria`](https://github.com/Atypical-Consulting/Koine/tree/dev/templates/pizzeria)
 template, where `Kitchen` imports `Menu`'s `Topping`.
 :::
 

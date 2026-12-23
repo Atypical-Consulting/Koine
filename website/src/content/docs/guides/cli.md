@@ -517,7 +517,7 @@ koine check <current-file-or-dir> --baseline <baseline-dir>
 
 ### A worked example
 
-A complete before/after lives under [`examples/versioning/`](https://github.com/Atypical-Consulting/Koine/tree/main/examples/versioning). The v2 contract adds an optional field (fine) and removes a published field (breaking):
+A complete before/after lives under [`examples/versioning/`](https://github.com/Atypical-Consulting/Koine/tree/dev/examples/versioning). The v2 contract adds an optional field (fine) and removes a published field (breaking):
 
 ```koine
 context Sales version 2 {
@@ -578,7 +578,7 @@ is refused. A loopback relay only answers loopback hosts and pages, which keeps 
 from opening sockets on it; behind a proxy, name the public host with `--allowed-host` and the page Studio
 is served from with `--allowed-origin`. The relay reads every session it carries in the clear (models, names, cursors), so run it
 somewhere you trust; anyone holding a session token can edit that model. The design and its threat model
-are in [ADR 0028](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0028-browser-collaboration-over-a-websocket-relay-hosted-by-the-koine-cli.md).
+are in [ADR 0028](https://github.com/Atypical-Consulting/Koine/blob/dev/adr/0028-browser-collaboration-over-a-websocket-relay-hosted-by-the-koine-cli.md).
 
 ## `koine --version`
 

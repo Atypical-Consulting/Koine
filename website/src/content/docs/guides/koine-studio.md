@@ -352,9 +352,9 @@ It is still **not** a containment boundary for a model you do not trust: reads a
 Windows cannot confine writes at all. The boundary rests on the fact that you are
 running **your own model on your own machine** — code you could equally have produced with `koine build`
 and run yourself. The reasoning, the trust model and exactly what is enforced where are recorded in
-[ADR 0011 — Scenario execution runs in a killable child process](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0011-scenario-execution-sandbox.md)
+[ADR 0011 — Scenario execution runs in a killable child process](https://github.com/Atypical-Consulting/Koine/blob/dev/adr/0011-scenario-execution-sandbox.md)
 and
-[ADR 0012 — Scenario sandbox confinement uses each platform's native mechanism](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0012-scenario-sandbox-os-confinement.md).
+[ADR 0012 — Scenario sandbox confinement uses each platform's native mechanism](https://github.com/Atypical-Consulting/Koine/blob/dev/adr/0012-scenario-sandbox-os-confinement.md).
 :::
 
 ## Relationship to the VS Code extension

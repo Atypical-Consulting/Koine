@@ -60,7 +60,7 @@ We will:
   `extensions/registry/<id>/`. The first-party examples in `extensions/examples/` are published the
   same way. Review happens on the PR, and CI runs `koine ext validate` (the client's own validator)
   on every PR that touches `extensions/examples/` or `extensions/registry/`.
-* **Publish from `.github/workflows/publish-extensions.yml` on push to `main`.** It validates each
+* **Publish from `.github/workflows/publish-extensions.yml` on push to `dev`.** It validates each
   folder again, zips it reproducibly under a content-addressed name (`<id>-<version>-<digest prefix>.zip`),
   computes its SHA-256, and regenerates `index.json` and `artifacts/` in the registry repository
   (`Atypical-Consulting/koine-extensions` by default). A separate `publish` job, the only one with the
@@ -118,7 +118,8 @@ Nothing below ships yet. It is recorded so the follow-up does not have to re-der
 * **What is checked.** The Sigstore bundle `actions/attest-build-provenance` produces: the signing
   certificate chains to the Sigstore public-good root, the bundle carries a transparency-log inclusion
   proof, the in-toto subject digest equals the archive's SHA-256, and the certificate's workflow
-  identity is `publish-extensions.yml` in `Atypical-Consulting/Koine` on `refs/heads/main`.
+  identity is `publish-extensions.yml` in `Atypical-Consulting/Koine` on `refs/heads/dev` (`refs/heads/main`
+  before the default branch was renamed on 2026-12-23, docs/adr/0012).
 * **How the bundle is fetched.** Not from the attestations API (60 requests an hour unauthenticated).
   The publish job writes each archive's bundle next to it (`artifacts/<archive>.sigstore.json`) and the
   index entry gains an optional `attestation` field, held to the same folder rule as `artifact`, so
@@ -141,7 +142,7 @@ Nothing below ships yet. It is recorded so the follow-up does not have to re-der
 * Bad: review latency is however long a maintainer takes to review a PR. There is no self-service
   publishing.
 * Bad: only the latest version of each extension is installable from the registry, because the index
-  is rebuilt from the folders on `main`.
+  is rebuilt from the folders on `dev`.
 * Bad: takedown removes an extension from the index, and so from future installs, but does not
   uninstall copies already installed. A blocklist the client consults is a follow-up.
 * Good: the CLI and Studio refuse the same archives. Studio downloads the archive and checks its
