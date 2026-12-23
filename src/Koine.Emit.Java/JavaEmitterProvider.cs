@@ -55,7 +55,8 @@ public sealed class JavaEmitterProvider : IEmitterProvider
     /// C#/Python providers' parsers. <c>null</c> (the default) maps to <c>null</c> ⇒ Domain-only; the
     /// opt-in <c>infrastructure</c> (issue #241) always implies <c>domain</c>. Names are case-insensitive;
     /// unknown names are dropped here (the CLI rejects them up front). The opt-in <c>application</c> layer
-    /// (issue #2188) also implies <c>domain</c>; <c>api</c> and <c>realtime</c> are not emitted for Java yet.
+    /// (issue #2188) also implies <c>domain</c>; <c>api</c> (#2191) and <c>realtime</c> (#2192) imply <c>application</c>,
+    /// whose handlers the routes call and whose dispatcher seam the broadcaster implements.
     /// </summary>
     private static IReadOnlySet<JavaLayer>? ParseLayers(string? layers)
     {
@@ -74,6 +75,16 @@ public sealed class JavaEmitterProvider : IEmitterProvider
             else if (string.Equals(name, "application", StringComparison.OrdinalIgnoreCase))
             {
                 set.Add(JavaLayer.Application);
+            }
+            else if (string.Equals(name, "api", StringComparison.OrdinalIgnoreCase))
+            {
+                set.Add(JavaLayer.Application);
+                set.Add(JavaLayer.Api);
+            }
+            else if (string.Equals(name, "realtime", StringComparison.OrdinalIgnoreCase))
+            {
+                set.Add(JavaLayer.Application);
+                set.Add(JavaLayer.Realtime);
             }
         }
 

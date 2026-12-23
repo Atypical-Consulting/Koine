@@ -18,7 +18,7 @@ namespace Koine.Compiler.Extensions;
 /// here runs in the host process with the host's full authority: it can read and write files, open
 /// sockets and start processes, and nothing bounds its CPU or memory. A plugin that never returns is
 /// not stopped, because .NET cannot abort a running managed thread
-/// (<see href="https://github.com/Atypical-Consulting/Koine/blob/main/adr/0011-scenario-execution-sandbox.md">ADR 0011</see>).
+/// (<see href="https://github.com/Atypical-Consulting/Koine/blob/dev/adr/0011-scenario-execution-sandbox.md">ADR 0011</see>).
 /// In-process .NET extensions are trusted code (ADR 0020). The <c>koine.config</c> seams
 /// (<c>EmitterLoader</c>/<c>AnalyzerLoader</c>) keep their plugins for the life of the process and
 /// never unload them. Unload is also best-effort: a plugin that

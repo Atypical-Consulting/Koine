@@ -22,7 +22,9 @@ public sealed class RustEmitterProvider : IEmitterProvider
     private static RustEmitterOptions ToRustOptions(EmitterOptions options)
     {
         var layerFirst = string.Equals(options.Layout, "layerFirst", StringComparison.OrdinalIgnoreCase);
-        if (options.NamespaceMap.Count == 0 && !layerFirst && !options.EmitArchTest && !options.ReferenceOnly && !options.EmitSourceMaps)
+        // `application` (issue #2164) implies `domain`; `infrastructure`, `api` and `realtime` are not emitted for Rust yet.
+        var application = options.Layers?.Split(',').Any(l => string.Equals(l.Trim(), "application", StringComparison.OrdinalIgnoreCase)) == true;
+        if (options.NamespaceMap.Count == 0 && !layerFirst && !options.EmitArchTest && !options.ReferenceOnly && !options.EmitSourceMaps && !application)
         {
             return RustEmitterOptions.Empty;
         }
@@ -33,6 +35,6 @@ public sealed class RustEmitterProvider : IEmitterProvider
             moduleMap[RustNaming.ToSnakeCase(context)] = module;
         }
 
-        return new RustEmitterOptions(moduleMap, layerFirst, options.EmitArchTest, options.ReferenceOnly, options.EmitSourceMaps);
+        return new RustEmitterOptions(moduleMap, layerFirst, options.EmitArchTest, options.ReferenceOnly, options.EmitSourceMaps, application);
     }
 }

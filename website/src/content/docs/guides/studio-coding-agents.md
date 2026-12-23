@@ -9,8 +9,8 @@ Claude Code, Codex or Goose that Studio starts and talks to over the
 so any ACP agent works, and it hands every agent Koine's own [MCP server](/Koine/guides/mcp-server/),
 so the agent can validate, compile and format `.koi` without being taught anything.
 
-The design is recorded in [ADR 0022](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0022-studio-hosts-coding-agents-over-acp-on-desktop.md)
-(ACP on desktop) and [ADR 0027](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0027-acp-agent-commands-run-only-with-host-pinned-consent.md)
+The design is recorded in [ADR 0022](https://github.com/Atypical-Consulting/Koine/blob/dev/adr/0022-studio-hosts-coding-agents-over-acp-on-desktop.md)
+(ACP on desktop) and [ADR 0027](https://github.com/Atypical-Consulting/Koine/blob/dev/adr/0027-acp-agent-commands-run-only-with-host-pinned-consent.md)
 (consent and confinement).
 
 ## Desktop only

@@ -7,14 +7,16 @@ namespace Koine.Compiler;
 /// module path the emitter computes. Keys are the <c>snake_case</c> module head the emitter computes
 /// (the provider lowers the config's context names when building this map), so <see cref="RemapModule"/>
 /// can match with a plain ordinal lookup. <see cref="Empty"/> applies no remapping, so emitted output
-/// is byte-identical to the unconfigured emitter.
+/// is byte-identical to the unconfigured emitter. <see cref="EmitApplication"/> turns on the opt-in
+/// application layer (<c>--layers application</c>, issue #2164).
 /// </summary>
 internal sealed record RustEmitterOptions(
     IReadOnlyDictionary<string, string> ModuleMap,
     bool LayerFirst = false,
     bool EmitArchTest = false,
     bool ReferenceOnly = false,
-    bool EmitSourceMaps = false)
+    bool EmitSourceMaps = false,
+    bool EmitApplication = false)
 {
     /// <summary>The layer module (<c>src/domain/</c>) the layer-first layout (issue #2174) homes every context under.</summary>
     public const string DomainLayer = "domain";

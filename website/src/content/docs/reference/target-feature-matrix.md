@@ -32,11 +32,11 @@ A construct whose cell is ❌ is left out of that target's output. Since [#2221]
 | **TypeScript** | 45 | 0 | 0 | 0 | 0 | 100% |
 | **Python** | 45 | 0 | 0 | 0 | 0 | 100% |
 | **PHP** | 43 | 0 | 0 | 2 | 0 | 96% |
-| **Rust** | 39 | 0 | 0 | 6 | 0 | 87% |
-| **Java** | 43 | 0 | 0 | 2 | 0 | 96% |
-| **Kotlin** | 40 | 0 | 0 | 5 | 0 | 89% |
+| **Rust** | 40 | 0 | 0 | 5 | 0 | 89% |
+| **Java** | 45 | 0 | 0 | 0 | 0 | 100% |
+| **Kotlin** | 43 | 0 | 0 | 2 | 0 | 96% |
 
-Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers every row. **Python** is complete: batch 3 added the application, API and realtime layers. **Java** covers the tactical core, CQRS, the dependency-light infrastructure and application layers and the layer-first layout, and misses the API and realtime layers. **PHP** covers the tactical core, CQRS, the application and infrastructure layers (repositories, unit of work, outbox, pipeline behaviors), the layer-first layout, reference-only emit and source maps, and misses the API and realtime layers. **Rust** covers the tactical core, including versioned aggregates, state-machine guards, specifications and domain services, plus the shared-kernel module, the layer-first layout and reference-only emit; it misses the application, infrastructure, API and realtime layers. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer and, since [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207), the application layer; its remaining gaps are the infrastructure, API and realtime layers.
+Counts are over the 45 rows below. In short: **C#** is complete (two layers carry open follow-ups). **TypeScript** covers every row. **Python** is complete: batch 3 added the application, API and realtime layers. **Java** covers every row: batch 5 added the framework-free API and realtime layers. **PHP** covers the tactical core, CQRS, the application and infrastructure layers (repositories, unit of work, outbox, pipeline behaviors), the layer-first layout, reference-only emit and source maps, and misses the API and realtime layers. **Rust** covers the tactical core, including versioned aggregates, state-machine guards, specifications and domain services, plus the shared-kernel module, the layer-first layout, reference-only emit and the application layer; it misses the infrastructure, API and realtime layers. **Kotlin** covers the tactical core and, since [#2065](https://github.com/Atypical-Consulting/Koine/pull/2065), the strategic/CQRS layer, since [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207) the application layer and, since [#2211](https://github.com/Atypical-Consulting/Koine/issues/2211)–[#2213](https://github.com/Atypical-Consulting/Koine/issues/2213), the dependency-free infrastructure layer; its remaining gaps are the API and realtime layers.
 
 ## Tactical
 
@@ -77,7 +77,7 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 | [A06](#ev-a06) | Integration events (+ marker) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [A07](#ev-a07) | Publish clause (`IntegrationEvents`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [A08](#ev-a08) | Subscribers (`IHandle<Event>`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [A09](#ev-a09) | Concrete application layer (`--layers application`) | ✅ | ✅ | ✅ | ✅ | ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164) | ✅ | ✅ |
+| [A09](#ev-a09) | Concrete application layer (`--layers application`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ## Strategic
 
@@ -92,11 +92,11 @@ Counts are over the 45 rows below. In short: **C#** is complete (two layers carr
 
 | ID | Feature | C# | TypeScript | Python | PHP | Rust | Java | Kotlin |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| [O01](#ev-o01) | Infrastructure: repositories + unit of work | ✅ | ✅ | ✅ | ✅ | ❌ [#2169](https://github.com/Atypical-Consulting/Koine/issues/2169) | ✅ | ❌ [#2211](https://github.com/Atypical-Consulting/Koine/issues/2211) |
-| [O02](#ev-o02) | Infrastructure: transactional outbox | ✅ | ✅ | ✅ | ✅ | ❌ [#2170](https://github.com/Atypical-Consulting/Koine/issues/2170) | ✅ | ❌ [#2212](https://github.com/Atypical-Consulting/Koine/issues/2212) |
-| [O03](#ev-o03) | Infrastructure: pipeline behaviors + composition root | ✅ | ✅ | ✅ | ✅ | ❌ [#2171](https://github.com/Atypical-Consulting/Koine/issues/2171) | ✅ | ❌ [#2213](https://github.com/Atypical-Consulting/Koine/issues/2213) |
-| [O04](#ev-o04) | API layer (`--layers api`, `@route`/`@auth`) | ✅ | ✅ | ✅ | ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142) | ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172) | ❌ [#2191](https://github.com/Atypical-Consulting/Koine/issues/2191) | ❌ [#2214](https://github.com/Atypical-Consulting/Koine/issues/2214) |
-| [O05](#ev-o05) | Realtime layer (`--layers realtime`) | 🟡 [#2084](https://github.com/Atypical-Consulting/Koine/issues/2084) | ✅ | ✅ | ❌ [#2143](https://github.com/Atypical-Consulting/Koine/issues/2143) | ❌ [#2173](https://github.com/Atypical-Consulting/Koine/issues/2173) | ❌ [#2192](https://github.com/Atypical-Consulting/Koine/issues/2192) | ❌ [#2215](https://github.com/Atypical-Consulting/Koine/issues/2215) |
+| [O01](#ev-o01) | Infrastructure: repositories + unit of work | ✅ | ✅ | ✅ | ✅ | ❌ [#2169](https://github.com/Atypical-Consulting/Koine/issues/2169) | ✅ | ✅ |
+| [O02](#ev-o02) | Infrastructure: transactional outbox | ✅ | ✅ | ✅ | ✅ | ❌ [#2170](https://github.com/Atypical-Consulting/Koine/issues/2170) | ✅ | ✅ |
+| [O03](#ev-o03) | Infrastructure: pipeline behaviors + composition root | ✅ | ✅ | ✅ | ✅ | ❌ [#2171](https://github.com/Atypical-Consulting/Koine/issues/2171) | ✅ | ✅ |
+| [O04](#ev-o04) | API layer (`--layers api`, `@route`/`@auth`) | ✅ | ✅ | ✅ | ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142) | ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172) | ✅ | ❌ [#2214](https://github.com/Atypical-Consulting/Koine/issues/2214) |
+| [O05](#ev-o05) | Realtime layer (`--layers realtime`) | 🟡 [#2084](https://github.com/Atypical-Consulting/Koine/issues/2084) | ✅ | ✅ | ❌ [#2143](https://github.com/Atypical-Consulting/Koine/issues/2143) | ❌ [#2173](https://github.com/Atypical-Consulting/Koine/issues/2173) | ✅ | ❌ [#2215](https://github.com/Atypical-Consulting/Koine/issues/2215) |
 | [O06](#ev-o06) | Layer-first layout + arch test | 🟡 [#2087](https://github.com/Atypical-Consulting/Koine/issues/2087) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [O07](#ev-o07) | Reference-only emit & source maps | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
@@ -480,7 +480,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **TypeScript** ✅: `TypeScriptEmitter.Application.cs` EmitApplicationLayer: per-command/factory request + validator + handler (load or create, invoke, save, commit, then dispatch through the runtime `DomainEventDispatcher` seam), concrete query handlers, `I<Service>` implementations and a `register<Context>Application()` wiring function; `TypeScriptParityBatch3Tests.Command_dispatched_through_the_application_handler_mutates_state_and_raises_events`.
 - **Python** ✅: `<ctx>/application/handlers.py` of frozen request dataclasses and async command/factory/query handlers (load → run → relay integration events → commit → dispatch domain events through the `DomainEventDispatcher` Protocol), parameter-only validators and a `create_<ctx>_handlers` wiring function (`PythonEmitter.Application.cs`); `PythonParityBatch3Tests.Application_handlers_commit_dispatch_project_and_reject_at_runtime`.
 - **PHP** ✅: `PhpEmitter.Application.cs :: EmitApplicationLayer`: per command/factory a `final readonly` request DTO, a runtime-`Validator` for parameter-only preconditions and an invokable handler (load or create, run, save, commit, then dispatch through the runtime `DomainEventDispatcher` seam), runtime-`QueryHandler` query handlers, `<Service>Application` use-case stubs and a `<Ctx>Handlers::create()` wiring bundle; `PhpParityBatch4Tests.Application_handlers_commit_dispatch_project_and_reject_at_runtime` (phpstan `--level max` + `php`).
-- **Rust** ❌ [#2164](https://github.com/Atypical-Consulting/Koine/issues/2164): no layers; `--layers` ignored.
+- **Rust** ✅: `RustEmitter.Application.cs` EmitApplication: per command/factory a request struct, a `Validator` (the parameter-only `requires` rules) and a handler implementing the `Handler` trait's native `async fn handle` (load or create, invoke, save, commit, then dispatch the drained domain events through the `DomainEventDispatcher` seam, all `Result<_, DomainError>`), concrete query handlers, use-case trait implementations and a `<Context>Application` struct lending its unit of work and dispatcher to each handler, in `crate::application::<context>`; `RustParityBatch6Tests.Handlers_commit_then_dispatch_project_and_reject_at_runtime` (cargo test).
 - **Java** ✅: `JavaEmitter.Application.cs` EmitApplication: per-command/factory request record + `koine.runtime.Validator` + handler (load or create, invoke, save, relay integration events, commit, then dispatch through the runtime `DomainEventDispatcher` seam), concrete query handlers, service implementations and a `<Context>Application.create` wiring record in the `<context>.application` package; `JavaParityBatch4Tests.Command_dispatched_through_the_application_handler_mutates_state_and_raises_events`.
 - **Kotlin** ✅: an `application` package per context (`KotlinEmitter.Application.cs`) of request data classes, parameter-only validator objects and command/factory handlers whose `suspend fun handle` loads or creates the aggregate, runs it, relays integration events to the unit of work, commits, then dispatches domain events through a per-context `DomainEventDispatcher`; concrete `<Q>Handler` implementations, `<Service>Application` stubs and a `<Context>Handlers` wiring class; `KotlinApplicationConformanceTests.Emitted_kotlin_application_handlers_commit_then_dispatch_and_guard_their_requests`.
 
@@ -542,7 +542,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **PHP** ✅: under `--layers infrastructure`, `InMemory<Root>Repository` per aggregate over an injectable `AggregateStore` (runtime `InMemoryStore` by default; finders realized as in-memory queries; a versioned root rejects a stale `update`/`remove`) and a concrete `UnitOfWork` (dependency-light by design, no ORM); `PhpEmitter.Infrastructure.cs`, PhpParityBatch5Tests.
 - **Rust** ❌ [#2169](https://github.com/Atypical-Consulting/Koine/issues/2169): no infrastructure layer.
 - **Java** ✅: in-memory repos + UnitOfWork (by design, #1090/#1726).
-- **Kotlin** ❌ [#2211](https://github.com/Atypical-Consulting/Koine/issues/2211): no infrastructure layer.
+- **Kotlin** ✅: under `--layers infrastructure`, an `InMemory<Root>Repository` per root over an injectable `koine.runtime.AggregateStore` (finders realized; a versioned root's writes check the loaded version) and an `InMemoryUnitOfWork` implementing the domain `UnitOfWork` (`KotlinEmitter.Infrastructure.cs`); `KotlinInfrastructureConformanceTests.Emitted_kotlin_repositories_unit_of_work_and_outbox_run`.
 
 <a id="ev-o02"></a>
 
@@ -554,7 +554,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **PHP** ✅: a publishing context's `UnitOfWork` takes an `OutboxStore`; `enqueue()` + `commit()` write each integration event as an `OutboxMessage`, and `IntegrationEventDispatcher::dispatchPending()` drains them to the `IntegrationEventHandler` seam; `PhpEmitter.Infrastructure.Outbox.cs`, PhpParityBatch5Tests.
 - **Rust** ❌ [#2170](https://github.com/Atypical-Consulting/Koine/issues/2170): none.
 - **Java** ✅: outbox + IntegrationEventDispatcher.
-- **Kotlin** ❌ [#2212](https://github.com/Atypical-Consulting/Koine/issues/2212): none.
+- **Kotlin** ✅: `InMemoryUnitOfWork.saveChanges()` appends each enqueued integration event to a `koine.runtime.OutboxStore` as an `OutboxMessage`, drained by a per-context `IntegrationEventDispatcher` into an `IntegrationEventHandler` (`KotlinEmitter.Infrastructure.Outbox.cs`); `KotlinInfrastructureConformanceTests.Emitted_kotlin_repositories_unit_of_work_and_outbox_run` asserts the relay and the retry after a failed delivery.
 
 <a id="ev-o03"></a>
 
@@ -566,7 +566,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **PHP** ✅: under `--layers infrastructure`, per context `ValidationBehavior`, `TransactionBehavior` and a `<Ctx>Infrastructure::compose()` composition root over the unit of work (the emitted `UnitOfWork` or the caller's), with `PipelineBehavior`/`Validator`/`ValidationException` in the runtime; PhpParityBatch3Tests.
 - **Rust** ❌ [#2171](https://github.com/Atypical-Consulting/Koine/issues/2171): none.
 - **Java** ✅: Infrastructure.Behaviors.cs + `<Ctx>Infrastructure.create()`.
-- **Kotlin** ❌ [#2213](https://github.com/Atypical-Consulting/Koine/issues/2213): none.
+- **Kotlin** ✅: a suspend `PipelineBehavior` `fun interface`, `ValidationBehavior` and `pipeline` composer in the runtime, a per-context `TransactionBehavior`, and a `<Ctx>Infrastructure` composition root with in-memory defaults (`KotlinEmitter.Infrastructure.Behaviors.cs`); `KotlinInfrastructureConformanceTests.Emitted_kotlin_composition_root_runs_requests_through_the_pipeline_behaviors`.
 
 <a id="ev-o04"></a>
 
@@ -577,7 +577,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: `<ctx>/api/router.py`: `create_<ctx>_router(handlers)` returns one FastAPI `APIRouter` with an endpoint per application handler, verb/path/auth from `RouteDerivation` (`@route`/`@get`…, `@auth` as `Depends(require_role("<role>"))`), registered via `add_api_route`; a query's criteria are the endpoint's own parameters; `{token}` path segments are matched, not rebound (`PythonEmitter.Api.cs`); `PythonParityBatch3Tests.Api_router_binds_verbs_paths_and_auth_to_the_handlers_at_runtime`.
 - **PHP** ❌ [#2142](https://github.com/Atypical-Consulting/Koine/issues/2142): none.
 - **Rust** ❌ [#2172](https://github.com/Atypical-Consulting/Koine/issues/2172): none; route annotations ignored.
-- **Java** ❌ [#2191](https://github.com/Atypical-Consulting/Koine/issues/2191): `api` dropped by ParseLayers.
+- **Java** ✅: `JavaEmitter.Api.cs` EmitApiLayer: per context, `<ctx>.api.<Context>Routes.routes(app)` returns a framework-free route table (verb, path, `@auth` role from `RouteDerivation`) whose routes decode the request from the parsed JSON tree (route values win over the body), run its validator and call the application handler; the runtime's `KoineApi.dispatch` maps 401/403, 400 and 404, and any HTTP stack (Spring, Javalin, the JDK's `com.sun.net.httpserver`) mounts it; `JavaParityBatch5Tests.Request_routed_through_the_api_reaches_the_handler_and_maps_400_and_404`, `Annotated_route_binds_the_identity_from_the_path_and_enforces_its_role` (javac + java).
 - **Kotlin** ❌ [#2214](https://github.com/Atypical-Consulting/Koine/issues/2214): none.
 
 <a id="ev-o05"></a>
@@ -589,7 +589,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **Python** ✅: `<ctx>/realtime/broadcaster.py`: an `<agg>_group(id)` helper per aggregate and a `<Ctx>RealtimeBroadcaster` satisfying the application `DomainEventDispatcher`, pushing each event that carries its aggregate identity to that group over the framework-free `koine_realtime.ConnectionManager` (any connection with an async `send_json`, e.g. a FastAPI `WebSocket`) (`PythonEmitter.Realtime.cs`); `PythonParityBatch3Tests.Realtime_broadcaster_pushes_committed_events_to_the_aggregate_group_only`.
 - **PHP** ❌ [#2143](https://github.com/Atypical-Consulting/Koine/issues/2143): none.
 - **Rust** ❌ [#2173](https://github.com/Atypical-Consulting/Koine/issues/2173): none.
-- **Java** ❌ [#2192](https://github.com/Atypical-Consulting/Koine/issues/2192): `realtime` silently dropped.
+- **Java** ✅: `JavaEmitter.Realtime.cs` EmitRealtimeLayer: per context, `<ctx>.realtime` holds a typed `<Context>RealtimeClient` contract, a `<Context>RealtimeHub` joining/leaving a connection to an aggregate group, and a `<Context>RealtimeBroadcaster` implementing the application layer's `DomainEventDispatcher`, all over the runtime `RealtimeTransport` seam (no framework); `JavaParityBatch5Tests.Committed_event_is_broadcast_to_its_aggregate_group` (javac + java).
 - **Kotlin** ❌ [#2215](https://github.com/Atypical-Consulting/Koine/issues/2215): none.
 
 <a id="ev-o06"></a>
@@ -602,7 +602,7 @@ C# file names are relative to `src/Koine.Emit.CSharp/`; test names are relative 
 - **PHP** ✅: `--layout layerFirst` emits `src/Domain/<Ctx>/<Kind>/…`, `src/Application/<Ctx>/…` and `src/Infrastructure/<Ctx>/…` (namespaces `Koine\Domain\…`), and `--emit-arch-test` adds a `deptrac.yaml` forbidding Domain from depending on the outer layers; a context remapped by `targets.php.namespaces` keeps its remapped namespaces and only its files move (#2270); PhpParityBatch3Tests, `PhpParityBatch4Tests.Layer_first_honours_the_namespace_map`.
 - **Rust** ✅: `--layout layerFirst` homes every context under `src/domain/<ctx>.rs` (a `src/domain/mod.rs` declares them, cross-context paths read `crate::domain::<ctx>::T`); `--emit-arch-test` adds a dependency-free cargo integration test `tests/layers.rs` that scans `src/domain/` and fails when a domain module references `crate::application`, `infrastructure`, `api` or `realtime` (and a self-check proves the scanner flags a violation); `RustParityBatch5Tests.The_arch_test_fails_when_a_domain_module_references_an_outer_layer` runs it clean, then against a planted violation. The Rust target has no outer layers yet, so only `domain/` exists.
 - **Java** ✅: `--layout layerFirst` roots the tree by layer (`<base>.domain.<ctx>`, `<base>.infrastructure.<ctx>`; a remapped package gets the layer inserted before its context segment, `JavaEmitter.Support.cs :: PackageForLayer`); `--emit-arch-test` adds a dependency-free `LayerBoundaryTest` (reflection over every generated domain type) that fails when one references an infrastructure type; `JavaParityBatch3Tests.Layer_first_compiles_and_the_arch_test_passes_then_fails_on_a_violation`. The Java target has no separate application layer, so there is no `application` root.
-- **Kotlin** ✅: `--layout layerFirst` homes every context under `<base>.domain.<context>` (a remapped context gets a trailing `.domain`), so a file lands in `koine/generated/domain/<ctx>/` (`KotlinEmitter.Support.cs :: PackageFor`); `--emit-arch-test` adds a dependency-free `tests/LayerBoundaryTest.kt` (`KotlinEmitter.Layout.cs :: EmitArchTest`) that scans the `.kt` sources and fails when a domain file references the `application`, `infrastructure`, `api` or `realtime` package; `KotlinConformanceTests.Emitted_kotlin_layer_first_arch_test_fails_when_a_domain_type_references_an_outer_layer` runs it clean, then against a planted violation. The Kotlin target has no outer layers yet, so only `domain/` exists.
+- **Kotlin** ✅: `--layout layerFirst` homes every context under `<base>.domain.<context>` (a remapped context gets a trailing `.domain`), so a file lands in `koine/generated/domain/<ctx>/` (`KotlinEmitter.Support.cs :: PackageFor`); `--emit-arch-test` adds a dependency-free `tests/LayerBoundaryTest.kt` (`KotlinEmitter.Layout.cs :: EmitArchTest`) that scans the `.kt` sources and fails when a domain file references the `application`, `infrastructure`, `api` or `realtime` package; `KotlinConformanceTests.Emitted_kotlin_layer_first_arch_test_fails_when_a_domain_type_references_an_outer_layer` runs it clean, then against a planted violation. The opt-in application and infrastructure layers land in `koine/generated/application/<ctx>/` and `koine/generated/infrastructure/<ctx>/`.
 
 <a id="ev-o07"></a>
 

@@ -7,7 +7,7 @@ Koine ships the **full tactical and strategic Domain-Driven Design toolkit**, em
 languages, and first-class editor tooling. This page is the honest status report — organized by
 **what you can do**, with a per-target maturity matrix so you know exactly what to rely on now and
 what is still ahead. Every construct below is implemented, tested, and demonstrated in the
-[pizzeria demo](https://github.com/Atypical-Consulting/Koine/tree/main/demo).
+[pizzeria demo](https://github.com/Atypical-Consulting/Koine/tree/dev/demo).
 
 ## What you can do today
 
@@ -83,9 +83,9 @@ the proof, not a promise.
 | **C#** | Complete — every construct in the [feature catalogue](/Koine/guides/feature-catalogue/): tactical through strategic, application/CQRS, and versioning | Roslyn compile **and execute** |
 | **Python** | Full tactical **and** strategic/CQRS layer — value objects, smart enums, entities, events, read models, queries, policies, and context-map/ACL translators | `mypy --strict` + `ast.parse` |
 | **PHP** | Full tactical **and** strategic/CQRS layer | `phpstan` + `php -l` |
-| **Java** | Full tactical **and** strategic/CQRS layer — value objects & events as validating `record`s, smart enums, entities/aggregates with invariant-guarded behaviors and state-machine transition guards, generated IDs, a sealed `DomainEvent`, repository interfaces, read models with static projections, queries + `QueryHandler` seams, service boundaries, policies, context-map/ACL translators, integration-subscriber seams, and an opt-in infrastructure layer at parity with TypeScript/Python (in-memory repositories, a unit of work closing the outbox producer loop, transactional outbox, validation/transaction pipeline behaviors, and a per-context composition helper), an opt-in application layer (command/factory/query handlers, validators and a wiring record); `module`s emit into sub-packages and multi-context references package-qualify; dependency-free Java 17 | `javac --release 17` |
+| **Java** | Full tactical **and** strategic/CQRS layer — value objects & events as validating `record`s, smart enums, entities/aggregates with invariant-guarded behaviors and state-machine transition guards, generated IDs, a sealed `DomainEvent`, repository interfaces, read models with static projections, queries + `QueryHandler` seams, service boundaries, policies, context-map/ACL translators, integration-subscriber seams, and an opt-in infrastructure layer at parity with TypeScript/Python (in-memory repositories, a unit of work closing the outbox producer loop, transactional outbox, validation/transaction pipeline behaviors, and a per-context composition helper), an opt-in application layer (command/factory/query handlers, validators and a wiring record), framework-free API (route table + dispatcher) and realtime (domain-event broadcaster) layers; `module`s emit into sub-packages and multi-context references package-qualify; dependency-free Java 17 | `javac --release 17` |
 | **TypeScript** | Full tactical **and** strategic/CQRS layer — value objects, identity-equal entities, smart enums as typed `const` objects, `*Id` branded primitives, read models, queries + handler seams, services, policies, context-map/ACL translators, integration-subscriber seams, and an opt-in infrastructure layer (in-memory repositories, unit of work, transactional outbox, pipeline behaviors, composition-root factory) | `tsc --noEmit --strict` |
-| **Rust** | Tactical core plus multi-context references and the CQRS read side — value objects, smart enums, entities/aggregates, factories, events, query DTOs, read-model projections, and repository traits | `cargo check` |
+| **Rust** | Tactical core plus multi-context references and the CQRS read side — value objects, smart enums, entities/aggregates, factories, events, query DTOs, read-model projections, and repository traits, plus an opt-in application layer (async command/factory/query handlers, validators and a wiring struct) | `cargo check` |
 | **Kotlin** | Tactical core **and** strategic/CQRS layer — value objects & events as `data class`es (invariants in `init`), `@JvmInline value class` IDs, smart enums (`fromKey`/`tryFromKey`), entities/aggregates with `var … private set` state + invariant-guarded behaviors and state-machine transition guards, a sealed `DomainEvent`, repository interfaces, read models (`data class` + companion `from` projection), queries + `QueryHandler` `fun interface` seams, service boundaries (`suspend` use cases), policies, context-map/ACL translators, and integration-subscriber seams ([#1104](https://github.com/Atypical-Consulting/Koine/issues/1104)), and the opt-in application layer (`--layers application`: request data classes, validators, `suspend` command/factory handlers dispatching domain events after commit, a `<Context>Handlers` wiring class, [#2207](https://github.com/Atypical-Consulting/Koine/issues/2207)); no infrastructure layer yet; optionality is `T?` (never `Optional`); multi-context references package-qualify; dependency-free Kotlin 2.x/JVM | `kotlinc` |
 
 ## A taste of the shipped surface
@@ -137,8 +137,8 @@ context Sales version 3 {
 ```
 
 For the complete, copy-pasteable showcase, browse the
-[pizzeria template `.koi` files](https://github.com/Atypical-Consulting/Koine/tree/main/templates/pizzeria)
-and the [emitted C#](https://github.com/Atypical-Consulting/Koine/tree/main/demo/Pizzeria.Domain/Generated)
+[pizzeria template `.koi` files](https://github.com/Atypical-Consulting/Koine/tree/dev/templates/pizzeria)
+and the [emitted C#](https://github.com/Atypical-Consulting/Koine/tree/dev/demo/Pizzeria.Domain/Generated)
 the demo produces from them.
 
 ## What's next
@@ -150,7 +150,7 @@ the demo produces from them.
 
 Every capability above is written up as actionable user stories — with personas, *As a … I want … so
 that …* statements, testable acceptance criteria, and priorities — in
-[`USER-STORIES.md`](https://github.com/Atypical-Consulting/Koine/blob/main/USER-STORIES.md), the
+[`USER-STORIES.md`](https://github.com/Atypical-Consulting/Koine/blob/dev/USER-STORIES.md), the
 contributor roadmap.
 
 ## Where to go next

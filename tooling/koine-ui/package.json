@@ -1,7 +1,7 @@
 {
   "name": "@atypical/koine-ui",
   "private": false,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Framework-free design tokens and Preact UI primitives extracted from Koine Studio.",
   "license": "MIT",

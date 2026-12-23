@@ -50,7 +50,8 @@ public sealed partial class RustEmitter : IEmitter
                     .Select(kv => kv.Key + "=" + kv.Value));
             return string.Join("|", GetType().FullName, "modules=" + map,
                 "layerFirst=" + _options.LayerFirst, "archTest=" + _options.EmitArchTest,
-                "refOnly=" + _options.ReferenceOnly, "sourceMaps=" + _options.EmitSourceMaps);
+                "refOnly=" + _options.ReferenceOnly, "sourceMaps=" + _options.EmitSourceMaps,
+                "application=" + _options.EmitApplication);
         }
     }
 
@@ -93,6 +94,13 @@ public sealed partial class RustEmitter : IEmitter
             files.Add(EmitKernelModule(kernel));
         }
 
+        // The opt-in application layer (issue #2164): handlers, validators and per-context wiring over the
+        // domain's UnitOfWork. Off by default, so the domain output above is byte-identical.
+        if (_options.EmitApplication)
+        {
+            EmitApplication(emit, model, files);
+        }
+
         // Source maps are computed over the final (possibly reference-only stubbed) text.
         if (_options.EmitSourceMaps)
         {
@@ -112,7 +120,7 @@ public sealed partial class RustEmitter : IEmitter
     private EmittedFile EmitContextModule(RustEmitContext emit, ContextNode ctx, ContextMapNode? map)
     {
         var body = new StringBuilder();
-        WriteDomainError(body, ctx.AllTypeDecls().OfType<AggregateDecl>().Any(a => a.IsVersioned));
+        WriteDomainError(body, ctx.AllTypeDecls().OfType<AggregateDecl>().Any(a => a.IsVersioned), _options.EmitApplication);
 
         // #1848: identity names this context's entities ADOPT from an explicitly declared `value`
         // (rather than a synthesized wrapper) — the declared value object must then derive `Hash`

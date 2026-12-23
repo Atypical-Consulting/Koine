@@ -4,7 +4,7 @@ description: "The templates/ directory — Koine's single, CI-validated source o
 ---
 
 Koine ships a set of **example domains** as *templates*. The
-[`templates/`](https://github.com/Atypical-Consulting/Koine/tree/main/templates) directory is the
+[`templates/`](https://github.com/Atypical-Consulting/Koine/tree/dev/templates) directory is the
 **single, CI-validated source of truth** for every example: the demo project, [Koine
 Studio](/Koine/guides/koine-studio/)'s template gallery, and the website's inline playground all read from it. There is no second copy to drift.
 
@@ -46,14 +46,14 @@ Templates carry one of four `difficulty` levels — **starter**, **beginner**, *
 | `library` | intermediate | A lending library across five contexts — the Book-vs-BookCopy distinction, loans, reservations, fines |
 | `saas-subscription` | advanced | Multi-tenant subscriptions with trials, metered quotas, dunning, and a payment-provider ACL |
 
-The `pizzeria` template is also the one the [demo](https://github.com/Atypical-Consulting/Koine/tree/main/demo)
+The `pizzeria` template is also the one the [demo](https://github.com/Atypical-Consulting/Koine/tree/dev/demo)
 compiles in place and the one the site's [generated domain reference](/Koine/reference/domain/) is built
 from.
 
 ## The `template.json` manifest
 
 Each template folder carries a `template.json` validated against
-[`templates/template.schema.json`](https://github.com/Atypical-Consulting/Koine/blob/main/templates/template.schema.json).
+[`templates/template.schema.json`](https://github.com/Atypical-Consulting/Koine/blob/dev/templates/template.schema.json).
 All fields are required:
 
 | Field | Type | Meaning |

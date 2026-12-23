@@ -11,7 +11,7 @@ inputs:
   dotnet-version:
     description: >-
       .NET SDK version channel to install. The repo needs SDK 11 (Koine.Compiler.SourceGen
-      references Microsoft.CodeAnalysis.CSharp 5.6.0); projects target net10.0 except Koine.Wasm and the Koine.Wasm.Tests/Koine.Compiler.Tests test projects (net11.0).
+      references Microsoft.CodeAnalysis.CSharp 5.6.0); projects target net11.0, and the published libraries net10.0 as well (docs/adr/0001).
     default: '11.0.x'
   dotnet-quality:
     description: >-
@@ -38,14 +38,14 @@ runs:
         dotnet-version: ${{ inputs.dotnet-version }}
         dotnet-quality: ${{ inputs.dotnet-quality }}
 
-    # No central package management / lock files, so cache the global NuGet
-    # package folder keyed on the project files that pin versions.
+    # No lock files, so cache the global NuGet package folder keyed on the files
+    # that pin versions (Directory.Packages.props, docs/adr/0042).
     - name: Cache NuGet
       if: inputs.cache-nuget == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.nuget/packages
-        key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+        key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Packages.props', 'Directory.Build.props') }}
         restore-keys: ${{ runner.os }}-nuget-
 
     # The wasm workloads (emscripten + browser-wasm runtime pack) are slow to

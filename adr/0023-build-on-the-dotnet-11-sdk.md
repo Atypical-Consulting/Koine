@@ -1,12 +1,15 @@
 ---
 id: 0023
 title: Build on the .NET 11 SDK (projects stay net10.0; Koine.Wasm is net11.0)
-status: proposed
+status: superseded
 date: 2026-12-06
 tags: [ci, dotnet, wasm]
 ---
 
 # Build on the .NET 11 SDK (projects stay net10.0; Koine.Wasm is net11.0)
+
+> **Superseded** by the portfolio decision [docs/adr/0001](../docs/adr/0001-target-net-11.md): every project
+> targets `net11.0`, and the published libraries `net10.0;net11.0`. CI still builds on the .NET 11 SDK.
 
 ## Context and Problem Statement
 

@@ -95,7 +95,7 @@ export default defineConfig({
 			// separate from Starlight's body readability. See src/styles/brand.css.
 			customCss: ['./src/styles/brand.css'],
 			editLink: {
-				baseUrl: 'https://github.com/Atypical-Consulting/Koine/edit/main/website/',
+				baseUrl: 'https://github.com/Atypical-Consulting/Koine/edit/dev/website/',
 			},
 			sidebar: [
 				{

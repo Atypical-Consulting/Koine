@@ -32,6 +32,9 @@ to `adr/README.md`'s index.
 A change that contradicts an `Accepted` ADR needs a new ADR that supersedes it, not silent drift.
 Skip an ADR for routine bug fixes and refactors that don't change a decision already on record.
 
+[`docs/adr/`](docs/adr/) holds the **portfolio** decisions (shared by every repository, checked by Virgil):
+copy them verbatim, never edit them here. `adr/` holds Koine's own.
+
 ## Commit identity (important)
 
 Per the workspace rule, commit with the GitHub identity, not the work email:
@@ -49,7 +52,7 @@ derive the next semantic version and changelog entry — see
 
 ## Build, test, run
 
-.NET 10. Solution is the modern `Koine.slnx`. From this directory:
+.NET 11. Solution is the modern `Koine.slnx`. From this directory:
 
 > **Prerequisite:** `Koine.slnx` includes `src/Koine.Wasm` (browser-wasm RID), so a bare
 > `dotnet build` / `dotnet test` over the solution needs the WebAssembly workloads. Install
@@ -88,6 +91,7 @@ derive the next semantic version and changelog entry — see
 > trail: [issue #1565](https://github.com/Atypical-Consulting/Koine/issues/1565).
 
 ```bash
+dotnet run build.cs -- ci   # what CI runs (Isotope, docs/adr/0039); also: compile, format, test, check-demo, smoke-wasm, pack
 ./scripts/build/build.sh    # dotnet build && dotnet test, node-reuse off + a hard timeout (build.ps1 / build.cmd are equivalents, sans the timeout)
 dotnet build                # build only
 dotnet test                 # run all tests (~1900)
@@ -100,8 +104,10 @@ dotnet run --project src/Koine.Cli -- --version
 ```
 
 `Directory.Build.props` sets `Nullable`, `ImplicitUsings`, `LangVersion latest`, `Deterministic`.
-**`TreatWarningsAsErrors` is intentionally NOT set** — the generated demo code may emit warnings and
-must still build, so don't add it.
+**`TreatWarningsAsErrors` is on for every project** ([docs/adr/0020](docs/adr/0020-every-project-treats-warnings-as-errors.md)),
+the generated demo code included: a warning in emitted C# is an emitter defect, so fix it at its source.
+Package versions live only in `Directory.Packages.props`; the published libraries (`Koine.Compiler`,
+`Koine.Emit.*`) target `net10.0;net11.0` and are AOT-compatible, everything else targets `net11.0`.
 
 ### CLI commands (`src/Koine.Cli/Program.cs`)
 

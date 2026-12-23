@@ -3,7 +3,7 @@ title: "1 · Values & invariants"
 description: "Build value objects with derived fields, defaults, and three kinds of invariant."
 ---
 
-This is part 1 of a hands-on tutorial that builds up to the [Shop demo](https://github.com/Atypical-Consulting/Koine/tree/main/demo). We start where every domain starts: the small, immutable, self-validating types that everything else is built from — **value objects**.
+This is part 1 of a hands-on tutorial that builds up to the [Shop demo](https://github.com/Atypical-Consulting/Koine/tree/dev/demo). We start where every domain starts: the small, immutable, self-validating types that everything else is built from — **value objects**.
 
 By the end you will be able to declare fields with defaults, compute **derived fields** from other fields, and guard correctness with the three kinds of **invariant** Koine supports.
 

@@ -10,7 +10,7 @@
 
 ## Identity
 - **Repo:** Atypical-Consulting/Koine
-- **Default branch:** main
+- **Default branch:** dev
 
 ## Commit identity
 - **Author line:** `git -c user.email=phmatray@gmail.com -c user.name="Philippe Matray"`
@@ -72,7 +72,7 @@
   `build-and-test` is `skipped` AND the PR's changed files are **not** exclusively under
   `tooling/koine-studio/`/`tooling/koine-ui/` (the same front-end-only test the `changes` job itself
   applies — a genuine front-end-only `skipped` is legitimate per #1486/#1535), do **not** treat the PR as
-  mergeable yet. Force a corrective push — the routine sync-with-`main` step is enough even if already
+  mergeable yet. Force a corrective push — the routine sync-with-`dev` step is enough even if already
   up to date (an empty commit also works) — then re-resolve status via the check-runs API and wait for a
   real run before merging. `ai-migration-kit:merge-pr` and `auto-dev-worker` should apply this rule
   immediately after the ready-flip, before their CI-wait loop.
@@ -88,7 +88,7 @@
   superseded). That second, legitimate
   run then hit its own distinct problem: the `studio (web)` job's `npm ci` step hung for the *entire*
   20-minute job `timeout-minutes`, resolving only as a bare `cancelled` — indistinguishable, from the
-  outside, from a masked/superseded run. **This workflow is not a required status check** (`main` has no
+  outside, from a masked/superseded run. **This workflow is not a required status check** (`dev` has no
   branch protection), so neither shape blocks a merge — don't wait on `Koine Studio` as if it were
   required. If a `studio (web)`/`studio-desktop` run shows `cancelled` and you need to know why (e.g.
   it recurs and starts to matter), check the job's own step timings via
@@ -103,7 +103,7 @@
   `ScenarioSandboxTests`, carrying the identical `needs: changes` + draft/front-end-only `if:` shape as
   `build-and-test` (so the #1530/#1616/#1486 rules above apply to it under its own name too — resolve its
   status via the check-runs API, one check-run per matrix leg named `sandbox-confinement (macos-latest)` /
-  `sandbox-confinement (windows-latest)`). Not a required status check (`main` has no branch protection).
+  `sandbox-confinement (windows-latest)`). Not a required status check (`dev` has no branch protection).
   A red `sandbox-confinement (windows-latest)` alone should not block a merge by itself — cross-reference
   against known tracked flakes (e.g. #1791, a pre-existing intermittent failure in a memory-ceiling test
   unrelated to this job's own plumbing) before treating it as a genuine blocker.
@@ -117,7 +117,7 @@
   release. Issue titles are **not** conventional — derive the prefix (label `bug`→`fix`,
   `enhancement`→`feat`; scope like `emit-cs`/`emit-php`/`gbnf`/`wasm` from the touched area), don't pass
   the issue title through verbatim. (2) **`(#issue)` suffix** — the squash appends `(#PR)`, giving the
-  canonical `<type>(scope): subject (#issue) (#PR)` shape on `main`.
+  canonical `<type>(scope): subject (#issue) (#PR)` shape on `dev`.
 - **Branch naming:** `feat/<issue>-<slug>`
 
 ## Labels (apply verbatim; read live with `gh label list` before use — this is a snapshot)
@@ -176,7 +176,7 @@
 - Touch layers in order: grammar (`.g4`) → builder visitor (`Parsing/`) → semantic model (`Ast/`) →
   validators (`Semantics/`) → emitter (`Emit/<Target>/`) → tests (a new `R##…Tests.cs` with snapshot +
   Roslyn coverage). A new emitter target is a new `Emit/<Target>/`, never target concepts in `Ast/`.
-- Do **not** set `TreatWarningsAsErrors` — generated demo code may emit warnings and must still build.
+- `TreatWarningsAsErrors` is on for every project, generated demo code included (`docs/adr/0020`): fix a warning at its source.
 
 ## Worktree home
 - `.claude/worktrees/` (git-ignored).

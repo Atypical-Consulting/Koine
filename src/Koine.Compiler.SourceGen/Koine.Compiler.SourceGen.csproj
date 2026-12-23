@@ -7,7 +7,7 @@
     KoineSyntaxChildEnumerator). It is referenced by Koine.Compiler as an Analyzer.
 
     netstandard2.0 is MANDATORY for an analyzer/source generator loaded into the compiler host;
-    this is the one project in the repo not on net10.0. Directory.Build.props applies
+    this is the one project in the repo not on net11.0. Directory.Build.props applies
     Nullable / ImplicitUsings / LangVersion latest / Deterministic harmlessly (it sets no
     TargetFramework, so there is no conflict).
   -->
@@ -23,7 +23,7 @@
 
   <ItemGroup>
     <!-- PrivateAssets=all: the generator's Roslyn dependency must not flow to the referencing project. -->
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
   </ItemGroup>
 
 </Project>

@@ -7,7 +7,7 @@ This is part 4 of the tutorial. So far you have a rich domain: [value objects](/
 
 That is the application layer — and Koine generates almost all of it from the structure you already declared. You write *contracts*; the compiler emits persistence-ignorant interfaces, DTOs, and a unit of work that your real infrastructure implements. No domain logic leaks into them.
 
-We will build out the `Ordering` context from the [Shop demo](https://github.com/Atypical-Consulting/Koine/tree/main/demo): a repository for the `Order` aggregate, optimistic concurrency, an application service, a read model, and a query.
+We will build out the `Ordering` context from the [Shop demo](https://github.com/Atypical-Consulting/Koine/tree/dev/demo): a repository for the `Order` aggregate, optimistic concurrency, an application service, a read model, and a query.
 
 ## Repositories come from aggregate roots
 
@@ -272,7 +272,7 @@ context Ordering {
 From this single declaration the compiler emits the repository, the versioned concurrency token and its exception, the unit of work, the application-service interface, the read-model record and projection mapper, the query DTO, and the shared query-handler interface — every contract your infrastructure needs, and not one line of persistence code you have to keep in sync by hand.
 
 :::note
-`Currency`, `CustomerId`, and `ProductId` are shared-kernel types the full demo declares in sibling contexts. See the [Shop demo](https://github.com/Atypical-Consulting/Koine/tree/main/demo) for the cross-context wiring; in this snippet they stand in for any imported type.
+`Currency`, `CustomerId`, and `ProductId` are shared-kernel types the full demo declares in sibling contexts. See the [Shop demo](https://github.com/Atypical-Consulting/Koine/tree/dev/demo) for the cross-context wiring; in this snippet they stand in for any imported type.
 :::
 
 ## Next

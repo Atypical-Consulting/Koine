@@ -54,9 +54,9 @@ Parses and validates the model, then — if you ask for output — emits files.
 |------|---------|--------------|
 | *(positional)* | — | The `.koi` file or directory to compile. Required. |
 | `--target` | `csharp` | The emitter: `csharp`, `typescript`, `python`, `php`, `rust`, `java`, `glossary`, `docs`, or `openapi`. |
-| `--layers <list>` | `domain` | Comma-separated layers to emit: `domain` (the model + application contracts) and/or `infrastructure` (a runnable realization — EF Core for C#; a dependency-light in-memory realization for TypeScript, Python & Java). `infrastructure` implies `domain`. See [C# infrastructure layer](#c-infrastructure-layer---layers), [TypeScript & Python infrastructure](#typescript--python-infrastructure---layers), and [Java infrastructure](#java-infrastructure---layers). |
+| `--layers <list>` | `domain` | Comma-separated layers to emit: `domain` (the model + application contracts) and/or `infrastructure` (a runnable realization — EF Core for C#; a dependency-light in-memory realization for TypeScript, Python, Java & Kotlin). `infrastructure` implies `domain`. See [C# infrastructure layer](#c-infrastructure-layer---layers), [TypeScript & Python infrastructure](#typescript--python-infrastructure---layers), [Java infrastructure](#java-infrastructure---layers), and [Kotlin infrastructure](#kotlin-infrastructure---layers). |
 | `--out <dir>` | *(none)* | Write the emitted files under this directory. Omit to only validate. |
-| `--layers <list>` | `domain` | Comma-separated output layers (`domain`, `application`, `api`, `realtime`). `application` implies `domain`; `api` (ASP.NET Minimal API endpoints binding each command/query to its handler) implies `application`; `realtime` (a SignalR hub + domain-event broadcaster, see [the realtime layer](#realtime-layer---layers-realtime)) implies `application` and `--app-dispatch-events`. C#, TypeScript (see [the TypeScript API layer](#typescript-api-layer---layers-api)) and Python (see [Python application, API and realtime layers](#python-application-api-and-realtime-layers---layers)); Java emits `application` (see [the Java application layer](#java-application-layer---layers-application)); PHP emits `application` (per-context request DTOs, validators, invokable handlers and a `<Ctx>Handlers::create()` bundle under `src/<Ctx>/Application/`, or `src/Application/<Ctx>/` with `--layout layerFirst`) and `infrastructure` (an `InMemory<Root>Repository` per aggregate over an injectable `AggregateStore`, a concrete `UnitOfWork`, the transactional outbox and `IntegrationEventDispatcher` for a publishing context, and the pipeline behaviors with a `<Ctx>Infrastructure::compose()` root); Kotlin emits `application` (an `application` package of request data classes, validators, `suspend` handlers and a `<Context>Handlers` wiring class); the `--app-*` flags and `--realtime-broadcast-all` are C# only. See [the Application layer](#the-c-application-layer). |
+| `--layers <list>` | `domain` | Comma-separated output layers (`domain`, `application`, `api`, `realtime`). `application` implies `domain`; `api` (ASP.NET Minimal API endpoints binding each command/query to its handler) implies `application`; `realtime` (a SignalR hub + domain-event broadcaster, see [the realtime layer](#realtime-layer---layers-realtime)) implies `application` and `--app-dispatch-events`. C#, TypeScript (see [the TypeScript API layer](#typescript-api-layer---layers-api)) and Python (see [Python application, API and realtime layers](#python-application-api-and-realtime-layers---layers)); Java emits `application`, `api` and `realtime` (see [the Java application layer](#java-application-layer---layers-application) and [the Java API and realtime layers](#java-api-and-realtime-layers---layers-apirealtime)); Rust emits `application` (see [the Rust application layer](#rust-application-layer---layers-application)); PHP emits `application` (per-context request DTOs, validators, invokable handlers and a `<Ctx>Handlers::create()` bundle under `src/<Ctx>/Application/`, or `src/Application/<Ctx>/` with `--layout layerFirst`) and `infrastructure` (an `InMemory<Root>Repository` per aggregate over an injectable `AggregateStore`, a concrete `UnitOfWork`, the transactional outbox and `IntegrationEventDispatcher` for a publishing context, and the pipeline behaviors with a `<Ctx>Infrastructure::compose()` root); Kotlin emits `application` (an `application` package of request data classes, validators, `suspend` handlers and a `<Context>Handlers` wiring class); the `--app-*` flags and `--realtime-broadcast-all` are C# only. See [the Application layer](#the-c-application-layer). |
 | `--app-mediatr` | *(off)* | Application layer: emit the MediatR request/handler shape + validation/transaction pipeline behaviors instead of plain handlers. |
 | `--app-mapping <mode>` | `plain` | Application layer: DTO/read-model mapping strategy — `plain` (hand-rolled) or `mapperly` (reserved). |
 | `--app-dispatch-events` | *(off)* | Application layer: dispatch each domain event an aggregate recorded **after** the transaction commits, then clear it. Koine emits the `IDomainEventDispatcher` contract; you supply the implementation. See [post-commit domain-event dispatch](#post-commit-domain-event-dispatch---app-dispatch-events). |
@@ -239,7 +239,7 @@ The test suite compiles exactly this split, so it stays buildable. With `--app-m
 
 The arch test's namespace is `Koine.ArchitectureTests.<first domain namespace>` (for example `Koine.ArchitectureTests.Sales`), so the tests of two models can share one test project.
 
-`--layout` and `--emit-arch-test` only apply to the `csharp` target. With another target the build prints a warning and ignores them, and a `layout` or `archTest` key in another target's `koine.config` block is not validated.
+`--layout` and `--emit-arch-test` are validated for the `csharp` target only: a `layout` or `archTest` key in another target's `koine.config` block is not checked. The code targets TypeScript, Python, PHP, Rust, Java and Kotlin honour both (see the [target feature matrix](/Koine/reference/target-feature-matrix/)); a docs or spec target (`glossary`, `docs`, `asyncapi`, `openapi`) prints a warning and ignores them, and `--realtime-broadcast-all` prints a C#-only warning for every other target.
 
 ### C# infrastructure layer (`--layers`)
 
@@ -324,6 +324,18 @@ koine build templates/pizzeria --target java --out Generated --layers domain,inf
 
 The shared primitives (`AggregateStore`, `InMemoryStore`, `OutboxMessage`, `OutboxStore`, `InMemoryOutboxStore`, `IntegrationEventHandler`, `PipelineBehavior`, `Validator`, `ValidationError`) ship once into the `koine.runtime` package. Everything stays stdlib-only and dependency-free, and the layer is **off by default**, so an unconfigured Java emit is **byte-identical** to the domain-only output.
 
+### Kotlin infrastructure (`--layers`)
+
+The **Kotlin** target honours the same selector (issues #2211–#2213). `--target kotlin --layers domain,infrastructure` adds, per bounded context with at least one entity-rooted aggregate, a `<context>.infrastructure` package (`<base>.infrastructure.<context>` under `--layout layerFirst`):
+
+- an `InMemory<Root>Repository` per aggregate root over an injectable `koine.runtime.AggregateStore` (declarative finders become in-memory queries; a `versioned` root's `update`/`remove` throw `ConcurrencyConflictException` when the stored version moved since this repository loaded it);
+- an `InMemoryUnitOfWork` implementing the domain `UnitOfWork`, each repository a constructor property defaulting to its in-memory implementation; for a publishing context `enqueue` buffers an integration event and `saveChanges()` appends it to the outbox as an `OutboxMessage`;
+- an `IntegrationEventDispatcher` whose `dispatchPending()` drains the outbox into a `koine.runtime.IntegrationEventHandler` (only for a publishing context);
+- a `TransactionBehavior` that commits the unit of work after a successful handler, beside the runtime's `suspend` `PipelineBehavior` `fun interface`, `ValidationBehavior` and `pipeline(behaviors, handler)` composer;
+- a `<Context>Infrastructure` composition root whose constructor takes every repository (and the outbox) with in-memory defaults, plus the `IntegrationEventHandler` for a publishing context, and exposes `unitOfWork`, `dispatcher` and `behaviors(vararg validators)`.
+
+Everything is dependency-free and off by default, so an unconfigured Kotlin emit is byte-identical to the domain-only output.
+
 ### Java application layer (`--layers application`)
 
 `--target java --layers application` (which implies `domain`, issue #2188) adds a `<context>.application` package per context (`<base>.application.<context>` under `--layout layerFirst`), stdlib-only and off by default:
@@ -332,6 +344,24 @@ The shared primitives (`AggregateStore`, `InMemoryStore`, `OutboxMessage`, `Outb
 - a `<Query>QueryHandler` per query: a single-result query keyed by its read model's root identity loads and projects; any other shape throws `UnsupportedOperationException` until you implement it against a read store;
 - a `<Service>Application` per service with use cases, failing until you bind it;
 - a `<Context>Application` record whose static `create(unitOfWork, dispatcher)` wires every handler and validator — pass the infrastructure layer's `UnitOfWork` and a lambda as the dispatcher.
+
+Two behaviors whose `<Root><Behavior>` names collide (`Order.placeLine` vs `OrderPlace.line`), or a name the context already declares, take a numeric suffix (`OrderPlaceLine2Handler`). A `module Application` keeps the `<context>.application` package, and the layer moves to `<context>.applicationlayer` (likewise for `api`/`realtime`).
+
+### Java API and realtime layers (`--layers api,realtime`)
+
+Both imply `application` (issues #2191, #2192) and stay framework-free, like the TypeScript layers — the generated Java still needs nothing beyond the JDK:
+
+- **`api`** adds `<context>.api.<Context>Routes`, whose static `routes(app)` returns a `List<koine.runtime.KoineApi.Route>`: one per command, factory and query, with the verb, path and `@auth` role from `@route`/`@get`/…/`@auth` (or the convention). Each route decodes its request from the parsed JSON tree any JSON library produces (`Map`/`List`/`String`/`Number`/`Boolean`; route values win over the body), runs the request's validator and calls the handler. `KoineApi.dispatch(routes, call)` picks the most specific route, answers 401/403 for a missing role, 400 for an undecodable or invalid request or a violated guard, and 404 for a missing aggregate or an unknown route. Mount it on Spring, Javalin or the JDK's own `com.sun.net.httpserver` by building a `KoineApi.Call` from the request and writing the `Response` back.
+- **`realtime`** adds `<context>.realtime`: a typed `<Context>RealtimeClient` contract, a `<Context>RealtimeHub` joining/leaving a connection to an aggregate group (`<Aggregate>:<id>`), and a `<Context>RealtimeBroadcaster` implementing `DomainEventDispatcher` — pass it to `<Context>Application.create` so every committed event carrying its root's identity is pushed to that group through your `koine.runtime.RealtimeTransport` (e.g. Spring STOMP's `convertAndSend`).
+
+### Rust application layer (`--layers application`)
+
+`--target rust --layers application` (which implies `domain`, issue #2164) adds a `crate::application::<context>` module per context (`src/application/<context>.rs`, beside `domain` under `--layout layerFirst`). It is dependency-free (no async runtime: you pick the executor) and off by default; the shared seams live once in `src/application/mod.rs`: a `Handler<R>` trait whose `handle` is a native `async fn` returning `Result<Output, Error>`, a `Validator<R>` trait, and a `DomainEventDispatcher<E>` trait that any `FnMut(&E)` closure implements.
+
+- per aggregate command and factory, a `<Root><Behavior>Request` struct, a `<Request>Validator` (the `requires` clauses that read only the request; a value-object parameter's invariants already held when it was constructed), and a `<Root><Behavior>Handler` (for a command, when the repository exposes both `getById` and `update`) whose `handle` loads the aggregate from the unit of work (or calls the factory), runs the behavior, saves it back, commits, and only then hands the drained domain events to the dispatcher. Every failure is a `DomainError`: a missing aggregate is `DomainError::NotFound`, a violated guard its `InvariantViolation`, and a failed commit dispatches nothing. A factory handler yields the new aggregate's identity; integration events stay on the saved aggregate for an outbox to relay;
+- a `<Query>QueryHandler` per query, implementing `Handler<Query>` (fallible and async, unlike the domain's synchronous `QueryHandler` seam): a single-result query keyed by its read model's root identity loads and projects; any other shape fails with `DomainError::Unimplemented` until you implement it against a read store;
+- a `<Service>Application` implementing each service's use-case trait, failing with `DomainError::Unimplemented` until you bind it;
+- a `<Context>Application` struct that owns your `UnitOfWork` implementation and the dispatcher: `SalesApplication::new(unit_of_work, |event: &DomainEvent| { … })`, then `app.order_place().handle(request).await`. Each accessor lends them to a fresh handler, so one request at a time holds the unit of work.
 
 ### Emit a glossary
 
@@ -487,7 +517,7 @@ koine check <current-file-or-dir> --baseline <baseline-dir>
 
 ### A worked example
 
-A complete before/after lives under [`examples/versioning/`](https://github.com/Atypical-Consulting/Koine/tree/main/examples/versioning). The v2 contract adds an optional field (fine) and removes a published field (breaking):
+A complete before/after lives under [`examples/versioning/`](https://github.com/Atypical-Consulting/Koine/tree/dev/examples/versioning). The v2 contract adds an optional field (fine) and removes a published field (breaking):
 
 ```koine
 context Sales version 2 {
@@ -548,7 +578,7 @@ is refused. A loopback relay only answers loopback hosts and pages, which keeps 
 from opening sockets on it; behind a proxy, name the public host with `--allowed-host` and the page Studio
 is served from with `--allowed-origin`. The relay reads every session it carries in the clear (models, names, cursors), so run it
 somewhere you trust; anyone holding a session token can edit that model. The design and its threat model
-are in [ADR 0028](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0028-browser-collaboration-over-a-websocket-relay-hosted-by-the-koine-cli.md).
+are in [ADR 0028](https://github.com/Atypical-Consulting/Koine/blob/dev/adr/0028-browser-collaboration-over-a-websocket-relay-hosted-by-the-koine-cli.md).
 
 ## `koine --version`
 

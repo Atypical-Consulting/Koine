@@ -7,7 +7,7 @@ This is part 3 of the tutorial. In [part 1](/Koine/tutorials/values-and-invarian
 
 This part gives it behaviour. You'll write **commands** that mutate state under preconditions, **domain events** the aggregate raises when something happens, a **states** block that pins down the legal lifecycle, and a **factory** that is the only door into a valid aggregate.
 
-We'll build up the `Order` from the `Ordering` context of the [Shop demo](https://github.com/Atypical-Consulting/Koine/tree/main/demo).
+We'll build up the `Order` from the `Ordering` context of the [Shop demo](https://github.com/Atypical-Consulting/Koine/tree/dev/demo).
 
 ## The order so far
 
@@ -308,7 +308,7 @@ context Ordering {
 }
 ```
 
-Here `Currency`, `Customer`, and `Product` live inside `Ordering` to keep the snippet self-contained. In the real [Shop demo](https://github.com/Atypical-Consulting/Koine/tree/main/demo) they belong to neighbouring contexts; [part 5](/Koine/tutorials/multiple-contexts/) shows how those references cross bounded-context lines.
+Here `Currency`, `Customer`, and `Product` live inside `Ordering` to keep the snippet self-contained. In the real [Shop demo](https://github.com/Atypical-Consulting/Koine/tree/dev/demo) they belong to neighbouring contexts; [part 5](/Koine/tutorials/multiple-contexts/) shows how those references cross bounded-context lines.
 
 ## Recap
 

@@ -5,7 +5,7 @@ description: "What this specification covers, how to read it, and a map of every
 
 This section is the precise, construct-by-construct specification of the Koine language. If the [Start here](/Koine/start/what-is-koine/) and [Tutorials](/Koine/tutorials/values-and-invariants/) sections teach you *how to think* in Koine, the reference tells you *exactly* what each keyword does and what C# it emits.
 
-Every page is grounded in the compiler's tests and the [Shop demo](https://github.com/Atypical-Consulting/Koine/tree/main/demo), so the snippets compile and the emitted shapes are real.
+Every page is grounded in the compiler's tests and the [Shop demo](https://github.com/Atypical-Consulting/Koine/tree/dev/demo), so the snippets compile and the emitted shapes are real.
 
 ## 1.1 How to read this specification
 
@@ -87,4 +87,4 @@ rule, reserved type names, literals, and the atomic `->` / `<->` operators — i
 
 - New to the language? Read in sidebar order, starting with [Contexts & types](/Koine/reference/contexts-and-types/).
 - Looking up one construct? Jump straight from [the construct map](#13-the-construct-map) above.
-- Want to see it all wired together? Browse the [Shop demo](https://github.com/Atypical-Consulting/Koine/tree/main/demo) or the [feature catalogue](/Koine/guides/feature-catalogue/).
+- Want to see it all wired together? Browse the [Shop demo](https://github.com/Atypical-Consulting/Koine/tree/dev/demo) or the [feature catalogue](/Koine/guides/feature-catalogue/).
