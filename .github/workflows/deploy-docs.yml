@@ -6,7 +6,7 @@ name: Deploy docs to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev] # `main` leaves once the default branch is renamed (docs/adr/0012)
     paths:
       - 'website/**'
       # The Playground bundles the compiler to wasm, so compiler changes must redeploy.

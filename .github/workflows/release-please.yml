@@ -9,7 +9,7 @@ name: release-please
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev] # `main` leaves once the default branch is renamed (docs/adr/0012)
   # Manual dry-run: builds the CLI/Studio matrices without uploading (release_created is false
   # off a dispatch, so every upload step is skipped). Use to validate the build path pre-release.
   workflow_dispatch:
@@ -18,7 +18,7 @@ permissions:
   contents: write
   pull-requests: write
 
-# Serialize release-please runs. The bootstrap job below does `git push origin HEAD:main`
+# Serialize release-please runs. The bootstrap job below does `git push origin HEAD:<default branch>`
 # and tags a baseline, so two overlapping runs could race on the tag/manifest. Never cancel
 # an in-progress run (cancelling mid-push could leave the tag/commit half-applied).
 concurrency:
@@ -56,7 +56,7 @@ jobs:
           git add .release-please-manifest.json Directory.Build.props
           git commit -m "chore(release): bootstrap baseline version $version from Conventional Commits history"
           git tag "v$version"
-          git push origin HEAD:main
+          git push origin "HEAD:${GITHUB_REF_NAME}"
           git push origin "v$version"
 
   release-please:
@@ -71,7 +71,7 @@ jobs:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
         id: release
         with:
-          target-branch: main
+          target-branch: ${{ github.event.repository.default_branch }}
 
   # Publish @atypical/koine-ui to npm via Trusted Publishing (OIDC, `id-token: write`) with provenance:
   # no long-lived NPM_TOKEN. Fires only when release-please cut a release for tooling/koine-ui itself
@@ -266,4 +266,4 @@ jobs:
       - name: Rebuild the docs site against the now-complete release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run deploy-docs.yml --ref main --repo ${{ github.repository }}
+        run: gh workflow run deploy-docs.yml --ref ${{ github.event.repository.default_branch }} --repo ${{ github.repository }}
