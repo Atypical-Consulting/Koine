@@ -154,7 +154,7 @@ server in full.
 :::note
 The argument to `build` can be a single `.koi` file **or** a directory. Point it at a folder and Koine
 compiles every `.koi` file underneath it as one model — that's how multi-file domains like the
-[demo](https://github.com/Atypical-Consulting/Koine/tree/main/demo) are built.
+[demo](https://github.com/Atypical-Consulting/Koine/tree/dev/demo) are built.
 :::
 
 ## Install the `koine` command

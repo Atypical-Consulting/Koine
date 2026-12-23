@@ -4,7 +4,7 @@ name: CI
 
 on:
   push:
-    branches: [main, dev] # `main` leaves once the default branch is renamed (docs/adr/0012)
+    branches: [dev]
   pull_request:
     # Explicit so `ready_for_review` can be added below — the default types omit it, and
     # build-and-test's draft gate needs it to re-evaluate when a draft PR flips to ready
@@ -14,7 +14,7 @@ on:
 permissions:
   contents: read
 
-# Cancel superseded runs on the same PR branch; never cancel a push to main.
+# Cancel superseded runs on the same PR branch; never cancel a push to dev.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -153,7 +153,7 @@ jobs:
     #
     # …and skip front-end-only PRs, per the `changes` gate above (issue #1486). Two subtleties, both
     # load-bearing: (1) a job with `needs:` is skipped whenever that dependency is skipped — which
-    # `changes` is on every push to main — so the condition needs a status function (`!cancelled()`)
+    # `changes` is on every push to dev — so the condition needs a status function (`!cancelled()`)
     # just to be evaluated at all; (2) the tests are `!= 'true'` / `!= 'false'`, NOT `== 'false'` /
     # `== 'true'`, so a gate that was skipped, failed, or returned nothing still runs the .NET job.
     # Only a positive "draft" or "front-end-only" verdict skips it. Inverting either of these would let
@@ -368,7 +368,7 @@ jobs:
   #
   # Carries the same `needs: changes` + draft/front-end-only `if:` shape as build-and-test, verbatim —
   # a new draft-gated job name reproduces #1481/#1486's failure modes under a new name if it doesn't.
-  # NOT a required status check (`main` has no branch protection); this repo resolves CI status via the
+  # NOT a required status check (`dev` has no branch protection); this repo resolves CI status via the
   # check-runs API (see the repo profile), not `gh pr checks`.
   sandbox-confinement:
     needs: changes

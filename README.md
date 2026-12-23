@@ -23,9 +23,9 @@
   <a href="https://atypical-consulting.github.io/Koine/"><img alt="Documentation" src="https://img.shields.io/badge/docs-koine-3245b8" /></a>
   <a href="https://www.nuget.org/packages/Koine.Cli"><img alt="NuGet" src="https://img.shields.io/nuget/v/Koine.Cli?logo=nuget&label=NuGet&color=3245b8" /></a>
   <a href="https://www.nuget.org/packages/Koine.Cli"><img alt="NuGet downloads" src="https://img.shields.io/nuget/dt/Koine.Cli?logo=nuget&label=downloads&color=3245b8" /></a>
-  <a href="https://github.com/Atypical-Consulting/Koine/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Atypical-Consulting/Koine/ci.yml?branch=main&logo=githubactions&logoColor=white&label=CI" /></a>
+  <a href="https://github.com/Atypical-Consulting/Koine/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Atypical-Consulting/Koine/ci.yml?branch=dev&logo=githubactions&logoColor=white&label=CI" /></a>
   <a href="https://dotnet.microsoft.com/"><img alt=".NET 11" src="https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&logoColor=white" /></a>
-  <a href="https://github.com/Atypical-Consulting/Koine/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/Atypical-Consulting/Koine?logo=github&color=3245b8" /></a>
+  <a href="https://github.com/Atypical-Consulting/Koine/commits/dev"><img alt="Last commit" src="https://img.shields.io/github/last-commit/Atypical-Consulting/Koine?logo=github&color=3245b8" /></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue" /></a>
 </p>
 

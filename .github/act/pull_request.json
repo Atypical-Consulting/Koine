@@ -3,7 +3,7 @@
     "number": 1,
     "draft": false,
     "title": "chore: local run",
-    "base": { "ref": "main" },
+    "base": { "ref": "dev" },
     "head": { "ref": "local" }
   }
 }

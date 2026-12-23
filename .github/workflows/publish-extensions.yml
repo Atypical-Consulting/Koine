@@ -21,7 +21,7 @@ on:
       - 'scripts/ci/package-extensions.sh'
       - '.github/workflows/publish-extensions.yml'
   push:
-    branches: [main, dev] # `main` leaves once the default branch is renamed (docs/adr/0012)
+    branches: [dev]
     paths:
       - 'extensions/examples/**'
       - 'extensions/registry/**'

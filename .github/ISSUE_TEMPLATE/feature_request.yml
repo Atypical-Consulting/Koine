@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Koine's roadmap is tracked as user stories in
-        [`USER-STORIES.md`](https://github.com/Atypical-Consulting/Koine/blob/main/USER-STORIES.md) —
+        [`USER-STORIES.md`](https://github.com/Atypical-Consulting/Koine/blob/dev/USER-STORIES.md) —
         a quick look there may show the idea is already planned.
   - type: textarea
     id: problem

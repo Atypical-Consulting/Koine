@@ -14,13 +14,13 @@ A Koine extension is a **folder of data**: a `koine-extension.json` manifest plu
 at. It contributes declarative things, such as themes, snippets, starter templates, palette commands,
 settings, MCP servers, export presets and diagnostic severity profiles. It never contains code, so the
 same extension loads the same way in the desktop app, the browser tab and the `koine` CLI.
-[ADR 0020](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0020-declarative-first-extension-model.md)
+[ADR 0020](https://github.com/Atypical-Consulting/Koine/blob/dev/adr/0020-declarative-first-extension-model.md)
 records why this tier comes first.
 
 ## The manifest
 
 The manifest sits at the root of the extension folder. Its shape is published as
-[`extensions/koine-extension.schema.json`](https://github.com/Atypical-Consulting/Koine/blob/main/extensions/koine-extension.schema.json);
+[`extensions/koine-extension.schema.json`](https://github.com/Atypical-Consulting/Koine/blob/dev/extensions/koine-extension.schema.json);
 point `$schema` at it to get editor completion.
 
 ```json
@@ -67,7 +67,7 @@ ordered by extension id.
 
 `path` names the theme's token file inside the extension folder. A theme must satisfy the
 Concept-Colors contract of
-[ADR 0004](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0004-concept-colors-single-palette-and-lsp-kind-modifiers.md).
+[ADR 0004](https://github.com/Atypical-Consulting/Koine/blob/dev/adr/0004-concept-colors-single-palette-and-lsp-kind-modifiers.md).
 
 ### `snippets`
 
@@ -153,7 +153,7 @@ the template language, layout patterns and the safety rules are in
 ```
 
 An analyzer is a **core WebAssembly module** that Koine Studio runs over the open model
-([ADR 0025](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0025-executable-extensions-run-as-core-wasm-behind-a-default-deny-abi.md)).
+([ADR 0025](https://github.com/Atypical-Consulting/Koine/blob/dev/adr/0025-executable-extensions-run-as-core-wasm-behind-a-default-deny-abi.md)).
 It is the only executable kind, and it is sandboxed by construction:
 
 - **Default-deny imports.** The module may import only what the `koine:host` ABI grants. ABI v1
@@ -233,7 +233,7 @@ error, or if it finds no extension at all. These are the rules:
 
 ## A complete example
 
-[`extensions/examples/acme-dark`](https://github.com/Atypical-Consulting/Koine/tree/main/extensions/examples/acme-dark)
+[`extensions/examples/acme-dark`](https://github.com/Atypical-Consulting/Koine/tree/dev/extensions/examples/acme-dark)
 uses every contribution kind and the asset files they reference. CI validates it on every build, along
 with the schema itself. A good way to start is to copy that folder, rename it, and change the `id`
 to match.

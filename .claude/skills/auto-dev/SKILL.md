@@ -23,7 +23,7 @@ description: >-
 > `.claude/skills/`; they are now the canonical copies in `phmatray/ai-migration-kit` and are
 > installed here as a plugin, so their real names carry the `ai-migration-kit:` prefix. Every
 > reference below is written in full deliberately — a worker that cannot resolve a skill name
-> stalls mid-flight, and this fleet merges to `main` unattended.
+> stalls mid-flight, and this fleet merges to `dev` unattended.
 >
 > ```
 > /plugin marketplace add phmatray/ai-migration-kit
@@ -235,7 +235,7 @@ merged) rather than re-typing the gh queries each tick. Then, per slot:
 After any change, update the state file (in flight, completed, filed, queue).
 
 **Merge sequencing for same-area PRs.** If two workers' PRs touch the same area, let them land one at a
-time — the second's `ai-migration-kit:merge-pr` will sync the freshly-moved `main` and resolve. Don't block; just expect
+time — the second's `ai-migration-kit:merge-pr` will sync the freshly-moved `dev` and resolve. Don't block; just expect
 a transient conflict and re-nudge if needed.
 
 **Re-survey the backlog every ~5 merges — the queue is NOT static.** Every PR you land tends to spawn
@@ -295,7 +295,7 @@ that frees. Hold the line at N unless told otherwise.
   reason not to read it as the authority.
 - **Don't read a worker's transcript** — it overflows your context. Use its structured report + `gh`.
 - **One area per concurrent worker** — the entire conflict strategy. If the next-queued issue shares an area with an in-flight one, skip down to a disjoint area (note the reorder).
-- **`mergeable=UNKNOWN` is normal right after `main` moves** — GitHub recomputes; it resolves to CLEAN once the branch syncs. Not a blocker.
+- **`mergeable=UNKNOWN` is normal right after `dev` moves** — GitHub recomputes; it resolves to CLEAN once the branch syncs. Not a blocker.
 - **End finished agents** once their PR merges; the fresh replacement starts clean.
 - **File, don't fix, off-scope work** — a filed follow-up keeps both the diff and the issue's scope clean.
 - **Plans drive eligibility, effort labels drive ordering** — no plan → not eligible (seed one with `ai-migration-kit:create-issue` if the user insists); manual-QA → skip with a noted reason.

@@ -1,6 +1,6 @@
 name: PR title lint
 
-# PRs are squash-merged, so the PR title becomes the commit message on main. release-please parses
+# PRs are squash-merged, so the PR title becomes the commit message on dev. release-please parses
 # that message to derive the next semantic version (adr/0002-conventional-commits-and-automated-semver.md),
 # so a non-conforming title is rejected here before merge rather than silently producing no release.
 

@@ -4,7 +4,7 @@ description: "Publish a Koine extension to the registry: the authoring loop, the
 ---
 
 Koine's extension registry is a JSON index plus one archive per extension, served from a Git repository
-([ADR 0034](https://github.com/Atypical-Consulting/Koine/blob/main/adr/0034-extension-registry-backend.md)).
+([ADR 0034](https://github.com/Atypical-Consulting/Koine/blob/dev/adr/0034-extension-registry-backend.md)).
 You submit an extension as a pull request. Once a maintainer merges it, CI validates it with the same
 validator the client runs, packages it and publishes it. After that, `koine ext search` and Studio's
 gallery list it, along with what it asks for.
