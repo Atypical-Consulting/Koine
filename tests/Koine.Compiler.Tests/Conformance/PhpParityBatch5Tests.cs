@@ -275,6 +275,22 @@ public class PhpParityBatch5Tests
         Emit(Fixture, Options()).Single(f => f.RelativePath == "composer.json").Contents.ShouldBe(PhpRuntime.ComposerJson);
     }
 
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(true, "layerFirst")]
+    public void Composer_autoloads_the_runtime(bool remapped, string? layout)
+    {
+        var map = remapped ? new Dictionary<string, string>(StringComparer.Ordinal) { ["Sales"] = @"Acme\Sales" } : null;
+        var files = Emit(Fixture, Options(layout: layout, namespaces: map));
+
+        // The runtime is one file of many types outside `src/`, so PSR-4 alone never finds it (#2292).
+        using var composer = System.Text.Json.JsonDocument.Parse(files.Single(f => f.RelativePath == "composer.json").Contents);
+        composer.RootElement.GetProperty("autoload").TryGetProperty("classmap", out var classmap).ShouldBeTrue();
+        classmap.EnumerateArray().Select(e => e.GetString()).ShouldBe(["KoineRuntime.php"]);
+        files.ShouldContain(f => f.RelativePath == "KoineRuntime.php");
+    }
+
     [Fact]
     public void A_service_with_operations_and_use_cases_writes_two_files()
     {

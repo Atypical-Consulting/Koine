@@ -302,7 +302,10 @@ interface AggregateRoot
     "autoload": {
         "psr-4": {
             "Koine\\": "src/"
-        }
+        },
+        "classmap": [
+            "KoineRuntime.php"
+        ]
     },
     "config": {
         "sort-packages": true
