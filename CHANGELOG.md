@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Koine is pre-1.0, so minor versions
 may include breaking changes.
 
+## [0.253.0](https://github.com/Atypical-Consulting/Koine/compare/v0.252.0...v0.253.0) (2026-12-26)
+
+
+### Features
+
+* **emit-php:** PHP infrastructure layer and outbox ([#2139](https://github.com/Atypical-Consulting/Koine/issues/2139), [#2140](https://github.com/Atypical-Consulting/Koine/issues/2140)) ([#2279](https://github.com/Atypical-Consulting/Koine/issues/2279)) ([d439a5c](https://github.com/Atypical-Consulting/Koine/commit/d439a5c695a6c102369a12c2d79065804b1aea67))
+* **emit-rust:** Rust infrastructure, outbox and pipeline behaviors ([#2282](https://github.com/Atypical-Consulting/Koine/issues/2282)) ([73e8012](https://github.com/Atypical-Consulting/Koine/commit/73e8012ac30f18f2ceb3cf68a0eac77ef339ff2f))
+
+
+### Bug Fixes
+
+* **emit-php:** autoload KoineRuntime.php from the generated composer.json ([#2293](https://github.com/Atypical-Consulting/Koine/issues/2293)) ([91136ff](https://github.com/Atypical-Consulting/Koine/commit/91136ffea01fce0492d0ab26f8d3593b6dd72c02))
+
 ## [0.252.0](https://github.com/Atypical-Consulting/Koine/compare/v0.251.0...v0.252.0) (2026-12-23)
 
 
