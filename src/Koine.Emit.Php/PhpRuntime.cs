@@ -584,7 +584,10 @@ internal static class PhpRuntime
         "    \"autoload\": {\n" +
         "        \"psr-4\": {\n" +
         "            \"Koine\\\\\": \"src/\"\n" +
-        "        }\n" +
+        "        },\n" +
+        "        \"classmap\": [\n" +
+        "            \"" + FileName + "\"\n" +
+        "        ]\n" +
         "    },\n" +
         "    \"config\": {\n" +
         "        \"sort-packages\": true\n" +
